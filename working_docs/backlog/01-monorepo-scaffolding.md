@@ -37,6 +37,8 @@ The pnpm monorepo of `AGENTS.md` and `docs/02-architecture.md` §4 exists with i
 - `deploy/Dockerfile` (multi-stage skeleton on `node:24-bookworm-slim` that installs and builds the workspace), `deploy/docker-compose.yml` (the excerpt of `docs/10-configuration-reference.md` §5), `deploy/fly.toml.example` (skeleton with the `[env]` block of §5), `deploy/.env.example` (the dotenv block of §5)
 - `scripts/check-deps.mjs` (dependency-direction check)
 - `.gitignore`: add `data/`, `.askfolio/`, `coverage/`, `*.tsbuildinfo`, `deploy/fly.toml`, `examples/portfolio-demo/assets/askfolio-chat.js`
+- `.gitattributes` at the repository root: `* text=auto eol=lf`, plus `*.png binary` and `*.pdf binary`, so line endings are LF in the repository and in every checkout whatever the machine's `core.autocrlf` setting; after adding it, run `git add --renormalize .` and commit the result in this task
+- `.editorconfig` at the repository root (`end_of_line = lf`, `insert_final_newline = true`, `charset = utf-8`, 2-space indentation)
 ## Acceptance criteria
 1. `git branch --show-current` prints `backlog/v1`.
 2. Root `package.json` has `packageManager` pinned to an exact pnpm version (`pnpm@X.Y.Z`) and the five scripts named in `AGENTS.md`.
@@ -50,6 +52,7 @@ The pnpm monorepo of `AGENTS.md` and `docs/02-architecture.md` §4 exists with i
 10. Every `package.json` (root, four packages, `examples/portfolio-demo`) has `"license": "MIT"`.
 11. No source file contains business logic: each `src/index.ts` exports at most a package name constant.
 12. `git check-ignore data/x .askfolio/x .env .env.backlog deploy/fly.toml` prints all five paths.
+13. `.gitattributes` exists with `* text=auto eol=lf`; `git ls-files --eol | grep -v "i/lf"` prints nothing except binary files, on Windows as well as on Linux.
 ## Verification
 ```bash
 git branch --show-current                      # backlog/v1
@@ -64,7 +67,8 @@ node scripts/check-deps.mjs                    # exit 0
 git check-ignore data/x .askfolio/x .env .env.backlog deploy/fly.toml
 ```
 ## Notes for the implementer
-- Pin pnpm with `corepack use pnpm@<version>` using the version installed on the machine (10.x or later); record it in execution notes.
+- Pin pnpm with `corepack use pnpm@<version>` using the version installed on the machine (10.x or later); record it in execution notes. If `corepack` is not on `PATH`, write the `packageManager` field by hand with the output of `pnpm --version`.
+- This task may run on a Windows machine with Git Bash; the verification commands are bash and work there. The `.gitattributes` and `.editorconfig` deliverables exist precisely so that `pnpm format && git diff --exit-code` is not disturbed by `core.autocrlf` on such a machine.
 - Tool defaults (S09, answered): Hono on `@hono/node-server` for the service (added in task 11, not now); Vitest per package with one root script; Biome at the root only; `tsc` builds for `shared`, `service`, `cli`; Vite in library mode for the widget (single ES module `dist/askfolio-chat.js`) and Vite dev server for `examples/portfolio-demo` (default port 5173, `--strictPort`). If you choose differently, record why.
 - `@askfolio/shared` will later expose a Node-only subpath `@askfolio/shared/node` (S08). Prepare `exports` so both `.` and `./node` can be added without restructuring; do not create the subpath content now.
 - Typechecking without a prior build (criterion 7) usually needs TypeScript project references or `exports.types` pointing at sources; choose one and document it in the root `package.json` `description` or a comment in `tsconfig.base.json`.
