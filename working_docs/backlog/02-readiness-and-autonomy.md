@@ -24,7 +24,7 @@ Every external account, key, secret, tool and piece of content that tasks 03 to 
 - Building the owner's snapshot: 09 (smoke), 22 (full).
 ## Deliverables
 - `working_docs/backlog/readiness/checklist.md`: one section per resource R1-R7 (README table), each with: what to obtain, exact steps, where it goes, the variable names, what must never be committed, how it is verified. Content requirements below.
-- `working_docs/backlog/readiness/check.mjs`: Node 24 script, no dependencies, using global `fetch`; reads `.env` and `.env.backlog` itself (simple `KEY=VALUE` parser); prints one `PASS`/`FAIL`/`SKIP` line per check and never prints a secret value (show at most the first 4 characters, then `…`); exits 1 on any `FAIL`.
+- `working_docs/backlog/readiness/check.mjs`: Node 26 script, no dependencies, using global `fetch`; reads `.env` and `.env.backlog` itself (simple `KEY=VALUE` parser); prints one `PASS`/`FAIL`/`SKIP` line per check and never prints a secret value (show at most the first 4 characters, then `…`); exits 1 on any `FAIL`.
 - Human-owned, never committed: `.env` (repository root), `.env.backlog` (repository root), the owner workspace outside the repository, flyctl login state.
 - Answers written by the human under the "Answer" line of each blocking item in `00-spec-feedback.md`.
 ### Checklist content (minimum)
@@ -36,7 +36,7 @@ Every external account, key, secret, tool and piece of content that tasks 03 to 
 | R4 | Fly.io account; `flyctl` installed and logged in (`fly auth whoami --json`); app created (`fly apps create <app>`); volume of 1 GB in `cdg` (`fly volumes create askfolio_data --region cdg --size 1 -a <app>`); `BACKLOG_FLY_APP`, `BACKLOG_FLY_REGION=cdg`, `ASKFOLIO_PUBLIC_URL=https://<app>.fly.dev` | flyctl state, `.env.backlog` | Fly tokens |
 | R5 | Owner workspace **outside the repository** (`BACKLOG_OWNER_WORKSPACE`): `askfolio.yaml` written from `examples/askfolio.example.yaml` with real `owner`, and 2-3 real projects: at least one `public` and one `private` (required by the eval, `docs/06` §12), ideally one `summary-only`; `profile/PROFILE.md` from the template of `docs/04` §7 (no phone, no postal address, only `owner.emails`); git access to every source with the owner's credential helper or ssh agent from the execution environment; `job-offers/offer.txt` and `job-offers/offer.pdf` (a real, text-layer PDF, ≤ 5 MiB, ≤ 20 pages) | workspace | everything (owner content, D13) |
 | R6 | Production allowed origins (`https` only, exact, comma-separated): `BACKLOG_PROD_ALLOWED_ORIGINS` | `.env.backlog` | n/a |
-| R7 | Node 24, pnpm (version of `packageManager`), git ≥ 2.30 (≥ 2.40 recommended, S07), Docker with compose v2, ripgrep (`rg`) on `PATH`, flyctl; optional gitleaks and trufflehog | machine | n/a |
+| R7 | Node 26, pnpm (version of `packageManager`), git ≥ 2.30 (≥ 2.40 recommended, S07), Docker with compose v2, ripgrep (`rg`) on `PATH`, flyctl; optional gitleaks and trufflehog | machine | n/a |
 
 The checklist also states: `.env` and `.env.backlog` are gitignored by the existing `.env` / `.env.*` rules (verify with `git check-ignore`); the local `.env` uses `ASKFOLIO_ENV=development` and `ASKFOLIO_DAILY_BUDGET_USD=2.00` with raised session limits for eval runs (S04); the human answers S01 (the only open, blocking item) in `00-spec-feedback.md`; S02 is answered (owner-side commands must work natively on Windows 10 and on Linux/macOS), so the owner content and git credentials must be usable from the environment chosen in S01.
 ## Acceptance criteria

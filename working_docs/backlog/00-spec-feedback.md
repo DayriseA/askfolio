@@ -9,7 +9,7 @@ Counts: 51 items; 50 answered (S01 open); 1 blocks autonomy (S01); 15 are contra
 ### S01 — Where do agents execute the backlog?
 - Docs: `AGENTS.md` (Tooling), `docs/04` §9.2, `docs/05` §3.1, §3.3, `docs/06` §13, `docs/10` §5. The repository lives on a Windows 10 machine (`F:\Repos\askfolio`); the specification assumes POSIX semantics (directory `fsync`, `0444`/`0555` modes, `O_NOFOLLOW`, symlink fixtures, `SIGTERM`, `rg` subprocess), and the service only ever runs on Linux.
 - Question: do agents run natively on Windows (Git Bash) or inside WSL2/Linux? Where must the owner's git credentials (ssh agent, credential helper) be available?
-- Default if unanswered: WSL2 (Ubuntu 24.04) with the repository accessible from WSL, Node 24, pnpm, git, Docker Desktop WSL integration, `rg`, flyctl and the owner's git credentials configured inside WSL. POSIX-only tests run there; tests skip with a logged reason only where an OS refuses an operation.
+- Default if unanswered: WSL2 (Ubuntu 24.04) with the repository accessible from WSL, Node 26, pnpm, git, Docker Desktop WSL integration, `rg`, flyctl and the owner's git credentials configured inside WSL. POSIX-only tests run there; tests skip with a logged reason only where an OS refuses an operation.
 - Blocks autonomy: yes. Affects tasks: 02, every task's verification.
 - Answer:
 

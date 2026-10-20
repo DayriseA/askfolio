@@ -159,7 +159,7 @@ askfolio/
     decisions/                   one short ADR per decision
 ```
 
-Proposed tooling defaults, to be confirmed in `AGENTS.md`: pnpm workspaces, TypeScript strict, Node 24, Vitest, Biome for lint and format.
+Proposed tooling defaults, to be confirmed in `AGENTS.md`: pnpm workspaces, TypeScript strict, Node 26, Vitest, Biome for lint and format.
 
 ## 5. Content model
 

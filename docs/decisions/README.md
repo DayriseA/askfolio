@@ -1,6 +1,6 @@
 # Decisions
 
-One short architecture decision record (ADR) per decision. D1 to D18 map one to one to the decisions taken during the design discussion of October 2026. `docs/02-architecture.md` is the binding synthesis of these decisions.
+One short architecture decision record (ADR) per decision. D1 to D18 map one to one to the decisions taken during the design discussion of October 2026; D19 onwards record later changes. `docs/02-architecture.md` is the binding synthesis of these decisions.
 
 ## Index
 
@@ -24,6 +24,7 @@ One short architecture decision record (ADR) per decision. D1 to D18 map one to 
 | [D16](D16-languages.md) | Languages | 2026-10-20 | English project, French and English widget chrome, answers in the visitor's language; `lang` is not sent to the agent. |
 | [D17](D17-owner-side-features.md) | Owner-side features in V1 | 2026-10-20 | Anonymous question log yes; unanswered-question alerts and contact capture no. |
 | [D18](D18-fly-io-machines-hosting.md) | Hosting on Fly.io Machines | 2026-10-20 | One suspended shared-cpu-1x machine in Paris with a small volume, 512 MB to start. |
+| [D19](D19-node-26-runtime.md) | Node.js 26 as the runtime | 2026-10-20 | Node 24 enters maintenance on 2026-10-20 and Node 26 becomes LTS on 2026-10-28; the runtime is Node 26 everywhere, amending D10 on that point. |
 
 ## Format
 
@@ -35,6 +36,6 @@ Each record has a title, a status, a date, then three sections:
 
 ## Adding or changing a decision
 
-- A change to `docs/02-architecture.md` requires a decision record. Add the next number (D19, D20, ...) with the file name `D<nn>-<kebab-slug>.md` and a row in the index above.
+- A change to `docs/02-architecture.md` requires a decision record. Add the next number (D20, D21, ...) with the file name `D<nn>-<kebab-slug>.md` and a row in the index above.
 - A decision is never edited to say something else. To reverse one, add a new record and set the old one's status to `superseded by D<nn>`.
 - Keep records between 25 and 60 lines. Detailed contracts belong in the numbered documents, not here.

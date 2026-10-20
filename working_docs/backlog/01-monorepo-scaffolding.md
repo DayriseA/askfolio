@@ -28,13 +28,13 @@ The pnpm monorepo of `AGENTS.md` and `docs/02-architecture.md` §4 exists with i
 - Working Dockerfile hardening, compose hardening details, real `fly.toml.example` values: 20.
 - Widget size budget check: 18.
 ## Deliverables
-- `package.json` (root, `"private": true`, `"packageManager": "pnpm@<exact version>"`, `"engines": { "node": ">=24 <25" }`, scripts `lint`, `format`, `typecheck`, `test`, `build`, each running across all packages)
+- `package.json` (root, `"private": true`, `"packageManager": "pnpm@<exact version>"`, `"engines": { "node": ">=26 <27" }`, scripts `lint`, `format`, `typecheck`, `test`, `build`, each running across all packages)
 - `pnpm-workspace.yaml` (`packages/*`, `examples/portfolio-demo`), `pnpm-lock.yaml`
-- `tsconfig.base.json` (`strict: true`, `noUncheckedIndexedAccess: true`, ES2023 target, NodeNext for Node packages), `biome.json` (one root configuration), `.node-version` (`24`), `.npmrc` (`engine-strict=true`)
+- `tsconfig.base.json` (`strict: true`, `noUncheckedIndexedAccess: true`, ES2023 target, NodeNext for Node packages), `biome.json` (one root configuration), `.node-version` (`26`), `.npmrc` (`engine-strict=true`)
 - `packages/shared/` (`@askfolio/shared`), `packages/service/` (`@askfolio/service`, with `prompts/.gitkeep`), `packages/cli/` (`@askfolio/cli`, `bin: { "askfolio": "dist/bin.js" }`, `prompts/.gitkeep`, `eval/cases.yaml` containing `cases: []`), `packages/widget/` (`@askfolio/widget`, build output `dist/askfolio-chat.js`)
 - `examples/portfolio-demo/package.json` (private, `dev` script serving on port 5173), `examples/portfolio-demo/index.html` (placeholder that loads `./assets/askfolio-chat.js`)
 - `examples/askfolio.example.yaml` (the annotated example of `docs/04-snapshot-and-manifest.md` §1.1, verbatim)
-- `deploy/Dockerfile` (multi-stage skeleton on `node:24-bookworm-slim` that installs and builds the workspace), `deploy/docker-compose.yml` (the excerpt of `docs/10-configuration-reference.md` §5), `deploy/fly.toml.example` (skeleton with the `[env]` block of §5), `deploy/.env.example` (the dotenv block of §5)
+- `deploy/Dockerfile` (multi-stage skeleton on `node:26-bookworm-slim` that installs and builds the workspace), `deploy/docker-compose.yml` (the excerpt of `docs/10-configuration-reference.md` §5), `deploy/fly.toml.example` (skeleton with the `[env]` block of §5), `deploy/.env.example` (the dotenv block of §5)
 - `scripts/check-deps.mjs` (dependency-direction check)
 - `.gitignore`: add `data/`, `.askfolio/`, `coverage/`, `*.tsbuildinfo`, `deploy/fly.toml`, `examples/portfolio-demo/assets/askfolio-chat.js`
 - `.gitattributes` at the repository root: `* text=auto eol=lf`, plus `*.png binary` and `*.pdf binary`, so line endings are LF in the repository and in every checkout whatever the machine's `core.autocrlf` setting; after adding it, run `git add --renormalize .` and commit the result in this task

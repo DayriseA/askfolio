@@ -39,7 +39,7 @@ Sources of truth, in order: `docs/02-architecture.md`, the owning document of th
 | R4 | Fly.io account, `flyctl` logged in, app and volume in `cdg` | flyctl login state, `.env.backlog` | 20 |
 | R5 | Owner workspace: `askfolio.yaml`, `profile/PROFILE.md`, 2-3 real repositories of different tiers, sample job offers | outside the repository, path in `.env.backlog` | 09 |
 | R6 | Production allowed origins | `.env.backlog` | 20 |
-| R7 | Local tools: Node 24, pnpm, git, Docker with compose, ripgrep, flyctl, optional gitleaks and trufflehog | the machine | 01 |
+| R7 | Local tools: Node 26, pnpm, git, Docker with compose, ripgrep, flyctl, optional gitleaks and trufflehog | the machine | 01 |
 
 ## Sequence
 

@@ -102,7 +102,7 @@ Counters live in `rate_counters` (fixed UTC hour and day windows) and are checke
 - **PDFs** (flow in `09-job-offer-analysis.md`):
   - Checks before parsing: `%PDF-` magic bytes, size ≤ `ASKFOLIO_PDF_MAX_BYTES` (5 MiB).
   - Parsing runs in a child process forked per upload (`child_process.fork`), with `--max-old-space-size=ASKFOLIO_PDF_MAX_MEMORY_MB` (default 128), killed with `SIGKILL` after `ASKFOLIO_PDF_TIMEOUT_MS` (default 10 000). Bytes are sent over IPC, never written to disk.
-  - The worker runs under the Node.js permission model (`--permission`, filesystem reads limited to the application directory, no child processes, no worker threads). The worker contains no network code; the permission model is not relied on for network isolation. Exact flag names must be checked against the Node 24 documentation at implementation time.
+  - The worker runs under the Node.js permission model (`--permission`, filesystem reads limited to the application directory, no child processes, no worker threads). The worker contains no network code; the permission model is not relied on for network isolation. Exact flag names must be checked against the Node 26 documentation at implementation time.
   - Library: `pdfjs-dist` (suggested in `09-job-offer-analysis.md` section 2), text extraction through `getTextContent` only, no rendering, no font loading. Minimum safe version 4.2.67 (CVE-2024-4367) with `isEvalSupported: false`; from 6.x the option no longer exists because the eval code path is gone. Encrypted PDFs are refused. More than `ASKFOLIO_PDF_MAX_PAGES` (20) pages is refused with `422 document_unreadable`; extracted text is truncated to `ASKFOLIO_PDF_MAX_CHARS` (30 000).
   - The buffer is dropped after extraction. Neither the file nor the text is stored or logged.
 - **Pasted offers**: capped at `ASKFOLIO_JOB_OFFER_MAX_CHARS` (30 000). Not stored.
@@ -168,7 +168,7 @@ Projects whose code must never be at risk use `summary-only`: their code never l
 
 ## 7. Container hardening on Fly
 
-- **Image**: multi-stage build on `node:24-bookworm-slim`; production dependencies only; `ripgrep` installed from the Debian package; no compilers, no git, no curl in the final stage. Application files owned by `root`, mode `0444` (directories `0555`).
+- **Image**: multi-stage build on `node:26-bookworm-slim`; production dependencies only; `ripgrep` installed from the Debian package; no compilers, no git, no curl in the final stage. Application files owned by `root`, mode `0444` (directories `0555`).
 - **User**: `USER node` (uid 1000). `ASKFOLIO_DATA_DIR` is the Fly volume mounted at `/data`; `/data/db` is owned by `node`. `snapshot apply` runs through `fly ssh console` (as root) and writes snapshot files owned by `root` with read-only modes, so the service can read but never modify them.
 - **Shell**: the service never spawns a shell (`spawn` without `shell`, ripgrep only). The slim image keeps `/bin/sh` because the owner's `fly ssh console -C "askfolio snapshot apply"` and `fly sftp` paths need it. No tool exposes it to the model.
 - **Memory**: 512 MB VM (D18). Node runs with `--max-old-space-size=384`; the PDF worker is capped at 128 MB; the global stream cap bounds concurrent work. An out-of-memory condition kills the VM, not the host.

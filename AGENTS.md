@@ -58,7 +58,7 @@ Dependency direction: `service`, `cli` and `widget` may depend on `shared`. `sha
 ## Tooling and conventions
 
 - **Package manager:** pnpm workspaces. Decision (this document): the pnpm version is pinned with the `packageManager` field of the root `package.json`.
-- **Runtime:** Node 24.
+- **Runtime:** Node 26.
 - **Language:** TypeScript with `strict` enabled in every package. No `any` without a comment explaining why.
 - **Tests:** Vitest. Automated tests never call a real LLM provider, the Decisions API or Turnstile: use the Vercel AI SDK mock model, a stubbed judge client and Turnstile test keys.
 - **Lint and format:** Biome, one configuration at the root.

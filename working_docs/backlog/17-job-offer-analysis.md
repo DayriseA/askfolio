@@ -56,6 +56,6 @@ pnpm lint && pnpm typecheck && pnpm test
 - S49: `ASKFOLIO_MAX_OUTPUT_TOKENS` (1500 per step) is likely too small for a full report (`docs/09` §9 expects 3k-6k output tokens). Default: phase C uses a named constant `JOB_OFFER_REPORT_MAX_OUTPUT_TOKENS = 4000` in `@askfolio/shared` and a "Decision (this document):" line in `docs/09` §4.3.
 - S20 default: add a nullable `job_offer_prompt_version` column in migration `002`, filled for `job_offer` rows, and update `docs/05` §8 in the same commit.
 - S25 default: refusal language = `fr` when phase A returned `language: "fr"`, else `en`; if phase A failed, use the stopword heuristic on the offer.
-- Node 24 permission-model flags (`--permission`, `--allow-fs-read`) must be checked against the installed Node documentation (`docs/06` §4.6); if `pdfjs-dist` cannot run under them, drop them and record why (`docs/09` §2 marks them optional).
+- Node 26 permission-model flags (`--permission`, `--allow-fs-read`) must be checked against the installed Node documentation (`docs/06` §4.6); if `pdfjs-dist` cannot run under them, drop them and record why (`docs/09` §2 marks them optional).
 - Fixtures: generate PDFs with a dev-only script; if an encrypted PDF cannot be produced with JavaScript dev dependencies, commit a small one made with `qpdf --encrypt` and document it in the fixtures `README.md`.
 ## Execution notes

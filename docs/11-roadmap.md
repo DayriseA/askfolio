@@ -87,7 +87,7 @@ State and operations:
 - [ ] `examples/portfolio-demo/`: static page embedding the widget with buttons that call `open({ scope, draft })`.
 - [ ] Example manifest `examples/askfolio.example.yaml`.
 - [ ] `deploy/fly.toml.example`: one shared-cpu-1x machine in Paris, 512 MB, one volume (1 to 3 GB), `auto_stop_machines = "suspend"`, a single machine.
-- [ ] Workspace tooling: pnpm workspaces, TypeScript strict, Node 24, Vitest, Biome (`AGENTS.md`). No CI in V1.
+- [ ] Workspace tooling: pnpm workspaces, TypeScript strict, Node 26, Vitest, Biome (`AGENTS.md`). No CI in V1.
 - [ ] Automated tests use the Vercel AI SDK mock model and never call a real provider.
 - [ ] One manual trial on Fly.io of suspend, resume and volume persistence before release.
 

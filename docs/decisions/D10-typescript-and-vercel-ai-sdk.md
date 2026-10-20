@@ -9,7 +9,7 @@ Research report 06 placed the project in the "library where you write your own t
 
 ## Decision
 
-Service, CLI, widget and shared types are written in TypeScript on Node 24. The agent runtime uses Vercel AI SDK 7. The provider object is always instantiated explicitly from configuration, as an `@ai-sdk/openai-compatible` provider instance (D2); a bare model id string is never passed to the SDK. The journal named the OpenRouter provider here; `docs/02-architecture.md` fixes the OpenAI-compatible provider as the default, and the OpenRouter-specific package is optional. The runtime uses the AI SDK 7 names `instructions`, `stopWhen` with `isStepCount`, and `providerOptions` (`docs/05-agent-runtime.md`). The judge-and-rewrite loop and the cost stop condition are written as application code.
+Service, CLI, widget and shared types are written in TypeScript on Node 26. The agent runtime uses Vercel AI SDK 7. The provider object is always instantiated explicitly from configuration, as an `@ai-sdk/openai-compatible` provider instance (D2); a bare model id string is never passed to the SDK. The journal named the OpenRouter provider here; `docs/02-architecture.md` fixes the OpenAI-compatible provider as the default, and the OpenRouter-specific package is optional. The runtime uses the AI SDK 7 names `instructions`, `stopWhen` with `isStepCount`, and `providerOptions` (`docs/05-agent-runtime.md`). The judge-and-rewrite loop and the cost stop condition are written as application code.
 
 ## Consequences
 
