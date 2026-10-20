@@ -1,6 +1,6 @@
 # D10 — TypeScript end to end, with the Vercel AI SDK
 
-- **Status:** accepted
+- **Status:** accepted (Node version amended by D19)
 - **Date:** 2026-10-20
 
 ## Context
