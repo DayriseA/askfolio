@@ -43,7 +43,15 @@ askfolio/
   docs/
     01-vision.md … 11-roadmap.md
     decisions/                   one short ADR per decision
+  working_docs/                  work material: plans, backlogs, notes (see below)
+    backlog/                     the sequential V1 implementation backlog
 ```
+
+## Specification versus work material
+
+- `docs/` is the persistent specification of the product. It is the contract, it lives as long as the project, and it changes only through the process described in "How to make a change".
+- `working_docs/` holds work material: implementation plans, task backlogs, execution notes, scratch documents for a feature or a campaign of tasks. It is temporary or semi-temporary: folders are archived or deleted once the work they describe is delivered. Nothing in `working_docs/` is a contract; when it disagrees with `docs/`, `docs/` wins and the work document is fixed.
+- Agents executing the V1 backlog start at `working_docs/backlog/README.md`, which explains how to pick a task, what to verify and how to record progress. Questions the specification does not answer are recorded in `working_docs/backlog/00-spec-feedback.md` with the default applied.
 
 Dependency direction: `service`, `cli` and `widget` may depend on `shared`. `shared` depends on none of them. `service` and `cli` never import each other; `widget` imports nothing from `service` or `cli`.
 
@@ -101,4 +109,4 @@ V1 is done when every item of the checklist in [`docs/11-roadmap.md`](docs/11-ro
 
 ## Where to ask
 
-Questions the documents do not answer go to the owner of the repository. Do not guess on a contract: if a detail is open and blocks you, stop and ask. If you must choose to make progress, mark the choice inline with "Decision (this document):" in the owning document so it can be reviewed.
+Questions the documents do not answer go to the owner of the repository. Do not guess on a contract: if a detail is open and blocks you, stop and ask. If you must choose to make progress, mark the choice inline with "Decision (this document):" in the owning document so it can be reviewed. During the V1 backlog, record such questions and the default you applied in `working_docs/backlog/00-spec-feedback.md`.

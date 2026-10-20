@@ -1,0 +1,80 @@
+# Askfolio V1 implementation backlog
+
+Sequential backlog that turns the specification in `docs/` into the V1 implementation defined by the checklist of `docs/11-roadmap.md`. It is written for autonomous AI coding agents executing one task per working session, mostly without a human present. Task 02 is the last task that needs a human by design.
+
+Sources of truth, in order: `docs/02-architecture.md`, the owning document of the area (`docs/02-architecture.md` §13), the decision records in `docs/decisions/`, `AGENTS.md`. This backlog never overrides them; when a task file and a document disagree, the document wins and the task file is fixed.
+
+`00-spec-feedback.md` lists every question the documentation leaves open, with the default each task applies when nobody answers.
+
+## How an agent uses this backlog
+
+1. Open this README. Pick the **first** row of the sequence table whose status is `todo` and whose dependencies are all `done`. If the first `todo` row has a dependency that is not `done`, stop: do not skip ahead.
+2. Set its status to `in-progress` in the table below and in the task file header.
+3. Read `AGENTS.md`, then every document listed under "Governing documents" of the task, then the items of `00-spec-feedback.md` the task cites (and their answers, if the human filled them).
+4. Do the work described under "Scope / In" and "Deliverables". Nothing from "Scope / Out".
+5. Run every command under "Verification", from the repository root. All must succeed and show what the task says. Then run the baseline: `pnpm lint && pnpm typecheck && pnpm test && pnpm build`.
+6. Fill "Execution notes" in the task file: what was done, decisions taken with the feedback item they apply (`S07 default applied`), deviations, verification output summary, follow-ups.
+7. Set the status to `done` in the task file and in the table.
+8. Commit everything (code, task file, this README) as one Conventional Commit, or a small series, ending the subject with the task id, for example `feat(service): add health endpoint and snapshot hot swap [task 11]`.
+9. Stop. One task per working session.
+
+## Working rules
+
+- Tasks are strictly sequential unless a task says otherwise. Never start a task whose dependencies are not `done`, and never work on two tasks at once.
+- Never change `docs/` except to fix a verified error or to record a "Decision (this document):" that a task explicitly asks for. If a contract changes (API, schema, SSE event, tool, configuration variable, snapshot layout, CLI command), update the owning document in the same commit; if `docs/02-architecture.md` changes or a decision is reversed, add a record in `docs/decisions/` (`D19`, `D20`, …) first, as `AGENTS.md` requires.
+- Never widen a task's scope. Extra work discovered on the way becomes a new task file (`NNa-<slug>.md`, inserted after the current task in the table, status `todo`), not part of the current commit.
+- If blocked (a failing external dependency, a contradiction with no default in `00-spec-feedback.md`, a secret finding in the owner's content, a missing resource from task 02): write the blocker in "Execution notes", set the status to `blocked` in both places, commit, and stop. Never guess on a contract.
+- `working_docs/` is temporary work material (plans, notes, this backlog); `docs/` is the persistent specification. Nothing in `working_docs/` is a contract.
+- Never commit secrets or local material: `.env`, `.env.backlog`, `deploy/fly.toml`, `data/`, `examples/portfolio-demo/assets/`, the owner's workspace. `git status --porcelain` is checked before every commit.
+- Automated tests never call a real LLM provider, the Decisions API or Cloudflare (`AGENTS.md`). Live calls happen only in the "Verification" commands that say so, with the resources of task 02.
+- Shell: commands are written for bash, run from the repository root, in the execution environment decided in task 02 (`00-spec-feedback.md` S01). Load local configuration with `set -a; . ./.env; . ./.env.backlog; set +a` when a command needs it.
+
+## External resources (provided in task 02)
+
+| Id | Resource | Lives in | First used by |
+|---|---|---|---|
+| R1 | LLM key for the OpenAI-compatible endpoint (`ASKFOLIO_LLM_*`) | `.env` | 09 |
+| R2 | OpenAI key for the Decisions API (`ASKFOLIO_JUDGE_API_KEY`) | `.env` | 15 |
+| R3 | Cloudflare Turnstile production site key and secret | `.env.backlog` | 20 |
+| R4 | Fly.io account, `flyctl` logged in, app and volume in `cdg` | flyctl login state, `.env.backlog` | 20 |
+| R5 | Owner workspace: `askfolio.yaml`, `profile/PROFILE.md`, 2-3 real repositories of different tiers, sample job offers | outside the repository, path in `.env.backlog` | 09 |
+| R6 | Production allowed origins | `.env.backlog` | 20 |
+| R7 | Local tools: Node 24, pnpm, git, Docker with compose, ripgrep, flyctl, optional gitleaks and trufflehog | the machine | 01 |
+
+## Sequence
+
+| Id | Title | Depends on | Human required | Size | Status |
+|---|---|---|---|---|---|
+| 01 | [Monorepo scaffolding](01-monorepo-scaffolding.md) | none | no | M | todo |
+| 02 | [Readiness and autonomy](02-readiness-and-autonomy.md) | 01 | yes | M | todo |
+| 03 | [Shared contracts and configuration schema](03-shared-contracts-and-config.md) | 02 | no | L | todo |
+| 04 | [Shared snapshot schemas and validator](04-shared-snapshot-schemas-and-validator.md) | 03 | no | M | todo |
+| 05 | [CLI foundation, init and project commands](05-cli-foundation-and-project-commands.md) | 04 | no | L | todo |
+| 06 | [CLI files stage: fetch and filter pipeline](06-cli-files-stage.md) | 05 | no | L | todo |
+| 07 | [CLI secret and personal-data scan](07-cli-secret-scan.md) | 06 | no | M | todo |
+| 08 | [CLI card generation](08-cli-card-generation.md) | 07 | no | L | todo |
+| 09 | [CLI build orchestration](09-cli-build-orchestration.md) | 08 | no | M | todo |
+| 10 | [CLI snapshot apply, list, rollback and push](10-cli-snapshot-apply-and-push.md) | 09 | no | L | todo |
+| 11 | [Service skeleton: HTTP, CORS, health, snapshot hot swap](11-service-skeleton.md) | 10 | no | L | todo |
+| 12 | [Service state: SQLite, sessions, Turnstile, quotas, budget](12-service-sessions-quotas-budget.md) | 11 | no | L | todo |
+| 13 | [Agent tools over the scope view](13-agent-tools-scope-view.md) | 11 | no | M | todo |
+| 14 | [Agent runtime: prompt, LLM client, tool loop](14-agent-runtime-loop.md) | 13 | no | M | todo |
+| 15 | [Validation layer: pre-check, judge, rewrite loop](15-validation-layer.md) | 14 | no | M | todo |
+| 16 | [Chat endpoint and SSE protocol](16-chat-endpoint-sse.md) | 12, 15 | no | L | todo |
+| 17 | [Job-offer analysis and PDF worker](17-job-offer-analysis.md) | 16 | no | L | todo |
+| 18 | [Widget core: element, session, chat stream](18-widget-core-chat.md) | 16 | no | L | todo |
+| 19 | [Widget job-offer view, accessibility, demo page](19-widget-job-offer-a11y-demo.md) | 17, 18 | no | M | todo |
+| 20 | [Docker image, compose, log export, Fly deployment](20-deploy-docker-fly.md) | 19 | no | L | todo |
+| 21 | [Eval command and built-in cases](21-eval-command.md) | 20 | no | M | todo |
+| 22 | [End-to-end local run and acceptance checklist](22-e2e-acceptance.md) | 21 | no | M | todo |
+
+Sizes: S fits easily in one session; M is one full session; L is one long session and the task file lists what may be split off as `NNa` if the session runs out.
+
+## Branching convention
+
+- One integration branch for the whole backlog: `backlog/v1`, created from `main` by task 01. Every task commits on it; nobody commits to `main` during the backlog.
+- One commit, or a small series of commits, per task, each ending with `[task NN]`. The status change in this README and the execution notes are part of the task's last commit.
+- No rebase or force-push on `backlog/v1`. A task that must be undone is reverted with `git revert`, and its status goes back to `todo`.
+- The human merges `backlog/v1` into `main` (fast-forward) after reviewing task 22's acceptance checklist, or at intermediate review points they choose (natural points: after 10, after 19).
+
+Rationale: `main` keeps the reviewed specification stable while the backlog runs; a single linear branch matches strictly sequential tasks and makes each task one reviewable, revertible unit; there is no CI in V1 (D8, `AGENTS.md`), so the branch history and the per-task verification are the review trail.

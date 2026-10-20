@@ -1,0 +1,60 @@
+# 07 — CLI secret and personal-data scan
+**Status:** todo
+**Depends on:** 06
+**Human required:** no
+**Size:** M
+## Goal
+A scan library in `packages/cli` checks a filtered file set, `PROFILE.md`, generated card text and `index.md` with the built-in rules and, depending on `scan.tools`, gitleaks and trufflehog; applies the `scan.allow` list; prints the report of `docs/04-snapshot-and-manifest.md` §5.4 without ever printing a secret; writes `.askfolio/reports/<target>.secrets.json`; and signals `secrets_found` (exit 5) on any unallowlisted finding.
+## Governing documents
+- `docs/04-snapshot-and-manifest.md` §5.1-5.4, §1.2 (`AllowEntry`), §7 (`PROFILE.md` is scanned)
+- `docs/07-maintainer-cli.md` §1.2 (exit 5), §1.3 (optional scanners on `PATH`), §4 (troubleshooting rows for `secrets_found`)
+- `docs/06-security-and-abuse.md` T9
+- `docs/02-architecture.md` §10, §11 (secrets scanned before anything leaves the owner's machine), principle 3
+- `00-spec-feedback.md` S33 (email rule and false positives), S51 (allowlist targets for cards and `index.md`)
+## Scope
+### In
+- Built-in rules exactly as the table of §5.3, ids `builtin:<id>`, as JavaScript `RegExp` applied line by line:
+  - secrets: `private-key`, `aws-access-key-id`, `github-token`, `openai-key`, `anthropic-key`, `openrouter-key`, `stripe-live-key`, `google-api-key`, `slack-token`, `jwt`, `generic-secret-assignment` (case-insensitive);
+  - personal data: `email` (not in `owner.emails`, not under `example.com`, `example.org`, `example.net`, `*.example`, `*.test`, `localhost`, `users.noreply.github.com`), `phone` (international and French forms), `iban` (only when the ISO 13616 mod-97 check passes), `postal-address` (Markdown and text files only);
+  - `injection-phrase`: warning only, prose files and cards, never fails.
+- Finding `{ target, path, line, rule, fingerprint }`; fingerprint = first 16 hex chars of SHA-256 of the matched text; preview = first 4 characters then `…`; the matched text itself is never printed or stored.
+- External scanners by `ToolMode`: `auto` (run if on `PATH`, skip silently otherwise), `required` (missing binary is an error), `off`.
+  - gitleaks: exact command of §5.2; temporary `gitleaks.toml` containing only the two lines `[extend]` and `useDefault = true`; empty ignore file; `--ignore-gitleaks-allow`; exit 0 clean, 99 findings, anything else a scanner error; rule id → `gitleaks:<RuleID>`.
+  - trufflehog: `trufflehog filesystem <workdir> --results=verified --json --no-update --fail`; exit 0 clean, 183 findings, anything else an error; detector → `trufflehog:<Detector>`.
+  - Fingerprints of external findings are computed like built-in ones: gitleaks runs with `--redact`, so the matched span is re-read from the file at the reported line and columns; for trufflehog the reported raw value is hashed in memory and discarded.
+- Allowlist: an entry matches on `target`, exact POSIX `path`, `rule`, and `fingerprint` (or `*` for every match of that rule in that path); entries that match nothing are reported as warnings.
+- Report: stdout block shaped exactly like §5.4 (header with target and count, one aligned line per finding, the suggested `scan.allow` entry); JSON file `.askfolio/reports/<target>.secrets.json` per target.
+- API: `scanTarget({ target, root, files, kind: "project" | "profile" | "card" | "index" }, config) → { findings, warnings }`, plus `scanText()` for card JSON validation (task 08).
+### Out (explicitly deferred to which task)
+- Calling the scan from `build` before card generation and after it (cards, index): 09.
+- Card-specific content validation (no code, URLs, numbers): 08.
+## Deliverables
+- `packages/cli/src/scan/{rules,builtin,gitleaks,trufflehog,allowlist,report,index}.ts`
+- `packages/cli/test/scan/*.test.ts` with positive and negative fixtures per rule
+## Acceptance criteria
+1. Each built-in rule has at least one positive and one negative fixture; the AWS example key `AKIAIOSFODNN7EXAMPLE` is found; an IBAN failing mod-97 is not; `jane@example.com`, `x@users.noreply.github.com` and an `owner.emails` address are not findings.
+2. `injection-phrase` matches produce warnings and never fail the scan.
+3. No output (stdout, stderr, report JSON) contains a full secret: a test scans all outputs of a run over fixtures for every fixture secret string.
+4. An allow entry with the exact fingerprint suppresses exactly that finding; `fingerprint: "*"` suppresses every match of that rule in that path; an entry that matches nothing is reported as a warning.
+5. With fake `gitleaks`/`trufflehog` executables (test doubles placed first on `PATH`, or an injected runner), exit codes 0/99/other and 0/183/other map to clean, findings, scanner error; `required` with a missing binary fails; `auto` with a missing binary skips silently.
+6. A repository-local `.gitleaks.toml`, `.gitleaksignore` or `gitleaks:allow` comment in the scanned tree cannot silence a finding (the command line built by the module contains `--config`, `--gitleaks-ignore-path` and `--ignore-gitleaks-allow`; asserted on the argument array).
+7. The stdout report for two findings matches the layout of the example in §5.4 (golden test with fixed input).
+8. The same secret found by gitleaks (redacted output) and by a built-in rule yields the same fingerprint, so one allow entry format works for both.
+9. Unparseable scanner output or an unexpected exit code is a scanner error, never a clean result.
+10. Every target kind is covered: a finding in `PROFILE.md` is reported with target `profile` and a workspace-relative path; a finding in a summary-only project's files fails like any other tier.
+## Verification
+```bash
+pnpm --filter @askfolio/cli test -- scan
+which gitleaks trufflehog || echo "external scanners absent: auto mode skips them"
+pnpm lint && pnpm typecheck && pnpm test && pnpm build
+```
+## Notes for the implementer
+- The built-in `email` pattern is "RFC-like" in the spec; default (S33): `[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}` with the domain exceptions of §5.3. Expect findings in real repositories (authors in `package.json`, `LICENSE`); that is the owner's allowlist work, not a reason to weaken the rule.
+- Run external scanners on the work directory of the filtered set only, never on the original repository or the cache.
+- trufflehog verification calls third-party APIs with candidate secrets: that is documented behaviour (`docs/04` §5.2); keep `--no-update`.
+- Spawn without a shell; capture stdout to a temp file for gitleaks (`--report-path`) and parse JSON lines for trufflehog.
+- Order inside `scanTarget`: built-in rules, then gitleaks, then trufflehog; deduplicate findings with the same `(path, line, fingerprint)`, keeping every rule id in the report.
+- Allow entries apply identically to built-in and external findings; `target` is a project id or `profile`; a generated card is scanned under its project id with path `CARD.md`, and `index.md` findings cannot be allowlisted (S51 default: fix the card or title that produced the line).
+- Line numbers are 1-based; read files as UTF-8 text line by line (the filtered set is text by construction).
+- Exit code 5 is produced by the `build` command in task 09; this module returns structured results.
+## Execution notes

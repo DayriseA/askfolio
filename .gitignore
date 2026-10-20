@@ -6,3 +6,8 @@ dist/
 *.log
 .DS_Store
 Thumbs.db
+
+# Local state and work material that never gets committed
+data/
+.env.backlog
+examples/portfolio-demo/assets/
