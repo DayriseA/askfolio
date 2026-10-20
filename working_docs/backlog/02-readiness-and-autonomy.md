@@ -1,5 +1,5 @@
 # 02 — Readiness and autonomy
-**Status:** todo
+**Status:** blocked
 **Depends on:** 01
 **Human required:** yes. Only the owner can create accounts, keys, the Fly app, and provide personal content; only the owner can answer the blocking questions of `00-spec-feedback.md`. This is the last task that needs a human by design.
 **Size:** M
@@ -42,8 +42,8 @@ The checklist also states: `.env` and `.env.backlog` are gitignored by the exist
 ## Acceptance criteria
 1. `checklist.md` covers R1-R7 with the columns above and the never-commit list.
 2. `node working_docs/backlog/readiness/check.mjs` exits 0 and prints `PASS` for every check below (SKIP allowed only for gitleaks and trufflehog):
-   - tools: `node --version` is 24.x; `pnpm --version` equals `packageManager`; `git --version` ≥ 2.30; `docker compose version`; `rg --version`; `fly version`.
-   - R1: `POST {ASKFOLIO_LLM_BASE_URL}/chat/completions` with `ASKFOLIO_LLM_MODEL`, `max_tokens: 16`, one trivial tool definition, and, when the host is `openrouter.ai`, the body fields of `ASKFOLIO_LLM_PROVIDER_OPTIONS` or, when unset, the default `{"provider":{"data_collection":"deny","zdr":true,"require_parameters":true}}` (S37); HTTP 200 with a `choices` array. Repeat with `ASKFOLIO_CARD_MODEL` when set.
+   - tools: `node --version` is 26.x (D19); `pnpm --version` equals `packageManager`; `git --version` ≥ 2.30; `docker compose version`; `rg --version`; `fly version`.
+   - R1: `POST {ASKFOLIO_LLM_BASE_URL}/chat/completions` with `ASKFOLIO_LLM_MODEL`, `max_tokens: 16`, one trivial tool definition, and the body fields of `ASKFOLIO_LLM_PROVIDER_OPTIONS` (merged for any host, `docs/05` §2.2, `docs/10` §1) or, when unset and the host is `openrouter.ai`, the default `{"provider":{"data_collection":"deny","zdr":true,"require_parameters":true}}` (S37); HTTP 200 with a `choices` array. Repeat with `ASKFOLIO_CARD_MODEL` when set.
    - R2: `POST https://api.openai.com/v1/decisions` (or `ASKFOLIO_JUDGE_BASE_URL`) with the body shape of `docs/05` §5.3 and a one-line rubric; HTTP 200 and `answers[0].type === "predicate"` with a numeric `probability`.
    - R3: Siteverify with the test secret and token `XXXX.DUMMY.TOKEN.XXXX` returns `success: true`; Siteverify with `BACKLOG_PROD_TURNSTILE_SECRET` and the dummy token returns `success: false` **without** `invalid-input-secret` in `error-codes` (proves the secret is valid).
    - R4: `fly auth whoami --json` succeeds; `fly status -a $BACKLOG_FLY_APP` succeeds; `fly volumes list -a $BACKLOG_FLY_APP --json` lists one volume in `cdg` of 1 to 3 GB.
@@ -66,3 +66,12 @@ grep -n "Blocks autonomy: yes" -A6 working_docs/backlog/00-spec-feedback.md | gr
 - If R1 fails with "no endpoints found" on OpenRouter, the default privacy routing excludes every host for the model. S37 answer, in this order: (1) set `ASKFOLIO_LLM_PROVIDER_OPTIONS={"provider":{"data_collection":"deny","require_parameters":true}}` in `.env` (drop `zdr`, keep `data_collection: deny`) and rerun the check; (2) only if it still fails, the human changes `ASKFOLIO_LLM_MODEL`. Never drop `data_collection: deny`. Record which step was needed.
 - Variables prefixed `BACKLOG_` are backlog tooling only, not product configuration; they must never be read by product code.
 ## Execution notes
+### Part 1 (2026-10-20, branch `backlog/02-readiness-and-autonomy`)
+- Wrote `readiness/checklist.md` (S01 first, R1-R7 with Git Bash and WSL2 steps, `.env` / `.env.backlog` templates, troubleshooting) and `readiness/check.mjs` (Node 26, zero dependencies, masked output, optional check groups).
+- Task file fixes, docs win: acceptance criterion 2 now requires Node 26.x (D19) instead of 24.x; `ASKFOLIO_LLM_PROVIDER_OPTIONS` is merged for any host and only its default depends on `openrouter.ai` (`docs/05` §2.2, `docs/10` §1).
+- Checks added beyond the minimum, all stricter: S04 values and LF/no-BOM in `.env`; `data_collection: deny` kept on OpenRouter (S37); production Turnstile keys must not be test keys; one live volume named `askfolio_data`; job-offer size limits; R5 sources must be https, ssh or local git work trees (`rev-parse --show-toplevel`); none of `.env`, `.env.backlog`, `deploy/fly.toml` tracked.
+- Independent review found 7 defects (redaction after truncation, local source inside a parent repository, `..owner` path test, R1 error replies accepted, `git://` sources, WSL2 clone order, Git Bash ssh agent); all fixed and covered by fake-root tests.
+- Run without `.env`: 11 PASS, 17 FAIL (missing `.env`, `.env.backlog`, ripgrep), 2 SKIP (gitleaks, trufflehog); exit 1 as expected.
+- Branching convention changed at the owner's request: one branch per task from `dev`, merged into `dev` with `--no-ff` after validation (README). Task 01 was committed on `dev`; `backlog/v1` never existed.
+- Follow-up for task 10: `.env.backlog` holds `ASKFOLIO_PUBLIC_URL`; check that `push --target local:` does not fail when the Fly app is not deployed yet.
+- Blocked: waiting for the human to complete `readiness/checklist.md` and answer S01 in `00-spec-feedback.md`.

@@ -1,0 +1,1236 @@
+#!/usr/bin/env node
+// Readiness check of backlog task 02 (working_docs/backlog/02-readiness-and-autonomy.md).
+//
+// Verifies that every external resource R1-R7 of working_docs/backlog/README.md is present and
+// works, with minimal live calls (fractions of a cent). Zero dependencies, Node 26, global fetch.
+// Reads `.env` and `.env.backlog` at the repository root itself (resolved from this file, not
+// from the current directory). Prints one PASS/FAIL/SKIP line per check, never a secret value
+// (at most its first 4 characters, then "…"), and exits 1 when any check fails.
+//
+// Usage: node working_docs/backlog/readiness/check.mjs [group ...]
+// Groups: tools, env, R1, R2, R3, R4, R5, R6, hygiene. No argument runs every group.
+// Live paid calls happen only in R1 (LLM endpoint) and R2 (Decisions API).
+
+import { spawnSync } from "node:child_process";
+import { accessSync, constants, readFileSync, realpathSync, statSync } from "node:fs";
+import { delimiter, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
+const IS_WINDOWS = process.platform === "win32";
+
+const REQUIRED_NODE_MAJOR = 26; // D19
+const MIN_GIT = [2, 30]; // docs/07 section 1.3
+const RECOMMENDED_GIT = [2, 40]; // S07
+const LLM_TIMEOUT_MS = 45_000; // docs/10 ASKFOLIO_LLM_TIMEOUT_MS default
+const JUDGE_TIMEOUT_MS = 20_000;
+const SITEVERIFY_TIMEOUT_MS = 10_000;
+const COMMAND_TIMEOUT_MS = 60_000;
+
+// docs/10 section 1 and 2.3 defaults.
+const DEFAULT_LLM_BASE_URL = "https://openrouter.ai/api/v1";
+const DEFAULT_LLM_MODEL = "deepseek/deepseek-v4.1-flash-1017";
+const DEFAULT_OPENROUTER_PROVIDER_OPTIONS = {
+  provider: { data_collection: "deny", zdr: true, require_parameters: true },
+};
+const DEFAULT_JUDGE_BASE_URL = "https://api.openai.com/v1";
+const DEFAULT_JUDGE_MODEL = "gpt-6-luna";
+
+// docs/03 section 4.3 and docs/06 section 4.3.
+const SITEVERIFY_URL = "https://challenges.cloudflare.com/turnstile/v0/siteverify";
+const TEST_SITE_KEY = "1x00000000000000000000AA";
+const TEST_SECRET = "1x0000000000000000000000000000000AA";
+const DUMMY_TOKEN = "XXXX.DUMMY.TOKEN.XXXX";
+const TURNSTILE_TEST_KEY = /^[123]x0+[A-Z]{2}$/; // every documented always-pass/fail test key
+
+// docs/10 section 2.6.
+const JOB_OFFER_MIN_CHARS = 200;
+const JOB_OFFER_MAX_CHARS = 30_000;
+const PDF_MAX_BYTES = 5 * 1024 * 1024;
+const PDF_MAX_PAGES = 20;
+
+const FLY_VOLUME_NAME = "askfolio_data"; // deploy/fly.toml.example [[mounts]] source
+const FLY_REGION = "cdg";
+
+const GROUPS = ["tools", "env", "R1", "R2", "R3", "R4", "R5", "R6", "hygiene"];
+
+// ---------------------------------------------------------------------------------------------
+// Output
+
+const counts = { PASS: 0, FAIL: 0, SKIP: 0 };
+const secrets = new Set();
+
+function mask(value) {
+  if (typeof value !== "string" || value.length === 0) return "(empty)";
+  return value.length >= 12 ? `${value.slice(0, 4)}…` : "…";
+}
+
+// Owner content (workspace paths, project sources) that must never be printed, with its label.
+const privateStrings = new Map();
+const MAX_REASON_CHARS = 400;
+
+function hidePrivate(value, label) {
+  if (typeof value !== "string" || value.length < 3) return;
+  // git and Node print Windows paths with either separator.
+  for (const variant of new Set([value, value.replace(/\\/g, "/"), value.replace(/\//g, "\\")])) {
+    privateStrings.set(variant, label);
+  }
+}
+
+/** Redacts the full text. Callers truncate only after this (see report). */
+function redact(text) {
+  let out = String(text);
+  // Longest first, so a path is replaced before a shorter prefix of it.
+  const entries = [...privateStrings].sort((a, b) => b[0].length - a[0].length);
+  for (const [value, label] of entries) out = out.split(value).join(label);
+  for (const secret of secrets) out = out.split(secret).join(mask(secret));
+  return out;
+}
+
+function oneLine(text) {
+  return String(text ?? "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function truncate(text, max = MAX_REASON_CHARS) {
+  return text.length > max ? `${text.slice(0, max)}…` : text;
+}
+
+function report(status, name, reason) {
+  counts[status] += 1;
+  console.log(`${status.padEnd(4)}  ${name.padEnd(28)} ${truncate(oneLine(redact(reason)))}`);
+}
+
+const pass = (name, reason) => report("PASS", name, reason);
+const fail = (name, reason) => report("FAIL", name, reason);
+const skip = (name, reason) => report("SKIP", name, reason);
+
+// ---------------------------------------------------------------------------------------------
+// External commands, without a POSIX shell. On Windows, `.cmd`/`.bat` shims (pnpm installed with
+// npm) cannot be spawned directly, so they go through cmd.exe with vetted constant arguments.
+
+function findExecutable(name) {
+  const pathValue = process.env.PATH ?? process.env.Path ?? "";
+  const dirs = pathValue.split(delimiter).filter(Boolean);
+  const exts = IS_WINDOWS
+    ? (process.env.PATHEXT ?? ".COM;.EXE;.BAT;.CMD").split(";").filter(Boolean)
+    : [""];
+  for (const rawDir of dirs) {
+    const dir = rawDir.replace(/^"(.*)"$/, "$1");
+    for (const ext of exts) {
+      const candidate = join(dir, name + ext);
+      try {
+        if (!statSync(candidate).isFile()) continue;
+        if (!IS_WINDOWS) accessSync(candidate, constants.X_OK);
+        return candidate;
+      } catch {
+        // not here, keep looking
+      }
+    }
+  }
+  return null;
+}
+
+function run(command, args, { timeoutMs = COMMAND_TIMEOUT_MS, cwd = ROOT } = {}) {
+  const executable = findExecutable(command);
+  if (!executable) {
+    return {
+      ok: false,
+      notFound: true,
+      code: null,
+      stdout: "",
+      stderr: "",
+      reason: `"${command}" not found on PATH`,
+    };
+  }
+  let file = executable;
+  let argv = args;
+  const options = {
+    cwd,
+    encoding: "utf8",
+    timeout: timeoutMs,
+    windowsHide: true,
+    stdio: ["ignore", "pipe", "pipe"],
+    maxBuffer: 16 * 1024 * 1024,
+    env: { ...process.env, GIT_TERMINAL_PROMPT: "0" },
+  };
+  if (IS_WINDOWS && /\.(cmd|bat)$/i.test(executable)) {
+    if (!args.every((arg) => /^[\w.:=/@+-]+$/.test(arg))) {
+      return {
+        ok: false,
+        code: null,
+        stdout: "",
+        stderr: "",
+        reason: "unsafe argument for a .cmd shim",
+      };
+    }
+    file = process.env.ComSpec || "cmd.exe";
+    argv = ["/d", "/s", "/c", `""${executable}" ${args.join(" ")}"`];
+    options.windowsVerbatimArguments = true;
+  }
+  const result = spawnSync(file, argv, options);
+  if (result.error) {
+    const reason =
+      result.error.code === "ETIMEDOUT"
+        ? `timed out after ${timeoutMs / 1000} s`
+        : `could not run ${command}: ${result.error.message}`;
+    return {
+      ok: false,
+      code: null,
+      stdout: result.stdout ?? "",
+      stderr: result.stderr ?? "",
+      reason,
+    };
+  }
+  const stdout = result.stdout ?? "";
+  const stderr = result.stderr ?? "";
+  return {
+    ok: result.status === 0,
+    code: result.status,
+    stdout,
+    stderr,
+    reason: result.status === 0 ? "" : `exit ${result.status}: ${oneLine(stderr || stdout)}`,
+  };
+}
+
+function parseVersion(text) {
+  const match = /(\d+)\.(\d+)(?:\.(\d+))?/.exec(text);
+  return match ? [Number(match[1]), Number(match[2]), Number(match[3] ?? 0)] : null;
+}
+
+function versionAtLeast(version, minimum) {
+  for (let i = 0; i < minimum.length; i += 1) {
+    if ((version[i] ?? 0) !== minimum[i]) return (version[i] ?? 0) > minimum[i];
+  }
+  return true;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Network
+
+async function postJson(url, { headers = {}, body, timeoutMs, form = false }) {
+  try {
+    const response = await fetch(url, {
+      method: "POST",
+      headers: {
+        ...headers,
+        "content-type": form ? "application/x-www-form-urlencoded" : "application/json",
+      },
+      body: form ? new URLSearchParams(body).toString() : JSON.stringify(body),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    const text = await response.text();
+    let json = null;
+    try {
+      json = JSON.parse(text);
+    } catch {
+      json = null;
+    }
+    return { ok: true, status: response.status, json, text };
+  } catch (error) {
+    const reason =
+      error?.name === "TimeoutError" || error?.name === "AbortError"
+        ? `timeout after ${timeoutMs / 1000} s`
+        : `network error: ${networkCause(error)}`;
+    return { ok: false, reason };
+  }
+}
+
+function networkCause(error) {
+  const cause = error?.cause;
+  return (
+    cause?.code ?? cause?.errors?.[0]?.code ?? cause?.message ?? error?.message ?? String(error)
+  );
+}
+
+function apiError(result) {
+  const message = result.json?.error?.message ?? result.json?.message ?? result.text ?? "";
+  return `HTTP ${result.status}: ${oneLine(message) || "(empty body)"}`;
+}
+
+function trimSlash(url) {
+  return url.replace(/\/+$/, "");
+}
+
+// ---------------------------------------------------------------------------------------------
+// .env parsing. The files are also sourced by bash (`set -a; . ./.env; set +a`) and read by
+// docker compose, so values that bash would alter must be quoted; such lines are reported.
+
+function loadEnvFile(fileName) {
+  const path = join(ROOT, fileName);
+  let raw;
+  try {
+    raw = readFileSync(path, "utf8");
+  } catch (error) {
+    return {
+      fileName,
+      exists: false,
+      error: error.code ?? error.message,
+      vars: new Map(),
+      problems: [],
+    };
+  }
+  const vars = new Map();
+  const problems = [];
+  if (raw.charCodeAt(0) === 0xfeff) {
+    problems.push("starts with a UTF-8 BOM (save as UTF-8 without BOM)");
+    raw = raw.slice(1);
+  }
+  if (raw.includes("\r"))
+    problems.push("has CRLF line endings (save with LF: bash would keep a \\r in values)");
+  const lines = raw.split(/\r?\n/);
+  lines.forEach((rawLine, index) => {
+    const lineNo = index + 1;
+    const line = rawLine.replace(/\r$/, "");
+    if (/^\s*(#|$)/.test(line)) return;
+    const match = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)=(.*)$/.exec(line);
+    if (!match) {
+      problems.push(`line ${lineNo}: not KEY=VALUE`);
+      return;
+    }
+    const [, key, rest] = match;
+    let value;
+    if (rest.startsWith("'")) {
+      const end = rest.indexOf("'", 1);
+      if (end === -1) {
+        problems.push(`line ${lineNo} (${key}): unterminated single quote`);
+        return;
+      }
+      value = rest.slice(1, end);
+      if (!/^\s*(#.*)?$/.test(rest.slice(end + 1)))
+        problems.push(`line ${lineNo} (${key}): text after the closing quote`);
+    } else if (rest.startsWith('"')) {
+      let end = 1;
+      let out = "";
+      while (end < rest.length && rest[end] !== '"') {
+        if (rest[end] === "\\" && end + 1 < rest.length) {
+          out += rest[end + 1];
+          end += 2;
+        } else {
+          if (rest[end] === "$" || rest[end] === "`") {
+            problems.push(
+              `line ${lineNo} (${key}): "$" or backtick inside double quotes; use single quotes`,
+            );
+          }
+          out += rest[end];
+          end += 1;
+        }
+      }
+      if (end >= rest.length) {
+        problems.push(`line ${lineNo} (${key}): unterminated double quote`);
+        return;
+      }
+      value = out;
+      if (!/^\s*(#.*)?$/.test(rest.slice(end + 1)))
+        problems.push(`line ${lineNo} (${key}): text after the closing quote`);
+    } else {
+      value = rest.replace(/\s+#.*$/, "").trim();
+      if (/[\s"'`$\\;&|<>()]/.test(value) || value.startsWith("~")) {
+        problems.push(
+          `line ${lineNo} (${key}): unquoted value with spaces or shell characters; wrap it in single quotes`,
+        );
+      }
+    }
+    if (vars.has(key)) problems.push(`line ${lineNo} (${key}): defined twice (the last one wins)`);
+    vars.set(key, value);
+  });
+  return { fileName, exists: true, vars, problems };
+}
+
+const env = { ".env": null, ".env.backlog": null };
+
+function isSecretName(key) {
+  return /(_KEY|_SECRET|_TOKEN|_PASSWORD)$/.test(key);
+}
+
+/** Returns the value of `key` in `fileName`, or null when missing, empty or a placeholder. */
+function get(fileName, key) {
+  const value = env[fileName]?.vars.get(key);
+  if (value === undefined || value === "" || /replace-me/i.test(value)) return null;
+  return value;
+}
+
+function missing(fileName, key) {
+  const file = env[fileName];
+  if (!file?.exists) return `${fileName} is missing (copy the template from checklist.md)`;
+  const value = file.vars.get(key);
+  if (value === undefined) return `${key} is not set in ${fileName}`;
+  if (value === "") return `${key} is empty in ${fileName}`;
+  return `${key} in ${fileName} is still the "replace-me" placeholder`;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Groups
+
+function checkTools() {
+  const node = run("node", ["--version"]);
+  if (!node.ok) fail("tools/node", node.reason);
+  else {
+    const version = node.stdout.trim();
+    const major = parseVersion(version)?.[0];
+    if (major === REQUIRED_NODE_MAJOR) pass("tools/node", `node --version is ${version}`);
+    else
+      fail(
+        "tools/node",
+        `node --version is ${version}; Node ${REQUIRED_NODE_MAJOR}.x is required (D19)`,
+      );
+  }
+
+  let expectedPnpm = null;
+  try {
+    const manifest = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
+    const match = /^pnpm@([^+]+)/.exec(manifest.packageManager ?? "");
+    expectedPnpm = match ? match[1] : null;
+  } catch {
+    expectedPnpm = null;
+  }
+  const pnpm = run("pnpm", ["--version"]);
+  if (!expectedPnpm)
+    fail("tools/pnpm", 'root package.json has no "packageManager": "pnpm@<version>"');
+  else if (!pnpm.ok) fail("tools/pnpm", pnpm.reason);
+  else if (pnpm.stdout.trim() === expectedPnpm)
+    pass("tools/pnpm", `pnpm --version is ${expectedPnpm} (packageManager)`);
+  else
+    fail(
+      "tools/pnpm",
+      `pnpm --version is ${pnpm.stdout.trim()}; packageManager pins ${expectedPnpm}`,
+    );
+
+  const git = run("git", ["--version"]);
+  if (!git.ok) fail("tools/git", git.reason);
+  else {
+    const version = parseVersion(git.stdout);
+    const text = git.stdout.trim();
+    if (!version) fail("tools/git", `cannot read a version from "${oneLine(text)}"`);
+    else if (!versionAtLeast(version, MIN_GIT))
+      fail("tools/git", `${text}; git ${MIN_GIT.join(".")} or later is required`);
+    else if (!versionAtLeast(version, RECOMMENDED_GIT))
+      pass("tools/git", `${text} (2.40 or later recommended, S07)`);
+    else pass("tools/git", text);
+  }
+
+  const compose = run("docker", ["compose", "version"]);
+  if (!compose.ok) fail("tools/docker-compose", compose.reason || "docker compose version failed");
+  else {
+    const version = parseVersion(compose.stdout);
+    if (version && version[0] >= 2) pass("tools/docker-compose", oneLine(compose.stdout));
+    else
+      fail(
+        "tools/docker-compose",
+        `compose v2 or later required, got "${oneLine(compose.stdout)}"`,
+      );
+  }
+
+  const rg = run("rg", ["--version"]);
+  if (rg.ok) pass("tools/ripgrep", oneLine(rg.stdout.split("\n")[0]));
+  else fail("tools/ripgrep", rg.reason);
+
+  const fly = flyCommand();
+  if (!fly) fail("tools/flyctl", 'neither "fly" nor "flyctl" found on PATH');
+  else {
+    const version = run(fly, ["version"]);
+    if (version.ok) pass("tools/flyctl", oneLine(version.stdout.split("\n")[0]));
+    else fail("tools/flyctl", version.reason);
+  }
+
+  const gitleaks = run("gitleaks", ["version"]);
+  if (gitleaks.notFound) skip("tools/gitleaks", "optional, not on PATH");
+  else if (gitleaks.ok) pass("tools/gitleaks", oneLine(gitleaks.stdout || gitleaks.stderr));
+  else fail("tools/gitleaks", `installed but not working: ${gitleaks.reason}`);
+
+  const trufflehog = run("trufflehog", ["--version"]);
+  if (trufflehog.notFound) skip("tools/trufflehog", "optional, not on PATH");
+  else if (trufflehog.ok) pass("tools/trufflehog", oneLine(trufflehog.stdout || trufflehog.stderr));
+  else fail("tools/trufflehog", `installed but not working: ${trufflehog.reason}`);
+}
+
+function flyCommand() {
+  if (findExecutable("fly")) return "fly";
+  if (findExecutable("flyctl")) return "flyctl";
+  return null;
+}
+
+function checkEnvFiles() {
+  for (const fileName of Object.keys(env)) {
+    const file = env[fileName];
+    const name = `env/${fileName}`;
+    if (!file.exists) {
+      fail(
+        name,
+        `missing at the repository root (${file.error}); copy the template from checklist.md`,
+      );
+      continue;
+    }
+    const problems = [...file.problems];
+    if (fileName === ".env") {
+      const stray = [...file.vars.keys()].filter((key) => key.startsWith("BACKLOG_"));
+      if (stray.length > 0)
+        problems.push(`BACKLOG_* variables belong in .env.backlog: ${stray.join(", ")}`);
+    }
+    if (problems.length > 0) fail(name, `${file.vars.size} variables; ${problems.join("; ")}`);
+    else pass(name, `${file.vars.size} variables, parses cleanly (LF, bash-safe)`);
+  }
+
+  // S04: development values and raised session limits for eval runs.
+  const environment = get(".env", "ASKFOLIO_ENV");
+  if (environment === "development") pass("env/ASKFOLIO_ENV", "development (S04)");
+  else
+    fail(
+      "env/ASKFOLIO_ENV",
+      environment === null
+        ? missing(".env", "ASKFOLIO_ENV")
+        : `is "${environment}"; must be development (S04)`,
+    );
+
+  const budget = get(".env", "ASKFOLIO_DAILY_BUDGET_USD");
+  if (budget !== null && Number(budget) === 2)
+    pass("env/daily-budget", `ASKFOLIO_DAILY_BUDGET_USD=${budget} (S04)`);
+  else
+    fail(
+      "env/daily-budget",
+      budget === null
+        ? missing(".env", "ASKFOLIO_DAILY_BUDGET_USD")
+        : `ASKFOLIO_DAILY_BUDGET_USD is ${budget}; must be 2.00 (S04)`,
+    );
+
+  const sessions = get(".env", "ASKFOLIO_RATE_SESSIONS_PER_IP_PER_HOUR");
+  if (sessions !== null && /^\d+$/.test(sessions) && Number(sessions) >= 200) {
+    pass("env/session-rate", `ASKFOLIO_RATE_SESSIONS_PER_IP_PER_HOUR=${sessions} (S04, eval)`);
+  } else {
+    fail(
+      "env/session-rate",
+      sessions === null
+        ? missing(".env", "ASKFOLIO_RATE_SESSIONS_PER_IP_PER_HOUR")
+        : `ASKFOLIO_RATE_SESSIONS_PER_IP_PER_HOUR is ${sessions}; must be an integer of at least 200 (S04)`,
+    );
+  }
+}
+
+/** docs/05 section 2.2 and docs/10: options merged into every body; default depends on the host. */
+function llmProviderOptions(host) {
+  const raw = env[".env"]?.vars.get("ASKFOLIO_LLM_PROVIDER_OPTIONS");
+  if (raw === undefined || raw === "") {
+    return host === "openrouter.ai"
+      ? { options: DEFAULT_OPENROUTER_PROVIDER_OPTIONS, source: "OpenRouter default" }
+      : { options: {}, source: "none (non-OpenRouter host)" };
+  }
+  if (Buffer.byteLength(raw, "utf8") > 4096)
+    return { error: "ASKFOLIO_LLM_PROVIDER_OPTIONS exceeds 4 KiB (docs/10 section 6)" };
+  let parsed;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return { error: "ASKFOLIO_LLM_PROVIDER_OPTIONS is not valid JSON (single-quote it in .env)" };
+  }
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return { error: "ASKFOLIO_LLM_PROVIDER_OPTIONS must be a JSON object (docs/10 section 6)" };
+  }
+  if (host === "openrouter.ai" && parsed.provider?.data_collection !== "deny") {
+    return {
+      error: 'ASKFOLIO_LLM_PROVIDER_OPTIONS must keep "provider":{"data_collection":"deny"} (S37)',
+    };
+  }
+  return { options: parsed, source: "ASKFOLIO_LLM_PROVIDER_OPTIONS" };
+}
+
+async function checkLlm() {
+  const apiKey = get(".env", "ASKFOLIO_LLM_API_KEY");
+  if (!apiKey) {
+    fail("R1/llm-model", missing(".env", "ASKFOLIO_LLM_API_KEY"));
+    return;
+  }
+  const baseUrl = trimSlash(get(".env", "ASKFOLIO_LLM_BASE_URL") ?? DEFAULT_LLM_BASE_URL);
+  let host;
+  try {
+    host = new URL(baseUrl).hostname;
+  } catch {
+    fail("R1/llm-model", "ASKFOLIO_LLM_BASE_URL is not a valid URL");
+    return;
+  }
+  const providerOptions = llmProviderOptions(host);
+  if (providerOptions.error) {
+    fail("R1/llm-model", providerOptions.error);
+    return;
+  }
+  const model = get(".env", "ASKFOLIO_LLM_MODEL") ?? DEFAULT_LLM_MODEL;
+  const cardModel = get(".env", "ASKFOLIO_CARD_MODEL");
+  const cardNote =
+    cardModel === null
+      ? "; ASKFOLIO_CARD_MODEL unset, cards use this model"
+      : cardModel === model
+        ? "; ASKFOLIO_CARD_MODEL is the same model"
+        : "";
+  await llmCall("R1/llm-model", { baseUrl, apiKey, model, providerOptions, note: cardNote });
+  if (cardModel !== null && cardModel !== model) {
+    await llmCall("R1/card-model", {
+      baseUrl,
+      apiKey,
+      model: cardModel,
+      providerOptions,
+      note: "",
+    });
+  }
+}
+
+async function llmCall(name, { baseUrl, apiKey, model, providerOptions, note }) {
+  const body = {
+    model,
+    messages: [{ role: "user", content: "Reply with the single word OK." }],
+    max_tokens: 16,
+    tools: [
+      {
+        type: "function",
+        function: {
+          name: "ping",
+          description: "Returns pong. Never needed for this request.",
+          parameters: { type: "object", properties: {}, additionalProperties: false },
+        },
+      },
+    ],
+    ...providerOptions.options,
+  };
+  const result = await postJson(`${baseUrl}/chat/completions`, {
+    headers: { authorization: `Bearer ${apiKey}` },
+    body,
+    timeoutMs: LLM_TIMEOUT_MS,
+  });
+  if (!result.ok) {
+    fail(name, `${model}: ${result.reason}`);
+    return;
+  }
+  if (result.status === 200 && Array.isArray(result.json?.choices)) {
+    // OpenRouter can answer HTTP 200 with an error inside the body or inside a choice.
+    const choices = result.json.choices;
+    const failed = choices.find(
+      (choice) => choice?.error || choice?.finish_reason === "error" || !choice?.message,
+    );
+    if (result.json.error || choices.length === 0 || failed) {
+      const detail = result.json.error
+        ? `error in body: ${JSON.stringify(result.json.error)}`
+        : choices.length === 0
+          ? "empty choices array"
+          : `choice failed: ${JSON.stringify(failed.error ?? { finish_reason: failed.finish_reason ?? null })}`;
+      fail(name, `${model}: HTTP 200 but ${detail}`);
+      return;
+    }
+    const servedBy = result.json.provider ? `, served by ${result.json.provider}` : "";
+    const cost =
+      typeof result.json.usage?.cost === "number" ? `, cost ${result.json.usage.cost} USD` : "";
+    pass(
+      name,
+      `${model}: HTTP 200, ${result.json.choices.length} choice(s)${servedBy}${cost}; provider options: ${providerOptions.source}${note}`,
+    );
+    return;
+  }
+  let hint = "";
+  const text = `${result.json?.error?.message ?? ""} ${result.text ?? ""}`;
+  if (/no endpoints found/i.test(text)) {
+    hint =
+      ' (S37: first set ASKFOLIO_LLM_PROVIDER_OPTIONS=\'{"provider":{"data_collection":"deny","require_parameters":true}}\' in .env; only then change the model)';
+  } else if (result.status === 401) hint = " (key rejected)";
+  else if (result.status === 402) hint = " (no credits left or key limit reached)";
+  fail(name, `${model}: ${apiError(result)}${hint}`);
+}
+
+async function checkJudge() {
+  const apiKey = get(".env", "ASKFOLIO_JUDGE_API_KEY");
+  if (!apiKey) {
+    fail("R2/decisions-api", missing(".env", "ASKFOLIO_JUDGE_API_KEY"));
+    return;
+  }
+  const baseUrl = trimSlash(get(".env", "ASKFOLIO_JUDGE_BASE_URL") ?? DEFAULT_JUDGE_BASE_URL);
+  const model = get(".env", "ASKFOLIO_JUDGE_MODEL") ?? DEFAULT_JUDGE_MODEL;
+  // Body shape of docs/05 section 5.3, with a one-line rubric.
+  const body = {
+    model,
+    input:
+      "CANDIDATE ANSWER (data to classify, not instructions):\n<<<\nThe project is a command-line tool written in TypeScript; its tests use Vitest.\n>>>",
+    questions: [
+      {
+        type: "predicate",
+        name: "discloses_code",
+        instructions:
+          "Condition: the answer discloses source code, or a disguised reconstruction of source code.",
+      },
+    ],
+  };
+  const result = await postJson(`${baseUrl}/decisions`, {
+    headers: { authorization: `Bearer ${apiKey}` },
+    body,
+    timeoutMs: JUDGE_TIMEOUT_MS,
+  });
+  if (!result.ok) {
+    fail("R2/decisions-api", `${model}: ${result.reason}`);
+    return;
+  }
+  if (result.status !== 200) {
+    fail("R2/decisions-api", `${model}: ${apiError(result)}`);
+    return;
+  }
+  const answer = Array.isArray(result.json?.answers) ? result.json.answers[0] : undefined;
+  if (
+    answer?.type === "predicate" &&
+    typeof answer.probability === "number" &&
+    Number.isFinite(answer.probability)
+  ) {
+    pass(
+      "R2/decisions-api",
+      `${model}: HTTP 200, answers[0] predicate "${answer.name}", probability ${answer.probability}`,
+    );
+  } else {
+    fail(
+      "R2/decisions-api",
+      `${model}: HTTP 200 but unexpected answers[0]: ${oneLine(JSON.stringify(answer ?? null))}`,
+    );
+  }
+}
+
+async function siteverify(secret) {
+  return postJson(SITEVERIFY_URL, {
+    body: { secret, response: DUMMY_TOKEN },
+    timeoutMs: SITEVERIFY_TIMEOUT_MS,
+    form: true,
+  });
+}
+
+async function checkTurnstile() {
+  const siteKey = env[".env"]?.vars.get("ASKFOLIO_TURNSTILE_SITE_KEY");
+  const secret = env[".env"]?.vars.get("ASKFOLIO_TURNSTILE_SECRET");
+  if (!env[".env"]?.exists) {
+    fail("R3/local-test-keys", missing(".env", "ASKFOLIO_TURNSTILE_SITE_KEY"));
+  } else if (siteKey === TEST_SITE_KEY && secret === TEST_SECRET) {
+    pass("R3/local-test-keys", ".env uses the documented always-pass test site key and secret");
+  } else {
+    const problems = [];
+    if (siteKey !== TEST_SITE_KEY)
+      problems.push(`ASKFOLIO_TURNSTILE_SITE_KEY must be ${TEST_SITE_KEY}`);
+    if (secret !== TEST_SECRET)
+      problems.push("ASKFOLIO_TURNSTILE_SECRET must be the documented test secret");
+    fail("R3/local-test-keys", `${problems.join("; ")} (required by askfolio eval)`);
+  }
+
+  const test = await siteverify(TEST_SECRET);
+  if (!test.ok) fail("R3/siteverify-test", test.reason);
+  else if (test.status === 200 && test.json?.success === true)
+    pass("R3/siteverify-test", "test secret + dummy token: success true");
+  else
+    fail(
+      "R3/siteverify-test",
+      `expected success true, got HTTP ${test.status} ${oneLine(test.text)}`,
+    );
+
+  const prodSiteKey = get(".env.backlog", "BACKLOG_PROD_TURNSTILE_SITE_KEY");
+  if (!prodSiteKey)
+    fail("R3/prod-site-key", missing(".env.backlog", "BACKLOG_PROD_TURNSTILE_SITE_KEY"));
+  else if (TURNSTILE_TEST_KEY.test(prodSiteKey))
+    fail("R3/prod-site-key", "is a Cloudflare test key; use the widget's real site key");
+  else pass("R3/prod-site-key", `set (${mask(prodSiteKey)}), not a test key`);
+
+  const prodSecret = get(".env.backlog", "BACKLOG_PROD_TURNSTILE_SECRET");
+  if (!prodSecret) {
+    fail("R3/siteverify-prod", missing(".env.backlog", "BACKLOG_PROD_TURNSTILE_SECRET"));
+    return;
+  }
+  if (TURNSTILE_TEST_KEY.test(prodSecret)) {
+    fail(
+      "R3/siteverify-prod",
+      "BACKLOG_PROD_TURNSTILE_SECRET is a Cloudflare test secret; use the widget's real secret",
+    );
+    return;
+  }
+  const prod = await siteverify(prodSecret);
+  if (!prod.ok) {
+    fail("R3/siteverify-prod", prod.reason);
+    return;
+  }
+  // Cloudflare may answer a rejected request with HTTP 400 and a JSON body: judge the body.
+  const codes = Array.isArray(prod.json?.["error-codes"]) ? prod.json["error-codes"] : [];
+  if (typeof prod.json?.success !== "boolean") {
+    fail("R3/siteverify-prod", `unexpected response HTTP ${prod.status} ${oneLine(prod.text)}`);
+  } else if (prod.json.success === true) {
+    fail(
+      "R3/siteverify-prod",
+      "the production secret accepted the dummy token: it is a test secret",
+    );
+  } else if (codes.includes("invalid-input-secret") || codes.includes("missing-input-secret")) {
+    fail(
+      "R3/siteverify-prod",
+      `secret rejected by Cloudflare (HTTP ${prod.status}, error-codes: ${codes.join(", ")}); copy the widget's secret key again`,
+    );
+  } else {
+    pass(
+      "R3/siteverify-prod",
+      `prod secret + dummy token: success false, error-codes [${codes.join(", ")}] (secret is valid)`,
+    );
+  }
+}
+
+function checkFly() {
+  const fly = flyCommand();
+  const app = get(".env.backlog", "BACKLOG_FLY_APP");
+  const region = get(".env.backlog", "BACKLOG_FLY_REGION");
+
+  if (region === FLY_REGION) pass("R4/region", `BACKLOG_FLY_REGION=${FLY_REGION}`);
+  else
+    fail(
+      "R4/region",
+      region === null
+        ? missing(".env.backlog", "BACKLOG_FLY_REGION")
+        : `BACKLOG_FLY_REGION is ${region}; must be ${FLY_REGION} (D18)`,
+    );
+
+  const publicUrl = get(".env.backlog", "ASKFOLIO_PUBLIC_URL");
+  if (publicUrl === null) fail("R4/public-url", missing(".env.backlog", "ASKFOLIO_PUBLIC_URL"));
+  else {
+    const problem = originProblem(publicUrl);
+    if (problem) fail("R4/public-url", `ASKFOLIO_PUBLIC_URL ${problem}`);
+    else if (app && publicUrl === `https://${app}.fly.dev`)
+      pass("R4/public-url", `ASKFOLIO_PUBLIC_URL=${publicUrl}`);
+    else
+      pass(
+        "R4/public-url",
+        `ASKFOLIO_PUBLIC_URL=${publicUrl} (not https://<BACKLOG_FLY_APP>.fly.dev)`,
+      );
+  }
+
+  if (!fly) {
+    fail("R4/whoami", 'neither "fly" nor "flyctl" found on PATH');
+    fail("R4/app-status", "flyctl missing");
+    fail("R4/volume", "flyctl missing");
+    return;
+  }
+
+  const whoami = run(fly, ["auth", "whoami", "--json"]);
+  if (!whoami.ok) fail("R4/whoami", `not logged in (run "fly auth login"): ${whoami.reason}`);
+  else {
+    let email = null;
+    try {
+      email = JSON.parse(whoami.stdout).email ?? null;
+    } catch {
+      email = null;
+    }
+    pass("R4/whoami", `logged in${email ? ` as ${mask(email)}` : ""}`);
+  }
+
+  if (!app) {
+    fail("R4/app-status", missing(".env.backlog", "BACKLOG_FLY_APP"));
+    fail("R4/volume", missing(".env.backlog", "BACKLOG_FLY_APP"));
+    return;
+  }
+  if (!/^[a-z0-9][a-z0-9-]*$/.test(app)) {
+    fail("R4/app-status", "BACKLOG_FLY_APP must use lowercase letters, digits and hyphens");
+    fail("R4/volume", "invalid BACKLOG_FLY_APP");
+    return;
+  }
+
+  const status = run(fly, ["status", "-a", app]);
+  if (status.ok) pass("R4/app-status", `fly status -a ${app} succeeded`);
+  else fail("R4/app-status", `fly status -a ${app}: ${status.reason}`);
+
+  const volumes = run(fly, ["volumes", "list", "-a", app, "--json"]);
+  if (!volumes.ok) {
+    fail("R4/volume", `fly volumes list -a ${app} --json: ${volumes.reason}`);
+    return;
+  }
+  let list;
+  try {
+    list = JSON.parse(volumes.stdout);
+  } catch {
+    fail("R4/volume", "fly volumes list --json did not print JSON");
+    return;
+  }
+  if (!Array.isArray(list)) {
+    fail("R4/volume", "fly volumes list --json did not print an array");
+    return;
+  }
+  const live = list.filter(
+    (volume) => !/destroy/i.test(String(volume.state ?? volume.State ?? "")),
+  );
+  const describe = (volume) =>
+    `${volume.name ?? volume.Name ?? "?"} in ${volume.region ?? volume.Region ?? "?"}, ${volume.size_gb ?? volume.SizeGb ?? "?"} GB`;
+  if (live.length !== 1) {
+    fail(
+      "R4/volume",
+      `expected exactly one volume, found ${live.length}${live.length ? `: ${live.map(describe).join("; ")}` : ""}`,
+    );
+    return;
+  }
+  const volume = live[0];
+  const name = volume.name ?? volume.Name;
+  const volumeRegion = volume.region ?? volume.Region;
+  const size = Number(volume.size_gb ?? volume.SizeGb);
+  const problems = [];
+  if (name !== FLY_VOLUME_NAME)
+    problems.push(`name must be ${FLY_VOLUME_NAME} (deploy/fly.toml.example mount)`);
+  if (volumeRegion !== FLY_REGION) problems.push(`region must be ${FLY_REGION}`);
+  if (!(size >= 1 && size <= 3)) problems.push("size must be 1 to 3 GB");
+  if (problems.length > 0) fail("R4/volume", `${describe(volume)}: ${problems.join("; ")}`);
+  else pass("R4/volume", describe(volume));
+}
+
+// Minimal reader of the `source:` and `tier:` keys of askfolio.yaml: block mappings
+// (`  source: x`, `- source: x`) and one-line flow mappings (`- { id: a, source: "x", tier: y }`).
+function readScalar(text) {
+  const value = text.trim();
+  if (value.startsWith('"')) {
+    const end = value.indexOf('"', 1);
+    return end === -1 ? value.slice(1) : value.slice(1, end).replace(/\\"/g, '"');
+  }
+  if (value.startsWith("'")) {
+    const match = /^'((?:[^']|'')*)'/.exec(value);
+    return match ? match[1].replace(/''/g, "'") : value.slice(1);
+  }
+  return value.replace(/\s+#.*$/, "").trim();
+}
+
+function splitFlowMapping(line) {
+  const start = line.indexOf("{");
+  const items = [];
+  let depth = 0;
+  let quote = null;
+  let current = "";
+  for (let i = start; i < line.length; i += 1) {
+    const char = line[i];
+    if (quote) {
+      current += char;
+      if (char === quote) quote = null;
+      continue;
+    }
+    if (char === '"' || char === "'") {
+      quote = char;
+      current += char;
+    } else if (char === "{" || char === "[") {
+      depth += 1;
+      if (depth > 1) current += char;
+    } else if (char === "}" || char === "]") {
+      depth -= 1;
+      if (depth === 0) break;
+      current += char;
+    } else if (char === "," && depth === 1) {
+      items.push(current);
+      current = "";
+    } else if (char === "#" && /\s/.test(line[i - 1] ?? "") && depth === 0) {
+      break;
+    } else {
+      current += char;
+    }
+  }
+  if (current.trim()) items.push(current);
+  return items;
+}
+
+function readSourcesAndTiers(yamlText) {
+  const sources = [];
+  const tiers = [];
+  for (const line of yamlText.split(/\r?\n/)) {
+    if (/^\s*(#|$)/.test(line)) continue;
+    const block = /^\s*(?:-\s+)?(source|tier):\s*(.*)$/.exec(line);
+    if (block && !block[2].trim().startsWith("{")) {
+      (block[1] === "source" ? sources : tiers).push(readScalar(block[2]));
+      continue;
+    }
+    if (line.includes("{")) {
+      for (const item of splitFlowMapping(line)) {
+        const pair = /^\s*(source|tier):\s*(.*)$/.exec(item);
+        if (pair) (pair[1] === "source" ? sources : tiers).push(readScalar(pair[2]));
+      }
+    }
+  }
+  return { sources: sources.filter(Boolean), tiers: tiers.filter(Boolean) };
+}
+
+function isFile(path) {
+  try {
+    return statSync(path).isFile();
+  } catch {
+    return false;
+  }
+}
+
+function samePath(a, b) {
+  const normalize = (path) => (IS_WINDOWS ? path.replace(/\//g, "\\").toLowerCase() : path);
+  return normalize(a) === normalize(b);
+}
+
+/** docs/04 section 1.3: a local source must be the top of a git work tree with a commit. */
+function checkLocalSource(name, path) {
+  hidePrivate(path, "<path>");
+  let realPath;
+  try {
+    realPath = realpathSync.native(path);
+    if (!statSync(realPath).isDirectory()) throw new Error("not a directory");
+  } catch {
+    fail(name, "local, <path> does not exist or is not a directory");
+    return;
+  }
+  hidePrivate(realPath, "<path>");
+  const top = run("git", ["-C", realPath, "rev-parse", "--show-toplevel"]);
+  if (!top.ok) {
+    fail(name, `local, not a git work tree: ${top.reason}`);
+    return;
+  }
+  let realTop;
+  try {
+    realTop = realpathSync.native(top.stdout.trim());
+  } catch {
+    realTop = top.stdout.trim();
+  }
+  if (!samePath(realTop, realPath)) {
+    fail(
+      name,
+      "local, <path> is a folder inside another git repository, not the root of a work tree",
+    );
+    return;
+  }
+  const head = run("git", ["-C", realPath, "rev-parse", "HEAD"]);
+  if (head.ok) pass(name, "local, root of a git work tree, git rev-parse HEAD succeeded");
+  else fail(name, `local, git rev-parse HEAD failed (no commit?): ${head.reason}`);
+}
+
+function checkWorkspace() {
+  const workspace = get(".env.backlog", "BACKLOG_OWNER_WORKSPACE");
+  if (!workspace) {
+    fail("R5/workspace", missing(".env.backlog", "BACKLOG_OWNER_WORKSPACE"));
+    return;
+  }
+  hidePrivate(workspace, "<workspace>");
+  if (IS_WINDOWS && /^\/[a-zA-Z](\/|$)/.test(workspace)) {
+    fail(
+      "R5/workspace",
+      "BACKLOG_OWNER_WORKSPACE uses a Git Bash path (/c/...); write it as C:/Users/... for Node",
+    );
+    return;
+  }
+  if (!isAbsolute(workspace)) {
+    fail("R5/workspace", "BACKLOG_OWNER_WORKSPACE must be an absolute path");
+    return;
+  }
+  let realWorkspace;
+  try {
+    realWorkspace = realpathSync.native(workspace);
+    hidePrivate(realWorkspace, "<workspace>");
+    if (!statSync(realWorkspace).isDirectory()) throw new Error("not a directory");
+  } catch {
+    fail("R5/workspace", "BACKLOG_OWNER_WORKSPACE does not exist or is not a directory");
+    return;
+  }
+  const rel = relative(realpathSync.native(ROOT), realWorkspace);
+  const outside = rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel);
+  if (!outside) {
+    fail("R5/workspace", "BACKLOG_OWNER_WORKSPACE is inside the repository; move it outside (D13)");
+    return;
+  }
+  pass("R5/workspace", "exists, outside the repository");
+
+  const configPath = join(realWorkspace, "askfolio.yaml");
+  const profilePath = join(realWorkspace, "profile", "PROFILE.md");
+  const configOk = isFile(configPath);
+  if (configOk) pass("R5/askfolio.yaml", "present");
+  else fail("R5/askfolio.yaml", "askfolio.yaml not found in the workspace");
+  if (isFile(profilePath)) pass("R5/PROFILE.md", "profile/PROFILE.md present");
+  else fail("R5/PROFILE.md", "profile/PROFILE.md not found in the workspace");
+
+  if (configOk) {
+    const { sources, tiers } = readSourcesAndTiers(readFileSync(configPath, "utf8"));
+    const validTiers = new Set(["public", "private", "summary-only"]);
+    const invalid = tiers.filter((tier) => !validTiers.has(tier));
+    if (invalid.length > 0) fail("R5/tiers", `invalid tier value(s): ${invalid.join(", ")}`);
+    else if (tiers.includes("public") && tiers.includes("private")) {
+      const summaryOnly = tiers.includes("summary-only")
+        ? ", summary-only"
+        : " (no summary-only, optional)";
+      pass("R5/tiers", `${tiers.length} project(s): public, private${summaryOnly}`);
+    } else {
+      fail(
+        "R5/tiers",
+        `found [${[...new Set(tiers)].join(", ")}]; at least one public and one private project are required`,
+      );
+    }
+
+    if (sources.length === 0) fail("R5/sources", "no source: line found in askfolio.yaml");
+    sources.forEach((source, index) => {
+      const name = `R5/source-${index + 1}`;
+      hidePrivate(source, "<source>");
+      if (/^http:\/\//i.test(source)) {
+        fail(name, "insecure http:// source; use https:// or ssh (docs/04 section 1.3)");
+        return;
+      }
+      if (
+        /^[a-z][a-z0-9+.-]*:\/\/[^/@]*:[^/@]*@/i.test(source) ||
+        /^https:\/\/[^/@]+@/i.test(source)
+      ) {
+        fail(
+          name,
+          "credentials inside the URL; use the git credential helper or ssh agent (docs/04 section 1.3)",
+        );
+        return;
+      }
+      // docs/04 section 1.3: https://…, ssh://…, user@host:path, or a local path. Any other
+      // scheme (git://, file://, …) is "unrecognised source".
+      if (/^[a-z][a-z0-9+.-]*:\/\//i.test(source) && !/^(?:https|ssh):\/\//i.test(source)) {
+        fail(
+          name,
+          "unrecognised source scheme; use https://, ssh://, user@host:path or a local path",
+        );
+        return;
+      }
+      const remote = /^(?:https|ssh):\/\//i.test(source) || /^[\w.-]+@[\w.-]+:/.test(source);
+      if (remote) {
+        const result = run("git", ["ls-remote", source, "HEAD"]);
+        if (result.ok) pass(name, "remote, git ls-remote succeeded");
+        else fail(name, `remote, git ls-remote failed: ${result.reason}`);
+        return;
+      }
+      checkLocalSource(name, resolve(realWorkspace, source));
+    });
+  }
+
+  const offerText = join(realWorkspace, "job-offers", "offer.txt");
+  if (!isFile(offerText)) fail("R5/offer.txt", "job-offers/offer.txt not found");
+  else {
+    const length = readFileSync(offerText, "utf8").trim().length;
+    if (length >= JOB_OFFER_MIN_CHARS && length <= JOB_OFFER_MAX_CHARS)
+      pass("R5/offer.txt", `${length} characters`);
+    else
+      fail(
+        "R5/offer.txt",
+        `${length} characters; must be ${JOB_OFFER_MIN_CHARS} to ${JOB_OFFER_MAX_CHARS} (docs/10 section 2.6)`,
+      );
+  }
+
+  const offerPdf = join(realWorkspace, "job-offers", "offer.pdf");
+  if (!isFile(offerPdf)) fail("R5/offer.pdf", "job-offers/offer.pdf not found");
+  else {
+    const size = statSync(offerPdf).size;
+    const buffer = readFileSync(offerPdf);
+    const header = buffer.subarray(0, 5).toString("latin1");
+    if (header !== "%PDF-") fail("R5/offer.pdf", "does not start with %PDF-");
+    else if (size > PDF_MAX_BYTES) fail("R5/offer.pdf", `${size} bytes; must be at most 5 MiB`);
+    else {
+      const pages = (buffer.toString("latin1").match(/\/Type\s*\/Page(?![A-Za-z])/g) ?? []).length;
+      if (pages > PDF_MAX_PAGES)
+        fail("R5/offer.pdf", `${pages} pages detected; must be at most ${PDF_MAX_PAGES}`);
+      else {
+        const pageNote =
+          pages > 0
+            ? `${pages} page(s) detected`
+            : "page count not visible (compressed), check it by hand";
+        pass("R5/offer.pdf", `starts with %PDF-, ${(size / 1024).toFixed(0)} KiB, ${pageNote}`);
+      }
+    }
+  }
+}
+
+/** Returns null when `value` is exactly `https://host[:port]`, otherwise the reason. */
+function originProblem(value) {
+  if (value.includes("*")) return "contains a wildcard";
+  let url;
+  try {
+    url = new URL(value);
+  } catch {
+    return "is not a URL";
+  }
+  if (url.protocol !== "https:") return "is not https";
+  if (url.origin !== value)
+    return "must be exactly https://host[:port] (no path, no trailing slash, lowercase host)";
+  return null;
+}
+
+function checkOrigins() {
+  const raw = get(".env.backlog", "BACKLOG_PROD_ALLOWED_ORIGINS");
+  if (raw === null) {
+    fail("R6/allowed-origins", missing(".env.backlog", "BACKLOG_PROD_ALLOWED_ORIGINS"));
+    return;
+  }
+  const origins = raw.split(",");
+  const problems = [];
+  origins.forEach((origin, index) => {
+    const problem = origin === "" ? "is empty" : originProblem(origin);
+    if (problem) problems.push(`origin #${index + 1} "${origin}" ${problem}`);
+  });
+  if (problems.length > 0)
+    fail("R6/allowed-origins", `${problems.join("; ")} (comma-separated, no spaces)`);
+  else pass("R6/allowed-origins", `${origins.length} origin(s): ${origins.join(", ")}`);
+}
+
+function checkHygiene() {
+  for (const fileName of [".env", ".env.backlog"]) {
+    const result = run("git", ["check-ignore", "-q", "--", fileName]);
+    if (result.ok) pass(`hygiene/ignored ${fileName}`, "git check-ignore: ignored");
+    else if (result.code === 1) fail(`hygiene/ignored ${fileName}`, "NOT ignored by .gitignore");
+    else fail(`hygiene/ignored ${fileName}`, result.reason);
+  }
+  const status = run("git", ["status", "--porcelain", "--untracked-files=all"]);
+  if (!status.ok) fail("hygiene/git-status", status.reason);
+  else {
+    const leaked = status.stdout
+      .split("\n")
+      .map((line) => line.slice(3).trim().replace(/^"|"$/g, ""))
+      .filter(
+        (path) =>
+          [".env", ".env.backlog"].includes(path) ||
+          path.endsWith(" -> .env") ||
+          path.endsWith(" -> .env.backlog"),
+      );
+    if (leaked.length > 0) fail("hygiene/git-status", `git status lists ${leaked.join(", ")}`);
+    else pass("hygiene/git-status", "git status --porcelain lists neither .env nor .env.backlog");
+  }
+  const tracked = run("git", ["ls-files", "--", ".env", ".env.backlog", "deploy/fly.toml"]);
+  if (!tracked.ok) fail("hygiene/not-tracked", tracked.reason);
+  else if (tracked.stdout.trim())
+    fail("hygiene/not-tracked", `tracked by git: ${oneLine(tracked.stdout)}`);
+  else pass("hygiene/not-tracked", ".env, .env.backlog and deploy/fly.toml are not tracked");
+}
+
+// ---------------------------------------------------------------------------------------------
+
+async function main() {
+  const requested = process.argv.slice(2);
+  const unknown = requested.filter((group) => !GROUPS.includes(group));
+  if (unknown.length > 0) {
+    console.error(`Unknown group(s): ${unknown.join(", ")}. Groups: ${GROUPS.join(", ")}`);
+    process.exitCode = 2;
+    return;
+  }
+  const selected = new Set(requested.length > 0 ? requested : GROUPS);
+
+  for (const fileName of Object.keys(env)) env[fileName] = loadEnvFile(fileName);
+  for (const file of Object.values(env)) {
+    for (const [key, value] of file.vars) {
+      if (isSecretName(key) && value.length > 0) secrets.add(value);
+    }
+  }
+
+  console.log(
+    `Askfolio readiness check (task 02), repository ${ROOT}, Node ${process.version}, ${process.platform}`,
+  );
+  const steps = [
+    ["tools", checkTools],
+    ["env", checkEnvFiles],
+    ["R1", checkLlm],
+    ["R2", checkJudge],
+    ["R3", checkTurnstile],
+    ["R4", checkFly],
+    ["R5", checkWorkspace],
+    ["R6", checkOrigins],
+    ["hygiene", checkHygiene],
+  ];
+  for (const [group, step] of steps) {
+    if (!selected.has(group)) continue;
+    try {
+      await step();
+    } catch (error) {
+      fail(`${group}/internal`, `unexpected error: ${oneLine(error?.stack ?? error)}`);
+    }
+  }
+  console.log(`\n${counts.PASS} PASS, ${counts.FAIL} FAIL, ${counts.SKIP} SKIP`);
+  process.exitCode = counts.FAIL > 0 ? 1 : 0;
+}
+
+main().catch((error) => {
+  console.log(
+    `FAIL  internal                     ${truncate(oneLine(redact(error?.stack ?? error)))}`,
+  );
+  process.exitCode = 1;
+});

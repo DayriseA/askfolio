@@ -78,7 +78,7 @@ git check-ignore data/x .askfolio/x .env .env.backlog deploy/fly.toml
 - `docs/10` §5 compose uses `env_file: ../.env`: the real `.env` lives at the repository root (S15); keep the template at `deploy/.env.example` as `AGENTS.md` places it.
 - Do not create `CLAUDE.md` changes or touch `docs/`.
 ## Execution notes
-Executed 2026-10-20 on the owner's Windows 10 machine (Git Bash, `core.autocrlf=true`), Node 26.8.1, pnpm 12.11.2, git 2.51. Branch `backlog/v1` created from `main` (501a37a).
+Executed 2026-10-20 on the owner's Windows 10 machine (Git Bash, `core.autocrlf=true`), Node 26.8.1, pnpm 12.11.2, git 2.51. Branch `backlog/v1` created from `main` (501a37a). Correction recorded by task 02: the branch was in fact never created; this task was committed directly on `dev`, which became the integration branch (README, "Branching convention").
 
 ### What was done
 - Root workspace: `package.json` (private, MIT, `packageManager: pnpm@12.11.2`, `engines.node >=26 <27`, the five root scripts), `pnpm-workspace.yaml`, `pnpm-lock.yaml`, `tsconfig.base.json`, `biome.json`, `.node-version`, `.npmrc`, `.gitattributes`, `.editorconfig`, `.gitignore` additions.

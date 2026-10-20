@@ -9,14 +9,14 @@ Sources of truth, in order: `docs/02-architecture.md`, the owning document of th
 ## How an agent uses this backlog
 
 1. Open this README. Pick the **first** row of the sequence table whose status is `todo` and whose dependencies are all `done`. If the first `todo` row has a dependency that is not `done`, stop: do not skip ahead.
-2. Set its status to `in-progress` in the table below and in the task file header.
+2. Create the task branch from an up-to-date `dev`: `git switch dev && git pull --ff-only && git switch -c backlog/NN-<slug>` (the slug of the task file name). Set the status to `in-progress` in the table below and in the task file header.
 3. Read `AGENTS.md`, then every document listed under "Governing documents" of the task, then the items of `00-spec-feedback.md` the task cites (and their answers, if the human filled them).
 4. Do the work described under "Scope / In" and "Deliverables". Nothing from "Scope / Out".
 5. Run every command under "Verification", from the repository root. All must succeed and show what the task says. Then run the baseline: `pnpm lint && pnpm typecheck && pnpm test && pnpm build`.
 6. Fill "Execution notes" in the task file: what was done, decisions taken with the feedback item they apply (`S07 default applied`), deviations, verification output summary, follow-ups.
 7. Set the status to `done` in the task file and in the table.
-8. Commit everything (code, task file, this README) as one Conventional Commit, or a small series, ending the subject with the task id, for example `feat(service): add health endpoint and snapshot hot swap [task 11]`.
-9. Stop. One task per working session.
+8. Commit everything (code, task file, this README) on the task branch as one Conventional Commit, or a small series, ending the subject with the task id, for example `feat(service): add health endpoint and snapshot hot swap [task 11]`.
+9. Stop. One task per working session. The task is merged into `dev` only after validation (see "Branching convention"); the next task starts from `dev` once that merge is done.
 
 ## Working rules
 
@@ -46,7 +46,7 @@ Sources of truth, in order: `docs/02-architecture.md`, the owning document of th
 | Id | Title | Depends on | Human required | Size | Status |
 |---|---|---|---|---|---|
 | 01 | [Monorepo scaffolding](01-monorepo-scaffolding.md) | none | no | M | done |
-| 02 | [Readiness and autonomy](02-readiness-and-autonomy.md) | 01 | yes | M | todo |
+| 02 | [Readiness and autonomy](02-readiness-and-autonomy.md) | 01 | yes | M | blocked |
 | 03 | [Shared contracts and configuration schema](03-shared-contracts-and-config.md) | 02 | no | L | todo |
 | 04 | [Shared snapshot schemas and validator](04-shared-snapshot-schemas-and-validator.md) | 03 | no | M | todo |
 | 05 | [CLI foundation, init and project commands](05-cli-foundation-and-project-commands.md) | 04 | no | L | todo |
@@ -72,9 +72,13 @@ Sizes: S fits easily in one session; M is one full session; L is one long sessio
 
 ## Branching convention
 
-- One integration branch for the whole backlog: `backlog/v1`, created from `main` by task 01. Every task commits on it; nobody commits to `main` during the backlog.
-- One commit, or a small series of commits, per task, each ending with `[task NN]`. The status change in this README and the execution notes are part of the task's last commit.
-- No rebase or force-push on `backlog/v1`. A task that must be undone is reverted with `git revert`, and its status goes back to `todo`.
-- The human merges `backlog/v1` into `main` (fast-forward) after reviewing task 22's acceptance checklist, or at intermediate review points they choose (natural points: after 10, after 19).
+- `dev` is the integration branch of the backlog. `main` keeps the reviewed specification and receives `dev` only at review points the human chooses.
+- One temporary branch per task, `backlog/NN-<slug>` (for example `backlog/11-service-skeleton`), created from an up-to-date `dev`. All the work of the task is committed there, each commit subject ending with `[task NN]`. The status change in this README and the execution notes are part of the task's last commit.
+- A task is merged into `dev` only when it is finished and validated: every "Verification" command and the baseline pass, and an independent review found no blocking defect. For a task marked "Human required: yes", the human also validates. Merge with `git merge --no-ff backlog/NN-<slug>` so that each task stays one revertible unit, then delete the task branch.
+- A blocked task stays on its branch, unmerged, until it is unblocked; the next task does not start (tasks are sequential).
+- No rebase or force-push on `dev` or `main`. A merged task that must be undone is reverted on `dev` with `git revert -m 1 <merge commit>`, and its status goes back to `todo`.
+- The human merges `dev` into `main` after reviewing task 22's acceptance checklist, or at intermediate review points they choose (natural points: after 10, after 19).
 
-Rationale: `main` keeps the reviewed specification stable while the backlog runs; a single linear branch matches strictly sequential tasks and makes each task one reviewable, revertible unit; there is no CI in V1 (D8, `AGENTS.md`), so the branch history and the per-task verification are the review trail.
+Rationale: `main` keeps the reviewed specification stable while the backlog runs; a branch per task isolates unfinished or unvalidated work from `dev`, and a `--no-ff` merge keeps each validated task one reviewable, revertible unit; there is no CI in V1 (D8, `AGENTS.md`), so the branch history and the per-task verification are the review trail.
+
+History: task 01 was committed directly on `dev` (the planned single branch `backlog/v1` was never created); the per-task branches apply from task 02 on.

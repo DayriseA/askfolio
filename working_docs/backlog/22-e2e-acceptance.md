@@ -15,7 +15,7 @@ The full V1 flow runs from a clean clone on the owner's real content with docker
 - `00-spec-feedback.md` (every item with an answer or an applied default)
 ## Scope
 ### In
-- Clean-clone check: fresh clone of `backlog/v1` into a temporary directory, `pnpm install --frozen-lockfile`, `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`.
+- Clean-clone check: fresh clone of `dev` into a temporary directory, `pnpm install --frozen-lockfile`, `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`.
 - Owner build: `askfolio build` on the full owner workspace (all tiers), review output saved (card diff), snapshot validated.
 - Local stack: `docker compose -f deploy/docker-compose.yml up -d --build`; `askfolio push --target local:$PWD/data`; then a second push after `project update` on one project shows only that project shipped.
 - API flows with `scripts/dev/sse-client.mjs`, each transcript saved: scope `profile`; scope `all`; `project:<public>` (streamed, `validation: "not_required"`); `project:<private>` (buffered, `validation` `passed` or `rewritten`, no `delta`); a "show me the code" request on the private project (no code, refusal or rewritten); `project:<summary-only>` if present; a French question (answer in French); an off-topic request (fixed sentence); job offer from `offer.txt` and from `offer.pdf` (`result` passes `JobOfferReport`).
@@ -38,7 +38,7 @@ The full V1 flow runs from a clean clone on the owner's real content with docker
 4. Production: integrate the widget into the portfolio per `docs/08` §14 with CSP entries; check Turnstile with the real keys on the portfolio origin; check health and a conversation against the Fly app; manual Fly trial of suspend, resume and volume persistence (`docs/11` §1.5).
 5. Notices: AI disclosure, job-offer disclaimer, privacy notice with the processors and the card-generation disclosure (`docs/06` §10).
 6. Provider key daily limit and judge key monthly budget set (`docs/06` §4.1).
-7. Publication of `@askfolio/widget` to npm and as a GitHub release asset under the MIT license (S39); merge of `backlog/v1` into `main`.
+7. Publication of `@askfolio/widget` to npm and as a GitHub release asset under the MIT license (S39); merge of `dev` into `main`.
 ## Acceptance criteria
 1. The clean-clone check passes; output summary in `e2e-report.md`.
 2. Every API flow listed in Scope has a saved transcript whose event order matches `docs/03` §8.3 for its kind; the private scope transcript contains no `delta` event.
@@ -49,7 +49,7 @@ The full V1 flow runs from a clean clone on the owner's real content with docker
 7. `git status --porcelain` shows no `.env`, `data/`, owner workspace file or secret; transcripts contain no API key, token or session token (grep for `af1.`, `sk-`, `0x4AAAA`).
 ## Verification
 ```bash
-tmp=$(mktemp -d) && git clone -q -b backlog/v1 . "$tmp/askfolio" && (cd "$tmp/askfolio" && pnpm install --frozen-lockfile && pnpm lint && pnpm typecheck && pnpm test && pnpm build)
+tmp=$(mktemp -d) && git clone -q -b dev . "$tmp/askfolio" && (cd "$tmp/askfolio" && pnpm install --frozen-lockfile && pnpm lint && pnpm typecheck && pnpm test && pnpm build)
 set -a; . ./.env; . ./.env.backlog; set +a
 node packages/cli/dist/bin.js build --workspace "$BACKLOG_OWNER_WORKSPACE"; echo "exit=$?"
 docker compose -f deploy/docker-compose.yml up -d --build
