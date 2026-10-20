@@ -71,4 +71,4 @@ Specification stage, no code yet. The documents in `docs/` are the contract for 
 
 ## License
 
-TBD by the owner.
+MIT. See [LICENSE](LICENSE).
