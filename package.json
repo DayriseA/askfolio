@@ -1,0 +1,27 @@
+{
+  "name": "askfolio",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Self-hostable AI agent for portfolio websites: pnpm workspace root. Typechecking works without a build because @askfolio/* packages export their TypeScript sources under the custom `askfolio-source` condition (see tsconfig.base.json).",
+  "license": "MIT",
+  "type": "module",
+  "packageManager": "pnpm@12.11.2",
+  "engines": {
+    "node": ">=26 <27"
+  },
+  "scripts": {
+    "lint": "biome check . && node scripts/check-deps.mjs",
+    "format": "biome check --write --linter-enabled=false .",
+    "typecheck": "pnpm -r run typecheck",
+    "test": "pnpm -r run test",
+    "build": "pnpm -r run build"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.5.15",
+    "@types/node": "26.6.5",
+    "happy-dom": "21.0.3",
+    "typescript": "7.0.2",
+    "vite": "8.3.4",
+    "vitest": "5.0.5"
+  }
+}

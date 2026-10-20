@@ -1,0 +1,11 @@
+{
+  "name": "@askfolio/portfolio-demo",
+  "version": "0.1.0",
+  "description": "Static portfolio page that embeds the Askfolio widget during development.",
+  "license": "MIT",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "dev": "vite --port 5173 --strictPort"
+  }
+}

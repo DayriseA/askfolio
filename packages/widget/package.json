@@ -1,0 +1,23 @@
+{
+  "name": "@askfolio/widget",
+  "version": "0.1.0",
+  "description": "The <askfolio-chat> web component, delivered as one ES module.",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": true,
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": "./dist/askfolio-chat.js"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "build": "vite build",
+    "dev": "vite build --watch"
+  },
+  "dependencies": {
+    "@askfolio/shared": "workspace:*"
+  }
+}

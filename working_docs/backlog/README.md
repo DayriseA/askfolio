@@ -45,7 +45,7 @@ Sources of truth, in order: `docs/02-architecture.md`, the owning document of th
 
 | Id | Title | Depends on | Human required | Size | Status |
 |---|---|---|---|---|---|
-| 01 | [Monorepo scaffolding](01-monorepo-scaffolding.md) | none | no | M | todo |
+| 01 | [Monorepo scaffolding](01-monorepo-scaffolding.md) | none | no | M | done |
 | 02 | [Readiness and autonomy](02-readiness-and-autonomy.md) | 01 | yes | M | todo |
 | 03 | [Shared contracts and configuration schema](03-shared-contracts-and-config.md) | 02 | no | L | todo |
 | 04 | [Shared snapshot schemas and validator](04-shared-snapshot-schemas-and-validator.md) | 03 | no | M | todo |

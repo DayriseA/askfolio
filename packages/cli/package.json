@@ -1,0 +1,26 @@
+{
+  "name": "@askfolio/cli",
+  "version": "0.1.0",
+  "description": "The askfolio command: builds and ships the owner's content snapshot.",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "askfolio": "dist/bin.js"
+  },
+  "files": [
+    "dist",
+    "prompts",
+    "eval"
+  ],
+  "exports": {
+    ".": "./dist/index.js"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "build": "tsc -p tsconfig.build.json"
+  },
+  "dependencies": {
+    "@askfolio/shared": "workspace:*"
+  }
+}

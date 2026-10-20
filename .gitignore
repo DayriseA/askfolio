@@ -1,5 +1,7 @@
 node_modules/
 dist/
+coverage/
+*.tsbuildinfo
 .env
 .env.*
 !.env.example
@@ -9,5 +11,8 @@ Thumbs.db
 
 # Local state and work material that never gets committed
 data/
+.askfolio/
 .env.backlog
+deploy/fly.toml
 examples/portfolio-demo/assets/
+examples/portfolio-demo/assets/askfolio-chat.js

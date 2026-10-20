@@ -1,5 +1,5 @@
 # 01 — Monorepo scaffolding
-**Status:** todo
+**Status:** done
 **Depends on:** none
 **Human required:** no
 **Size:** M
@@ -78,3 +78,27 @@ git check-ignore data/x .askfolio/x .env .env.backlog deploy/fly.toml
 - `docs/10` §5 compose uses `env_file: ../.env`: the real `.env` lives at the repository root (S15); keep the template at `deploy/.env.example` as `AGENTS.md` places it.
 - Do not create `CLAUDE.md` changes or touch `docs/`.
 ## Execution notes
+Executed 2026-10-20 on the owner's Windows 10 machine (Git Bash, `core.autocrlf=true`), Node 26.8.1, pnpm 12.11.2, git 2.51. Branch `backlog/v1` created from `main` (501a37a).
+
+### What was done
+- Root workspace: `package.json` (private, MIT, `packageManager: pnpm@12.11.2`, `engines.node >=26 <27`, the five root scripts), `pnpm-workspace.yaml`, `pnpm-lock.yaml`, `tsconfig.base.json`, `biome.json`, `.node-version`, `.npmrc`, `.gitattributes`, `.editorconfig`, `.gitignore` additions.
+- Four packages at `0.1.0` with `package.json`, `tsconfig.json`, `src/index.ts` (one package-name constant), one placeholder test each; `shared`, `service` and `cli` also have `tsconfig.build.json`; `service` and `cli` have `prompts/.gitkeep`; `cli` has `src/bin.ts` (shebang only) built to `dist/bin.js` and `eval/cases.yaml` with `cases: []`; `widget` has `vite.config.ts` producing `dist/askfolio-chat.js`.
+- `examples/portfolio-demo/` (private workspace member, `dev` = Vite on 5173 with `--strictPort`, placeholder `index.html` loading `./assets/askfolio-chat.js`), `examples/askfolio.example.yaml` extracted verbatim from `docs/04` §1.1.
+- `deploy/`: `Dockerfile` (multi-stage skeleton on `node:26-bookworm-slim`, pnpm installed with npm because Node 26 images no longer ship corepack, ripgrep in the runtime stage), `docker-compose.yml` (the `docs/10` §5 excerpt plus one header comment), `fly.toml.example` (skeleton around the verbatim `[env]` block of §5), `.env.example` (the dotenv block of §5, verbatim).
+- `scripts/check-deps.mjs`: checks every `packages/*/package.json` (all dependency fields) and every import of `@askfolio/*` under `src/` against the allowed matrix of `AGENTS.md`, and requires the `workspace:` protocol for internal dependencies. Run by `pnpm lint`.
+
+### Decisions
+- S09 default applied (Vitest per package with one root script, Biome at the root, `tsc` for `shared`/`service`/`cli`, Vite library mode for the widget, Vite dev server for the demo). S15 default applied (`deploy/.env.example`, compose keeps `env_file: ../.env`). S17 default applied (demo loads `./assets/askfolio-chat.js`, gitignored). S39 answer applied (`"license": "MIT"` everywhere). S40 default applied (`0.1.0`). S08 prepared: `@askfolio/shared` uses an `exports` map keyed by subpath so `./node` can be added later.
+- pnpm pinned to `12.11.2`, the version installed on the machine; `corepack` is not on `PATH`, so `packageManager` was written by hand as the task allows.
+- Tool versions pinned exactly: TypeScript 7.0.2 (the native compiler; `tsc`, `--showConfig` and `-p` behave as needed), Vitest 5.0.5, Vite 8.3.4, Biome 2.5.15, happy-dom 21.0.3, `@types/node` 26.6.5. They are root `devDependencies`; packages resolve them through the workspace root.
+- Typecheck without a build (criterion 7): TypeScript project references were tried first and rejected because TypeScript 7 refuses `tsc -b --noEmit` when a referenced project disables emit (TS6310), and a plain `tsc --noEmit` cannot see an unbuilt `dist/index.d.ts`. Chosen instead: `@askfolio/shared` lists `./src/index.ts` in `exports` under the custom condition `askfolio-source`; `tsconfig.base.json` enables it with `customConditions`, the Node packages enable it in Vitest through `ssr.resolve.conditions`, the widget through `resolve.conditions`. Node ignores the condition and uses `dist/`. Documented in `tsconfig.base.json` and the root `package.json` description. Verified: typecheck, tests and the widget build all pass from a clean clone with no `dist/` present.
+- Each Node package has two tsconfigs: `tsconfig.json` (typecheck: `src`, tests and config files, `noEmit`) and `tsconfig.build.json` (emit `src` without `*.test.ts` to `dist`). `shared` sets `types: []` so its root entry stays browser-safe; `service` and `cli` use `types: ["node"]`.
+- `pnpm format` is `biome check --write --linter-enabled=false .` so it applies formatting and import sorting, exactly what `pnpm lint` (`biome check`) verifies. `biome.json` ignores `pnpm-lock.yaml`, allows comments in `tsconfig*.json`, and turns off `a11y/noHeaderScope` for `**/*.html` because Biome 2.5 lints HTML and flags the widget's `scope` attribute as a table-header attribute.
+- Criterion 5 verified by manual mutation: adding `@askfolio/cli` to the dependencies of `service`, changing the `@askfolio/shared` spec to `0.1.0`, and adding a `src` file in `cli` importing `@askfolio/widget` made `node scripts/check-deps.mjs` report all three and exit 1; restored afterwards, exit 0.
+
+### Verification
+All commands of the "Verification" block ran from the repository root in Git Bash after `rm -rf node_modules packages/*/node_modules packages/*/dist`: `pnpm install --frozen-lockfile` ok; `pnpm typecheck` ok before any build; `pnpm lint && pnpm format && git diff --exit-code` ok (no change); `pnpm test` 4 test files, 4 tests passed; `pnpm build` ok; both `ls` targets present plus `dist/` of `shared` and `service`; `node scripts/check-deps.mjs` exit 0; `git check-ignore` printed the five paths. Baseline `pnpm lint && pnpm typecheck && pnpm test && pnpm build` ok. `pnpm exec tsc --showConfig -p packages/<p>` shows `"strict": true` for the four packages. `examples/askfolio.example.yaml` and `deploy/.env.example` compared byte-identical (`cmp`) to the documentation blocks. `pnpm --filter ./examples/portfolio-demo dev` started Vite on `http://localhost:5173/`. `git ls-files --eol | grep -v "i/lf"` prints only the two empty `prompts/.gitkeep` files (`i/none`, no line endings at all).
+
+### Deviations and follow-ups
+- Biome 2.5 reports its own `recommended` boolean as deprecated: the configuration uses `linter.rules.preset: "recommended"` instead.
+- `docs/` untouched. No new task file was needed.

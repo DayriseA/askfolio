@@ -1,0 +1,23 @@
+{
+  "name": "@askfolio/service",
+  "version": "0.1.0",
+  "description": "The Askfolio HTTP service.",
+  "license": "MIT",
+  "type": "module",
+  "private": true,
+  "files": [
+    "dist",
+    "prompts"
+  ],
+  "exports": {
+    ".": "./dist/index.js"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "build": "tsc -p tsconfig.build.json"
+  },
+  "dependencies": {
+    "@askfolio/shared": "workspace:*"
+  }
+}

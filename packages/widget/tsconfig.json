@@ -1,0 +1,13 @@
+{
+  // The widget runs in the browser and is bundled by Vite: bundler resolution, DOM types, no
+  // Node types, no `tsc` emit.
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "noEmit": true,
+    "types": []
+  },
+  "include": ["src", "*.ts"]
+}

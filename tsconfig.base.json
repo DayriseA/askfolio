@@ -1,0 +1,26 @@
+{
+  // Shared compiler options. Every package extends this file and keeps `strict` on.
+  //
+  // Typechecking without a prior build: `@askfolio/shared` lists its TypeScript sources in
+  // `package.json` `exports` under the custom condition `askfolio-source`, enabled here with
+  // `customConditions`. `tsc` therefore resolves `@askfolio/shared` to `packages/shared/src`
+  // in every package, with no emitted `dist/` required. Vite and Vitest enable the same
+  // condition in each package's config; Node ignores it and uses `dist/` at runtime.
+  // TypeScript project references were rejected because `tsc -b --noEmit` is refused when a
+  // referenced project disables emit (TS6310).
+  "compilerOptions": {
+    "target": "ES2023",
+    "lib": ["ES2023"],
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "customConditions": ["askfolio-source"],
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "verbatimModuleSyntax": true,
+    "isolatedModules": true,
+    "skipLibCheck": true,
+    "declaration": true,
+    "declarationMap": true,
+    "sourceMap": true
+  }
+}

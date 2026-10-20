@@ -1,0 +1,11 @@
+{
+  // Typecheck project: sources, tests and config files. `types` stays empty because the root
+  // entry of @askfolio/shared must be browser-safe; Node-only code goes to the `./node`
+  // subpath later.
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "types": []
+  },
+  "include": ["src", "*.ts"]
+}
