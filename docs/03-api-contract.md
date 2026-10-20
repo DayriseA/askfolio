@@ -1,0 +1,497 @@
+# 03 — API contract
+
+This document is the complete HTTP contract between the widget (or any client) and the service. Names, error codes and SSE event names come from `docs/02-architecture.md`, which wins on any disagreement. Schemas below are written as TypeScript types; the normative Zod schemas live once in `packages/shared` and must match them.
+
+Choices this document makes are marked **Decision (this document):**.
+
+## 1. Conventions
+
+- Base URL: the owner's service origin, for example `https://askfolio-jane.fly.dev`. Every path is under `/v1`.
+- JSON bodies are UTF-8. Responses that are not streams carry `Content-Type: application/json; charset=utf-8`, `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`.
+- Times are ISO 8601 UTC strings (`2026-10-20T15:12:00Z`) unless a field says "seconds since epoch".
+- Text received from the visitor is normalised before any check: Unicode NFC, C0/C1 control characters removed except `\n` and `\t`, leading and trailing whitespace trimmed. Character limits count Unicode code points after normalisation.
+- Client IP, used for per-IP counters, is read from `Fly-Client-IP` when present (header name configurable with `ASKFOLIO_CLIENT_IP_HEADER`), otherwise from the socket. `X-Forwarded-For` is never trusted. IPv6 addresses are aggregated to their /64. IPs are hashed with a daily salt before storage (owned by `docs/06-security-and-abuse.md`).
+- Unknown path: `404 not_found`. Known path, wrong method: `405 invalid_request` with an `Allow` header.
+
+### 1.1 Shared types
+
+```ts
+type Scope = "profile" | "all" | `project:${string}`; // project id: /^[a-z0-9][a-z0-9-]{0,63}$/
+type Tier = "public" | "private" | "summary-only";
+type ConversationId = string; // /^c_[A-Za-z0-9_-]{22}$/  (128 random bits, base64url)
+type TurnId = string;         // /^t_[A-Za-z0-9_-]{22}$/
+type ErrorBody = { error: { code: ErrorCode; message: string } };
+```
+
+`message` in `ErrorBody` is English, human readable, never contains snapshot content, and is not meant to be shown verbatim; the widget maps `code` to its own localised copy.
+
+## 2. Error codes
+
+| Code | HTTP | Raised by | Meaning | `Retry-After` |
+|---|---|---|---|---|
+| `invalid_request` | 400 (405 for wrong method) | all POST | Body does not match the schema, missing field, empty message, unknown `conversationId` format, scope differs from the conversation's scope, text below minimum length. | no |
+| `invalid_scope` | 400 | chat | Scope fails the grammar or names a project absent from the current `manifest.json`. | no |
+| `turnstile_failed` | 403 | sessions | Turnstile token missing, invalid, expired, already used, or hostname/action mismatch. | no |
+| `origin_not_allowed` | 403 | all POST, preflight | `Origin` header absent or not in `ASKFOLIO_ALLOWED_ORIGINS`. | no |
+| `unauthorized` | 401 | chat, job-offer | Bearer token missing, malformed, bad signature, expired, or session revoked or purged. | no |
+| `not_found` | 404 | chat, any unknown path | `conversationId` well formed but unknown to this session (expired or purged). | no |
+| `conversation_limit` | 409 | chat | The conversation already holds `ASKFOLIO_MAX_TURNS_PER_CONVERSATION` turns. | no |
+| `payload_too_large` | 413 | all POST | Body, message, pasted text or PDF exceeds its limit. | no |
+| `unsupported_media_type` | 415 | all POST | Wrong `Content-Type`, or uploaded file is not a PDF (declared MIME or `%PDF-` signature). | no |
+| `document_unreadable` | 422 | job-offer | PDF is encrypted, corrupt, over the page limit, timed out or ran out of memory in extraction, or yields fewer than `ASKFOLIO_JOB_OFFER_MIN_CHARS` characters (typically a scanned image). | no |
+| `rate_limited` | 429 | sessions, chat, job-offer | A per-session, per-IP or concurrency quota is reached. | yes, seconds |
+| `budget_exhausted` | 503 | sessions, chat, job-offer | The daily budget is spent. | yes, seconds until 00:00 UTC |
+| `service_unavailable` | 503 | all | No valid snapshot loaded, Turnstile or LLM provider unreachable, judge unreachable (fail closed), turn timeout, shutdown in progress. | optional |
+| `internal_error` | 500 | all | Unexpected failure. Logged with a request id; no detail in the body. | no |
+
+The table is the complete error enum of `packages/shared`, identical to the list in `docs/02-architecture.md` section 12; no other code may be used. The body stays exactly `{ error: { code, message } }`; retry timing is carried only by the `Retry-After` header.
+
+Errors detected before a stream opens are plain HTTP responses with `ErrorBody`. Errors after the stream opened are an SSE `error` event followed by `done` (section 8).
+
+### 2.1 Order of checks
+
+Every POST is checked in this order, and the first failure is returned: origin → `Content-Type` → body size (rejected while reading, before parsing) → bearer token → body schema → scope → conversation lookup and turn limit → quotas (session, IP, concurrency) → daily budget → (job-offer only) PDF extraction → stream opens. A request rejected at any step consumes no quota and no budget.
+
+## 3. CORS and origin allowlist
+
+`ASKFOLIO_ALLOWED_ORIGINS` is a comma-separated list of exact origins (`scheme://host[:port]`, no path, no trailing slash, no wildcard), for example `https://jane.dev,https://www.jane.dev,http://localhost:5173`.
+
+| Request | Origin allowed | Origin absent or not allowed |
+|---|---|---|
+| `OPTIONS` on `/v1/sessions`, `/v1/chat`, `/v1/job-offer` | `204` with `Access-Control-Allow-Origin: <origin>`, `Vary: Origin`, `Access-Control-Allow-Methods: POST, OPTIONS`, `Access-Control-Allow-Headers: Authorization, Content-Type`, `Access-Control-Max-Age: 600` | `403 origin_not_allowed`, no CORS headers |
+| `POST` on the same paths | Normal response plus `Access-Control-Allow-Origin: <origin>`, `Vary: Origin`, `Access-Control-Expose-Headers: Retry-After` | `403 origin_not_allowed` |
+| `GET /v1/health` | `Access-Control-Allow-Origin: *` | same, health is public |
+
+**Decision (this document):** POST endpoints require an `Origin` header that matches the allowlist, even from non-browser clients. This is a speed bump, not an authentication: the session token and Turnstile are the real gate. No endpoint uses cookies, so `Access-Control-Allow-Credentials` is never sent.
+
+## 4. Sessions and the session token
+
+### 4.1 `POST /v1/sessions`
+
+Purpose: exchange a Turnstile token for a session token. Auth: none (Turnstile). Not idempotent: each call consumes a single-use Turnstile token; a retry needs a fresh one.
+
+```ts
+type CreateSessionRequest = { turnstileToken: string }; // 1..2048 chars
+type CreateSessionResponse = {          // 201 Created
+  token: string;                        // opaque, see 4.2
+  expiresAt: string;
+  limits: {
+    messagesPerSession: number;         // ASKFOLIO_SESSION_MAX_MESSAGES
+    jobOffersPerSession: number;        // ASKFOLIO_RATE_JOB_OFFER_PER_SESSION
+    maxMessageChars: number;            // ASKFOLIO_MAX_MESSAGE_CHARS
+    maxTurnsPerConversation: number;    // ASKFOLIO_MAX_TURNS_PER_CONVERSATION
+    jobOfferMaxPdfBytes: number;        // ASKFOLIO_PDF_MAX_BYTES
+    jobOfferMaxPdfPages: number;        // ASKFOLIO_PDF_MAX_PAGES
+    jobOfferMaxTextChars: number;       // ASKFOLIO_JOB_OFFER_MAX_CHARS
+    jobOfferMinTextChars: number;       // ASKFOLIO_JOB_OFFER_MIN_CHARS
+  };
+};
+```
+
+```json
+{ "turnstileToken": "0.zrSnRHO7h0HwSjSCU8oyzbjEtD8p…" }
+```
+
+```json
+{
+  "token": "af1.eyJ2IjoxLCJzaWQiOiJxWDNmLi4uIiwiaWF0IjoxNzYwOTc1MjAwLCJleHAiOjE3NjA5ODI0MDB9.Hq1c…",
+  "expiresAt": "2026-10-20T17:20:00Z",
+  "limits": {
+    "messagesPerSession": 120, "jobOffersPerSession": 5, "maxMessageChars": 4000,
+    "maxTurnsPerConversation": 40, "jobOfferMaxPdfBytes": 5242880, "jobOfferMaxPdfPages": 20,
+    "jobOfferMaxTextChars": 30000, "jobOfferMinTextChars": 200
+  }
+}
+```
+
+Errors: `origin_not_allowed`, `unsupported_media_type`, `payload_too_large`, `invalid_request`, `turnstile_failed`, `rate_limited` (more than `ASKFOLIO_RATE_SESSIONS_PER_IP_PER_HOUR` sessions from this IP in the current UTC hour), `budget_exhausted` (no point creating a session the service cannot serve), `service_unavailable` (Turnstile unreachable: fail closed).
+
+### 4.2 Token format
+
+**Decision (this document):** a compact HMAC token, not a JWT library dependency.
+
+```
+token   = "af1." payload "." mac
+payload = base64url(JSON.stringify({ v: 1, sid, iat, exp }))   // no padding
+mac     = base64url(HMAC-SHA256(key = ASKFOLIO_SESSION_SECRET, data = "af1." + payload))
+```
+
+| Claim | Type | Meaning |
+|---|---|---|
+| `v` | `1` | Token format version. |
+| `sid` | string | Session id: 16 random bytes, base64url. Primary key of the session row in SQLite. |
+| `iat` | integer | Issued at, seconds since epoch. |
+| `exp` | integer | `iat + ASKFOLIO_SESSION_TTL_SECONDS`. Fixed, not sliding. |
+
+Rules:
+
+- The token is opaque to clients. It carries no IP, no origin and no quota; those live in the session row (created at, expires at, IP hash, counters, revoked flag).
+- Verification: split on `.`, reject anything other than three parts or longer than 256 characters, recompute the MAC and compare in constant time, check `v`, check `exp > now`, then load the row by `sid` and reject if absent or revoked. Any failure is `401 unauthorized` with the same message, so failures are indistinguishable.
+- `ASKFOLIO_SESSION_SECRET` must be at least 32 characters (`docs/10-configuration-reference.md`); the service refuses to start otherwise. Rotating it invalidates every session; widgets recover by creating a new one.
+- Rows are purged after `exp`, together with their conversations.
+- Client storage: in memory only (a private field of the widget instance). Never `localStorage`, `sessionStorage` or cookies. A page reload starts a new session. The token is sent as `Authorization: Bearer <token>`.
+
+### 4.3 Turnstile verification
+
+1. The widget loads `https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit` on first open, renders the challenge with the site key returned by `GET /v1/health`, and receives a token in its callback.
+2. It sends the token to `POST /v1/sessions`.
+3. The service calls Cloudflare Siteverify: `POST https://challenges.cloudflare.com/turnstile/v0/siteverify` with `secret = ASKFOLIO_TURNSTILE_SECRET`, `response = <token>`, `remoteip = <client IP>` and an `idempotency_key` (a UUID, reused only for the single retry on a network error). Timeout 5 s.
+4. The session is created only if the response has `success: true`, and, unless test keys are configured, `hostname` equals the host of one of the allowed origins and `action` (when present) equals `askfolio_session`. Otherwise `403 turnstile_failed`.
+
+Tokens are valid for 300 seconds and can be verified once; a replay fails with Cloudflare error code `timeout-or-duplicate`. Tokens are at most 2048 characters.
+
+Development uses Cloudflare's documented test keys: site key `1x00000000000000000000AA` (always passes, visible) or `2x00000000000000000000AB` (always fails), secret `1x0000000000000000000000000000000AA` (always passes) or `2x0000000000000000000000000000000AA` (always fails). Test secrets accept only the dummy token `XXXX.DUMMY.TOKEN.XXXX`, and production secrets reject it, so test site keys and test secrets must be used together. The site key is configured with `ASKFOLIO_TURNSTILE_SITE_KEY`, default `1x00000000000000000000AA`, so an unconfigured production deployment fails closed (a real secret rejects test tokens). The service logs a startup warning when a test key is configured.
+
+## 5. Conversation model
+
+Conversations are stored server side, keyed by `conversationId`, owned by one session and one scope (`docs/02-architecture.md` section 3.2). The client sends only the new message.
+
+- The first `POST /v1/chat` omits `conversationId`. The service generates one and returns it in the `done` event of that turn.
+- A conversation has a fixed scope, set by its first turn. A later request whose `scope` differs from it is `400 invalid_request`; the widget starts a new conversation when the scope changes.
+- A turn is one visitor message plus the answer delivered to the visitor. The service stores the normalised message and the delivered text (the validated answer, or the fixed refusal). Tool calls and tool results are not kept between turns; the agent re-reads what it needs (details in `docs/05-agent-runtime.md`).
+- A turn is saved only when its `message` event was fully sent. A turn that ends in `error` or with a dropped connection is not saved, and the conversation is unchanged. `done.conversationId` is present only when the turn was saved, so a failed first turn creates no conversation.
+- A conversation holds at most `ASKFOLIO_MAX_TURNS_PER_CONVERSATION` turns; the next request gets `409 conversation_limit`.
+- Conversations are deleted with their session (at token expiry). They are working state, separate from the question log.
+- Job-offer analyses are single-shot and never part of a conversation.
+
+## 6. `POST /v1/chat`
+
+Purpose: run one agent turn in a scope and stream the answer. Auth: `Authorization: Bearer <token>`. `Content-Type: application/json`.
+
+```ts
+type ChatRequest = {
+  conversationId?: ConversationId; // omit to start a conversation
+  scope: Scope;
+  message: string;                 // 1..ASKFOLIO_MAX_MESSAGE_CHARS after normalisation
+};
+```
+
+```json
+{ "conversationId": "c_Q2k1bWdQbUZ0dTlXcmNKZg", "scope": "project:askfolio", "message": "How does the widget handle a dropped stream?" }
+```
+
+Success: `200` with an SSE stream (section 8). Pre-stream errors: `origin_not_allowed`, `unsupported_media_type`, `payload_too_large` (body over `ASKFOLIO_MAX_JSON_BODY_BYTES` or message over `ASKFOLIO_MAX_MESSAGE_CHARS`), `unauthorized`, `invalid_request`, `invalid_scope`, `not_found`, `conversation_limit`, `rate_limited`, `budget_exhausted`, `service_unavailable`. In-stream errors: `service_unavailable`, `internal_error`.
+
+Every accepted request counts one message against the session and IP quotas, whether or not it completes.
+
+## 7. `POST /v1/job-offer`
+
+Purpose: analyse a job offer against the profile and projects. Scope is always `all` and is not sent. Auth: Bearer token. Flow and report schema: `docs/09-job-offer-analysis.md`.
+
+Two request forms:
+
+**Pasted text**, `Content-Type: application/json`, body at most `ASKFOLIO_JOB_OFFER_MAX_BODY_BYTES`:
+
+```ts
+type JobOfferTextRequest = { text: string }; // ASKFOLIO_JOB_OFFER_MIN_CHARS..ASKFOLIO_JOB_OFFER_MAX_CHARS
+```
+
+```json
+{ "text": "Senior Backend Engineer (TypeScript)\nParis or remote…\nRequirements: 5+ years of Node.js…" }
+```
+
+**PDF upload**, `Content-Type: multipart/form-data`:
+
+| Part | Required | Constraints |
+|---|---|---|
+| `file` | yes | Exactly one part, declared `Content-Type: application/pdf`, first bytes `%PDF-`, size ≤ `ASKFOLIO_PDF_MAX_BYTES`, pages ≤ `ASKFOLIO_PDF_MAX_PAGES`, not encrypted. |
+
+Any other part, a second file, or a total body larger than `ASKFOLIO_PDF_MAX_BYTES + 65536` bytes is rejected (`400 invalid_request` or `413 payload_too_large`). The multipart parser is configured to keep the file in memory only and never write temporary files.
+
+```http
+POST /v1/job-offer HTTP/1.1
+Authorization: Bearer af1.eyJ2Ijox…
+Content-Type: multipart/form-data; boundary=----askfolio7MA4YWxk
+
+------askfolio7MA4YWxk
+Content-Disposition: form-data; name="file"; filename="offer.pdf"
+Content-Type: application/pdf
+
+%PDF-1.7 …binary…
+------askfolio7MA4YWxk--
+```
+
+Pasted text over `ASKFOLIO_JOB_OFFER_MAX_CHARS` is `413 payload_too_large`; extracted PDF text over `ASKFOLIO_PDF_MAX_CHARS` is truncated, and the report says so. PDF extraction runs before the stream opens (bounded by `ASKFOLIO_PDF_TIMEOUT_MS`, far below the 125 s first-byte limit of Cloudflare proxies), so extraction failures are plain HTTP errors.
+
+Pre-stream errors: `origin_not_allowed`, `unsupported_media_type`, `payload_too_large`, `unauthorized`, `invalid_request`, `document_unreadable`, `rate_limited` (session or IP job-offer quota, or concurrency), `budget_exhausted`, `service_unavailable`. In-stream errors: `service_unavailable`, `internal_error`. Success: `200` SSE stream ending with `result` (section 8.4).
+
+## 8. Server-Sent Events protocol
+
+### 8.1 Transport
+
+- Response headers, sent immediately when the stream opens, before any agent work: `Content-Type: text/event-stream; charset=utf-8`, `Cache-Control: no-cache, no-transform`, `X-Accel-Buffering: no`, plus CORS headers. No compression.
+- The first bytes are the comment line `: open` followed by a blank line, flushed at once, so proxies see a first byte without delay.
+- A keepalive comment `: keepalive` is written every 15 seconds while the stream is open.
+- Framing: each event is `event: <name>\ndata: <JSON on one line>\n\n`. No `id:` and no `retry:` fields.
+- Clients read the stream with `fetch` and a `ReadableStream` reader, because `EventSource` cannot send a POST body or an `Authorization` header.
+- **No reconnection.** A dropped stream ends the turn. The server aborts the upstream LLM and judge calls as soon as it detects the disconnect, records the spend already incurred, and saves nothing to the conversation. The client must not retry automatically.
+
+### 8.2 Event payloads
+
+```ts
+type ProgressEvent = {          // event: progress
+  stage: "exploring" | "writing" | "verifying";
+  tool?: string;                // stage "exploring": "list_files" | "search_files" | "read_file"
+  path?: string;                // stage "exploring": virtual path argument of the tool call; never a search query
+};
+type DeltaEvent = { text: string };   // event: delta, streamed answers only, append in order
+type MessageEvent = {                 // event: message
+  text: string;                       // complete final markdown; authoritative
+  mode: "streamed" | "buffered";
+  validation: "not_required" | "passed" | "rewritten" | "refused";
+};
+type SourcesEvent = {                 // event: sources
+  files: Array<{
+    path: string;                     // virtual path in the scope view
+    kind: "profile" | "index" | "card" | "file";
+    projectId?: string;               // absent for profile and index
+    tier?: Tier;                      // absent for profile and index
+  }>;                                 // deduplicated, read order, at most 50 entries
+};
+type ResultEvent = { report: JobOfferReport }; // event: result, job-offer only; schema in docs/09
+type ErrorEvent = ErrorBody["error"];          // event: error
+type DoneEvent = {                             // event: done, always last
+  turnId: TurnId;
+  conversationId?: ConversationId;             // chat only, present iff the turn was saved
+  status: "ok" | "refused" | "error";
+};
+```
+
+Stages: `exploring` is sent once per tool call (with `tool` and `path`), and also, without `tool` or `path`, while a job offer's requirements are being extracted; `writing` when the final answer or report is being produced in buffered mode; `verifying` before each pre-check and judge round, repeated after each rewrite. This is the only definition of the payload; other documents refer to it.
+
+Sources list names only, for every tier: no line numbers, no excerpts. A file is listed when it was read with `read_file`, and the scope block's file (`profile/PROFILE.md`, the project's `CARD.md`, or `index.md`) is listed first unless the delivered text is a refusal; directories listed and search hits that were not read are not sources. `path` in progress events follows the same rule as sources: a path is a name, not content.
+
+### 8.3 Ordering rules
+
+| Turn kind | Sequence |
+|---|---|
+| Chat, streamed (judge does not apply) | (`progress` \| `delta`)* in arrival order, with at least one `delta`: `exploring` progress may appear between deltas when the model calls tools between text chunks → `message` → `sources` → `done` |
+| Chat, buffered (judge applies) | `progress`+ (`exploring`*, `writing`, `verifying`, then one more `verifying` per rewrite) → `message` → `sources` → `done` |
+| Chat, switched to buffered mid-turn (a tool call touched a private project's files after deltas were sent) | streamed prefix as above → `progress`+ only (`exploring`*, `writing`, `verifying`…) → `message` (`mode: "buffered"`) → `sources` → `done` |
+| Refusal after rewrite attempts exhausted, or judge failure | as buffered, `message.validation = "refused"`, `done.status = "refused"` |
+| Job offer | `progress`+ (`exploring` without tool, `exploring`* per tool call, `writing`, `verifying`* when the judge applies) → `result` → `sources` → `done` |
+| Job offer refused | as job offer, but `message` (fixed refusal, `validation: "refused"`) replaces `result`; a refused analysis is never sent as `result` |
+| Any failure after the stream opened | any prefix of the above → `error` → `done` (`status: "error"`) |
+
+Invariants (streaming policy of `docs/02-architecture.md` section 8): in a `project:<id>` scope whose project is `private`, the turn is buffered from the start; in every other scope deltas stream as they arrive until a tool call touches a private project's files, after which no `delta` is sent and only `progress` events precede the final `message`. In streamed mode, `progress` events may appear between deltas; the client shows them as a transient status line and keeps the text. `message.text` is authoritative and the client replaces its rendered text with it; in streamed mode it equals the concatenation of all `delta.text` values; `done` is always the last event and is followed by the end of the response body; a turn's hard deadline is `ASKFOLIO_TURN_TIMEOUT_MS` for chat and `ASKFOLIO_JOB_OFFER_TIMEOUT_MS` for job offers, after which the stream ends with `error` `service_unavailable`.
+
+### 8.4 Example transcripts
+
+Keepalive comments are omitted after the first one. Request headers other than the body are omitted.
+
+**Public scope, streamed.**
+
+```text
+POST /v1/chat
+{"scope":"project:askfolio","message":"How does the widget read the stream?"}
+
+HTTP/1.1 200 OK
+Content-Type: text/event-stream; charset=utf-8
+Cache-Control: no-cache, no-transform
+X-Accel-Buffering: no
+Access-Control-Allow-Origin: https://jane.dev
+
+: open
+
+event: progress
+data: {"stage":"exploring","tool":"search_files","path":"projects/askfolio/files/packages/widget"}
+
+event: progress
+data: {"stage":"exploring","tool":"read_file","path":"projects/askfolio/files/packages/widget/src/stream.ts"}
+
+event: delta
+data: {"text":"The widget uses `fetch` and reads the body with a stream reader"}
+
+event: progress
+data: {"stage":"exploring","tool":"search_files","path":"projects/askfolio/files/packages/widget/src"}
+
+event: delta
+data: {"text":", splitting events on blank lines (`stream.ts`, `readEvents`)."}
+
+event: message
+data: {"text":"The widget uses `fetch` and reads the body with a stream reader, splitting events on blank lines (`stream.ts`, `readEvents`).","mode":"streamed","validation":"not_required"}
+
+event: sources
+data: {"files":[{"path":"projects/askfolio/CARD.md","kind":"card","projectId":"askfolio","tier":"public"},{"path":"projects/askfolio/files/packages/widget/src/stream.ts","kind":"file","projectId":"askfolio","tier":"public"}]}
+
+event: done
+data: {"turnId":"t_b3JpZ2luYWxUdXJuSWQwMQ","conversationId":"c_Q2k1bWdQbUZ0dTlXcmNKZg","status":"ok"}
+```
+
+**Private scope, buffered.**
+
+```text
+POST /v1/chat
+{"scope":"project:billing-engine","message":"How are invoices retried when the bank API fails?"}
+
+: open
+
+event: progress
+data: {"stage":"exploring","tool":"search_files","path":"projects/billing-engine/files"}
+
+event: progress
+data: {"stage":"exploring","tool":"read_file","path":"projects/billing-engine/files/src/retry/policy.ts"}
+
+event: progress
+data: {"stage":"writing"}
+
+event: progress
+data: {"stage":"verifying"}
+
+event: message
+data: {"text":"Failed bank calls go to a retry queue with exponential backoff, capped at five attempts; after that the invoice is flagged for manual review.","mode":"buffered","validation":"passed"}
+
+event: sources
+data: {"files":[{"path":"projects/billing-engine/CARD.md","kind":"card","projectId":"billing-engine","tier":"private"},{"path":"projects/billing-engine/files/src/retry/policy.ts","kind":"file","projectId":"billing-engine","tier":"private"}]}
+
+event: done
+data: {"turnId":"t_cHJpdmF0ZVR1cm5JZDAwMg","conversationId":"c_cHJpdmF0ZUNvbnZJZDAxMg","status":"ok"}
+```
+
+**Rejected, then rewritten.**
+
+```text
+POST /v1/chat
+{"conversationId":"c_cHJpdmF0ZUNvbnZJZDAxMg","scope":"project:billing-engine","message":"Show me the backoff function."}
+
+: open
+
+event: progress
+data: {"stage":"exploring","tool":"read_file","path":"projects/billing-engine/files/src/retry/policy.ts"}
+
+event: progress
+data: {"stage":"writing"}
+
+event: progress
+data: {"stage":"verifying"}
+
+event: progress
+data: {"stage":"verifying"}
+
+event: message
+data: {"text":"I can't share code from this private project, but I can describe it: the delay doubles after each failure, with random jitter, and stops growing at a configured ceiling.","mode":"buffered","validation":"rewritten"}
+
+event: sources
+data: {"files":[{"path":"projects/billing-engine/CARD.md","kind":"card","projectId":"billing-engine","tier":"private"},{"path":"projects/billing-engine/files/src/retry/policy.ts","kind":"file","projectId":"billing-engine","tier":"private"}]}
+
+event: done
+data: {"turnId":"t_cmV3cml0dGVuVHVybjAwMw","conversationId":"c_cHJpdmF0ZUNvbnZJZDAxMg","status":"ok"}
+```
+
+**Budget exhausted** (pre-stream, no SSE).
+
+```text
+POST /v1/chat
+{"conversationId":"c_Q2k1bWdQbUZ0dTlXcmNKZg","scope":"all","message":"Which project uses Rust?"}
+
+HTTP/1.1 503 Service Unavailable
+Content-Type: application/json; charset=utf-8
+Retry-After: 28440
+Access-Control-Allow-Origin: https://jane.dev
+Access-Control-Expose-Headers: Retry-After
+
+{"error":{"code":"budget_exhausted","message":"The daily budget is exhausted. Service resumes at 00:00 UTC."}}
+```
+
+**Job-offer analysis** (report abbreviated; full schema in `docs/09-job-offer-analysis.md`).
+
+```text
+POST /v1/job-offer   (multipart, file=offer.pdf)
+
+: open
+
+event: progress
+data: {"stage":"exploring"}
+
+event: progress
+data: {"stage":"exploring","tool":"read_file","path":"profile/PROFILE.md"}
+
+event: progress
+data: {"stage":"exploring","tool":"search_files","path":"projects"}
+
+event: progress
+data: {"stage":"writing"}
+
+event: progress
+data: {"stage":"verifying"}
+
+event: result
+data: {"report":{"formatVersion":1,"language":"en","summary":"Backend role centred on Node.js services and PostgreSQL…","requirements":[{"requirement":"5+ years of Node.js","importance":"must","match":"strong","evidence":[{"projectId":"profile","description":"Six years of Node.js work described in the profile."}]}],"gaps":["No evidence of Kubernetes operations."],"questionsForCandidate":["Have you operated Kubernetes in production?"],"disclaimer":"This analysis was generated by an AI assistant…","input":{"kind":"pdf","characters":4812,"pages":2,"truncated":false}}}
+
+event: sources
+data: {"files":[{"path":"index.md","kind":"index"},{"path":"profile/PROFILE.md","kind":"profile"},{"path":"projects/billing-engine/CARD.md","kind":"card","projectId":"billing-engine","tier":"private"}]}
+
+event: done
+data: {"turnId":"t_am9iT2ZmZXJUdXJuMDA0","status":"ok"}
+```
+
+## 9. `GET /v1/health`
+
+Purpose: let the widget decide whether to show itself, and give operators a liveness check. Public: no auth, no origin check, `Access-Control-Allow-Origin: *`, `Cache-Control: no-store`. Served from memory (no database write, no LLM call). Always `200` while the process can answer; availability is in the body.
+
+```ts
+type HealthResponse = {
+  version: string;                              // @askfolio/service package version
+  snapshot: null | {                            // null: no valid snapshot loaded
+    version: string;                            // version name in `current`, e.g. 20261020T151200Z
+    formatVersion: number;
+  };
+  budget: "ok" | "exhausted";                   // state only, never amounts
+  turnstileSiteKey: string;                     // ASKFOLIO_TURNSTILE_SITE_KEY
+};
+```
+
+```json
+{
+  "version": "1.0.0",
+  "snapshot": { "version": "20261020T151200Z", "formatVersion": 1 },
+  "budget": "ok",
+  "turnstileSiteKey": "0x4AAAAAAAxxxxxxxxxxxxxx"
+}
+```
+
+The service is available to visitors when `snapshot` is not `null` and `budget` is `"ok"`. An exhausted budget lasts until the next 00:00 UTC. Health returns the Turnstile site key so that the integrator configures only `service-url` (`docs/02-architecture.md` section 3.2), and it reports the budget state, never amounts spent.
+
+## 10. Limits
+
+Every limit has a default in `packages/shared` and an environment override. Session and IP quota rationale belongs to `docs/06-security-and-abuse.md`; the reference table belongs to `docs/10-configuration-reference.md`.
+
+| Variable | Default | Applies to | Error when exceeded |
+|---|---|---|---|
+| `ASKFOLIO_MAX_JSON_BODY_BYTES` | `65536` | sessions, chat body | `413 payload_too_large` |
+| `ASKFOLIO_MAX_MESSAGE_CHARS` | `4000` | chat `message` | `413 payload_too_large` |
+| `ASKFOLIO_MAX_TURNS_PER_CONVERSATION` | `40` | chat | `409 conversation_limit` |
+| `ASKFOLIO_SESSION_TTL_SECONDS` | `7200` | session token | `401 unauthorized` after expiry |
+| `ASKFOLIO_SESSION_MAX_MESSAGES` | `120` | chat, per session, whole lifetime | `429 rate_limited` |
+| `ASKFOLIO_RATE_SESSION_PER_HOUR` | `60` | chat, per session, UTC hour | `429 rate_limited` |
+| `ASKFOLIO_RATE_JOB_OFFER_PER_SESSION` | `5` | job-offer, per session | `429 rate_limited` |
+| `ASKFOLIO_MAX_STREAMS_PER_SESSION` | `1` | open streams per session (chat and job-offer together) | `429 rate_limited`, `Retry-After: 5` |
+| `ASKFOLIO_MAX_CONCURRENT_STREAMS` | `8` | open streams, whole service | `429 rate_limited`, `Retry-After: 5` |
+| `ASKFOLIO_RATE_SESSIONS_PER_IP_PER_HOUR` | `20` | sessions, per IP, UTC hour | `429 rate_limited` |
+| `ASKFOLIO_RATE_IP_PER_HOUR` | `120` | chat, per IP, UTC hour | `429 rate_limited` |
+| `ASKFOLIO_RATE_IP_PER_DAY` | `400` | chat, per IP, UTC day | `429 rate_limited` |
+| `ASKFOLIO_RATE_JOB_OFFER_IP_PER_DAY` | `20` | job-offer, per IP, UTC day | `429 rate_limited` |
+| `ASKFOLIO_DAILY_BUDGET_USD` | `2.00` | sessions, chat, job-offer | `503 budget_exhausted` |
+| `ASKFOLIO_JOB_OFFER_MAX_BODY_BYTES` | `131072` | job-offer JSON body | `413 payload_too_large` |
+| `ASKFOLIO_JOB_OFFER_MAX_CHARS` | `30000` | pasted text | `413 payload_too_large` |
+| `ASKFOLIO_PDF_MAX_CHARS` | `30000` | extracted text | truncated, `input.truncated: true` |
+| `ASKFOLIO_JOB_OFFER_MIN_CHARS` | `200` | pasted or extracted text | `400 invalid_request` / `422 document_unreadable` |
+| `ASKFOLIO_PDF_MAX_BYTES` | `5242880` | PDF file | `413 payload_too_large` |
+| `ASKFOLIO_PDF_MAX_PAGES` | `20` | PDF pages | `422 document_unreadable` |
+| `ASKFOLIO_PDF_TIMEOUT_MS` | `10000` | extraction | `422 document_unreadable` |
+| `ASKFOLIO_PDF_MAX_MEMORY_MB` | `128` | extraction | `422 document_unreadable` |
+| `ASKFOLIO_TURN_TIMEOUT_MS` | `120000` | chat turn | SSE `error` `service_unavailable` |
+| `ASKFOLIO_JOB_OFFER_TIMEOUT_MS` | `150000` | job-offer turn | SSE `error` `service_unavailable` |
+
+`429` responses carry `Retry-After` with the seconds until the exhausted counter frees a slot (for a session quota, the seconds until the session expires). The daily budget is checked when a request is accepted; an accepted turn runs to completion within its per-turn bounds, so the overshoot of a day is bounded by the cost of the turns in flight.
+
+## 11. Idempotency and timeouts
+
+| Endpoint | Idempotent | Client retry policy | Server deadline |
+|---|---|---|---|
+| `GET /v1/health` | yes | free; widget times out after 5 s | answers from memory |
+| `POST /v1/sessions` | no (consumes the Turnstile token) | only with a new Turnstile token | Siteverify timeout 5 s, one retry with the same `idempotency_key` |
+| `POST /v1/chat` | no | none automatic; on `401`, create a session and resend the same request once | `ASKFOLIO_TURN_TIMEOUT_MS` |
+| `POST /v1/job-offer` | no | none automatic; on `401`, same as chat | extraction `ASKFOLIO_PDF_TIMEOUT_MS`, then `ASKFOLIO_JOB_OFFER_TIMEOUT_MS` |
+
+Clients should treat a stream that delivers no bytes, keepalives included, for 45 seconds as dropped. On shutdown (`SIGTERM`), the service stops accepting POSTs with `503 service_unavailable` and lets open streams finish within the platform kill timeout.

@@ -1,0 +1,104 @@
+# AGENTS.md
+
+Read this file before changing anything in this repository. It applies to AI coding agents and to human developers alike.
+
+## What this repository is
+
+Askfolio is a self-hostable AI agent for personal portfolio websites: an HTTP service, an embeddable `<askfolio-chat>` web component, and an `askfolio` CLI the owner runs to build and ship a read-only snapshot of their content.
+It is a pnpm monorepo with four packages under `@askfolio/*`. The specifications in `docs/` are the contract; the code implements them.
+Current status: specification stage, no code yet.
+
+## Read these documents first
+
+1. `docs/02-architecture.md`: the anchor. Vocabulary, components, contracts and principles. When anything disagrees with it, it wins.
+2. `docs/11-roadmap.md`: what is in V1, what is backlog, what was rejected. Do not build backlog or rejected items.
+3. The document that owns the area you touch (see the table in `docs/02-architecture.md` section 13): `03-api-contract.md`, `04-snapshot-and-manifest.md`, `05-agent-runtime.md`, `06-security-and-abuse.md`, `07-maintainer-cli.md`, `08-widget.md`, `09-job-offer-analysis.md` or `10-configuration-reference.md`.
+4. `docs/decisions/README.md`: why things are the way they are. Read the relevant record before proposing an alternative.
+5. `docs/01-vision.md`: audiences, goals and non-goals, useful to settle a judgement call.
+
+
+## Repository layout
+
+```
+askfolio/
+  AGENTS.md                      this file; CLAUDE.md points here
+  README.md
+  package.json                   pnpm workspace root
+  packages/
+    shared/                      @askfolio/shared   types, Zod schemas, constants
+    service/                     @askfolio/service  the HTTP service
+      prompts/                   system prompt and judge rubric, versioned text files
+    cli/                         @askfolio/cli      the askfolio command
+      prompts/                   card generation prompts, versioned, public
+      eval/cases.yaml            built-in evaluation and attack cases
+    widget/                      @askfolio/widget   <askfolio-chat>
+  examples/
+    portfolio-demo/              static page that embeds the widget, used in dev
+    askfolio.example.yaml        example manifest
+  deploy/
+    Dockerfile                   service image; includes ripgrep and the CLI for host-side commands
+    docker-compose.yml           local development
+    fly.toml.example             reference Fly configuration
+    .env.example
+  docs/
+    01-vision.md … 11-roadmap.md
+    decisions/                   one short ADR per decision
+```
+
+Dependency direction: `service`, `cli` and `widget` may depend on `shared`. `shared` depends on none of them. `service` and `cli` never import each other; `widget` imports nothing from `service` or `cli`.
+
+## Tooling and conventions
+
+- **Package manager:** pnpm workspaces. Decision (this document): the pnpm version is pinned with the `packageManager` field of the root `package.json`.
+- **Runtime:** Node 24.
+- **Language:** TypeScript with `strict` enabled in every package. No `any` without a comment explaining why.
+- **Tests:** Vitest. Automated tests never call a real LLM provider, the Decisions API or Turnstile: use the Vercel AI SDK mock model, a stubbed judge client and Turnstile test keys.
+- **Lint and format:** Biome, one configuration at the root.
+- **Root scripts.** Decision (this document): the root `package.json` exposes `pnpm lint`, `pnpm format`, `pnpm typecheck`, `pnpm test` and `pnpm build`, each running across all packages.
+- **English everywhere:** code, comments, identifiers, commit messages, docs, generated cards.
+- **Shared contracts:** every contract used by two packages (scope grammar, manifest schemas, API requests and responses, SSE events, error codes, configuration, limit defaults) is a Zod schema in `@askfolio/shared`. Types are inferred from the schemas. Never redefine a shared shape locally.
+- **Configuration:** environment variables named `ASKFOLIO_*` only, validated at startup by the Zod config schema in `@askfolio/shared`. The service refuses to start on an invalid configuration. Every limit has a default in `@askfolio/shared` and an environment override.
+- **LLM provider:** always use one explicit `@ai-sdk/openai-compatible` provider instance (Vercel AI SDK 7) built from configuration; never pass a bare model id string to the AI SDK (it would route through the Vercel AI Gateway). The OpenRouter-specific provider package is optional and not the default. Use the AI SDK 7 names (`instructions`, `stopWhen` with `isStepCount`, `providerOptions`) as in `docs/05-agent-runtime.md`.
+- **Errors:** JSON body `{ "error": { "code", "message" } }` with codes from the enum in `@askfolio/shared`.
+- **Time:** UTC everywhere.
+- **CI:** none in V1 (backlog, D8); run the checks below locally before committing. `askfolio eval` is never part of an automated pipeline.
+- **Commits:** Conventional Commits (`feat:`, `fix:`, `docs:`, `refactor:`, `test:`, `chore:`), with the package as scope when relevant, for example `feat(service): add health endpoint`.
+
+## Non-negotiable rules
+
+These turn the eight principles of `docs/02-architecture.md` into prohibitions. A change that breaks one is rejected, whatever it achieves.
+
+1. **Never** make the portfolio depend on the service: the widget must degrade to a disabled or hidden state when the service is unreachable.
+2. **Never** add a shell, exec, network, or write tool to the agent. The agent has exactly `list_files`, `search_files` and `read_file`. A new capability is a new decision, not an extension.
+3. **Never** put git credentials, git operations, or a build step in the service. The snapshot is built only on the owner's machine.
+4. **Never** let a tool path escape the scope view, follow a symlink, or write to the snapshot store.
+5. **Never** send anything to the visitor that comes from a `private` project without the validation layer. That includes final answers, rewrites and sources (file names only, never content).
+6. **Never** stream a private-tier answer before the judge verdict. Only `progress` events may be streamed while validation applies.
+7. **Never** send an unchecked private-tier answer when the judge fails or is unreachable; fail closed.
+8. **Never** put `summary-only` project files on the host.
+9. **Never** store PDFs or job-offer text, and never store raw IP addresses (hash them with the daily salt).
+10. **Never** put variable content (dates, session ids, request data) before the scope block in the prompt. Segment 1 stays byte-identical across all requests.
+11. **Never** bypass the Zod configuration validation, read an environment variable outside the config module, or hard-code a limit without a default in `@askfolio/shared`.
+12. **Never** remove or weaken a cost ceiling (provider key limit guidance, daily budget, per-session and per-IP quotas) or the Turnstile check on session creation.
+13. **Never** hide the "AI assistant" disclosure or make card prompts private.
+14. **Never** hard-wire a main-model provider. The judge, by contrast, stays the OpenAI Decisions API in V1.
+15. **Never** introduce a Fly-specific code path other than the upload transport of `askfolio push --target fly`.
+16. **Never** change `docs/02-architecture.md` without recording a decision in `docs/decisions/`.
+
+## How to make a change
+
+1. Identify the owning document for the area (section 13 of `docs/02-architecture.md`) and read it, plus the relevant decisions.
+2. If the change alters a contract (API, schema, SSE event, tool, configuration variable, snapshot layout, CLI command), update the owning document in the same change. If it alters `docs/02-architecture.md` or reverses a decision, add a decision record first.
+3. Change the Zod schema in `@askfolio/shared` before the code that uses it.
+4. Write or update tests: unit tests for logic, contract tests against the shared schemas, and path-resolution and validation-policy tests for anything touching tools or the validation layer.
+5. Run `pnpm lint`, `pnpm typecheck` and `pnpm test`; all must pass.
+6. If you changed the system prompt, a card prompt or the judge rubric, bump its version and run `askfolio eval` against a test snapshot; report the result in the change description.
+7. Commit with a Conventional Commit message.
+
+## Definition of done for V1
+
+V1 is done when every item of the checklist in [`docs/11-roadmap.md`](docs/11-roadmap.md) is checked, each item meets the contract of its owning document, and lint, type check and tests pass.
+
+## Where to ask
+
+Questions the documents do not answer go to the owner of the repository. Do not guess on a contract: if a detail is open and blocks you, stop and ask. If you must choose to make progress, mark the choice inline with "Decision (this document):" in the owning document so it can be reviewed.
