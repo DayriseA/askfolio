@@ -26,5 +26,5 @@ In V1, the judge is the OpenAI Decisions API only (D11). There is no fallback im
 ### Follow-ups
 
 - The judge fails closed (`docs/05-agent-runtime.md` section 5.6): if it errors or is unreachable, the answer is replaced by the fixed refusal; no unchecked private-tier answer is ever sent (principle 4).
-- A deployment with only `public` and `summary-only` projects never calls the judge, so `ASKFOLIO_JUDGE_API_KEY` is optional there. It is mandatory as soon as the snapshot contains a `private` project: the service refuses to load such a snapshot without it, fatally at startup, and at hot swap by keeping the previous version and logging the error (`docs/02-architecture.md` section 5.3, `docs/10-configuration-reference.md`).
+- A deployment with only `public` and `summary-only` projects never calls the judge, so `ASKFOLIO_JUDGE_API_KEY` is optional there. It is mandatory as soon as the snapshot contains a `private` project: the service refuses to start with such a snapshot when the key is missing (`docs/02-architecture.md` section 5.3, `docs/10-configuration-reference.md`).
 - Backlog: generic fallback judge via the OpenAI-compatible endpoint.

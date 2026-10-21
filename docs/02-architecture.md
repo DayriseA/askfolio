@@ -11,7 +11,7 @@ Askfolio is a self-hostable AI agent for personal portfolio websites. A visitor 
 Three properties shape everything:
 
 1. **The portfolio stays a plain static site.** Askfolio is a separate service plus an embeddable widget. If the service is down, the portfolio works and the widget hides itself or shows an "unavailable" state.
-2. **The agent explores a read-only snapshot.** It has three tools, list, search and read, over a snapshot of the owner's content that was built on the owner's machine and shipped to the host. The running service never holds git credentials, never writes to the snapshot, and never executes code.
+2. **The agent explores a read-only snapshot.** It has three tools, list, search and read, over a snapshot of the owner's content that was built on the owner's machine and shipped to the host inside the service image. The running service never holds git credentials, never writes to the snapshot, and never executes code.
 3. **Calculated risk, by tiers.** Each project is `public`, `private` or `summary-only`. Private projects can be explored by the agent but no source code reaches the visitor, enforced by a judge model before the answer is sent. Summary-only projects exist at runtime only as a generated card, with no code on the host at all.
 
 ## 2. Glossary
@@ -21,12 +21,15 @@ Three properties shape everything:
 | **Owner** | The person whose portfolio it is. Also the maintainer of their Askfolio deployment. | propriétaire, mainteneur |
 | **Visitor** | Anonymous user of the portfolio who talks to the agent. | visiteur, recruteur |
 | **Integrator** | Whoever embeds the widget in a site. Usually the owner. | intégrateur |
-| **Service** | The HTTP server (`packages/service`). Runs the API, the agent runtime, the validation layer and the state store. | service, harnais |
+| **Service** | The HTTP server (`packages/service`). Runs the API, the agent runtime and the validation layer, and keeps its state through the state store. | service, harnais |
 | **Agent runtime** | The loop inside the service that calls the LLM with tools until it produces an answer. Built on the Vercel AI SDK with an explicit `@ai-sdk/openai-compatible` provider instance; a bare model string is never used, because it would route through the Vercel AI Gateway. | boucle d'agent, runner |
 | **Widget** | The `<askfolio-chat>` web component (`packages/widget`) embedded in the portfolio. | widget |
-| **CLI** | The `askfolio` command (`packages/cli`) the owner runs on their own machine to build and ship the snapshot. The same binary also runs `snapshot apply` on the host. | commande du mainteneur |
-| **Snapshot** | The read-only directory tree the agent explores: profile, project cards, project files, index, manifest. Built by the CLI, shipped to the host. | snapshot |
-| **Snapshot store** | The directory on the host that holds snapshot versions and a pointer to the current one. | — |
+| **CLI** | The `askfolio` command (`packages/cli`) the owner runs on their own machine to build and ship the snapshot and to export the question log. Nothing of it runs on the host. | commande du mainteneur |
+| **Snapshot** | The read-only directory tree the agent explores: profile, project cards, project files, index, manifest. Built by the CLI, shipped inside the owner image. | snapshot |
+| **Generic image** | The open-source Askfolio service image, built from this repository. Contains no owner content. | image générique |
+| **Owner image** | An image built by the CLI on the owner's machine `FROM` the generic image, with the owner's snapshot copied in read-only. Pushed only to the private registry of the owner's deployment. | image du propriétaire |
+| **State store** | Where the service keeps everything that outlives a request (sessions, conversations, counters, spend, salts, question log), behind the `StateStore` interface: Convex in production, memory in degraded mode and in tests. | stockage d'état |
+| **Degraded mode** | The service answering with its in-memory state store, under a reduced daily budget, while the remote state store is unreachable. | mode dégradé |
 | **Manifest (config)** | `askfolio.yaml`, the owner's declaration of profile and projects. Lives on the owner's machine. | manifeste |
 | **Manifest (resolved)** | `manifest.json` inside a snapshot: the resolved form, with pinned commits and build metadata. | manifeste résolu |
 | **Project** | One showcased piece of work, usually one git repository. Identified by a `project id`. | projet, repo |
@@ -52,21 +55,20 @@ flowchart LR
     P -- "open({scope, draft})" --> W
   end
 
-  subgraph Host["Host (Fly.io machine, one container)"]
+  subgraph Host["Host (Fly.io machine, one stateless container)"]
     API[HTTP API]
     RT[Agent runtime]
     VAL[Validation layer]
-    ST[(SQLite state)]
-    SS[(Snapshot store)]
+    SS[(Snapshot, read-only in the image)]
     API --> RT --> VAL --> API
     RT -- list/search/read --> SS
-    API --> ST
   end
 
   subgraph External["External services"]
     LLM["LLM provider\n(OpenAI-compatible API, OpenRouter by default)"]
     JUDGE["Judge\n(OpenAI Decisions API)"]
     TS["Cloudflare Turnstile"]
+    CX[("State store\n(Convex, EU)")]
   end
 
   subgraph OwnerMachine["Owner's machine"]
@@ -82,8 +84,10 @@ flowchart LR
   API -- "verify" --> TS
   RT --> LLM
   VAL --> JUDGE
+  API -- "StateStore calls, secret-gated" --> CX
   CLI -- "build cards" --> LLM
-  CLI -- "push archives, apply" --> SS
+  CLI -- "owner image, fly deploy" --> SS
+  CLI -- "deploy functions, log export" --> CX
 ```
 
 ### 3.1 Widget (`packages/widget`)
@@ -104,31 +108,36 @@ Details: `docs/08-widget.md`.
 
 One Node.js process, one container. Four internal parts:
 
-- **HTTP API.** Sessions, chat, job-offer, health. Listens on `ASKFOLIO_PORT` (default 8787). CORS restricted to an allowlist of exact origins. Streams with Server-Sent Events. Conversations are stored server-side, bounded, keyed by a `conversationId` that belongs to one session and one scope; the client sends only the new message. `GET /v1/health` is public and returns the service version, the current snapshot version and `formatVersion`, the budget state (never amounts) and the Turnstile site key. Contract: `docs/03-api-contract.md`.
+- **HTTP API.** Sessions, chat, job-offer, health. Listens on `ASKFOLIO_PORT` (default 8787). CORS restricted to an allowlist of exact origins. Streams with Server-Sent Events. Conversations are stored server-side, bounded, keyed by a `conversationId` that belongs to one session and one scope; the client sends only the new message. `GET /v1/health` is public and returns the service version, the loaded snapshot version and `formatVersion`, the budget state (never amounts), the state store state (`ok` or `degraded`) and the Turnstile site key. Contract: `docs/03-api-contract.md`.
 - **Agent runtime.** Builds the prompt for the scope, runs the tool loop with the LLM, collects which files were read. Built on the Vercel AI SDK with an OpenAI-compatible provider. Details: `docs/05-agent-runtime.md`.
 - **Validation layer.** Decides whether an answer must be checked, runs the deterministic pre-check and the judge, drives the rewrite loop, and decides between streaming and buffering. Details: `docs/05-agent-runtime.md` and `docs/06-security-and-abuse.md`.
-- **State store.** SQLite on the persistent volume: sessions, conversations, rate counters, spend ledger, question log. One writer, one process. Details: `docs/05-agent-runtime.md`.
+- **State store client.** Everything that outlives a request goes through the `StateStore` interface (defined in `@askfolio/shared`, implemented in `@askfolio/state`): daily IP salts, sessions, conversations, rate counters, spend ledger and daily spend, question log. Production uses `ConvexStateStore` (section 3.5); the check-and-increment before an LLM call and the end-of-turn writes are each one atomic Convex mutation. When Convex is unreachable, the service switches to `MemoryStateStore` in degraded mode, under a reduced daily budget, and reports it in `GET /v1/health`. Details: `docs/05-agent-runtime.md` section 8.
 
-The service reads the snapshot store from `ASKFOLIO_DATA_DIR/snapshots/` and the database from `ASKFOLIO_DATA_DIR/db/`. It watches the `current` pointer and swaps snapshots atomically without a restart.
+The service keeps nothing on local disk. It loads the snapshot once at startup from the read-only directory `ASKFOLIO_SNAPSHOT_DIR` (default `/snapshot`) baked into the owner image; a new snapshot means a new image and a restart (section 5.3).
 
 ### 3.3 CLI (`packages/cli`)
 
-Runs on the owner's machine with the owner's normal git credentials. Commands: `init`, `project add|update|remove`, `build`, `push`, `eval`. Host-side commands, run through `fly ssh console` or inside the local container: `snapshot apply`, `snapshot list`, `snapshot rollback <version>`, `log export` (reads the question log from SQLite; there is no API endpoint for it). Details: `docs/07-maintainer-cli.md`.
+Runs on the owner's machine with the owner's normal git credentials. Commands: `init`, `project add|update|remove`, `build`, `push`, `eval`, `log export` (reads the question log from the state store with owner-side credentials; there is no service API endpoint for it). `push --target fly` deploys the Convex functions, builds the owner image locally and deploys it with `fly deploy`. Details: `docs/07-maintainer-cli.md`.
 
-The build never runs on the host. The host never sees a git token. The `eval` command ships with a built-in case set in `packages/cli/eval/cases.yaml`; `--cases` overrides it.
+The build never runs on the host. The host never sees a git token, and the service image never contains the CLI. The `eval` command ships with a built-in case set in `packages/cli/eval/cases.yaml`; `--cases` overrides it.
 
 ### 3.4 Shared (`packages/shared`)
 
-Types, Zod schemas and constants used by the three others: scope grammar, manifest schemas, API request and response schemas, SSE event schemas, config schema, limits defaults. Any contract that two packages share is defined here once.
+Types, Zod schemas and constants used by the others: scope grammar, manifest schemas, API request and response schemas, SSE event schemas, config schema, limits defaults, and the `StateStore` interface with the Zod schemas of the records it exchanges (a contract between `service` and `state`, D19). Any contract that two packages share is defined here once. What `@askfolio/state` imports from it also runs inside Convex, so that part stays free of Node built-ins.
 
-### 3.5 External dependencies
+### 3.5 State (`packages/state`)
+
+The two implementations of the `StateStore` interface of `@askfolio/shared` (`ConvexStateStore`, `MemoryStateStore`), a conformance test suite run against both, and the Convex backend in `packages/state/convex/`: schema, functions, scheduled retention (`crons.ts`) and the committed `_generated` code. Every Convex function callable from outside checks the shared secret `ASKFOLIO_STATE_SECRET` or is internal; none is callable anonymously. Code under `convex/` runs inside Convex and reads Convex environment variables, never the service configuration. Details: `docs/05-agent-runtime.md` section 8 and `docs/06-security-and-abuse.md` section 7.1.
+
+### 3.6 External dependencies
 
 | Dependency | Role | Replaceable? |
 |---|---|---|
 | LLM provider behind an OpenAI-compatible API | The main agent model, and card generation in the CLI. Default: OpenRouter with `deepseek/deepseek-v4.1-flash-1017`. | Yes, by configuration only. Any OpenAI-compatible endpoint. |
 | OpenAI Decisions API | The judge. | Fixed in V1. A generic judge is in the backlog. |
 | Cloudflare Turnstile | Bot check at session creation. Test keys exist for development. | Not in V1. |
-| Fly.io | Hosting. One machine, one volume, suspend when idle. | The service is a plain container; only `push --target fly` is Fly-specific. |
+| Convex | The state store: one deployment in the EU region `aws-eu-west-1` (Dublin), functions deployed from `packages/state` with `npx convex deploy`. | Behind the `StateStore` interface; a Postgres implementation is in the backlog. Degraded mode keeps the service answering without it. |
+| Fly.io | Hosting. One stateless machine without a volume, suspend when idle. | The service is a plain container; only the image deploy step of `push --target fly` is Fly-specific. |
 
 ## 4. Repository layout
 
@@ -146,11 +155,13 @@ askfolio/
       prompts/                   card generation prompts, versioned, public
       eval/cases.yaml            built-in evaluation and attack cases
     widget/                      @askfolio/widget   <askfolio-chat>
+    state/                       @askfolio/state    StateStore implementations, conformance suite, Convex backend
+      convex/                    Convex schema, functions, crons.ts, committed _generated/
   examples/
     portfolio-demo/              static page that embeds the widget, used in dev
     askfolio.example.yaml        example manifest
   deploy/
-    Dockerfile                   service image; includes ripgrep and the CLI for host-side commands
+    Dockerfile                   generic service image; includes ripgrep, no owner content, no CLI
     docker-compose.yml           local development
     fly.toml.example             reference Fly configuration
     .env.example
@@ -159,7 +170,7 @@ askfolio/
     decisions/                   one short ADR per decision
 ```
 
-Proposed tooling defaults, to be confirmed in `AGENTS.md`: pnpm workspaces, TypeScript strict, Node 26, Vitest, Biome for lint and format.
+Proposed tooling defaults, to be confirmed in `AGENTS.md`: pnpm workspaces, TypeScript strict, Node 26, Vitest, Biome for lint and format, `convex-test` for the Convex functions.
 
 ## 5. Content model
 
@@ -172,11 +183,12 @@ Proposed tooling defaults, to be confirmed in `AGENTS.md`: pnpm workspaces, Type
     PROFILE.md                   written by the owner
   .askfolio/
     cache/                       git clones, reused between builds
-    snapshot/                    the last built snapshot (same layout as on the host)
+    snapshot/                    the last built snapshot (same layout as in the owner image)
+    outgoing/                    per push: snapshot.tar and the generated owner Dockerfile
     lock.json                    pinned commit per project, card prompt version used
 ```
 
-### 5.2 Snapshot layout (identical on the owner's machine and on the host)
+### 5.2 Snapshot layout (identical on the owner's machine and in the owner image)
 
 ```
 <snapshot>/
@@ -193,30 +205,27 @@ Proposed tooling defaults, to be confirmed in `AGENTS.md`: pnpm workspaces, Type
 
 Rules:
 
-- `formatVersion` is an integer. The service refuses a snapshot whose `formatVersion` it does not support and keeps serving the previous one.
-- A project directory is immutable once built. Updating a project replaces its directory; untouched projects are reused as they are.
+- `formatVersion` is an integer. The service refuses to load a snapshot whose `formatVersion` it does not support; it then runs without a snapshot and reports `snapshot: null` in health.
+- A project directory is immutable once built. Updating a project replaces its directory; untouched projects are reused as they are by the next build.
 - No symlinks, no `.git`, no files above a configured size, no secrets (the build fails if the scanner finds any), no binaries, no lockfiles, no dependency directories. The full filter list is in `docs/04-snapshot-and-manifest.md`.
 - Everything under `projects/<id>/files/` of a `public` project may be quoted to a visitor. Everything under a `private` project's `files/` may be read by the agent but never quoted. A `summary-only` project has no `files/`.
 
-### 5.3 Snapshot store on the host
+### 5.3 Snapshot in the service image
 
 ```
-<ASKFOLIO_DATA_DIR>/
-  snapshots/
-    current                      text file containing a version name, e.g. 20261020T151200Z
-    versions/
-      20261020T151200Z/          a complete snapshot
-      20261019T090000Z/          the previous one, kept for rollback
-    incoming/                    uploaded archives, consumed by `snapshot apply`
-  db/
-    askfolio.sqlite
+generic image (deploy/Dockerfile)     the service and ripgrep; no owner content, no CLI
+owner image = FROM generic image
+  /snapshot/                          ASKFOLIO_SNAPSHOT_DIR: the snapshot of section 5.2,
+                                      root-owned, files 0444, directories 0555
 ```
 
-`askfolio snapshot apply` builds a new version directory from the current one plus the incoming archives, reusing unchanged project directories by hard link, validates it, then rewrites `current` atomically. The service notices the change and swaps. In-flight requests finish on the version they started with. Old versions are pruned down to `ASKFOLIO_SNAPSHOT_KEEP_VERSIONS` (default 2), and a version that stopped being current less than ten minutes ago is never pruned, so in-flight requests cannot lose their files.
+`askfolio push` validates the local snapshot, packages it as a reproducible `snapshot.tar` and builds the owner image from a generated Dockerfile (`FROM` the generic image, then the archive added at `/snapshot/`). The Fly target builds it with the local Docker daemon and deploys it with `fly deploy --local-only`, which pushes it only to the app's private registry; an owner image is never pushed to a public registry. Image layout and packaging: `docs/04-snapshot-and-manifest.md` section 9.
 
-A snapshot that contains `private` projects is refused, at startup and at swap time, when `ASKFOLIO_JUDGE_API_KEY` is not configured: the previous version keeps serving and the error is logged. The judge is mandatory as soon as one private project exists.
+The service loads the snapshot once at startup and serves that version until the process ends: a new snapshot is a new image and a restart, and rollback is redeploying the previous owner image. The snapshot version reported in health and recorded in the question log is the manifest's `builtAt` written as `YYYYMMDDTHHMMSSZ`.
 
-In development, the same store lives in a bind-mounted `./data` directory and `askfolio push --target local:./data` runs `apply` locally. There is no code path that is Fly-only except the upload transport.
+A snapshot that contains `private` projects is refused at startup when `ASKFOLIO_JUDGE_API_KEY` is not configured: the service logs the error and exits, so the deployment does not come up and `push` reports it. The judge is mandatory as soon as one private project exists.
+
+In development, `askfolio push --target local:<dir>` writes the snapshot into a directory that docker compose mounts read-only at `/snapshot` in the generic image; restarting the service loads it. The only Fly-specific code path is the image deploy step of `push --target fly`.
 
 ## 6. Scope and scope views
 
@@ -227,7 +236,7 @@ scope       = "profile" | "all" | "project:" project-id
 project-id  = /^[a-z0-9][a-z0-9-]{0,63}$/
 ```
 
-The service validates the scope against the current `manifest.json`. An unknown project id is a `400 invalid_scope`.
+The service validates the scope against the loaded `manifest.json`. An unknown project id is a `400 invalid_scope`.
 
 Each scope exposes a virtual file tree, the **scope view**, rooted at `/`. Paths in tool calls are always relative to it. Nothing outside the view exists for the agent.
 
@@ -262,14 +271,14 @@ sequenceDiagram
   participant R as Agent runtime
   participant L as LLM provider
   participant J as Judge
-  participant S as SQLite
+  participant S as State store (Convex)
 
   V->>A: POST /v1/sessions (Turnstile token)
-  A->>S: create session, check IP counters
+  A->>S: create session, check and count IP sessions (one mutation)
   A-->>V: session token
 
   V->>A: POST /v1/chat (token, scope, conversation, message)
-  A->>S: check session, rate limits, daily budget
+  A->>S: admit turn: session, conversation, quotas, daily budget (one mutation)
   A->>R: run(scope, conversation)
   R->>R: build prompt = common system block + scope block + conversation
   loop tool loop, bounded by max steps
@@ -290,7 +299,7 @@ sequenceDiagram
     R-->>A: final answer or canned refusal
     A-->>V: SSE message, sources, done
   end
-  A->>S: spend ledger, question log, counters
+  A->>S: finish turn: messages, spend ledger and daily spend, question log (one mutation)
 ```
 
 Key rules, all defined in detail in `docs/05-agent-runtime.md`:
@@ -318,8 +327,10 @@ flowchart LR
   E --> F["generate CARD.md\n(LLM, public prompt)"]
   F --> G["index.md\nmanifest.json\nlock.json"]
   G --> H[".askfolio/snapshot/"]
-  H --> I["askfolio push\n(archives of changed projects)"]
-  I --> J["host: askfolio snapshot apply\nnew version, hard links, pointer swap"]
+  H --> I["askfolio push\nvalidate, snapshot.tar"]
+  I --> K["npx convex deploy\n(state functions, deploy key)"]
+  K --> J["fly deploy --local-only\nowner image FROM generic image"]
+  J --> L["service restarts\nloads /snapshot at startup"]
 ```
 
 Rules:
@@ -328,7 +339,7 @@ Rules:
 - Card generation sends the filtered content of the project to the configured LLM provider, including for `private` and `summary-only` projects. This happens on the owner's machine, at build time, and the owner's privacy notice must say so.
 - `summary-only` projects are cloned and read on the owner's machine to generate a richer card, then their files are dropped. Their code never leaves the owner's machine.
 - Cards are generated by prompts stored in the public repository, so a visitor can inspect how they are produced. The owner reviews generated cards before pushing; `build` prints a diff of changed cards.
-- `push` only transfers projects whose directory changed, plus `manifest.json`, `index.md` and `profile/`.
+- `push` ships the whole validated snapshot in one image layer; only the build is incremental. For the Fly target it first deploys the Convex functions, which stay backward compatible with the image currently running, then deploys the owner image. Details: `docs/07-maintainer-cli.md` section 2.6.
 
 ## 11. Trust boundaries and principles
 
@@ -336,31 +347,32 @@ Rules:
 |---|---|---|
 | Visitor ↔ service | Messages, scope, session token, PDF | Turnstile at session creation, origin allowlist, size limits, rate limits, daily budget. Everything from the visitor is untrusted input. |
 | Service ↔ LLM provider | Prompts, tool results, answers | The provider sees snapshot content the agent reads. Choose provider and data policy accordingly. The service holds one API key, nothing else. |
+| Service ↔ state store | Session and conversation records, visitor messages and delivered answers, counters, spend, question log, IP hashes | Every call carries the shared secret; no Convex function is callable anonymously. Raw IPs never cross: they are hashed with the daily salt first. The state store never sees the snapshot. |
 | Service ↔ judge | The candidate answer and the rubric | The judge sees answers, never the snapshot. |
-| Owner's machine ↔ host | Snapshot archives | One-way. The host never holds git credentials. Secrets are scanned before anything leaves the owner's machine. |
+| Owner's machine ↔ host | The owner image, through the deployment's private registry | One-way. The host never holds git credentials, a Fly token or the Convex deploy key. Secrets are scanned before anything leaves the owner's machine. |
 | Snapshot ↔ agent | Files through three read-only tools | No path escapes the scope view. No writes. |
 
 Principles that every document must respect:
 
 1. **Static first.** The portfolio never depends on the service being up.
-2. **Least privilege, by construction.** The service has no shell, no code execution, no git, no write access to the snapshot, one LLM key, one judge key, one Turnstile secret.
+2. **Least privilege, by construction.** The service has no shell, no code execution, no git, no write access to the snapshot, one LLM key, one judge key, one Turnstile secret, one state store secret.
 3. **Public tier content is public.** Anything the agent can quote, a visitor can obtain. The pipeline, not the model, keeps private things out.
 4. **Private tier is a calculated risk.** No code excerpts reach visitors, enforced by the validation layer. Logic and architecture can be described. The owner accepts the residual risk.
 5. **Transparency.** Cards are generated by public prompts; the AI nature of the assistant is disclosed; answers cite the files they used.
 6. **Cost is the first threat.** Hard ceilings exist at three levels: provider key limit, service daily budget, per-session and per-IP quotas. Defaults are generous for humans and hostile to scripts.
 7. **Provider-agnostic agent, fixed judge.** The main model is any OpenAI-compatible endpoint, chosen by configuration. The judge is the OpenAI Decisions API in V1.
-8. **Local first.** Everything runs with docker compose on a laptop. Fly.io is only the deployment target.
+8. **Local first.** Everything runs with docker compose on a laptop, the state store included (in memory in development). Fly.io is only the deployment target: the only Fly-specific code path is the image deploy step of `askfolio push --target fly`.
 
 ## 12. Cross-cutting conventions
 
 - **Naming.** Product `Askfolio`. Packages `@askfolio/*`. Binary `askfolio`. Element `<askfolio-chat>`. Environment variables `ASKFOLIO_*`. Project ids match the scope grammar. Code, comments, docs and identifiers in English.
-- **Configuration.** Environment variables only, validated at startup with a Zod schema in `packages/shared`; the service refuses to start on an invalid configuration. `docs/10-configuration-reference.md` is the single owner of variable names and defaults: every other document uses its names and never introduces a variable that is not listed there. Core variables every document may assume: `ASKFOLIO_DATA_DIR` (default `/data`), `ASKFOLIO_PORT` (default 8787), `ASKFOLIO_LLM_BASE_URL`, `ASKFOLIO_LLM_API_KEY`, `ASKFOLIO_LLM_MODEL`, `ASKFOLIO_JUDGE_API_KEY`, `ASKFOLIO_TURNSTILE_SECRET`, `ASKFOLIO_TURNSTILE_SITE_KEY`, `ASKFOLIO_SESSION_SECRET`, `ASKFOLIO_ALLOWED_ORIGINS`, `ASKFOLIO_DAILY_BUDGET_USD`, `ASKFOLIO_SNAPSHOT_KEEP_VERSIONS`.
+- **Configuration.** Environment variables only, validated at startup with a Zod schema in `packages/shared`; the service refuses to start on an invalid configuration. `docs/10-configuration-reference.md` is the single owner of variable names and defaults: every other document uses its names and never introduces a variable that is not listed there. Core variables every document may assume: `ASKFOLIO_SNAPSHOT_DIR` (default `/snapshot`), `ASKFOLIO_STATE_URL`, `ASKFOLIO_STATE_SECRET`, `ASKFOLIO_PORT` (default 8787), `ASKFOLIO_LLM_BASE_URL`, `ASKFOLIO_LLM_API_KEY`, `ASKFOLIO_LLM_MODEL`, `ASKFOLIO_JUDGE_API_KEY`, `ASKFOLIO_TURNSTILE_SECRET`, `ASKFOLIO_TURNSTILE_SITE_KEY`, `ASKFOLIO_SESSION_SECRET`, `ASKFOLIO_ALLOWED_ORIGINS`, `ASKFOLIO_DAILY_BUDGET_USD`. Code running inside Convex reads only Convex environment variables (`docs/10-configuration-reference.md` section 4).
 - **Session token.** Opaque string `af1.<base64url payload>.<base64url HMAC-SHA256>`, signed with `ASKFOLIO_SESSION_SECRET`, carrying a session id, issue and expiry times. Defined once in `docs/03-api-contract.md`; other documents refer to it, never redefine it.
 - **Errors.** JSON body `{ "error": { "code": "<snake_case>", "message": "<human readable>" } }`. Codes are an enum in `packages/shared`. The ones every document may assume: `invalid_request`, `invalid_scope`, `turnstile_failed`, `unauthorized`, `origin_not_allowed`, `not_found`, `conversation_limit`, `rate_limited`, `budget_exhausted`, `payload_too_large`, `unsupported_media_type`, `document_unreadable`, `service_unavailable`, `internal_error`.
 - **SSE.** Event names: `progress`, `delta`, `message`, `sources`, `result`, `error`, `done`. Headers are sent immediately; a comment keepalive is emitted every 15 seconds. Client IP is read from the platform header (`Fly-Client-IP`) when present.
 - **Versioning.** Snapshot `formatVersion`, system prompt version, card prompt version and judge rubric version are explicit integers or strings recorded in `manifest.json`, `meta.json` and the question log. The API is under `/v1`.
 - **Time.** UTC everywhere. The daily budget resets at 00:00 UTC.
-- **Privacy.** PDFs are never stored. Job-offer text is never stored. IPs are hashed with a daily salt before storage. Question log retention is configurable, default 30 days.
+- **Privacy.** PDFs are never stored. Job-offer text is never stored. IPs are hashed with a daily salt before storage and before leaving the service. Question log retention is configurable, default 30 days, and runs in the state store even while the machine sleeps.
 - **Limits are configuration.** Every ceiling has a default in `packages/shared` and an environment override. When a limit is hit, the API returns a specific error code and the widget shows a polite message with the contact link.
 
 ## 13. What each document must define
@@ -369,13 +381,13 @@ Principles that every document must respect:
 |---|---|
 | `01-vision.md` | Problem, goals, non-goals, principles in prose, who it is for. |
 | `03-api-contract.md` | Every endpoint, request and response schemas, SSE event payloads, error codes, limits behaviour, CORS, examples. |
-| `04-snapshot-and-manifest.md` | `askfolio.yaml` schema, `manifest.json` and `meta.json` schemas, `lock.json`, filter rules, secret scanning, card and index generation, tiers semantics, snapshot store and `apply` algorithm. |
-| `05-agent-runtime.md` | Prompt assembly, caching, tool implementations and bounds, tool loop limits, validation layer, judge rubric, rewrite loop, streaming vs buffering, sources, SQLite schema, cost accounting. |
-| `06-security-and-abuse.md` | Threat model, Turnstile, sessions, rate limits, daily budget, origin allowlist, PDF handling, prompt injection posture, container hardening, logging and privacy, disclosures. |
-| `07-maintainer-cli.md` | Every command, flags, workflows for first setup, adding a project, updating, removing, pushing, rollback, evaluation. |
+| `04-snapshot-and-manifest.md` | `askfolio.yaml` schema, `manifest.json` and `meta.json` schemas, `lock.json`, filter rules, secret scanning, card and index generation, tiers semantics, owner image layout and snapshot packaging. |
+| `05-agent-runtime.md` | Prompt assembly, caching, tool implementations and bounds, tool loop limits, validation layer, judge rubric, rewrite loop, streaming vs buffering, sources, the state store (`StateStore` operations, Convex tables and functions, atomic mutations, retention crons, degraded mode), cost accounting, snapshot loading. |
+| `06-security-and-abuse.md` | Threat model, Turnstile, sessions, rate limits, daily budget and degraded-mode ceilings, origin allowlist, PDF handling, prompt injection posture, container hardening, security of the Convex functions, logging and privacy, disclosures. |
+| `07-maintainer-cli.md` | Every command, flags, workflows for first setup (Fly app, machine placement, Convex deployment), adding a project, updating, removing, pushing (Convex deploy order, owner image, `fly deploy`), rollback, region-outage runbook, evaluation, question log export. |
 | `08-widget.md` | Element API, attributes, events, states, i18n, rendering and sanitisation, degradation, accessibility, integration recipe. |
 | `09-job-offer-analysis.md` | Inputs, PDF extraction, the analysis flow, the report schema, disclaimers, limits. |
 | `10-configuration-reference.md` | Every `ASKFOLIO_*` variable with type, default, description, and which component reads it. |
 | `11-roadmap.md` | V1 scope as a checklist, backlog, explicitly rejected ideas. |
-| `decisions/` | One ADR per decision, D1 to D18, with context, decision, consequences. |
+| `decisions/` | One ADR per decision, D1 onwards, with context, decision, consequences. |
 | `AGENTS.md` | How to work in this repository: tooling, conventions, what never to do, where to look first. |

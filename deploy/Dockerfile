@@ -1,5 +1,5 @@
-# Askfolio service image: skeleton. Task 20 hardens it (non-root user, entrypoint, pruning).
-# Includes ripgrep and the CLI for the host-side commands (docs/02-architecture.md section 4).
+# Askfolio generic service image: skeleton. Task 25 hardens it (non-root user, production
+# dependencies of the service only, no CLI, no owner content; docs/02-architecture.md section 4).
 
 FROM node:26-bookworm-slim AS build
 WORKDIR /app

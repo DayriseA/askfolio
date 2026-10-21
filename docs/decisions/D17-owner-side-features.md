@@ -11,7 +11,7 @@ Research report 01 found that the perceived value of a portfolio agent comes lar
 
 V1 includes:
 
-- an anonymous question log, stored in SQLite with configurable retention (default 30 days), IPs hashed with a daily salt.
+- an anonymous question log, kept in the state store (D19) with configurable retention (default 30 days), IPs hashed with a daily salt.
 
 V1 excludes:
 
@@ -33,5 +33,5 @@ V1 excludes:
 ### Follow-ups
 
 - `docs/05-agent-runtime.md` defines the question log schema; `docs/06-security-and-abuse.md` covers privacy and retention.
-- The owner reads the log with `askfolio log export`, run on the host through `fly ssh console` or inside the local container, which outputs JSON or CSV (`docs/07-maintainer-cli.md`); there is no API endpoint for it.
+- The owner reads the log with `askfolio log export`, run on the owner's machine, which reads the question log from the state store and outputs JSON or CSV (`docs/07-maintainer-cli.md`); there is no API endpoint for it.
 - Owner alerts remain an open backlog question.

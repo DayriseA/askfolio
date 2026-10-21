@@ -4,8 +4,8 @@ Read this file before changing anything in this repository. It applies to AI cod
 
 ## What this repository is
 
-Askfolio is a self-hostable AI agent for personal portfolio websites: an HTTP service, an embeddable `<askfolio-chat>` web component, and an `askfolio` CLI the owner runs to build and ship a read-only snapshot of their content.
-It is a pnpm monorepo with four packages under `@askfolio/*`. The specifications in `docs/` are the contract; the code implements them.
+Askfolio is a self-hostable AI agent for personal portfolio websites: an HTTP service, an embeddable `<askfolio-chat>` web component, and an `askfolio` CLI the owner runs to build and ship a read-only snapshot of their content inside a container image. The service keeps its state in Convex behind a `StateStore` interface.
+It is a pnpm monorepo with five packages under `@askfolio/*`. The specifications in `docs/` are the contract; the code implements them.
 Current status: specification stage, no code yet.
 
 ## Read these documents first
@@ -32,14 +32,17 @@ askfolio/
       prompts/                   card generation prompts, versioned, public
       eval/cases.yaml            built-in evaluation and attack cases
     widget/                      @askfolio/widget   <askfolio-chat>
+    state/                       @askfolio/state    StateStore implementations, conformance suite, Convex backend
+      convex/                    Convex schema, functions, crons.ts, committed _generated/
   examples/
     portfolio-demo/              static page that embeds the widget, used in dev
     askfolio.example.yaml        example manifest
   deploy/
-    Dockerfile                   service image; includes ripgrep and the CLI for host-side commands
+    Dockerfile                   generic service image; ripgrep, no owner content, no CLI
     docker-compose.yml           local development
     fly.toml.example             reference Fly configuration
     .env.example
+    dev/                         development container (Dockerfile, compose.yml); see "Development environment"
   docs/
     01-vision.md … 11-roadmap.md
     decisions/                   one short ADR per decision
@@ -53,19 +56,21 @@ askfolio/
 - `working_docs/` holds work material: implementation plans, task backlogs, execution notes, scratch documents for a feature or a campaign of tasks. It is temporary or semi-temporary: folders are archived or deleted once the work they describe is delivered. Nothing in `working_docs/` is a contract; when it disagrees with `docs/`, `docs/` wins and the work document is fixed.
 - Agents executing the V1 backlog start at `working_docs/backlog/README.md`, which explains how to pick a task, what to verify and how to record progress. Questions the specification does not answer are recorded in `working_docs/backlog/00-spec-feedback.md` with the default applied.
 
-Dependency direction: `service`, `cli` and `widget` may depend on `shared`. `shared` depends on none of them. `service` and `cli` never import each other; `widget` imports nothing from `service` or `cli`.
+Dependency direction: `service`, `cli`, `widget` and `state` may depend on `shared`. `shared` depends on none of them. `service` and `cli` may depend on `state` (`cli` only for `log export` and for deploying the Convex functions in `push`); `state` depends on nothing but `shared`. `service` and `cli` never import each other; `widget` imports nothing from `service`, `cli` or `state`. What `state` imports from `shared` also runs inside Convex: keep it free of Node built-ins.
 
 ## Tooling and conventions
 
 - **Package manager:** pnpm workspaces. Decision (this document): the pnpm version is pinned with the `packageManager` field of the root `package.json`.
 - **Runtime:** Node 26.
+- **Development environment.** Decision (this document), answer to S01 of the backlog: every development command (`pnpm install`, `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`, task verification commands) runs in the Linux development container of `deploy/dev/` (`node:26-bookworm-slim`, the pnpm of `packageManager`, git, ripgrep, user `node`), through `node scripts/container.mjs <command>`; use `-c '<bash script>'` or a script on stdin for compound commands and `shell` for an interactive shell. The wrapper works from Git Bash, PowerShell and Linux or macOS shells, builds the image when needed, needs no TTY and returns the command's exit code. The host runs what the container cannot (it has no docker, no flyctl, no owner credentials and no Windows paths): git, `docker`/`docker compose` and `fly` commands, commands that use the owner's workspace or git credentials, the readiness check script and the owner-side CLI checks that must work natively on Windows (S02); the backlog README lists them per task. Host-side CLI runs need their own `pnpm install --frozen-lockfile && pnpm build` on the host first. Container `node_modules` live on named Docker volumes, one per workspace project (adding a workspace project means adding its volume in `deploy/dev/compose.yml`; the wrapper refuses to run otherwise), and never touch the host's; each clone or worktree gets its own volumes, and git on the repository does not work inside the container in a worktree. Tests that need POSIX file semantics (modes, symlinks, `fsync`, `O_NOFOLLOW`) work under `os.tmpdir()` (`/tmp`, a tmpfs in the container), never inside the repository, which is a Windows bind mount. The service itself runs on Linux only (`deploy/Dockerfile`).
 - **Language:** TypeScript with `strict` enabled in every package. No `any` without a comment explaining why.
-- **Tests:** Vitest. Automated tests never call a real LLM provider, the Decisions API or Turnstile: use the Vercel AI SDK mock model, a stubbed judge client and Turnstile test keys.
+- **Tests:** Vitest. Automated tests never call a real LLM provider, the Decisions API, Turnstile or a real Convex deployment: use the Vercel AI SDK mock model, a stubbed judge client, Turnstile test keys, `MemoryStateStore` in service tests and `convex-test` for the Convex functions. One `StateStore` conformance suite runs against both implementations.
+- **State store:** Convex (EU region `aws-eu-west-1`). Functions, schema and crons live in `packages/state/convex/`; the generated `_generated/` code is committed. Functions reach the production deployment only from the owner's machine with `npx convex deploy` and a production deploy key, by `askfolio push --target fly`, before the image, and stay backward compatible with the image currently running and the release before it (`docs/05-agent-runtime.md` section 8.3). A development deployment may receive them with `npx convex dev --once` and its development deploy key (local development, backlog verification steps); automated tests never call a deployment.
 - **Lint and format:** Biome, one configuration at the root.
 - **Root scripts.** Decision (this document): the root `package.json` exposes `pnpm lint`, `pnpm format`, `pnpm typecheck`, `pnpm test` and `pnpm build`, each running across all packages.
 - **English everywhere:** code, comments, identifiers, commit messages, docs, generated cards.
 - **Shared contracts:** every contract used by two packages (scope grammar, manifest schemas, API requests and responses, SSE events, error codes, configuration, limit defaults) is a Zod schema in `@askfolio/shared`. Types are inferred from the schemas. Never redefine a shared shape locally.
-- **Configuration:** environment variables named `ASKFOLIO_*` only, validated at startup by the Zod config schema in `@askfolio/shared`. The service refuses to start on an invalid configuration. Every limit has a default in `@askfolio/shared` and an environment override.
+- **Configuration:** environment variables named `ASKFOLIO_*` only, validated at startup by the Zod config schema in `@askfolio/shared`. The service refuses to start on an invalid configuration. Every limit has a default in `@askfolio/shared` and an environment override. Code under `packages/state/convex/` runs inside Convex: it reads Convex environment variables only, through `convex/lib/env.ts` and the `convexEnvSchema` of `@askfolio/shared` (`docs/10-configuration-reference.md` section 4).
 - **LLM provider:** always use one explicit `@ai-sdk/openai-compatible` provider instance (Vercel AI SDK 7) built from configuration; never pass a bare model id string to the AI SDK (it would route through the Vercel AI Gateway). The OpenRouter-specific provider package is optional and not the default. Use the AI SDK 7 names (`instructions`, `stopWhen` with `isStepCount`, `providerOptions`) as in `docs/05-agent-runtime.md`.
 - **Errors:** JSON body `{ "error": { "code", "message" } }` with codes from the enum in `@askfolio/shared`.
 - **Time:** UTC everywhere.
@@ -74,29 +79,30 @@ Dependency direction: `service`, `cli` and `widget` may depend on `shared`. `sha
 
 ## Non-negotiable rules
 
-These turn the eight principles of `docs/02-architecture.md` into prohibitions. A change that breaks one is rejected, whatever it achieves.
+These turn the eight principles of `docs/02-architecture.md` and its decisions into prohibitions. A change that breaks one is rejected, whatever it achieves.
 
 1. **Never** make the portfolio depend on the service: the widget must degrade to a disabled or hidden state when the service is unreachable.
 2. **Never** add a shell, exec, network, or write tool to the agent. The agent has exactly `list_files`, `search_files` and `read_file`. A new capability is a new decision, not an extension.
-3. **Never** put git credentials, git operations, or a build step in the service. The snapshot is built only on the owner's machine.
-4. **Never** let a tool path escape the scope view, follow a symlink, or write to the snapshot store.
+3. **Never** put git credentials, git operations, or a snapshot build step in the service or in the generic image. The snapshot is built, and the owner image assembled, only on the owner's machine.
+4. **Never** let a tool path escape the scope view, follow a symlink, or write to the snapshot. The snapshot is read-only at runtime (`ASKFOLIO_SNAPSHOT_DIR`, root-owned in the image).
 5. **Never** send anything to the visitor that comes from a `private` project without the validation layer. That includes final answers, rewrites and sources (file names only, never content).
 6. **Never** stream a private-tier answer before the judge verdict. Only `progress` events may be streamed while validation applies.
 7. **Never** send an unchecked private-tier answer when the judge fails or is unreachable; fail closed.
-8. **Never** put `summary-only` project files on the host.
-9. **Never** store PDFs or job-offer text, and never store raw IP addresses (hash them with the daily salt).
+8. **Never** put `summary-only` project files in the snapshot, hence never in an image, on the host or in the state store.
+9. **Never** store PDFs or job-offer text, and never store raw IP addresses or send them to the state store (hash them with the daily salt first).
 10. **Never** put variable content (dates, session ids, request data) before the scope block in the prompt. Segment 1 stays byte-identical across all requests.
-11. **Never** bypass the Zod configuration validation, read an environment variable outside the config module, or hard-code a limit without a default in `@askfolio/shared`.
-12. **Never** remove or weaken a cost ceiling (provider key limit guidance, daily budget, per-session and per-IP quotas) or the Turnstile check on session creation.
+11. **Never** bypass the Zod configuration validation, read an environment variable outside the config module, or hard-code a limit without a default in `@askfolio/shared`. The only exception is code running inside Convex, which reads Convex environment variables through `convex/lib/env.ts` and never the service configuration.
+12. **Never** remove or weaken a cost ceiling (provider key limit guidance, daily budget, degraded-mode budget, per-session and per-IP quotas) or the Turnstile check on session creation. A state store outage lowers the budget, never lifts it.
 13. **Never** hide the "AI assistant" disclosure or make card prompts private.
 14. **Never** hard-wire a main-model provider. The judge, by contrast, stays the OpenAI Decisions API in V1.
-15. **Never** introduce a Fly-specific code path other than the upload transport of `askfolio push --target fly`.
+15. **Never** introduce a Fly-specific code path other than the image deploy step of `askfolio push --target fly`.
 16. **Never** change `docs/02-architecture.md` without recording a decision in `docs/decisions/`.
+17. **Never** make a Convex function callable without the service secret: every function in `packages/state/convex/` is either internal or checks `ASKFOLIO_STATE_SECRET` through the guard wrappers. No anonymous function, no HTTP action, no public action.
 
 ## How to make a change
 
 1. Identify the owning document for the area (section 13 of `docs/02-architecture.md`) and read it, plus the relevant decisions.
-2. If the change alters a contract (API, schema, SSE event, tool, configuration variable, snapshot layout, CLI command), update the owning document in the same change. If it alters `docs/02-architecture.md` or reverses a decision, add a decision record first.
+2. If the change alters a contract (API, schema, SSE event, tool, configuration variable, snapshot or image layout, state store operation or Convex function, CLI command), update the owning document in the same change. If it alters `docs/02-architecture.md` or reverses a decision, add a decision record first.
 3. Change the Zod schema in `@askfolio/shared` before the code that uses it.
 4. Write or update tests: unit tests for logic, contract tests against the shared schemas, and path-resolution and validation-policy tests for anything touching tools or the validation layer.
 5. Run `pnpm lint`, `pnpm typecheck` and `pnpm test`; all must pass.

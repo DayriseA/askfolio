@@ -17,7 +17,7 @@ Abuse ceilings exist and are enforced server-side, but their defaults are genero
 
 - Worst-case spend per day is bounded by configuration.
 - A legitimate visitor is very unlikely to hit a limit.
-- Counters live in SQLite on the volume, so they survive restarts.
+- Counters live in the state store (D19), so they survive restarts and deploys.
 
 ### Negative
 

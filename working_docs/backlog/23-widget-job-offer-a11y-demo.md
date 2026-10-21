@@ -1,6 +1,6 @@
-# 19 — Widget job-offer view, accessibility, demo page
+# 23 — Widget job-offer view, accessibility, demo page
 **Status:** todo
-**Depends on:** 17, 18
+**Depends on:** 21, 22
 **Human required:** no
 **Size:** M
 ## Goal
@@ -26,7 +26,7 @@ The widget's job-offer view works end to end (paste or PDF upload, client checks
   - touch targets ≥ 44×44 px; default colours meet WCAG AA; animations disabled under `prefers-reduced-motion`.
 - `examples/portfolio-demo/`: `index.html` with `<askfolio-chat service-url="http://localhost:8787" …>`, buttons for `profile`, `all`, each fixture project id (`project:demo-public`, `project:demo-private`, `project:demo-summary`) with drafts, a job-offer button, the `askfolio:statechange` hiding logic of §14, console logging of every `askfolio:*` event; `dev` script on port 5173; a `prepare-assets` step copying `packages/widget/dist/askfolio-chat.js` into `examples/portfolio-demo/assets/` (gitignored) so the same folder works with the compose `demo` service (S17).
 ### Out (explicitly deferred to which task)
-- Compose `demo` service wiring and Docker: 20. Manual browser checks: 22 (checklist).
+- Compose `demo` service wiring and Docker: 25. Manual browser checks: 27 (checklist).
 ## Deliverables
 - `packages/widget/src/{job-offer-view,report-view,upload,a11y,focus-trap}.ts` and updates to existing modules
 - `packages/widget/test/{job-offer,report,a11y}.test.ts`
@@ -53,7 +53,7 @@ kill $(cat /tmp/demo.pid)
 pnpm lint && pnpm typecheck && pnpm test
 ```
 ## Notes for the implementer
-- The demo page and the compose `demo` service both use port 5173 (`docs/08` §15, `docs/10` §5): never run both at once (S17).
+- The demo page and the compose `demo` service both use port 5173 (`docs/08` §15, `docs/10` §6): never run both at once (S17).
 - Report strings come from the service in the offer's language; only headings follow `lang`.
 - Keep the job-offer view lazy (created on first use) to protect the size budget.
 - Do not add analytics or any third-party script to the demo page besides Turnstile, loaded by the widget.

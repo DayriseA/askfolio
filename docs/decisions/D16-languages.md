@@ -30,4 +30,3 @@ The owner is French-speaking and targets both French and international recruiter
 ### Follow-ups
 
 - `docs/08-widget.md` defines the string tables and fallback language; `docs/05-agent-runtime.md` contains the language instruction.
-- The journal's V1 scope sentence mentioning "answers in the widget language" is superseded by this decision.

@@ -1,6 +1,6 @@
 # Askfolio V1 implementation backlog
 
-Sequential backlog that turns the specification in `docs/` into the V1 implementation defined by the checklist of `docs/11-roadmap.md`. It is written for autonomous AI coding agents executing one task per working session, mostly without a human present. Task 02 is the last task that needs a human by design.
+Sequential backlog that turns the specification in `docs/` into the V1 implementation defined by the checklist of `docs/11-roadmap.md`. It is written for autonomous AI coding agents executing one task per working session, mostly without a human present. Two tasks need a human by design: 02 (readiness: accounts, keys, tools, owner content) and 24 (production readiness: production allowed origins and Turnstile keys, right before the Fly deployment of task 25). Tasks 03 to 23 and 25 to 27 run without a human.
 
 Sources of truth, in order: `docs/02-architecture.md`, the owning document of the area (`docs/02-architecture.md` §13), the decision records in `docs/decisions/`, `AGENTS.md`. This backlog never overrides them; when a task file and a document disagree, the document wins and the task file is fixed.
 
@@ -9,72 +9,87 @@ Sources of truth, in order: `docs/02-architecture.md`, the owning document of th
 ## How an agent uses this backlog
 
 1. Open this README. Pick the **first** row of the sequence table whose status is `todo` and whose dependencies are all `done`. If the first `todo` row has a dependency that is not `done`, stop: do not skip ahead.
-2. Set its status to `in-progress` in the table below and in the task file header.
+2. Create the task branch from an up-to-date `dev`: `git switch dev && git pull --ff-only && git switch -c backlog/NN-<slug>` (the slug of the task file name). Set the status to `in-progress` in the table below and in the task file header.
 3. Read `AGENTS.md`, then every document listed under "Governing documents" of the task, then the items of `00-spec-feedback.md` the task cites (and their answers, if the human filled them).
 4. Do the work described under "Scope / In" and "Deliverables". Nothing from "Scope / Out".
 5. Run every command under "Verification", from the repository root. All must succeed and show what the task says. Then run the baseline: `pnpm lint && pnpm typecheck && pnpm test && pnpm build`.
 6. Fill "Execution notes" in the task file: what was done, decisions taken with the feedback item they apply (`S07 default applied`), deviations, verification output summary, follow-ups.
 7. Set the status to `done` in the task file and in the table.
-8. Commit everything (code, task file, this README) as one Conventional Commit, or a small series, ending the subject with the task id, for example `feat(service): add health endpoint and snapshot hot swap [task 11]`.
-9. Stop. One task per working session.
+8. Commit everything (code, task file, this README) on the task branch as one Conventional Commit, or a small series, ending the subject with the task id, for example `feat(service): add health endpoint and snapshot loading [task 14]`.
+9. Stop. One task per working session. The task is merged into `dev` only after validation (see "Branching convention"); the next task starts from `dev` once that merge is done.
 
 ## Working rules
 
 - Tasks are strictly sequential unless a task says otherwise. Never start a task whose dependencies are not `done`, and never work on two tasks at once.
-- Never change `docs/` except to fix a verified error or to record a "Decision (this document):" that a task explicitly asks for. If a contract changes (API, schema, SSE event, tool, configuration variable, snapshot layout, CLI command), update the owning document in the same commit; if `docs/02-architecture.md` changes or a decision is reversed, add a record in `docs/decisions/` (`D19`, `D20`, …) first, as `AGENTS.md` requires.
+- Never change `docs/` except to fix a verified error or to record a "Decision (this document):" that a task explicitly asks for. If a contract changes (API, schema, SSE event, tool, configuration variable, snapshot or image layout, state store operation or Convex function, CLI command), update the owning document in the same commit; if `docs/02-architecture.md` changes or a decision is reversed, add a record in `docs/decisions/` (`D21`, `D22`, …) first, as `AGENTS.md` requires.
 - Never widen a task's scope. Extra work discovered on the way becomes a new task file (`NNa-<slug>.md`, inserted after the current task in the table, status `todo`), not part of the current commit.
 - If blocked (a failing external dependency, a contradiction with no default in `00-spec-feedback.md`, a secret finding in the owner's content, a missing resource from task 02): write the blocker in "Execution notes", set the status to `blocked` in both places, commit, and stop. Never guess on a contract.
 - `working_docs/` is temporary work material (plans, notes, this backlog); `docs/` is the persistent specification. Nothing in `working_docs/` is a contract.
-- Never commit secrets or local material: `.env`, `.env.backlog`, `deploy/fly.toml`, `data/`, `examples/portfolio-demo/assets/`, the owner's workspace. `git status --porcelain` is checked before every commit.
-- Automated tests never call a real LLM provider, the Decisions API or Cloudflare (`AGENTS.md`). Live calls happen only in the "Verification" commands that say so, with the resources of task 02.
-- Shell: commands are written for bash, run from the repository root, in the execution environment decided in task 02 (`00-spec-feedback.md` S01). Load local configuration with `set -a; . ./.env; . ./.env.backlog; set +a` when a command needs it.
+- Never commit secrets or local material: `.env`, `.env.backlog`, `deploy/fly.toml`, `snapshot/` (local target of `askfolio push`), `data/`, `packages/state/.env.local`, `examples/portfolio-demo/assets/`, the owner's workspace (including its `fly.toml`). `git status --porcelain` is checked before every commit.
+- Automated tests never call a real LLM provider, the Decisions API, Cloudflare or a real Convex deployment (`AGENTS.md`): they use the mock model, stubbed clients, `MemoryStateStore` and `convex-test`. Live calls happen only in the "Verification" commands that say so, with the resources of task 02; live Convex calls use the development deployment of R8, except the production deployment in task 25.
+- Convex deploy keys are never exported by `.env` or `.env.backlog`. A command that needs one sets `CONVEX_DEPLOY_KEY` for that command only: `CONVEX_DEPLOY_KEY="$BACKLOG_CONVEX_DEV_DEPLOY_KEY"` for the development deployment (06 onward), `CONVEX_DEPLOY_KEY="$BACKLOG_CONVEX_PROD_DEPLOY_KEY"` for `askfolio push --target fly` in task 25 only. No task deploys Convex functions to production except through `push` in task 25.
+- Shell: commands are written for bash and run from the repository root inside the development container (S01, `AGENTS.md` "Development environment", task 02a): `node scripts/container.mjs <command>`, with `-c '<script>'` or a script on stdin for compound commands and Verification blocks. The Convex CLI with the development deploy key (`pnpm --filter @askfolio/state exec convex …`) runs in the container too. Run on the host instead (the container has no docker, no flyctl, no owner credentials and no Windows paths): git; `node working_docs/backlog/readiness/check.mjs` (02, 24); every `docker`, `docker compose` and `fly`/`flyctl` command, including `askfolio push --target fly` (25-27); every command that uses `$BACKLOG_OWNER_WORKSPACE` or the owner's git credentials (11, 12, 21, 25, 26, 27); the S02 Windows CLI checks (07, 08, 12, 13, 26, 27). Host-side CLI runs need their own `pnpm install --frozen-lockfile && pnpm build` on the host first (the host has separate `node_modules`). Load configuration with `set -a; . ./.env; . ./.env.backlog; set +a` where the command runs. POSIX-dependent tests use `os.tmpdir()`, never the repository.
 
-## External resources (provided in task 02)
+## External resources (provided in tasks 02 and 24)
 
-| Id | Resource | Lives in | First used by |
-|---|---|---|---|
-| R1 | LLM key for the OpenAI-compatible endpoint (`ASKFOLIO_LLM_*`) | `.env` | 09 |
-| R2 | OpenAI key for the Decisions API (`ASKFOLIO_JUDGE_API_KEY`) | `.env` | 15 |
-| R3 | Cloudflare Turnstile production site key and secret | `.env.backlog` | 20 |
-| R4 | Fly.io account, `flyctl` logged in, app and volume in `cdg` | flyctl login state, `.env.backlog` | 20 |
-| R5 | Owner workspace: `askfolio.yaml`, `profile/PROFILE.md`, 2-3 real repositories of different tiers, sample job offers | outside the repository, path in `.env.backlog` | 09 |
-| R6 | Production allowed origins | `.env.backlog` | 20 |
-| R7 | Local tools: Node 26, pnpm, git, Docker with compose, ripgrep, flyctl, optional gitleaks and trufflehog | the machine | 01 |
+Task 02 provides every resource except the production ones: the R3 production part and R6 depend on the portfolio's domain and are provided in task 24, right before task 25, the first task that uses them. Task 24 also re-checks R4 and R8. The checklist is `readiness/checklist.md` (its "Part 24" for task 24), and `readiness/check.mjs` verifies the resources (default groups for task 02, opt-in group `prod` for task 24).
+
+| Id | Resource | Lives in | Provided in | First used by |
+|---|---|---|---|---|
+| R1 | LLM key for the OpenAI-compatible endpoint (`ASKFOLIO_LLM_*`) | `.env` | 02 | 11 |
+| R2 | OpenAI key for the Decisions API (`ASKFOLIO_JUDGE_API_KEY`) | `.env` | 02 | 19 |
+| R3 | Cloudflare Turnstile: documented test keys (local part) | `.env` | 02 | 15 |
+| R3 | Cloudflare Turnstile production site key and secret (production part) | `.env.backlog` | 24 | 25 |
+| R4 | Fly.io account, `flyctl` logged in, app created **without volume** (D18) and without machine (task 25's first deploy creates it), primary region `cdg`, region expression `cdg,eu` | flyctl login state, `.env.backlog` | 02 (re-checked in 24) | 12 (dry run), 25 |
+| R5 | Owner workspace: `askfolio.yaml`, `profile/PROFILE.md`, 2-3 real repositories of different tiers, sample job offers | outside the repository, path in `.env.backlog` | 02 | 11 |
+| R6 | Production allowed origins | `.env.backlog` | 24 | 25 |
+| R7 | Local tools: Node 26, pnpm, git, Docker with compose, ripgrep, flyctl, optional gitleaks and trufflehog | the machine | 01 (checked in 02) | 01 |
+| R8 | Convex (D19): Free plan account, project in `aws-eu-west-1`; production deployment with its deploy key and state secret; development deployment with its deploy key and state secret; each secret set in its deployment as `ASKFOLIO_STATE_SECRET` | Convex dashboard, `.env.backlog` (`BACKLOG_CONVEX_*`, `BACKLOG_*_STATE_SECRET`) | 02 (re-checked in 24) | 06 (development), 25 (production) |
 
 ## Sequence
 
 | Id | Title | Depends on | Human required | Size | Status |
 |---|---|---|---|---|---|
 | 01 | [Monorepo scaffolding](01-monorepo-scaffolding.md) | none | no | M | done |
-| 02 | [Readiness and autonomy](02-readiness-and-autonomy.md) | 01 | yes | M | todo |
-| 03 | [Shared contracts and configuration schema](03-shared-contracts-and-config.md) | 02 | no | L | todo |
+| 02 | [Readiness and autonomy](02-readiness-and-autonomy.md) | 01 | yes | M | done |
+| 02a | [Development container](02a-dev-container.md) | 01 | no | S | done |
+| 03 | [Shared contracts and configuration schema](03-shared-contracts-and-config.md) | 02, 02a | no | L | todo |
 | 04 | [Shared snapshot schemas and validator](04-shared-snapshot-schemas-and-validator.md) | 03 | no | M | todo |
-| 05 | [CLI foundation, init and project commands](05-cli-foundation-and-project-commands.md) | 04 | no | L | todo |
-| 06 | [CLI files stage: fetch and filter pipeline](06-cli-files-stage.md) | 05 | no | L | todo |
-| 07 | [CLI secret and personal-data scan](07-cli-secret-scan.md) | 06 | no | M | todo |
-| 08 | [CLI card generation](08-cli-card-generation.md) | 07 | no | L | todo |
-| 09 | [CLI build orchestration](09-cli-build-orchestration.md) | 08 | no | M | todo |
-| 10 | [CLI snapshot apply, list, rollback and push](10-cli-snapshot-apply-and-push.md) | 09 | no | L | todo |
-| 11 | [Service skeleton: HTTP, CORS, health, snapshot hot swap](11-service-skeleton.md) | 10 | no | L | todo |
-| 12 | [Service state: SQLite, sessions, Turnstile, quotas, budget](12-service-sessions-quotas-budget.md) | 11 | no | L | todo |
-| 13 | [Agent tools over the scope view](13-agent-tools-scope-view.md) | 11 | no | M | todo |
-| 14 | [Agent runtime: prompt, LLM client, tool loop](14-agent-runtime-loop.md) | 13 | no | M | todo |
-| 15 | [Validation layer: pre-check, judge, rewrite loop](15-validation-layer.md) | 14 | no | M | todo |
-| 16 | [Chat endpoint and SSE protocol](16-chat-endpoint-sse.md) | 12, 15 | no | L | todo |
-| 17 | [Job-offer analysis and PDF worker](17-job-offer-analysis.md) | 16 | no | L | todo |
-| 18 | [Widget core: element, session, chat stream](18-widget-core-chat.md) | 16 | no | L | todo |
-| 19 | [Widget job-offer view, accessibility, demo page](19-widget-job-offer-a11y-demo.md) | 17, 18 | no | M | todo |
-| 20 | [Docker image, compose, log export, Fly deployment](20-deploy-docker-fly.md) | 19 | no | L | todo |
-| 21 | [Eval command and built-in cases](21-eval-command.md) | 20 | no | M | todo |
-| 22 | [End-to-end local run and acceptance checklist](22-e2e-acceptance.md) | 21 | no | M | todo |
+| 05 | [State contract and package: `StateStore` interface, memory store, conformance suite](05-state-package-memory-store.md) | 04 | no | L | todo |
+| 06 | [Convex backend and `ConvexStateStore`](06-convex-backend.md) | 05 | no | L | todo |
+| 07 | [CLI foundation, init and project commands](07-cli-foundation-and-project-commands.md) | 04 | no | L | todo |
+| 08 | [CLI files stage: fetch and filter pipeline](08-cli-files-stage.md) | 07 | no | L | todo |
+| 09 | [CLI secret and personal-data scan](09-cli-secret-scan.md) | 08 | no | M | todo |
+| 10 | [CLI card generation](10-cli-card-generation.md) | 09 | no | L | todo |
+| 11 | [CLI build orchestration](11-cli-build-orchestration.md) | 10 | no | M | todo |
+| 12 | [CLI push: owner image, local target, Convex and Fly deploy](12-cli-push-owner-image.md) | 11, 06 | no | L | todo |
+| 13 | [CLI log export from the state store](13-cli-log-export.md) | 12 | no | S | todo |
+| 14 | [Service skeleton: HTTP, CORS, health, snapshot loading](14-service-skeleton.md) | 13 | no | L | todo |
+| 15 | [Service state wiring: store selection, IP hashing, sessions, Turnstile, budget](15-service-sessions-quotas-budget.md) | 14 | no | L | todo |
+| 16 | [Degraded mode: store switch, counter cache, degraded budget, recovery](16-degraded-mode.md) | 15 | no | M | todo |
+| 17 | [Agent tools over the scope view](17-agent-tools-scope-view.md) | 14 | no | M | todo |
+| 18 | [Agent runtime: prompt, LLM client, tool loop](18-agent-runtime-loop.md) | 17 | no | M | todo |
+| 19 | [Validation layer: pre-check, judge, rewrite loop](19-validation-layer.md) | 18 | no | M | todo |
+| 20 | [Chat endpoint and SSE protocol](20-chat-endpoint-sse.md) | 16, 19 | no | L | todo |
+| 21 | [Job-offer analysis and PDF worker](21-job-offer-analysis.md) | 20 | no | L | todo |
+| 22 | [Widget core: element, session, chat stream](22-widget-core-chat.md) | 20 | no | L | todo |
+| 23 | [Widget job-offer view, accessibility, demo page](23-widget-job-offer-a11y-demo.md) | 21, 22 | no | M | todo |
+| 24 | [Production readiness](24-production-readiness.md) | 23 | yes | S | todo |
+| 25 | [Generic image, compose, Convex and Fly production deployment](25-deploy-docker-fly.md) | 24 | no | L | todo |
+| 26 | [Eval command and built-in cases](26-eval-command.md) | 25 | no | M | todo |
+| 27 | [End-to-end local run and acceptance checklist](27-e2e-acceptance.md) | 26 | no | M | todo |
 
 Sizes: S fits easily in one session; M is one full session; L is one long session and the task file lists what may be split off as `NNa` if the session runs out.
 
 ## Branching convention
 
-- One integration branch for the whole backlog: `backlog/v1`, created from `main` by task 01. Every task commits on it; nobody commits to `main` during the backlog.
-- One commit, or a small series of commits, per task, each ending with `[task NN]`. The status change in this README and the execution notes are part of the task's last commit.
-- No rebase or force-push on `backlog/v1`. A task that must be undone is reverted with `git revert`, and its status goes back to `todo`.
-- The human merges `backlog/v1` into `main` (fast-forward) after reviewing task 22's acceptance checklist, or at intermediate review points they choose (natural points: after 10, after 19).
+- `dev` is the integration branch of the backlog. `main` keeps the reviewed specification and receives `dev` only at review points the human chooses.
+- One temporary branch per task, `backlog/NN-<slug>` (for example `backlog/14-service-skeleton`), created from an up-to-date `dev`. All the work of the task is committed there, each commit subject ending with `[task NN]`. The status change in this README and the execution notes are part of the task's last commit.
+- A task is merged into `dev` only when it is finished and validated: every "Verification" command and the baseline pass, an independent reviewer (a separate agent that did not write the change) reviewed the diff against the task and its governing documents, and the supervising agent arbitrated the findings: each finding is fixed on the task branch or rejected with a reason in "Execution notes". This double review is sufficient for tasks marked "Human required: no"; for a task marked "Human required: yes", the human also validates. Merge with `git merge --no-ff backlog/NN-<slug>` so that each task stays one revertible unit, then delete the task branch.
+- A blocked task stays on its branch, unmerged, until it is unblocked; the next task does not start (tasks are sequential).
+- No rebase or force-push on `dev` or `main`. A merged task that must be undone is reverted on `dev` with `git revert -m 1 <merge commit>`, and its status goes back to `todo`.
+- The human merges `dev` into `main` after reviewing task 27's acceptance checklist, or at intermediate review points they choose (natural points: after 12, after 23).
 
-Rationale: `main` keeps the reviewed specification stable while the backlog runs; a single linear branch matches strictly sequential tasks and makes each task one reviewable, revertible unit; there is no CI in V1 (D8, `AGENTS.md`), so the branch history and the per-task verification are the review trail.
+Rationale: `main` keeps the reviewed specification stable while the backlog runs; a branch per task isolates unfinished or unvalidated work from `dev`, and a `--no-ff` merge keeps each validated task one reviewable, revertible unit; there is no CI in V1 (D8, `AGENTS.md`), so the branch history and the per-task verification are the review trail.
+
+Task 01 was committed directly on `dev`; the per-task branches apply from task 02 on.

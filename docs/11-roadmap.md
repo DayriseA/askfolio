@@ -11,7 +11,7 @@ This document fixes the V1 scope, the backlog and the ideas that were considered
 - [ ] Zod schemas for every API request and response, and for every SSE event payload (`progress`, `delta`, `message`, `sources`, `result`, `error`, `done`) (owner: `docs/03-api-contract.md`).
 - [ ] Job-offer report schema (owner: `docs/09-job-offer-analysis.md`).
 - [ ] Error code enum, exactly the list of `docs/02-architecture.md` section 12: `invalid_request`, `invalid_scope`, `turnstile_failed`, `unauthorized`, `origin_not_allowed`, `not_found`, `conversation_limit`, `rate_limited`, `budget_exhausted`, `payload_too_large`, `unsupported_media_type`, `document_unreadable`, `service_unavailable`, `internal_error`, each with its HTTP status (owner: `docs/03-api-contract.md`).
-- [ ] Configuration schema for every `ASKFOLIO_*` variable, with defaults for every limit (owner: `docs/10-configuration-reference.md`).
+- [ ] Configuration schema for every `ASKFOLIO_*` variable, with defaults for every limit, and the Convex environment schema `convexEnvSchema` (owner: `docs/10-configuration-reference.md`).
 - [ ] Version constants: supported snapshot `formatVersion`, system prompt version, judge rubric version, card prompt version.
 
 ### 1.2 `@askfolio/service` (`packages/service`)
@@ -21,7 +21,7 @@ HTTP API:
 - [ ] `POST /v1/sessions`: Turnstile verification, signed anonymous short-lived `af1.` session token (format in `docs/03-api-contract.md`), per-IP counters.
 - [ ] `POST /v1/chat`: session check, scope validation against the current `manifest.json`, rate limits, daily budget, SSE streaming; server-side conversations (id issued by the service in the `done` event, one session and one scope per conversation, bounded turns, a turn saved only after its `message` event is fully sent, the client sends only the new message).
 - [ ] `POST /v1/job-offer`: pasted text or PDF upload, size limits, SSE with a final `result` event, or a `message` event with `validation: "refused"` when the analysis is refused.
-- [ ] `GET /v1/health`: service version, current snapshot version and `formatVersion`, budget state (`ok` or `exhausted`, never amounts), Turnstile site key.
+- [ ] `GET /v1/health`: service version, loaded snapshot version and `formatVersion`, budget state (`ok` or `exhausted`, never amounts), state store state (`ok` or `degraded`), Turnstile site key.
 - [ ] CORS restricted to `ASKFOLIO_ALLOWED_ORIGINS`; JSON error body with codes from `@askfolio/shared`.
 - [ ] SSE headers sent immediately, comment keepalive every 15 seconds, client IP from `Fly-Client-IP` when present; `progress` payload `{ stage, tool?, path? }`; streaming policy of `docs/02-architecture.md` section 8 (switch to buffered mode when a tool call touches a private project's files).
 
@@ -48,24 +48,31 @@ Validation layer:
 
 State and operations:
 
-- [ ] SQLite in `ASKFOLIO_DATA_DIR/db/`: sessions, conversations, rate counters, spend ledger, question log; single writer.
+- [ ] State through the `StateStore` interface of `@askfolio/shared`, implemented in `@askfolio/state`: `ConvexStateStore` in production, admission and end-of-turn writes as one atomic mutation each (owner: `docs/05-agent-runtime.md` section 8).
+- [ ] Degraded mode: switch to `MemoryStateStore` when Convex fails or times out, degraded daily budget, background probe and recovery with ledger replay, `state` in health (D20).
 - [ ] Daily budget in USD (`ASKFOLIO_DAILY_BUDGET_USD`), reset at 00:00 UTC, refusing new agent work when reached.
-- [ ] Anonymous question log with configurable retention (default 30 days); IPs hashed with a daily salt.
-- [ ] Snapshot store reader: watches `current`, swaps atomically without restart, refuses an unsupported `formatVersion`, or a snapshot with a `private` project when `ASKFOLIO_JUDGE_API_KEY` is not set (fatal at startup), and keeps the previous version; in-flight requests finish on their version.
+- [ ] Anonymous question log with configurable retention (default 30 days); IPs hashed with a daily salt before leaving the service.
+- [ ] Snapshot loading at startup from the read-only `ASKFOLIO_SNAPSHOT_DIR`: validation, refusal of an unsupported `formatVersion` (health `snapshot: null`), fatal startup for a snapshot with a `private` project when `ASKFOLIO_JUDGE_API_KEY` is not set.
 - [ ] Startup refuses an invalid configuration (Zod validation).
 
-### 1.3 `@askfolio/cli` (`packages/cli`)
+### 1.3 `@askfolio/state` (`packages/state`)
+
+- [ ] `StateStore` interface, `ConvexStateStore` (over `ConvexHttpClient`, with a pluggable caller) and `MemoryStateStore`.
+- [ ] Convex schema, functions (`salts`, `sessions`, `turns`, `spend`, `question_log`, `health`) and committed `_generated` code; every public function gated by `ASKFOLIO_STATE_SECRET`, retention internal, no HTTP actions.
+- [ ] Hourly retention cron (`crons.ts`) applying the rules of `docs/05-agent-runtime.md` section 8.4, in batches.
+- [ ] `convex-test` tests for every function, including secret rejection; one conformance suite run against both implementations; no test calls a real Convex deployment.
+
+### 1.4 `@askfolio/cli` (`packages/cli`)
 
 - [ ] `askfolio init`: creates `askfolio.yaml`, `profile/PROFILE.md` and `.askfolio/`.
 - [ ] `askfolio project add|update|remove`: clone at the configured ref using the owner's git credentials, pin the commit, never touch other projects.
 - [ ] `askfolio build`: incremental per project (rebuild when the commit, tier, filter rules or their version, card prompt version, card model or owner card overrides change), `--force`; filters (no `.git`, symlinks, binaries, lockfiles, dependency directories, oversized files); secret scan that fails the build; `CARD.md` generation from versioned public prompts; `summary-only` files dropped after card generation; `index.md`, `manifest.json`, `lock.json`; diff of changed cards printed for review.
-- [ ] `askfolio push --target fly` and `--target local:<dir>`: transfer only changed project directories plus `manifest.json`, `index.md` and `profile/`.
-- [ ] `askfolio snapshot apply` (host side): new version from the current one plus incoming archives, hard links for unchanged projects, validation, atomic rewrite of `current`; pruning to `ASKFOLIO_SNAPSHOT_KEEP_VERSIONS` (default 2), never a version that stopped being current less than 10 minutes ago.
-- [ ] `askfolio snapshot list` and `askfolio snapshot rollback <version>` (host side).
+- [ ] `askfolio push --target fly:<app>`: validation, reproducible `snapshot.tar`, base image version check, `convex deploy` of the state functions, then `fly deploy --local-only --ha=false` of the owner image to the app's private registry, health verification.
+- [ ] `askfolio push --target local:<dir>`: validated snapshot written into a directory mounted read-only by docker compose.
 - [ ] `askfolio eval`: on-demand evaluation battery (answer quality, scope behaviour, private-code leakage), run manually after a model or prompt change; built-in cases in `packages/cli/eval/cases.yaml`, overridden by `--cases`.
-- [ ] `askfolio log export` (host side): reads the question log from SQLite and outputs JSON or CSV; run through `fly ssh console` or inside the local container; no API endpoint.
+- [ ] `askfolio log export`: reads the question log from the state store on the owner's machine (`ASKFOLIO_STATE_URL`, `ASKFOLIO_STATE_SECRET`) and outputs JSON or CSV; no service API endpoint.
 
-### 1.4 `@askfolio/widget` (`packages/widget`)
+### 1.5 `@askfolio/widget` (`packages/widget`)
 
 - [ ] `<askfolio-chat>` custom element, one ES module, Shadow DOM.
 - [ ] Distributed as the npm package `@askfolio/widget` (`dist/askfolio-chat.js`) and as a GitHub release asset; served by the integrator from their own static site, never by the service.
@@ -79,23 +86,23 @@ State and operations:
 - [ ] Permanent "AI assistant" disclosure; polite limit messages with the contact link.
 - [ ] French and English UI strings.
 
-### 1.5 Deployment and development (`deploy/`, `examples/`)
+### 1.6 Deployment and development (`deploy/`, `examples/`)
 
-- [ ] `deploy/Dockerfile`: service image with the CLI included for the host-side commands, ripgrep available, non-root user.
+- [ ] `deploy/Dockerfile`: generic service image without owner content and without the CLI, ripgrep available, non-root user, OCI version label.
 - [ ] `deploy/.env.example` (owner of the values: `docs/10-configuration-reference.md`).
-- [ ] `deploy/docker-compose.yml`: service with a bind-mounted `./data` directory, Turnstile test keys, demo page.
+- [ ] `deploy/docker-compose.yml`: generic image with the snapshot directory mounted read-only at `/snapshot`, in-memory state by default, Turnstile test keys, demo page.
 - [ ] `examples/portfolio-demo/`: static page embedding the widget with buttons that call `open({ scope, draft })`.
 - [ ] Example manifest `examples/askfolio.example.yaml`.
-- [ ] `deploy/fly.toml.example`: one shared-cpu-1x machine in Paris, 512 MB, one volume (1 to 3 GB), `auto_stop_machines = "suspend"`, a single machine.
+- [ ] `deploy/fly.toml.example`: one shared-cpu-1x machine, `primary_region = "cdg"`, 512 MB, no volume, `auto_stop_machines = "suspend"`, a single machine.
 - [ ] Workspace tooling: pnpm workspaces, TypeScript strict, Node 26, Vitest, Biome (`AGENTS.md`). No CI in V1.
-- [ ] Automated tests use the Vercel AI SDK mock model and never call a real provider.
-- [ ] One manual trial on Fly.io of suspend, resume and volume persistence before release.
+- [ ] Automated tests use the Vercel AI SDK mock model and never call a real provider or a real Convex deployment.
+- [ ] One manual trial on Fly.io before release: suspend and resume, a deploy of a new owner image, a rollback to the previous image, the region runbook (`fly machine clone` with `cdg,eu`; the clone keeps the `fly_platform_version` metadata and a later `fly deploy` still updates it), and degraded mode with Convex unreachable.
 
-### 1.6 Documentation (`docs/`, root)
+### 1.7 Documentation (`docs/`, root)
 
 - [ ] `README.md`, `AGENTS.md`, `CLAUDE.md`.
 - [ ] `docs/01-vision.md` to `docs/11-roadmap.md`.
-- [ ] `docs/decisions/` with D1 to D18 and an index.
+- [ ] `docs/decisions/` with D1 to D20 and an index.
 - [ ] Integration recipe for the widget, including the CSP entries to add (owner: `docs/08-widget.md`).
 - [ ] Deployment notes the owner must handle: AI disclosure, fit-analysis disclaimer, privacy notice, including the disclosure that card generation sends private and summary-only content to the LLM provider at build time (owner: `docs/06-security-and-abuse.md`).
 
@@ -108,6 +115,8 @@ Not in V1. Each item needs its own decision before implementation.
 | **URL fetching for job offers** | Accept a job-offer URL in addition to text and PDF. Requires a hardened fetcher: SSRF protection (no private or link-local addresses, DNS rebinding checks), bounded redirects, size and time limits, content-type checks, and isolation comparable to the PDF worker. Deferred by D15. |
 | **CI pipeline** | Automated lint, type check, unit tests and image build on push, and possibly automated snapshot builds later (D3 deferred CI/CD). It must not run the evaluation battery on every commit (D8). |
 | **Generic fallback judge** | A judge implementation behind the OpenAI-compatible endpoint (structured output), usable when the Decisions API is unavailable or unwanted. Excluded from V1 by D14. |
+| **Postgres `StateStore`** | A third `StateStore` implementation on Postgres (for example Neon's free plan in Frankfurt), the documented fallback if Convex stops fitting. Passes the same conformance suite; needs its own retention job, since Postgres has no scheduled functions. D19. |
+| **Standby second machine** | A second stateless machine in another region. Rejected for V1 because the Fly proxy wakes the nearest machine and no automatic failover on a failed start is documented; adding one later needs no code change. D18. |
 | **Owner alerts** | Open question, no design. Whether, when and how the owner is notified of events such as budget exhaustion or abuse is undecided. A Grafana-to-Discord route was mentioned once as a possibility and nothing more. |
 
 ## 3. Rejected ideas

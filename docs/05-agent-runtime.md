@@ -1,6 +1,6 @@
 # 05 — Agent runtime
 
-This document specifies what happens inside the service between an accepted chat request and the final SSE event: prompt assembly, the LLM client, the three tools, the tool loop, the validation layer, streaming versus buffering, sources, the SQLite state store, cost accounting and snapshot hot swap. It implements `docs/02-architecture.md` (sections 6 to 8 and 12) and never overrides it. HTTP shapes and SSE payload schemas are owned by `docs/03-api-contract.md`; abuse controls by `docs/06-security-and-abuse.md`; every variable named here is listed in `docs/10-configuration-reference.md`.
+This document specifies what happens inside the service between an accepted chat request and the final SSE event: prompt assembly, the LLM client, the three tools, the tool loop, the validation layer, streaming versus buffering, sources, the state store and its degraded mode, cost accounting and snapshot loading. It implements `docs/02-architecture.md` (sections 6 to 8 and 12) and never overrides it. HTTP shapes and SSE payload schemas are owned by `docs/03-api-contract.md`; abuse controls by `docs/06-security-and-abuse.md`; every variable named here is listed in `docs/10-configuration-reference.md`.
 
 Items marked **Decision (this document)** are choices made here, not in the architecture.
 
@@ -11,7 +11,7 @@ Third-party names cited below were checked on 2026-10-20 against ai-sdk.dev (AI 
 The request sent to the model has three parts, always in this order:
 
 1. **Segment 1, the common system prompt.** The body of `packages/service/prompts/system.md`. Identical, byte for byte, for every request served by a given build.
-2. **Segment 2, the scope block.** Built from the snapshot version pinned for the request (section 10).
+2. **Segment 2, the scope block.** Built from the snapshot loaded at startup (section 10).
 3. **The conversation.** Previous turns of this conversation (visitor messages and delivered answers only), then the new visitor message. Tool calls and results of the current turn are appended by the loop.
 
 Segments 1 and 2 are joined into the AI SDK `instructions` string (AI SDK 7 renamed `system` to `instructions`) as `segment1 + "\n\n" + segment2`. Since segment 1 is a stable prefix, prefix caching works without a separate system message, so `allowSystemInMessages` stays at its default (`false`). **Decision (this document).**
@@ -139,14 +139,14 @@ OpenRouter returns a `usage` object on every response, including `usage.cost` (c
 ### 2.4 Retries and timeouts
 
 - `maxRetries: ASKFOLIO_LLM_MAX_RETRIES` (default 2) on every `streamText`/`generateText` call. The AI SDK retries retryable API errors (429, 5xx).
-- **Dead keepalive after Fly resume.** After a suspend, pooled outbound sockets to the provider may be dead while still looking open. `resilientFetch` wraps the global `fetch` with a dedicated undici `Agent` (`keepAliveTimeout: 10_000`). If a request fails with a connection-level error (`ECONNRESET`, `EPIPE`, `UND_ERR_SOCKET`, `UND_ERR_CLOSED`, `ETIMEDOUT` during connect) before any response byte, it is retried once immediately on a fresh connection, outside the `maxRetries` count. A wall-clock gap detector (a 5-second interval timer that sees more than 30 seconds elapsed) also closes and recreates the agent proactively, which catches resumes before the first request.
+- **Dead keepalive after Fly resume.** After a suspend, pooled outbound sockets to the provider may be dead while still looking open. `resilientFetch` wraps the global `fetch` with a dedicated undici `Agent` (`keepAliveTimeout: 10_000`). If a request fails with a connection-level error (`ECONNRESET`, `EPIPE`, `UND_ERR_SOCKET`, `UND_ERR_CLOSED`, `ETIMEDOUT` during connect) before any response byte, it is retried once immediately on a fresh connection, outside the `maxRetries` count. A wall-clock gap detector (a 5-second interval timer that sees more than 30 seconds elapsed) also closes and recreates the agent proactively, which catches resumes before the first request. The state store client uses the same `resilientFetch` (the `fetch` option of `ConvexHttpClient`), so its sockets get the same treatment.
 - No retry happens once deltas have been sent to the visitor. A failure mid-stream ends the turn with an SSE `error` event (`service_unavailable`). In buffered mode the failing step is retried as above, since nothing was sent.
 - Timeouts (AI SDK 7 `timeout` object): `stepMs = ASKFOLIO_LLM_TIMEOUT_MS` (default 45 000), `firstChunkMs = 20 000`, `chunkMs = 15 000`, `totalMs = ASKFOLIO_TURN_TIMEOUT_MS` (default 120 000). `abortSignal` is tied to the client connection: when the visitor disconnects, the upstream call is aborted (tokens already produced are still accounted).
 - Provider HTTP 402 (OpenRouter `openrouter_key_limit`, or prepaid balance exhausted) sets the service-wide `budget_exhausted` state until the next 00:00 UTC (section 9.3).
 
 ### 2.5 Tests
 
-Unit and integration tests use `MockLanguageModelV4` from `ai/test` and `simulateReadableStream` from `ai`; no network call is made in the test suite. The judge client is an interface with an in-memory fake.
+Unit and integration tests use `MockLanguageModelV4` from `ai/test` and `simulateReadableStream` from `ai`; no network call is made in the test suite. The judge client is an interface with an in-memory fake, and service tests use `MemoryStateStore` (section 8); no test calls a real Convex deployment.
 
 ## 3. Tools
 
@@ -392,116 +392,159 @@ Built after validation from the turn trace:
 
 The entry shape (`{ path, kind, projectId?, tier? }`), the cap of 50 entries and the rule that sources carry names only, for every tier (no line numbers, no URL, no excerpt), are defined in `03-api-contract.md` section 8.2. The line ranges recorded in the trace are never sent. When the private-code refusal is delivered, `sources` is an empty list.
 
-## 8. SQLite state store
+## 8. State store
 
-One file, `ASKFOLIO_DATA_DIR/db/askfolio.sqlite`, opened once by the service with `better-sqlite3` (synchronous, single process). **Decision (this document).** Pragmas: `journal_mode=WAL`, `synchronous=NORMAL`, `busy_timeout=5000`, `foreign_keys=ON`. Migrations are numbered SQL files applied at startup, tracked by `PRAGMA user_version`. Times are Unix epoch milliseconds (UTC); `day` columns are `YYYY-MM-DD` UTC.
+The service keeps no state on local disk. Everything that outlives a request goes through the `StateStore` interface of `@askfolio/shared`, implemented in `@askfolio/state` (D19): daily IP salts, sessions, conversations, rate counters, the spend ledger and daily spend, and the question log. V1 has two implementations:
 
-```sql
-CREATE TABLE daily_salts (
-  day   TEXT PRIMARY KEY,          -- UTC day
-  salt  BLOB NOT NULL              -- 32 random bytes; deleted when the day is over
-);
+- `ConvexStateStore`, used in production: a Convex deployment in the EU region `aws-eu-west-1` (Dublin), reached with `ConvexHttpClient` (from `convex/browser`) at `ASKFOLIO_STATE_URL`. Every call carries `ASKFOLIO_STATE_SECRET` and is bounded by `ASKFOLIO_STATE_TIMEOUT_MS`: `ConvexHttpClient` has no timeout option, so the store passes it a `fetch` that wraps `resilientFetch` (section 2.4) with `AbortSignal.timeout(ASKFOLIO_STATE_TIMEOUT_MS)`. The store talks to Convex through a two-method caller (`query`, `mutation`), so tests can plug the `convex-test` instance in place of the HTTP client.
+- `MemoryStateStore`: the same operations and rules over in-process maps. It is the degraded mode (section 8.5), the store of a development service started without `ASKFOLIO_STATE_URL`, and the test double.
 
-CREATE TABLE sessions (
-  id                TEXT PRIMARY KEY,     -- 128-bit random, base64url
-  created_at        INTEGER NOT NULL,
-  expires_at        INTEGER NOT NULL,
-  ip_hash           TEXT NOT NULL,        -- HMAC-SHA256(daily salt, IP or IPv6 /64), hex, 32 chars
-  revoked           INTEGER NOT NULL DEFAULT 0,
-  messages          INTEGER NOT NULL DEFAULT 0,
-  job_offers        INTEGER NOT NULL DEFAULT 0
-);
-CREATE INDEX sessions_expires ON sessions(expires_at);
+A Postgres implementation is backlog (`11-roadmap.md`). Times are Unix epoch milliseconds (UTC); `day` values are `YYYY-MM-DD` UTC. Identifiers and salts are generated by the service with `crypto.randomBytes`, never inside Convex. Every string the service sends to the state store, visitor text and model output alike, is made well formed first (`String.prototype.toWellFormed()`, which replaces lone surrogates with U+FFFD), so no visitor input can make a Convex validator reject a call.
 
-CREATE TABLE conversations (
-  id                TEXT PRIMARY KEY,     -- "c_" + 128-bit random base64url, issued by the service (03 section 1.1)
-  session_id        TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
-  scope             TEXT NOT NULL,        -- fixed for the conversation's lifetime
-  created_at        INTEGER NOT NULL,
-  updated_at        INTEGER NOT NULL,
-  turns             INTEGER NOT NULL DEFAULT 0  -- ≤ ASKFOLIO_MAX_TURNS_PER_CONVERSATION
-);
-CREATE INDEX conversations_updated ON conversations(updated_at);
+### 8.1 Tables
 
-CREATE TABLE conversation_messages (
-  conversation_id   TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
-  seq               INTEGER NOT NULL,
-  role              TEXT NOT NULL CHECK (role IN ('user','assistant')),
-  content           TEXT NOT NULL,        -- visitor message, or the answer actually delivered
-  created_at        INTEGER NOT NULL,
-  PRIMARY KEY (conversation_id, seq)
-);
+**Decision (this document):** Convex tables and fields use snake_case names, so the question-log export columns match the names used across documents (`question_log.finish`, `judge_verdict`, `daily_spend`, `rate_counters`). Convex adds `_id` and `_creationTime` to every document. `packages/state/convex/schema.ts`, abridged (enumerations as comments):
 
-CREATE TABLE rate_counters (
-  key               TEXT NOT NULL,        -- e.g. 'session:<id>:msg', 'ip:<hash>:msg', 'ip:<hash>:sessions'
-  window            TEXT NOT NULL CHECK (window IN ('hour','day','life')),
-  window_start      INTEGER NOT NULL,     -- start of the UTC hour or day; 0 for 'life'
-  count             INTEGER NOT NULL,
-  PRIMARY KEY (key, window, window_start)
-);
-
-CREATE TABLE spend_ledger (
-  id                INTEGER PRIMARY KEY,
-  at                INTEGER NOT NULL,
-  day               TEXT NOT NULL,
-  kind              TEXT NOT NULL CHECK (kind IN ('agent','rewrite','judge','judge_observe','job_offer')),
-  request_id        TEXT NOT NULL,
-  model             TEXT NOT NULL,
-  input_tokens      INTEGER NOT NULL DEFAULT 0,  -- total, including cached
-  cache_read_tokens INTEGER NOT NULL DEFAULT 0,
-  cache_write_tokens INTEGER NOT NULL DEFAULT 0,
-  output_tokens     INTEGER NOT NULL DEFAULT 0,
-  cost_usd          REAL NOT NULL,
-  cost_source       TEXT NOT NULL CHECK (cost_source IN ('provider','configured','estimated'))
-);
-CREATE INDEX spend_ledger_day ON spend_ledger(day);
-
-CREATE TABLE daily_spend (
-  day               TEXT PRIMARY KEY,
-  total_usd         REAL NOT NULL DEFAULT 0,     -- updated in the same transaction as spend_ledger
-  exhausted_at      INTEGER                      -- set when the kill switch tripped
-);
-
-CREATE TABLE question_log (
-  id                INTEGER PRIMARY KEY,
-  at                INTEGER NOT NULL,
-  day               TEXT NOT NULL,
-  ip_hash           TEXT NOT NULL,
-  kind              TEXT NOT NULL CHECK (kind IN ('chat','job_offer')),
-  scope             TEXT NOT NULL,
-  question          TEXT,                  -- visitor message for 'chat'; always NULL for 'job_offer'
-  answer_chars      INTEGER NOT NULL,
-  steps             INTEGER NOT NULL,
-  tool_calls        INTEGER NOT NULL,
-  touched_private   INTEGER NOT NULL,      -- 0/1
-  judge_verdict     TEXT NOT NULL CHECK (judge_verdict IN
-                      ('not_applied','pass','rewritten_pass','refused','error_refused','observed_pass','observed_flag')),
-  judge_probability REAL,                  -- last judge probability, if any
-  rewrites          INTEGER NOT NULL DEFAULT 0,
-  precheck_flags    TEXT,                  -- comma-separated flag names
-  finish            TEXT NOT NULL CHECK (finish IN ('ok','step_limit','length','off_topic','client_abort','error')),
-  cost_usd          REAL NOT NULL,
-  latency_ms        INTEGER NOT NULL,
-  model             TEXT NOT NULL,
-  system_prompt_version TEXT NOT NULL,
-  rubric_version    TEXT NOT NULL,
-  snapshot_version  TEXT NOT NULL
-);
-CREATE INDEX question_log_at ON question_log(at);
+```ts
+export default defineSchema({
+  daily_salts: defineTable({
+    day: v.string(),                    // UTC day
+    salt: v.bytes(),                    // 32 random bytes; deleted when the day is over
+  }).index("by_day", ["day"]),
+  sessions: defineTable({
+    session_id: v.string(),             // sid of the token: 128-bit random, base64url
+    created_at: v.number(), expires_at: v.number(),
+    ip_hash: v.string(),                // HMAC-SHA256(daily salt, IP or IPv6 /64), hex, 32 chars
+    revoked: v.boolean(), messages: v.number(), job_offers: v.number(),
+  }).index("by_session_id", ["session_id"]).index("by_expires_at", ["expires_at"]),
+  conversations: defineTable({
+    conversation_id: v.string(),        // "c_" + 128-bit random base64url, issued by the service (03 section 1.1)
+    session_id: v.string(),
+    scope: v.string(),                  // fixed for the conversation's lifetime
+    created_at: v.number(), updated_at: v.number(),
+    turns: v.number(),                  // ≤ ASKFOLIO_MAX_TURNS_PER_CONVERSATION
+  }).index("by_conversation_id", ["conversation_id"]).index("by_session_id", ["session_id"])
+    .index("by_updated_at", ["updated_at"]),
+  conversation_messages: defineTable({
+    conversation_id: v.string(), seq: v.number(),
+    role: v.string(),                   // "user" | "assistant"
+    content: v.string(),                // visitor message, or the answer actually delivered
+    created_at: v.number(),
+  }).index("by_conversation_seq", ["conversation_id", "seq"]),
+  rate_counters: defineTable({
+    key: v.string(),                    // e.g. "session:<id>:msg", "session:<id>:off_topic", "ip:<hash>:msg", "ip:<hash>:sessions"
+    window: v.string(),                 // "hour" | "day" | "life"
+    window_start: v.number(),           // start of the UTC hour or day; 0 for "life"
+    count: v.number(),
+  }).index("by_key_window", ["key", "window", "window_start"]).index("by_window_start", ["window_start"]),
+  spend_ledger: defineTable({
+    at: v.number(), day: v.string(),
+    kind: v.string(),                   // "agent" | "rewrite" | "judge" | "judge_observe" | "job_offer"
+    request_id: v.string(), model: v.string(),
+    input_tokens: v.number(),           // total, including cached
+    cache_read_tokens: v.number(), cache_write_tokens: v.number(), output_tokens: v.number(),
+    cost_usd: v.number(),
+    cost_source: v.string(),            // "provider" | "configured" | "estimated"
+  }).index("by_day", ["day"]).index("by_at", ["at"]),
+  daily_spend: defineTable({
+    day: v.string(),
+    total_usd: v.number(),              // updated in the same mutation as spend_ledger
+    exhausted_at: v.union(v.number(), v.null()),   // set when the kill switch tripped
+  }).index("by_day", ["day"]),
+  question_log: defineTable({
+    at: v.number(), day: v.string(), ip_hash: v.string(),
+    kind: v.string(),                   // "chat" | "job_offer"
+    scope: v.string(),
+    question: v.union(v.string(), v.null()),   // visitor message for "chat"; always null for "job_offer"
+    answer_chars: v.number(), steps: v.number(), tool_calls: v.number(),
+    touched_private: v.boolean(),
+    judge_verdict: v.string(),          // "not_applied" | "pass" | "rewritten_pass" | "refused" | "error_refused" | "observed_pass" | "observed_flag"
+    judge_probability: v.union(v.number(), v.null()),   // last judge probability, if any
+    rewrites: v.number(),
+    precheck_flags: v.union(v.string(), v.null()),      // comma-separated flag names
+    finish: v.string(),                 // "ok" | "step_limit" | "length" | "off_topic" | "client_abort" | "error"
+    cost_usd: v.number(), latency_ms: v.number(), model: v.string(),
+    system_prompt_version: v.string(), rubric_version: v.string(), snapshot_version: v.string(),
+  }).index("by_at", ["at"]).index("by_day", ["day"]),
+});
 ```
 
-`finish = 'off_topic'` is set when the answer equals one of the fixed off-topic sentences, which makes abuse countable. Conversations follow the model of `03-api-contract.md` section 5: the service issues the id and returns it in the `done` event; the client sends only the new message; a conversation belongs to one session and has one scope, so a scope change starts a new conversation. A turn (the visitor message and the delivered answer, two `conversation_messages` rows, plus `turns + 1`) is written in one transaction only after its `message` event was fully sent; a turn that ends in `error` or a dropped connection writes nothing, and a failed first turn creates no `conversations` row. Conversations are bounded: at most `ASKFOLIO_MAX_TURNS_PER_CONVERSATION` turns (default 40). **Decision (this document):** the history replayed to the model keeps the most recent turns whose total length fits `ASKFOLIO_CONVERSATION_CONTEXT_CHARS` (default 24 000), dropping whole turns from the oldest.
+In the real schema, every enumeration above is a `v.union` of `v.literal` values, so Convex rejects any other value. `finish = 'off_topic'` is set when the answer equals one of the fixed off-topic sentences, which makes abuse countable. Convex has no foreign keys: the functions keep `session_id` and `conversation_id` consistent and retention deletes children explicitly.
 
-**Retention job**, at startup and every hour, one transaction per statement:
+Conversations follow the model of `03-api-contract.md` section 5: the service issues the id and returns it in the `done` event; the client sends only the new message; a conversation belongs to one session and has one scope, so a scope change starts a new conversation. A turn (the visitor message and the delivered answer, two `conversation_messages` documents, plus `turns + 1`) is written by `turns.finish` only after its `message` event was fully sent; a turn that ends in `error` or a dropped connection writes no conversation documents, and a failed first turn creates no `conversations` document. Conversations are bounded: at most `ASKFOLIO_MAX_TURNS_PER_CONVERSATION` turns (default 40). **Decision (this document):** the history replayed to the model keeps the most recent turns whose total length fits `ASKFOLIO_CONVERSATION_CONTEXT_CHARS` (default 24 000), dropping whole turns from the oldest.
 
-- `question_log` rows older than `ASKFOLIO_LOG_RETENTION_DAYS` (default 30).
-- `conversations` with `updated_at` older than 24 hours, or whose session expired (messages cascade).
-- `sessions` expired more than 24 hours ago.
-- `rate_counters` with `window_start` older than 2 days (except `life`, removed with their session).
+### 8.2 Operations
+
+The interface and the Zod schemas of the records it exchanges (inputs, `BudgetState`, `CounterValue`, `Admission`, spend and question-log rows) are a contract between `service` and `state`, so they live in `@askfolio/shared`, types inferred; `@askfolio/state` holds the two implementations and the Convex functions, which validate the same shapes with `v` validators (D19). The caller supplies the time: every operation that depends on it receives `now` (UTC epoch milliseconds, from the service's clock), and the `day` arguments of `dailySalt` and `budgetState` derive from the same clock, so both implementations and the tests share one clock. Convex functions use the passed `now` for windows, expiries and the ledger day, and the server time only in the retention cron (section 8.4).
+
+```ts
+interface StateStore {
+  dailySalt(day: string, candidate: Uint8Array): Promise<Uint8Array>;   // stores candidate if the day has none
+  createSession(input: CreateSessionInput): Promise<Admission<null>>;
+  admitTurn(input: AdmitTurnInput): Promise<Admission<AdmittedTurn>>;   // AdmittedTurn carries the history
+  finishTurn(input: FinishTurnInput): Promise<{ budget: BudgetState; questionLogId: string | null }>;
+  recordSpend(rows: SpendRow[]): Promise<BudgetState>;
+  replayDegraded(input: { spend: SpendRow[]; counters: CounterValue[]; revokedSessions: string[] }): Promise<BudgetState>;
+  recordObservation(input: { questionLogId: string; verdict: "observed_pass" | "observed_flag"; probability: number }): Promise<void>;
+  budgetState(day: string): Promise<BudgetState>;
+  ping(): Promise<void>;
+}
+type BudgetState = { day: string; totalUsd: number; exhausted: boolean };
+type CounterValue = { key: string; window: "hour" | "day" | "life"; windowStart: number; count: number };
+type Admission<T> = { ok: true; value: T; budget: BudgetState; counters: CounterValue[] }  // counters after the increment
+  | { ok: false; budget: BudgetState; retryAfterSeconds?: number;
+      code: "unauthorized" | "invalid_request" | "not_found" | "conversation_limit" | "rate_limited" | "budget_exhausted" };
+```
+
+Each operation is exactly one Convex function call, so one serializable transaction:
+
+| Operation | Convex function | What it does, atomically |
+|---|---|---|
+| `dailySalt` | `salts.daily` (mutation) | Returns the salt of the day; when the day has none, stores the 32-byte candidate generated by the service. The service caches the salt until the UTC day changes. |
+| `createSession` | `sessions.create` (mutation) | Counts session creations of the IP hash in the current UTC hour against `ASKFOLIO_RATE_SESSIONS_PER_IP_PER_HOUR`, checks the daily budget, then inserts the session and increments the counter. |
+| `admitTurn` | `turns.admit` (mutation) | The admission steps of `03-api-contract.md` section 2.1, in order: session record (created on first use for a valid token, refused if revoked, `03` section 4.2), conversation (owned by the session, same scope, fewer than the maximum turns), session quotas, IP quotas, daily budget (`total_usd + reservedUsd >= budgetUsd` sets `exhausted_at` and refuses). On success it increments every counter and returns the conversation history in `seq` order. A refusal writes nothing but `exhausted_at`. |
+| `finishTurn` | `turns.finish` (mutation) | Inserts the turn's ledger rows and adds their cost to `daily_spend.total_usd`; when the turn is saved, creates the conversation if new, appends the two messages and increments `turns`; inserts the question-log row; counts an off-topic answer and revokes the session past `ASKFOLIO_MAX_OFF_TOPIC_PER_SESSION`. Called once for every accepted turn, including turns that end in `error` or with a disconnect. |
+| `recordSpend` | `spend.record` (mutation) | Ledger rows and daily total for calls outside a turn: observation mode (section 5.7), and the ledger rows of a turn whose `turns.finish` failed with a function error (section 8.5). |
+| `replayDegraded` | `spend.replayDegraded` (mutation) | On recovery from degraded mode (section 8.5): inserts the ledger rows recorded in memory and adds them to `daily_spend`, raises each counter to at least the memory value (`count = max(remote, memory)`), and revokes the sessions revoked in memory. |
+| `recordObservation` | `question_log.observe` (mutation) | Sets `judge_verdict` and `judge_probability` of one row (section 5.7). |
+| `budgetState` | `spend.budget` (query) | The day's total and whether the kill switch tripped; read at startup so that health is right from the first request. |
+| `ping` | `health.ping` (query) | Reachability probe, also used by the recovery loop. |
+
+Limits, the budget and `reservedUsd` travel as arguments, taken from the service configuration and section 9.2, so the functions never read the service configuration. The service hashes IPs before any call: raw IPs never reach the store. Concurrency caps (`ASKFOLIO_MAX_CONCURRENT_STREAMS`, `ASKFOLIO_MAX_STREAMS_PER_SESSION`) stay in process, since exactly one machine runs. `askfolio log export` uses one more function, `question_log.exportPage` (paginated query, at most 500 rows per page), which is not part of the interface (`07-maintainer-cli.md` section 2.8).
+
+### 8.3 Convex functions and deployment
+
+- **Layout.** `packages/state/convex/`: `schema.ts`, `salts.ts`, `sessions.ts`, `turns.ts`, `spend.ts`, `question_log.ts`, `health.ts`, `retention.ts`, `crons.ts`, `lib/guard.ts`, `lib/env.ts`, and the generated `_generated/` directory, committed so that the service and the CLI type-check without running Convex code generation.
+- **Access.** Every public function is declared through the wrappers `serviceQuery` and `serviceMutation` of `lib/guard.ts`, which require a `secret` argument and compare it with the Convex environment variable `ASKFOLIO_STATE_SECRET` before running the handler, in constant time written by hand (the Convex runtime has no `timingSafeEqual`): a length check, then an XOR accumulated over every character. A missing or wrong secret throws a `ConvexError` with the code `state_unauthorized`, distinct from every other error. Retention functions are `internalMutation`. There are no HTTP actions and no public actions. Security rationale: `06-security-and-abuse.md` section 7.1.
+- **Environment.** Code under `convex/` reads only Convex environment variables, through `lib/env.ts`, validated with the Zod schema subset of `@askfolio/shared` and its defaults: `ASKFOLIO_STATE_SECRET` and `ASKFOLIO_LOG_RETENTION_DAYS` (`10-configuration-reference.md` section 4). Code imported from `@askfolio/shared` must run in the Convex runtime (no Node built-ins).
+- **Deployment.** `npx convex deploy` with the owner's production `CONVEX_DEPLOY_KEY`, run by `askfolio push --target fly` before the image deploy (`07-maintainer-cli.md` section 2.6); this is the only way functions reach the production deployment. A development deployment receives them with `npx convex dev --once` and its development deploy key. **Decision (this document):** a function deployment stays compatible with the service release currently running and with the release before it, so deploying functions first and rolling an image back by one release are both safe: schema and argument changes are additive (new optional fields, new tables, new functions), and a removal or narrowing ships two releases after its last caller is gone.
+- **Tests.** `convex-test` with Vitest runs the functions against an in-memory backend, including calls without or with a wrong secret for every public function, enumerated from the modules of `convex/` (loaded with `import.meta.glob` in the `convex-test` setup) rather than from the generated `api` object, which is a proxy at run time. One conformance suite runs the same scenarios (quotas, budget, turn writes, off-topic revocation, retention, salts) against `MemoryStateStore` and against a `ConvexStateStore` whose caller is the `convex-test` instance. No automated test calls a real Convex deployment.
+
+### 8.4 Retention
+
+`crons.ts` registers one hourly job: `crons.hourly("retention", { minuteUTC: 7 }, internal.retention.run)`. It runs inside Convex whether or not the Fly machine is awake. Each run deletes, in batches of at most 500 documents per mutation, rescheduling itself with `ctx.scheduler.runAfter(0, …)` until nothing is left:
+
+- `question_log` rows older than `ASKFOLIO_LOG_RETENTION_DAYS` (default 30, a Convex environment variable).
+- `conversations` with `updated_at` older than 24 hours, or whose session expired, with their `conversation_messages`.
+- `sessions` expired more than 24 hours ago, with their `life` counters.
+- `rate_counters` with `window_start` older than 2 days (except `life`).
 - `daily_salts` for any day before today, which makes stored hashes unlinkable across days.
-- `spend_ledger` older than 400 days (anonymous, kept for yearly cost review).
+- `spend_ledger` older than 400 days (anonymous, kept for yearly cost review), and `daily_spend` rows of the same age.
 
-**Backups.** Two layers at minimum: (1) Fly volume snapshots (daily, `snapshot_retention` set to 14 days in `fly.toml.example`); (2) a daily in-process backup at 03:30 UTC with `better-sqlite3`'s online `backup()` to `ASKFOLIO_DATA_DIR/db/backups/askfolio-YYYYMMDD.sqlite`, keeping `ASKFOLIO_BACKUP_KEEP_DAYS` (default 7). Both live on the same host-pinned volume: they cover corruption and operator error, not host loss. Copying backups off the host is recommended to owners and out of V1 scope.
+`MemoryStateStore` applies the same rules every hour in process, with the defaults of `@askfolio/shared`.
+
+**Backups.** The state is not critical (D19): losing it costs conversations, counters and the log, never content or money beyond the provider key limits. V1 has no backup job; the owner may take a copy at any time with `npx convex export --path <file>.zip` and the deploy key.
+
+### 8.5 Degraded mode
+
+Applies D20.
+
+- **Switch.** A `ConvexStateStore` call switches the process to degraded mode only when Convex is out of reach or refuses the service as a whole: a transport failure (connection error, HTTP 5xx), a call that exceeds `ASKFOLIO_STATE_TIMEOUT_MS`, a refusal by the deployment itself (for example a Free plan cap reached, `07-maintainer-cli.md` section 3.1), or the guard's `state_unauthorized` error (a secret mismatch, as during a rotation, `06-security-and-abuse.md` section 8). Any other function error (argument validation, a handler exception) is a bug or a bad input, not an outage: it never switches, the request fails with `internal_error` (a pre-stream `500`, or an SSE `error` after the stream opened) and is logged; when `turns.finish` fails that way, the service retries its ledger rows alone with `recordSpend`, so spend is never lost. **Decision (this document).** On a switch, one module-level reference moves to the process's `MemoryStateStore`, the failed operation is retried once there, the service logs `state_degraded` at `error` (error class only, never arguments), and `GET /v1/health` reports `state: "degraded"`. A service that cannot reach Convex at startup starts degraded. A timed-out mutation may still commit in Convex; the effect is a counter or ledger row counted on both sides, which errs on the safe side.
+- **What keeps working.** Session creation (Turnstile still applies) and existing sessions: a valid token gets a session record on first use (`03-api-contract.md` section 4.2). New conversations. Quotas, counted in memory. A salt generated by the service for the day, so hashes made meanwhile are not linkable to remote ones.
+- **Counters never get more permissive.** **Decision (this document):** the service keeps, in process, the last counter values and revocations returned by Convex for the current windows (every admission returns its counters after the increment; expired windows are pruned). Since exactly one machine runs, every admission since the process started went through it, so this cache is complete for the life of the process. On a switch, the memory store starts from these values, not from zero; on recovery, `replayDegraded` raises the Convex counters to at least the memory values and replays memory revocations. Only a process that starts degraded counts from zero, and the degraded budget bounds that case.
+- **What does not.** A conversation started before the switch is unknown to the memory store: its next turn gets `404 not_found`, and the widget starts a new conversation with a notice (`08-widget.md` section 5). Question-log rows written in memory are never replayed and are lost with the process (accepted by D20).
+- **Degraded budget.** For each UTC day, the allowance is `min(ASKFOLIO_DAILY_BUDGET_USD × ASKFOLIO_STATE_DEGRADED_BUDGET_FRACTION, ASKFOLIO_DAILY_BUDGET_USD − T)`, where `T` is the last `total_usd` of that day seen from Convex (the fraction alone when none was seen). Admission refuses with `budget_exhausted` when the memory spend of the day plus `reserved` reaches the allowance, and health reports `budget: "exhausted"`. With the defaults (2.00 USD, fraction 0.25) a degraded day costs at most 0.50 USD plus the turns in flight; the provider key limits remain the hard backstop (`06-security-and-abuse.md` section 4.1).
+- **Recovery.** Every `ASKFOLIO_STATE_RETRY_MS` the service calls `ping` on Convex. **Decision (this document):** when a probe succeeds and no turn is in flight on the memory store, the service sends the ledger rows, counters and revocations recorded in memory with one `replayDegraded` mutation (so the day's remote total and the quotas include the outage), moves the reference back to `ConvexStateStore`, clears the memory store, and logs `state_recovered`. If the replay fails, it stays degraded and tries again at the next probe. Conversations started during the outage are lost at that point, with the same `404 not_found` handling. A suspended machine keeps its degraded state across suspend and resume; the probe resumes with it.
 
 ## 9. Cost accounting
 
@@ -522,16 +565,14 @@ Default prices are deliberately pessimistic (input 1.00, cache read 0.10, cache 
 
 ### 9.2 Daily ledger and kill switch
 
-Every call inserts a `spend_ledger` row and increments `daily_spend.total_usd` for the UTC day in one transaction. Before starting any agent work (chat or job offer), the API checks `total_usd + reserved >= ASKFOLIO_DAILY_BUDGET_USD`, where `reserved` is 0.05 USD per turn currently in flight. When true, the request is refused with `budget_exhausted`, `daily_spend.exhausted_at` is set, and `GET /v1/health` reports the state so the widget shows its disabled state. Turns already running finish; overshoot is bounded by `ASKFOLIO_MAX_CONCURRENT_STREAMS` × one turn's cost.
+The runtime records one ledger row per model or judge call during the turn; `turns.finish` inserts them and adds their cost to `daily_spend.total_usd` of the UTC day in the same mutation (section 8.2). Before starting any agent work (chat or job offer), `turns.admit` checks `total_usd + reserved >= ASKFOLIO_DAILY_BUDGET_USD`, where `reserved`, passed by the service, is 0.05 USD per turn currently in flight in the process; it also covers spend that is not written yet because its turn has not finished. When true, the request is refused with `budget_exhausted`, `daily_spend.exhausted_at` is set, and `GET /v1/health` reports the state so the widget shows its disabled state. Turns already running finish; overshoot is bounded by `ASKFOLIO_MAX_CONCURRENT_STREAMS` × one turn's cost. In degraded mode the same check runs in memory against the degraded budget (section 8.5).
 
 ### 9.3 When exhausted
 
 Session creation, chat and job-offer requests return `budget_exhausted` until 00:00 UTC (`03-api-contract.md` section 2), when the new day's row starts at zero. A provider 402 sets an in-memory exhausted flag with the same effect until 00:00 UTC; restarting the service clears it. Observation-mode judge calls stop at 90 % of the budget (section 5.7).
 
-## 10. Snapshot hot swap
+## 10. Snapshot loading
 
-- **Startup**: read `ASKFOLIO_DATA_DIR/snapshots/current`, load `versions/<name>/manifest.json`, check `formatVersion` is supported, load `index.md` and the manifest into an immutable `SnapshotVersion { name, dir, manifest, tiers, scopeBlockCache }`. With no valid snapshot, the service starts, `GET /v1/health` reports `snapshot: null`, and chat and job-offer requests get `503 service_unavailable`. If the snapshot contains a `private` project and `ASKFOLIO_JUDGE_API_KEY` is not configured, startup is fatal: the service logs the error and exits (`02-architecture.md` section 5.3).
-- **Watching**: `fs.watch` on the `snapshots/` directory plus a poll of `current` every `ASKFOLIO_SNAPSHOT_POLL_MS` (default 5000), since file watching is unreliable on some volumes. A change of the trimmed content of `current` triggers a load.
-- **Atomic swap**: the new version is fully loaded and validated off to the side, then a single module-level reference is replaced. On any failure (missing directory, unsupported `formatVersion`, invalid manifest, or a `private` project while `ASKFOLIO_JUDGE_API_KEY` is not configured), the service logs an error and keeps serving the previous version.
-- **In-flight requests** capture the `SnapshotVersion` reference when accepted and use it for scope validation, prompt assembly, tools and sources until `done`. A conversation whose scope names a project absent from the new version gets `invalid_scope` on its next turn.
-- **Deletion safety**: `snapshot apply` prunes old versions to `ASKFOLIO_SNAPSHOT_KEEP_VERSIONS` (default 2) and must never delete a version that stopped being current less than 10 minutes ago (longer than `ASKFOLIO_TURN_TIMEOUT_MS`), so in-flight reads never hit a deleted directory.
+- **Startup**: read the snapshot at `ASKFOLIO_SNAPSHOT_DIR` (default `/snapshot`, read-only in the owner image), validate it against `04-snapshot-and-manifest.md` section 3.3, load `index.md` and the manifest into an immutable `SnapshotVersion { name, dir, manifest, tiers, scopeBlockCache }`, where `name` is the manifest's `builtAt` written as `YYYYMMDDTHHMMSSZ`. With no valid snapshot (directory empty or absent, unsupported `formatVersion`, invalid content), the service starts, `GET /v1/health` reports `snapshot: null`, and chat and job-offer requests get `503 service_unavailable`. If the snapshot contains a `private` project and `ASKFOLIO_JUDGE_API_KEY` is not configured, startup is fatal: the service logs the error and exits (`02-architecture.md` section 5.3).
+- **One snapshot per process.** The loaded `SnapshotVersion` serves every request until the process ends. A new snapshot arrives only with a new owner image (or, locally, a restart after `askfolio push --target local:<dir>`), so the service never watches or polls the snapshot directory.
+- **Across restarts**: conversations live in the state store and survive a deploy. A conversation whose scope names a project absent from the newly loaded snapshot gets `invalid_scope` on its next turn.

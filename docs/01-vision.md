@@ -64,7 +64,7 @@ These are the eight principles of `docs/02-architecture.md` section 11, explaine
 
 **1. Static first.** The portfolio never depends on the service being up. The widget is loaded asynchronously, checks `GET /v1/health`, and shows a disabled state with a contact link, or hides itself, when the service is unreachable or the daily budget is exhausted. An outage of Askfolio costs the owner a feature, never the site.
 
-**2. Least privilege, by construction.** The service holds exactly one LLM key, one judge key and one Turnstile secret. It has no shell, no code execution, no git access and no write access to the snapshot. The agent's only capabilities are three read-only tools over a scope view; a capability that is not implemented cannot be abused, whatever the prompt says.
+**2. Least privilege, by construction.** The service holds exactly one LLM key, one judge key, one Turnstile secret and one state store secret. It has no shell, no code execution, no git access and no write access to the snapshot. The agent's only capabilities are three read-only tools over a scope view; a capability that is not implemented cannot be abused, whatever the prompt says.
 
 **3. Public tier content is public.** Anything the agent can quote, a visitor can obtain, because prompt injection cannot be fully prevented. Keeping something out of the visitor's reach is the job of the build pipeline (filters, secret scan, tiers), not of instructions to the model. An owner who would not publish a file must not put it in a `public` project.
 
@@ -76,7 +76,7 @@ These are the eight principles of `docs/02-architecture.md` section 11, explaine
 
 **7. Provider-agnostic agent, fixed judge.** The main model is any OpenAI-compatible endpoint, OpenRouter by default, and changing it is a configuration change. The judge is the OpenAI Decisions API in V1: it is a minor cost item and a security component, so it is kept fixed rather than made pluggable. A generic judge is in the backlog.
 
-**8. Local first.** Everything runs with docker compose on a laptop, including Turnstile test keys and a mock model for automated tests. The snapshot store uses the same layout locally and on the host, and the only Fly-specific code path is the upload transport. Fly.io is a deployment target, not a dependency of the design.
+**8. Local first.** Everything runs with docker compose on a laptop, including Turnstile test keys, an in-memory state store and a mock model for automated tests. The snapshot uses the same layout locally and on the host, and the only Fly-specific code path is the image deploy step. Fly.io is a deployment target, not a dependency of the design.
 
 ## 6. Non-goals
 
@@ -97,7 +97,7 @@ Askfolio V1 deliberately does not:
 
 ## 7. What V1 delivers
 
-V1 is a pnpm monorepo with four packages and a deployment kit. `@askfolio/cli` lets the owner initialise an `askfolio.yaml` manifest, add, update and remove projects at pinned commits, filter and secret-scan their files, generate `CARD.md` files from public prompts, build an incremental snapshot on their own machine, push only changed projects to the host, apply them atomically, and run an on-demand evaluation. `@askfolio/service` exposes sessions protected by Turnstile, streaming chat with a validated scope, job-offer analysis from text or PDF, and health, backed by an agent runtime with three read-only tools, a validation layer with the Decisions API judge for private projects, generous quotas, a daily budget and an anonymous question log in SQLite. `@askfolio/widget` provides the `<askfolio-chat>` web component in French and English with a JavaScript `open({ scope, draft })` API, sanitised markdown rendering, an AI disclosure and clean degradation. `@askfolio/shared` holds every shared Zod schema. The deployment kit contains a Dockerfile, a docker compose setup with a demo portfolio page, and a reference Fly.io configuration. The full checklist is in `docs/11-roadmap.md`.
+V1 is a pnpm monorepo with five packages and a deployment kit. `@askfolio/cli` lets the owner initialise an `askfolio.yaml` manifest, add, update and remove projects at pinned commits, filter and secret-scan their files, generate `CARD.md` files from public prompts, build an incremental snapshot on their own machine, ship it inside an image built on that machine, export the anonymous question log, and run an on-demand evaluation. `@askfolio/service` exposes sessions protected by Turnstile, streaming chat with a validated scope, job-offer analysis from text or PDF, and health, backed by an agent runtime with three read-only tools, a validation layer with the Decisions API judge for private projects, generous quotas, a daily budget and an anonymous question log. `@askfolio/state` keeps the service's state in a hosted store behind an interface, with an in-memory fallback. `@askfolio/widget` provides the `<askfolio-chat>` web component in French and English with a JavaScript `open({ scope, draft })` API, sanitised markdown rendering, an AI disclosure and clean degradation. `@askfolio/shared` holds every shared Zod schema. The deployment kit contains a Dockerfile, a docker compose setup with a demo portfolio page, and a reference Fly.io configuration. The full checklist is in `docs/11-roadmap.md`.
 
 ## 8. What success looks like
 

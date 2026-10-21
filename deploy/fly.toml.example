@@ -1,17 +1,19 @@
-# Reference Fly configuration: skeleton. Copy to deploy/fly.toml (gitignored) and fill the
-# values; task 20 sets the real ones. Secrets go through `fly secrets set`, non-secret values
-# in [env] (docs/10-configuration-reference.md section 5).
+# Reference Fly configuration: skeleton. Copy to the owner workspace as fly.toml (askfolio push uses it) and fill the
+# values; task 25 sets the real ones. Secrets go through `fly secrets set`, non-secret values
+# in [env] (docs/10-configuration-reference.md section 6). No [[mounts]]: the machine is stateless (D18).
 
 app = "askfolio-example"
 primary_region = "cdg"
+kill_signal = "SIGTERM"
+kill_timeout = 30
 
 [build]
   dockerfile = "Dockerfile"
 
 [env]
   ASKFOLIO_ENV = "production"
-  ASKFOLIO_DATA_DIR = "/data"
   ASKFOLIO_PORT = "8787"
+  ASKFOLIO_STATE_URL = "https://example-deployment-123.convex.cloud"
   ASKFOLIO_ALLOWED_ORIGINS = "https://example.dev,https://www.example.dev"
   ASKFOLIO_TURNSTILE_SITE_KEY = "0x4AAAAAAA..."
   ASKFOLIO_DAILY_BUDGET_USD = "2.00"
@@ -23,10 +25,6 @@ primary_region = "cdg"
   auto_stop_machines = "suspend"
   auto_start_machines = true
   min_machines_running = 0
-
-[[mounts]]
-  source = "askfolio_data"
-  destination = "/data"
 
 [[vm]]
   size = "shared-cpu-1x"
