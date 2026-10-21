@@ -1,4 +1,4 @@
-# Local development (docs/10-configuration-reference.md section 6). Task 20 adds the hardening details.
+# Local development (docs/10-configuration-reference.md section 6). Task 25 adds the hardening details.
 services:
   askfolio:
     build: { context: .., dockerfile: deploy/Dockerfile }

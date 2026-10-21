@@ -1,6 +1,6 @@
-# 15 — Validation layer: pre-check, judge, rewrite loop
+# 19 — Validation layer: pre-check, judge, rewrite loop
 **Status:** todo
-**Depends on:** 14
+**Depends on:** 18
 **Human required:** no
 **Size:** M
 ## Goal
@@ -25,10 +25,10 @@ The service has the validation layer as a component independent of HTTP: the pol
 - Rewrite loop per §5.5: at most 3 candidates and 3 judge calls; hard flags skip the judge; reject when `probability ≥ ASKFOLIO_JUDGE_THRESHOLD`; rewrite = one `generateText` with the same `instructions` and `tools`, `toolChoice: "none"`, `stopWhen: isStepCount(1)`, messages = turn messages including tool results + rejected candidate (assistant) + the exact `[Runtime] Your previous answer was withheld…` instruction with `{REASON}` built from the fixed phrases joined with `and` and `{IDS}` the private ids of the turn; soft flags join the reason only after a judge rejection; `ASKFOLIO_JUDGE_MAX_REWRITES` bound; emits a `verifying` hook before each pre-check-and-judge round; rewrite usage recorded as `kind: "rewrite"`.
 - Refusal: EN/FR texts of §5.6 chosen by the stopword heuristic on the visitor message (≥ 2 listed French words → `fr`); used when rewrites are exhausted or on any judge failure (logged at `warn` with the error class only).
 - Outcome object: `{ text, validation: "not_required" | "passed" | "rewritten" | "refused", judgeVerdict: "not_applied" | "pass" | "rewritten_pass" | "refused" | "error_refused", judgeProbability, rewrites, precheckFlags }`.
-- Observation mode (`ASKFOLIO_JUDGE_OBSERVE_PUBLIC=true`): after delivery, judge streamed answers that touched public files asynchronously, store `observed_pass`/`observed_flag` through `recordObservation` and its judge ledger row (`kind: "judge_observe"`) through `recordSpend` of the state store holder (tasks 12, 12a), skip when less than 10 % of the daily budget remains (budget mirror of task 12; in degraded mode, of the degraded budget); never affects delivery.
+- Observation mode (`ASKFOLIO_JUDGE_OBSERVE_PUBLIC=true`): after delivery, judge streamed answers that touched public files asynchronously, store `observed_pass`/`observed_flag` through `recordObservation` and its judge ledger row (`kind: "judge_observe"`) through `recordSpend` of the state store holder (tasks 15, 16), skip when less than 10 % of the daily budget remains (budget mirror of task 15; in degraded mode, of the degraded budget); never affects delivery.
 - `scripts/dev/judge-smoke.mjs`: calls the built judge client with one code-heavy sample and one prose sample and prints both probabilities (no secrets printed).
 ### Out (explicitly deferred to which task)
-- Wiring into chat (buffering, SSE progress, sources, persistence): 16. Job-offer report validation through `renderReportText`: 17.
+- Wiring into chat (buffering, SSE progress, sources, persistence): 20. Job-offer report validation through `renderReportText`: 21.
 ## Deliverables
 - `packages/service/prompts/judge-rubric.md`
 - `packages/service/src/validation/{policy,precheck,symbols,judge-client,rewrite,refusal,observe,index}.ts`

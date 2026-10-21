@@ -1,6 +1,6 @@
-# 13 — Agent tools over the scope view
+# 17 — Agent tools over the scope view
 **Status:** todo
-**Depends on:** 11
+**Depends on:** 14
 **Human required:** no
 **Size:** M
 ## Goal
@@ -29,10 +29,10 @@ The service has the scope view and its strict path resolver, and the three read-
 - `search_files` (`query` 1..200 without NUL or newline, `regex`, `path`, `glob` with the allowed character set and no `..`, `caseSensitive`): `spawn("rg", [...])` without a shell, `cwd` = version directory, exactly the flags of `docs/05` §3.3, roots = allowed roots intersected with `path` as relative paths, never a parent containing `meta.json`; parse `--json` `match` messages; cap `ASKFOLIO_TOOL_SEARCH_MAX_MATCHES` then `SIGKILL`; timer `ASKFOLIO_TOOL_SEARCH_TIMEOUT_MS` then `SIGKILL`, `truncated: true` and `note`; text truncated to 300 chars with `…`; every returned path re-checked; ripgrep regex errors → `invalid_pattern` with the exact message; abort signal kills the process.
 - `read_file` (`path`, `offset` 1-based default 1, `limit` default 200, capped at `ASKFOLIO_TOOL_READ_MAX_LINES`): `<n>| <text>` lines with `n` right-aligned to the width of `totalLines`, lines cut at 500 chars (`truncatedLines`), stop at 32 KiB of content, `nextOffset`; directories → `not_a_file`; invalid UTF-8 replaced with U+FFFD.
 - `ToolContext` through the AI SDK typed tool context: version, view, trace, budgets, abort signal. Tool results and errors carry `Located` fields (`project`, `tier`).
-- Budgets: serialised tool output bytes per turn above `ASKFOLIO_TOOL_RESULT_MAX_BYTES_PER_TURN` → `budget_exhausted` (and a flag the loop reads in 14); more than `ASKFOLIO_MAX_TOOL_CALLS_PER_STEP` calls in one step → `too_many_calls` with the exact messages.
-- Trace: successful reads (path, line range) in order, tool calls, steps, `touchedProjects` (map id → tier) updated by the rules of `docs/05` §3.5 (`read_file` content under `files/`, `search_files` ≥ 1 match there, `list_files` entries under it; `CARD.md` never counts); an `onTouch(projectId, tier)` callback fired **before** the tool result is returned (used by the streaming switch in 16).
+- Budgets: serialised tool output bytes per turn above `ASKFOLIO_TOOL_RESULT_MAX_BYTES_PER_TURN` → `budget_exhausted` (and a flag the loop reads in 18); more than `ASKFOLIO_MAX_TOOL_CALLS_PER_STEP` calls in one step → `too_many_calls` with the exact messages.
+- Trace: successful reads (path, line range) in order, tool calls, steps, `touchedProjects` (map id → tier) updated by the rules of `docs/05` §3.5 (`read_file` content under `files/`, `search_files` ≥ 1 match there, `list_files` entries under it; `CARD.md` never counts); an `onTouch(projectId, tier)` callback fired **before** the tool result is returned (used by the streaming switch in 20).
 ### Out (explicitly deferred to which task)
-- Tool loop, forced answers, prompt: 14. Progress events and SSE: 16.
+- Tool loop, forced answers, prompt: 18. Progress events and SSE: 20.
 ## Deliverables
 - `packages/service/src/tools/{scope-view,resolve,list-files,search-files,read-file,budgets,trace,index}.ts`
 - `packages/service/test/tools/*.test.ts` using `writeFixtureSnapshot` from `@askfolio/shared/node`

@@ -55,7 +55,7 @@ flowchart LR
     P -- "open({scope, draft})" --> W
   end
 
-  subgraph Host["Host (Fly.io machine, one container, no volume)"]
+  subgraph Host["Host (Fly.io machine, one stateless container)"]
     API[HTTP API]
     RT[Agent runtime]
     VAL[Validation layer]
@@ -117,13 +117,13 @@ The service keeps nothing on local disk. It loads the snapshot once at startup f
 
 ### 3.3 CLI (`packages/cli`)
 
-Runs on the owner's machine with the owner's normal git credentials. Commands: `init`, `project add|update|remove`, `build`, `push`, `eval`, `log export` (reads the question log from the state store with owner-side credentials; there is no service API endpoint for it). `push --target fly` deploys the Convex functions, builds the owner image locally and deploys it with `fly deploy`. There are no host-side commands. Details: `docs/07-maintainer-cli.md`.
+Runs on the owner's machine with the owner's normal git credentials. Commands: `init`, `project add|update|remove`, `build`, `push`, `eval`, `log export` (reads the question log from the state store with owner-side credentials; there is no service API endpoint for it). `push --target fly` deploys the Convex functions, builds the owner image locally and deploys it with `fly deploy`. Details: `docs/07-maintainer-cli.md`.
 
 The build never runs on the host. The host never sees a git token, and the service image never contains the CLI. The `eval` command ships with a built-in case set in `packages/cli/eval/cases.yaml`; `--cases` overrides it.
 
 ### 3.4 Shared (`packages/shared`)
 
-Types, Zod schemas and constants used by the others: scope grammar, manifest schemas, API request and response schemas, SSE event schemas, config schema, limits defaults, and the `StateStore` interface with the Zod schemas of the records it exchanges (a contract between `service` and `state`, D22). Any contract that two packages share is defined here once. What `@askfolio/state` imports from it also runs inside Convex, so that part stays free of Node built-ins.
+Types, Zod schemas and constants used by the others: scope grammar, manifest schemas, API request and response schemas, SSE event schemas, config schema, limits defaults, and the `StateStore` interface with the Zod schemas of the records it exchanges (a contract between `service` and `state`, D19). Any contract that two packages share is defined here once. What `@askfolio/state` imports from it also runs inside Convex, so that part stays free of Node built-ins.
 
 ### 3.5 State (`packages/state`)
 
@@ -221,11 +221,11 @@ owner image = FROM generic image
 
 `askfolio push` validates the local snapshot, packages it as a reproducible `snapshot.tar` and builds the owner image from a generated Dockerfile (`FROM` the generic image, then the archive added at `/snapshot/`). The Fly target builds it with the local Docker daemon and deploys it with `fly deploy --local-only`, which pushes it only to the app's private registry; an owner image is never pushed to a public registry. Image layout and packaging: `docs/04-snapshot-and-manifest.md` section 9.
 
-The service loads the snapshot once at startup and serves that version until the process ends. There is no hot swap, no versions directory and no pointer: a new snapshot is a new image and a restart, and rollback is redeploying the previous owner image. The snapshot version reported in health and recorded in the question log is the manifest's `builtAt` written as `YYYYMMDDTHHMMSSZ`.
+The service loads the snapshot once at startup and serves that version until the process ends: a new snapshot is a new image and a restart, and rollback is redeploying the previous owner image. The snapshot version reported in health and recorded in the question log is the manifest's `builtAt` written as `YYYYMMDDTHHMMSSZ`.
 
 A snapshot that contains `private` projects is refused at startup when `ASKFOLIO_JUDGE_API_KEY` is not configured: the service logs the error and exits, so the deployment does not come up and `push` reports it. The judge is mandatory as soon as one private project exists.
 
-In development, `askfolio push --target local:<dir>` writes the snapshot into a directory that docker compose mounts read-only at `/snapshot` in the generic image; restarting the service loads it. There is no code path that is Fly-only except the image deploy step of `push --target fly`.
+In development, `askfolio push --target local:<dir>` writes the snapshot into a directory that docker compose mounts read-only at `/snapshot` in the generic image; restarting the service loads it. The only Fly-specific code path is the image deploy step of `push --target fly`.
 
 ## 6. Scope and scope views
 

@@ -145,7 +145,7 @@ In prose, "`push --target fly`" means `push --target fly:<app>` and "`push --tar
 
 Preconditions (exit 10): a built snapshot exists; the SHA-256 of `askfolio.yaml` equals `lock.json.configSha256` (`build_stale`: run `askfolio build`); no project is `cardPending`; every project directory matches its `dirHash`. The snapshot is then validated against doc 04 section 3.3 (exit 8).
 
-Plan: compare `manifest.json` with `push-state.json[target]` and print each project as `changed` (its `dirHash` differs), `new`, `unchanged` or `removed`. The plan is informational: every push ships the whole snapshot, since only the build is incremental (D20). If the manifest and the base image both equal the last successful push to that target, print `nothing to push` and exit 0, unless `--force` is given (needed after a manual rollback, section 3.8).
+Plan: compare `manifest.json` with `push-state.json[target]` and print each project as `changed` (its `dirHash` differs), `new`, `unchanged` or `removed`. The plan is informational: every push ships the whole snapshot, since only the build is incremental (D3). If the manifest and the base image both equal the last successful push to that target, print `nothing to push` and exit 0, unless `--force` is given (needed after a manual rollback, section 3.8).
 
 Packaging: `.askfolio/outgoing/<pushId>/` with `snapshot.tar`, the generated `Dockerfile` and `push.json` (doc 04 section 9.1). `--dry-run` computes the plan and the archive size, writes nothing outside `.askfolio/outgoing/`, deploys nothing.
 
@@ -182,7 +182,7 @@ Building and deploying owner image (fly deploy --local-only)… done (54 s)
 ✔ health: snapshot 20261020T151200Z, state ok
 ```
 
-There are no host-side commands: `snapshot apply`, `snapshot list` and `snapshot rollback` were removed with the host-side snapshot store (D20). Listing and rolling back deployed snapshots use Fly releases (section 3.8).
+Listing and rolling back deployed snapshots use Fly releases (section 3.8).
 
 ### 2.7 `askfolio eval`
 
@@ -246,7 +246,7 @@ Reads the question log (`question_log` table, `docs/05-agent-runtime.md` section
 4. Add projects (3.2 to 3.4), then `askfolio build` and review every card in the diff.
 5. Local test: `askfolio push --target local:<askfolio checkout>/snapshot`, then `docker compose up` in `deploy/` of the Askfolio checkout; open the demo page. State stays in memory unless `ASKFOLIO_STATE_URL` is set.
 6. Production state store, once: create a Convex project whose production deployment is in region `aws-eu-west-1`. Pick the region at creation: a deployment's region cannot be changed later, and moving means an export and an import into a new deployment. V1 stays on Convex's Free plan, which offers EU regions (news.convex.dev/we-finally-got-our-eu-visa, 2026-02-06) with hard caps and no billing (1M function calls a month, 0.5 GB of storage, 1 GB of egress, checked 2026-10-21); when a cap is reached new mutations may fail, which degraded mode covers (`docs/05-agent-runtime.md` section 8.5). On paid plans, EU deployments get no included usage and are billed on demand with a 30 % regional surcharge (about 0.06 USD a month at Askfolio's volume), and spending limits need a paid subscription. Then create a production deploy key and export it as `CONVEX_DEPLOY_KEY`; generate the state secret (`openssl rand -base64 48`) and set it in Convex with `npx convex env set ASKFOLIO_STATE_SECRET` (prompted, so the value stays out of the shell history), plus `ASKFOLIO_LOG_RETENTION_DAYS` if not 30.
-7. Production service, once: `fly auth login`; `fly apps create <app>`; copy `deploy/fly.toml.example` to the workspace as `fly.toml` and set `app` and the `[env]` values, including `ASKFOLIO_STATE_URL` (`docs/10-configuration-reference.md` section 6); `fly secrets set` the secrets, including the same `ASKFOLIO_STATE_SECRET`. There is no volume to create.
+7. Production service, once: `fly auth login`; `fly apps create <app>`; copy `deploy/fly.toml.example` to the workspace as `fly.toml` and set `app` and the `[env]` values, including `ASKFOLIO_STATE_URL` (`docs/10-configuration-reference.md` section 6); `fly secrets set` the secrets, including the same `ASKFOLIO_STATE_SECRET`.
 8. Build or obtain the generic image `askfolio:<version>` matching the CLI version, then `askfolio push --target fly:<app>` (3.7). This first deploy creates the single machine in `primary_region` (`cdg`).
 9. Placement. **Decision (this document):** the machine is created by that first `fly deploy`, not by a bare `fly machine create`, because Fly documents machines created with `fly machine run` as unmanaged (later `fly deploy` runs do not update them); Fly's deploy documentation says only machines carrying the `fly_platform_version` metadata are managed. That a clone of a deploy-managed machine keeps this metadata is not documented explicitly: **to verify in the manual Fly trial** (`docs/11-roadmap.md` section 1.6), and checked by step 3 of 3.10 every time. The region expression (default `cdg,eu`) is therefore applied with `fly machine clone` (3.10): when the first deploy cannot place the machine in Paris, deploy once with another European `primary_region`, then clone with the expression and destroy the original.
 
@@ -280,7 +280,7 @@ Reads the question log (`question_log` table, `docs/05-agent-runtime.md` section
 ### 3.6 Remove a project
 
 1. `askfolio project remove old-blog`.
-2. `askfolio build` (no LLM calls if nothing else changed), then `askfolio push --target <target>`; the new snapshot no longer contains it.
+2. `askfolio build` (no LLM calls if nothing else changed), then `askfolio push --target <target>`; the new snapshot leaves the project out.
 
 ### 3.7 Push and verify
 

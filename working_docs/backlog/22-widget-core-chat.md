@@ -1,6 +1,6 @@
-# 18 — Widget core: element, session, chat stream
+# 22 — Widget core: element, session, chat stream
 **Status:** todo
-**Depends on:** 16
+**Depends on:** 20
 **Human required:** no
 **Size:** L
 ## Goal
@@ -17,18 +17,18 @@
 - Element registration guarded by `customElements.get`; attributes `service-url` (missing → render nothing, one console error), `scope` (invalid → `all` with a warning), `lang` (`fr` if `document.documentElement.lang` starts with `fr`, else `en`), `contact-url`, `privacy-url`, `no-launcher`, `hide-when-unavailable`; observed attribute changes as §2.
 - Lifecycle §5: health with 5 s timeout on connect (nothing visible until resolved), mapping to `unavailable` / `budget-exhausted` / `idle`, the `state` field ignored (degraded mode changes nothing the widget shows); re-check on `open()` when older than 5 minutes or not ok; disconnect aborts and cleans up.
 - States §7 with `askfolio:statechange`; `waiting` labels (`status.reading` with path for `read_file`, `status.searching`, `status.writing`, `status.waking` after 1 s without response on the health request or the first request), `streaming` with transient status line, `verifying`, `limited` (back to `idle` after `Retry-After`), `budget-exhausted`, `error` with Retry (puts the last message back), `409 conversation_limit` notice with New conversation.
-- API §3: `open({ scope?, draft?, view? })` (scope change starts a new conversation with the `conversation.scopeChanged` divider; draft truncated to the message limit, caret at end, never sent automatically), `close()`, read-only `state`. The `view: "job-offer"` option opens a placeholder until task 19.
+- API §3: `open({ scope?, draft?, view? })` (scope change starts a new conversation with the `conversation.scopeChanged` divider; draft truncated to the message limit, caret at end, never sent automatically), `close()`, read-only `state`. The `view: "job-offer"` option opens a placeholder until task 23.
 - Events §4 with exact `detail` shapes; no message text ever in a payload.
 - Turnstile §6: script `https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit` loaded on first open only; light-DOM `<div slot="turnstile">` projected through a `<slot>`; `turnstile.render(container, { sitekey, action: "askfolio_session", theme: "auto", callback, "error-callback" })`; `turnstile.remove()` once the session exists; `session.pending`, `session.failed` with retry.
 - Session: token in a private field only (never storage, cookies or DOM); `401` → new session and one resend without `conversationId` (`conversation.expired`); `404 not_found` → one resend without `conversationId`.
 - SSE client: `fetch` + `ReadableStream` reader + `SseParser` from `@askfolio/shared`; 45 s without bytes = dropped; no automatic retry; `message.interrupted` on a dropped stream; `message.text` replaces rendered text.
 - Rendering §9: markdown parser with HTML disabled and a strict sanitiser allowlist (tags and `href` only; `h1`/`h2` demoted to `h3`; images as alt text; links only `http:`/`https:` with `target="_blank"` and `rel="noopener noreferrer nofollow"`); re-parse at most once per animation frame; insertion via sanitiser DOM output or `textContent`; Copy button on code blocks only when `validation` is `not_required`.
 - Sources list under each answer: collapsed, first five then `sources.more`, path text with project label, never links.
-- Copy table §8: every key in `en` and `fr` (including job-offer and report keys, used in 19); permanent `panel.disclosure`; `privacy.notice` with `privacy.link`.
+- Copy table §8: every key in `en` and `fr` (including job-offer and report keys, used in 23); permanent `panel.disclosure`; `privacy.notice` with `privacy.link`.
 - Theming §13: the 16 custom properties with defaults and `prefers-color-scheme`; launcher and panel `position: fixed`; panel DOM created on first open.
 - Size budget: build step fails when gzipped `dist/askfolio-chat.js` exceeds 40 KB.
 ### Out (explicitly deferred to which task)
-- Job-offer form, upload, report rendering; focus trap, focus return, `aria-live` announcements and other §11 details; demo page: 19.
+- Job-offer form, upload, report rendering; focus trap, focus return, `aria-live` announcements and other §11 details; demo page: 23.
 ## Deliverables
 - `packages/widget/src/{element,attributes,state,events,lifecycle,health,turnstile,session,stream,chat-view,markdown,sources,i18n,styles,index}.ts`
 - `packages/widget/scripts/check-size.mjs` (wired into `build`)

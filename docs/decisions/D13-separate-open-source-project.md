@@ -1,6 +1,6 @@
 # D13 — Separate open-source project; the portfolio consumes the widget
 
-- **Status:** accepted (image contents amended by D20)
+- **Status:** accepted
 - **Date:** 2026-10-20
 
 ## Context
@@ -9,7 +9,7 @@ The prior-art survey (research report 01) found that every popular portfolio cha
 
 ## Decision
 
-The agent is a separate, open-source project, Askfolio. The portfolio remains a static site that embeds the widget. Askfolio is a small pnpm monorepo with four packages: `@askfolio/widget`, `@askfolio/service`, `@askfolio/cli` and `@askfolio/shared`. It is distributed as a Docker image (the service, with the CLI for the host-side commands such as `snapshot apply`) and as a widget script, published as the npm package `@askfolio/widget` and as a GitHub release asset, which the integrator serves from their own static site.
+The agent is a separate, open-source project, Askfolio. The portfolio remains a static site that embeds the widget. Askfolio is a small pnpm monorepo with five packages: `@askfolio/widget`, `@askfolio/service`, `@askfolio/cli`, `@askfolio/state` and `@askfolio/shared`. It is distributed as a generic Docker image (the service, without owner content; the owner's snapshot ships in an owner image built from it on the owner's machine, D3) and as a widget script, published as the npm package `@askfolio/widget` and as a GitHub release asset, which the integrator serves from their own static site.
 
 ## Consequences
 

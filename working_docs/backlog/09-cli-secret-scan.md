@@ -1,6 +1,6 @@
-# 07 — CLI secret and personal-data scan
+# 09 — CLI secret and personal-data scan
 **Status:** todo
-**Depends on:** 06
+**Depends on:** 08
 **Human required:** no
 **Size:** M
 ## Goal
@@ -24,10 +24,10 @@ A scan library in `packages/cli` checks a filtered file set, `PROFILE.md`, gener
   - Fingerprints of external findings are computed like built-in ones: gitleaks runs with `--redact`, so the matched span is re-read from the file at the reported line and columns; for trufflehog the reported raw value is hashed in memory and discarded.
 - Allowlist: an entry matches on `target`, exact POSIX `path`, `rule`, and `fingerprint` (or `*` for every match of that rule in that path); entries that match nothing are reported as warnings.
 - Report: stdout block shaped exactly like §5.4 (header with target and count, one aligned line per finding, the suggested `scan.allow` entry); JSON file `.askfolio/reports/<target>.secrets.json` per target.
-- API: `scanTarget({ target, root, files, kind: "project" | "profile" | "card" | "index" }, config) → { findings, warnings }`, plus `scanText()` for card JSON validation (task 08).
+- API: `scanTarget({ target, root, files, kind: "project" | "profile" | "card" | "index" }, config) → { findings, warnings }`, plus `scanText()` for card JSON validation (task 10).
 ### Out (explicitly deferred to which task)
-- Calling the scan from `build` before card generation and after it (cards, index): 09.
-- Card-specific content validation (no code, URLs, numbers): 08.
+- Calling the scan from `build` before card generation and after it (cards, index): 11.
+- Card-specific content validation (no code, URLs, numbers): 10.
 ## Deliverables
 - `packages/cli/src/scan/{rules,builtin,gitleaks,trufflehog,allowlist,report,index}.ts`
 - `packages/cli/test/scan/*.test.ts` with positive and negative fixtures per rule
@@ -56,5 +56,5 @@ pnpm lint && pnpm typecheck && pnpm test && pnpm build
 - Order inside `scanTarget`: built-in rules, then gitleaks, then trufflehog; deduplicate findings with the same `(path, line, fingerprint)`, keeping every rule id in the report.
 - Allow entries apply identically to built-in and external findings; `target` is a project id or `profile`; a generated card is scanned under its project id with path `CARD.md`, and `index.md` findings cannot be allowlisted (S51 default: fix the card or title that produced the line).
 - Line numbers are 1-based; read files as UTF-8 text line by line (the filtered set is text by construction).
-- Exit code 5 is produced by the `build` command in task 09; this module returns structured results.
+- Exit code 5 is produced by the `build` command in task 11; this module returns structured results.
 ## Execution notes

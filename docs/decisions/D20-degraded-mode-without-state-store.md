@@ -1,11 +1,11 @@
-# D23 — Degraded mode when the state store is unreachable
+# D20 — Degraded mode when the state store is unreachable
 
 - **Status:** accepted
 - **Date:** 2026-10-21
 
 ## Context
 
-With the state in Convex (D22), a Convex outage or a network problem between Fly and Dublin would otherwise take the agent down, although most of what the state holds is not needed to answer a visitor: session tokens are already stateless HMAC tokens (`docs/03-api-contract.md` section 4), and conversations, counters and the question log are working data. The real risk of answering without the state is cost: the day's spend recorded remotely is unknown, so the service could exceed its daily budget. That risk is bounded twice already, by the provider key limits, which remain the hard ceilings (principle 6), and by the service's own soft ceilings, which must not be weakened (rule 12).
+With the state in Convex (D19), a Convex outage or a network problem between Fly and Dublin would otherwise take the agent down, although most of what the state holds is not needed to answer a visitor: session tokens are already stateless HMAC tokens (`docs/03-api-contract.md` section 4), and conversations, counters and the question log are working data. The real risk of answering without the state is cost: the day's spend recorded remotely is unknown, so the service could exceed its daily budget. That risk is bounded twice already, by the provider key limits, which remain the hard ceilings (principle 6), and by the service's own soft ceilings, which must not be weakened (rule 12).
 
 ## Decision
 
@@ -13,7 +13,7 @@ With the state in Convex (D22), a Convex outage or a network problem between Fly
 - A switch never makes counters more permissive: memory counters start from the last values the process saw from Convex, and recovery raises the Convex counters to at least the memory values.
 - Sessions keep working: a valid, unexpired token is accepted and its session record is recreated on first use. Conversations, counters and salts live in memory meanwhile; question-log rows written during the outage may be lost.
 - A conservative **degraded budget** applies, because the remote daily spend is unknown: a configurable fraction of `ASKFOLIO_DAILY_BUDGET_USD` (`ASKFOLIO_STATE_DEGRADED_BUDGET_FRACTION`), never more than what remained of the day's budget when the state was last seen. The provider key limits remain the hard backstop.
-- The degraded state is reported in `GET /v1/health` (a new `state` field, a contract change) and in logs. The visitor sees nothing, unless the outage breaks something visible to them, such as resuming a conversation after a page reload.
+- The degraded state is reported in `GET /v1/health` (its `state` field) and in logs. The visitor sees nothing, unless the outage breaks something visible to them, such as resuming a conversation after a page reload.
 
 ## Consequences
 

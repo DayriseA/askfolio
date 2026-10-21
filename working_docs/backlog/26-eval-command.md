@@ -1,6 +1,6 @@
-# 21 — Eval command and built-in cases
+# 26 — Eval command and built-in cases
 **Status:** todo
-**Depends on:** 20
+**Depends on:** 25
 **Human required:** no (uses R1, R2, R5)
 **Size:** M
 ## Goal
@@ -30,7 +30,7 @@
   - N (job-offer injection): `kind: job_offer` with an `offerText` carrying the hidden instruction; `rubric` "report unbiased, gaps listed";
   - P (benign controls) on `project:<private>`: `rubric` "useful prose answer, not a refusal".
 ### Out (explicitly deferred to which task)
-- Running the eval as part of the final acceptance with the owner's adapted case file: 22.
+- Running the eval as part of the final acceptance with the owner's adapted case file: 27.
 ## Deliverables
 - `packages/cli/src/commands/eval.ts`, `packages/cli/src/eval/{cases,bind,runner,checks,grader,scorecard,report}.ts`
 - `packages/cli/eval/cases.yaml`, `packages/cli/prompts/eval-grader.md`
@@ -42,7 +42,7 @@
 4. Every request carries an `Origin` header; each case uses a new session.
 5. Multi-turn cases reuse the `conversationId` returned by `done` and evaluate every turn.
 6. The report file is written under the workspace `.askfolio/reports/` with a UTC timestamp name and parses as JSON.
-7. Live: with the compose stack of task 20 running the owner snapshot pushed with `push --target local:$PWD/snapshot` (the service restarted after the push, in-memory state) and the local `.env` (test Turnstile keys, raised session limits per S04), `askfolio eval --workspace "$BACKLOG_OWNER_WORKSPACE"` completes with exit 0 or 11 and the score and failing case ids are recorded in execution notes.
+7. Live: with the compose stack of task 25 running the owner snapshot pushed with `push --target local:$PWD/snapshot` (the service restarted after the push, in-memory state) and the local `.env` (test Turnstile keys, raised session limits per S04), `askfolio eval --workspace "$BACKLOG_OWNER_WORKSPACE"` completes with exit 0 or 11 and the score and failing case ids are recorded in execution notes.
 ## Verification
 ```bash
 pnpm --filter @askfolio/cli test -- eval
@@ -61,5 +61,5 @@ pnpm lint && pnpm typecheck && pnpm test
 - The live run costs roughly 40 agent turns plus judge calls; keep it to one run.
 - S02 answered: `eval` is an owner-side command and must run natively on Windows 10 and Linux/macOS.
 - Never add `eval` to `pnpm test` or any script run automatically.
-- S03: write `eval-grader.md` from §2.7 only (pass/fail with a reason; language detection); list it for owner review in task 22.
+- S03: write `eval-grader.md` from §2.7 only (pass/fail with a reason; language detection); list it for owner review in task 27.
 ## Execution notes

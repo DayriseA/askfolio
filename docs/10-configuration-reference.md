@@ -118,7 +118,7 @@ Conventions: durations in milliseconds unless the name says otherwise; sizes in 
 
 ## 3. CLI (`packages/cli`)
 
-The CLI also reads the variables of section 1 (`ASKFOLIO_LLM_*` for card generation) and, for `log export` only, `ASKFOLIO_STATE_URL` and `ASKFOLIO_STATE_SECRET` (section 2.7). It has no host-side command.
+The CLI also reads the variables of section 1 (`ASKFOLIO_LLM_*` for card generation) and, for `log export` only, `ASKFOLIO_STATE_URL` and `ASKFOLIO_STATE_SECRET` (section 2.7).
 
 | Name | Type | Default | Required | Description | Owner |
 |---|---|---|---|---|---|
@@ -192,7 +192,7 @@ services:
 
 `../snapshot` is the directory written by `askfolio push --target local:<askfolio checkout>/snapshot`; restart the `askfolio` service after each push.
 
-Fly production. Secrets go through `fly secrets`; non-secret values go in the `[env]` section of `fly.toml`, which has no `[[mounts]]` section (D21):
+Fly production. Secrets go through `fly secrets`; non-secret values go in the `[env]` section of `fly.toml`, which has no `[[mounts]]` section (D18):
 
 ```sh
 fly secrets set \

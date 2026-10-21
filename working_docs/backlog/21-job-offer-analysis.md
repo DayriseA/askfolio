@@ -1,6 +1,6 @@
-# 17 — Job-offer analysis and PDF worker
+# 21 — Job-offer analysis and PDF worker
 **Status:** todo
-**Depends on:** 16
+**Depends on:** 20
 **Human required:** no
 **Size:** L
 ## Goal
@@ -12,7 +12,7 @@
 - `docs/05-agent-runtime.md` §1 (shared prefix), §3 (tools), §5 (validation), §8.1 (question-log fields; `question` null for job offers), §8.2 (`admitTurn`, `finishTurn`), §8.3 (additive schema changes)
 - `docs/decisions/D15-job-offer-without-url-fetch.md`
 - `AGENTS.md` rule 9
-- `00-spec-feedback.md` S03 (job-offer prompt text), S09 (multipart parser), S20 (prompt version in the log, changed by D22), S24 (quota on extraction failure, changed by D22), S25 (refusal language), S49 (phase C output cap)
+- `00-spec-feedback.md` S03 (job-offer prompt text), S09 (multipart parser), S20 (prompt version in the log), S25 (refusal language), S49 (phase C output cap), S53 (quota after an extraction failure)
 ## Scope
 ### In
 - Route: JSON form (`ASKFOLIO_JOB_OFFER_MAX_BODY_BYTES`, `normaliseOfferText`, `400 invalid_request` below `ASKFOLIO_JOB_OFFER_MIN_CHARS`, `413` above `ASKFOLIO_JOB_OFFER_MAX_CHARS`) and multipart form (exactly one `file` part, declared `application/pdf`, `%PDF-` in the first 1024 bytes, in-memory only, total ≤ `ASKFOLIO_PDF_MAX_BYTES + 65536`, abort at the limit with `413`, other parts `400`, wrong type `415`); order of checks of `docs/03` §2.1: slots, then one `admitTurn` with `kind: "job_offer"` (session record, job-offer quotas `ASKFOLIO_RATE_JOB_OFFER_PER_SESSION` and `ASKFOLIO_RATE_JOB_OFFER_IP_PER_DAY`, daily budget), then PDF extraction, then the stream opens.
@@ -23,7 +23,7 @@
 - Validation per §4.5: when phase B touched a private project, pre-check and judge on `renderReportText(report)`; on rejection repeat phase C with the reason within the same attempt bound; exhausted or judge failure → `message` with the fixed refusal (`validation: "refused"`), `sources`, `done { status: "refused" }`, never `result`.
 - Accounting: one `finishTurn` per admitted analysis (`saved: false`: an analysis is never part of a conversation) carrying the ledger rows `kind: "job_offer"` (and `judge`) and the question-log row `kind: "job_offer"`, `question` null, scope `all`; deadline `ASKFOLIO_JOB_OFFER_TIMEOUT_MS`; abort on disconnect; nothing about the offer logged or stored, in the service or in the state store.
 ### Out (explicitly deferred to which task)
-- Widget form and report rendering: 19.
+- Widget form and report rendering: 23.
 ## Deliverables
 - `packages/service/prompts/job-offer.md`
 - `packages/service/src/routes/job-offer.ts`, `packages/service/src/job-offer/{multipart,pdf-queue,pdf-worker,extractor,phases,postprocess,validate}.ts`
@@ -51,10 +51,10 @@ pnpm lint && pnpm typecheck && pnpm test
 ```
 ## Notes for the implementer
 - Multipart: keep `busboy` (S09) on the raw Node request stream exposed by `@hono/node-server`, so the size cap is enforced while reading.
-- Extend `scripts/dev/sse-client.mjs` (task 16) with the two job-offer options.
-- S24 as changed by D22 (open question S53 for arbitration): admission is one atomic mutation that checks and increments before extraction (`docs/03` §2.1 Decision), so a `422 document_unreadable` after admission has consumed the job-offer quota; default: accept it, call `finishTurn` with no ledger row and a question-log row with `finish = 'error'`, and record the behaviour in execution notes. Never extract before admission (it would let unadmitted requests spend CPU).
+- Extend `scripts/dev/sse-client.mjs` (task 20) with the two job-offer options.
+- S53 answer: admission is one atomic mutation that checks and increments before extraction (`docs/03` §2.1), so a `422 document_unreadable` after admission has consumed the job-offer quota; this task's default: call `finishTurn` with no ledger row and a question-log row with `finish = 'error'`, and record the behaviour in execution notes. Never extract before admission (it would let unadmitted requests spend CPU).
 - S49: `ASKFOLIO_MAX_OUTPUT_TOKENS` (1500 per step) is likely too small for a full report (`docs/09` §9 expects 3k-6k output tokens). Default: phase C uses a named constant `JOB_OFFER_REPORT_MAX_OUTPUT_TOKENS = 4000` in `@askfolio/shared` and a "Decision (this document):" line in `docs/09` §4.3.
-- S20 as changed by D22: add an optional field `job_offer_prompt_version` (`v.optional(v.string())`, an additive change, `docs/05` §8.3) to the `question_log` table of `packages/state/convex/schema.ts`, to the memory store and to `QUESTION_LOG_COLUMNS` (task 04b), filled for `job_offer` rows; update `docs/05` §8.1 and the CSV columns note of `docs/07` §2.8 in the same commit, and redeploy to the development deployment as in task 04b if you verify live.
+- S20: add an optional field `job_offer_prompt_version` (`v.optional(v.string())`, an additive change, `docs/05` §8.3) to the `question_log` table of `packages/state/convex/schema.ts`, to the memory store and to `QUESTION_LOG_COLUMNS` (task 06), filled for `job_offer` rows; update `docs/05` §8.1 and the CSV columns note of `docs/07` §2.8 in the same commit, and redeploy to the development deployment as in task 06 if you verify live.
 - S25 default: refusal language = `fr` when phase A returned `language: "fr"`, else `en`; if phase A failed, use the stopword heuristic on the offer.
 - Node 26 permission-model flags (`--permission`, `--allow-fs-read`) must be checked against the installed Node documentation (`docs/06` §4.6); if `pdfjs-dist` cannot run under them, drop them and record why (`docs/09` §2 marks them optional).
 - Fixtures: generate PDFs with a dev-only script; if an encrypted PDF cannot be produced with JavaScript dev dependencies, commit a small one made with `qpdf --encrypt` and document it in the fixtures `README.md`.

@@ -1,6 +1,6 @@
-# 08 — CLI card generation
+# 10 — CLI card generation
 **Status:** todo
-**Depends on:** 07
+**Depends on:** 09
 **Human required:** no
 **Size:** L
 ## Goal
@@ -24,7 +24,7 @@
   3. every URL appears in the README, a manifest or `card.links`;
   4. every `evidence.paths` entry exists in the tree;
   5. every number in `metricsAndFacts` equals a computed fact or appears in the inputs;
-  6. built-in scan rules (task 07 `scanText`) on the JSON text.
+  6. built-in scan rules (task 09 `scanText`) on the JSON text.
 - One repair attempt sending the error list back; a second failure → `card_invalid` (exit 6).
 - Renderer per §6.4:
   - H1 title, then `> Card generated with the public prompt \`<cardPromptVersion>\` and reviewed by the owner. Tier: <tier>.`;
@@ -32,8 +32,8 @@
   - computed facts (languages, file count, lines, last commit date) added to `Metrics and facts`; owner `card.facts` and `card.links` verbatim; no timestamp.
 - `computeCardKey()` per §6.6; `cardPromptVersion` = `<id>@<version>` read from front matter; a unit test storing the SHA-256 of each prompt file per version, failing when a file changes without a version bump.
 ### Out (explicitly deferred to which task)
-- Running cards inside `build`, `--no-cards`, `cardPending`, card diff printing, scanning `CARD.md` as a target: 09.
-- Live calls with R1: 09 (first real build).
+- Running cards inside `build`, `--no-cards`, `cardPending`, card diff printing, scanning `CARD.md` as a target: 11.
+- Live calls with R1: 11 (first real build).
 ## Deliverables
 - `packages/cli/prompts/card-{public,private,summary-only}.md`
 - `packages/cli/src/cards/{prompts,inputs,samples,llm,validate,render,card-key,schema}.ts`
@@ -54,9 +54,9 @@ grep -rn "^version: 1" packages/cli/prompts/card-*.md      # three lines
 pnpm lint && pnpm typecheck && pnpm test && pnpm build
 ```
 ## Notes for the implementer
-- S03: the prompt texts are not in the docs; write them from §6.2 only, keep them short and explicit, and list them for owner review in task 22's acceptance checklist. They are public by design (principle 5).
+- S03: the prompt texts are not in the docs; write them from §6.2 only, keep them short and explicit, and list them for owner review in task 27's acceptance checklist. They are public by design (principle 5).
 - S31 default: deterministic rendering formats (Stack as four bullet lines `Languages:`, `Frameworks:`, `Infrastructure:`, `Tools:`; challenges as `- **Challenge.** … **Decision.** … **Rationale.** …`; metrics as `- <label>: <value>`; links as `- [label](url)`); `evidence` is used for validation only and not rendered. Record these as "Decision (this document):" in `docs/04` §6.4.
 - S32 default: numbers are tokens matching `\d+([.,]\d+)?`; a number passes if it equals a computed fact or appears as a substring of the serialised input message; the 10 % symbol rule applies to lines of ≥ 20 characters.
 - AI SDK 7 names (S28): verify `generateText` options and structured-output API against the installed `ai` package types; record any deviation.
-- For every tier, file content reaches the LLM only through the inputs of §6.1, from the owner's machine; `summary-only` files are dropped after card generation by task 09 and never enter the snapshot.
+- For every tier, file content reaches the LLM only through the inputs of §6.1, from the owner's machine; `summary-only` files are dropped after card generation by task 11 and never enter the snapshot.
 ## Execution notes

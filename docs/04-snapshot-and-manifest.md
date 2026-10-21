@@ -330,7 +330,7 @@ To accept a false positive, add to askfolio.yaml under scan.allow:
   - { target: askfolio, path: src/config.ts, rule: "gitleaks:generic-api-key", fingerprint: b07e55d1a9c3f240, reason: "<why>" }
 ```
 
-The fix for a real secret is to remove it from the repository (and rotate it), commit, `project update`, `build`. Allow entries that no longer match anything are reported as warnings.
+The fix for a real secret is to remove it from the repository (and rotate it), commit, `project update`, `build`. Allow entries that match nothing are reported as warnings.
 
 ## 6. Card generation
 
@@ -446,7 +446,7 @@ A repository that must stay secret is not declared at all.
 
 ## 9. Owner image
 
-The snapshot reaches the host inside an owner image (D20). The build stays incremental per project (sections 4.3 and 6.6); the image always carries the whole snapshot, in one layer.
+The snapshot reaches the host inside an owner image (D3). The build stays incremental per project (sections 4.3 and 6.6); the image always carries the whole snapshot, in one layer.
 
 ### 9.1 Packaging
 
@@ -485,7 +485,7 @@ Rules:
 
 ### 9.2 Loading and rollback
 
-The service reads `ASKFOLIO_SNAPSHOT_DIR` once at startup and validates it against section 3.3 before serving (`docs/05-agent-runtime.md` section 10). There is no versions directory, no pointer and no swap: a running process serves one snapshot for its whole life. Rollback is redeploying an earlier owner image from the app's registry (`docs/07-maintainer-cli.md` section 3.8); nothing on the host needs repair.
+The service reads `ASKFOLIO_SNAPSHOT_DIR` once at startup and validates it against section 3.3 before serving (`docs/05-agent-runtime.md` section 10). A running process serves one snapshot for its whole life. Rollback is redeploying an earlier owner image from the app's registry (`docs/07-maintainer-cli.md` section 3.8); nothing on the host needs repair.
 
 The local target (`push --target local:<dir>`) skips the image: it validates the snapshot, empties `<dir>`, copies the snapshot into it, and prints a reminder to restart the service. Docker compose mounts `<dir>` read-only at `/snapshot` in the generic image (`docs/10-configuration-reference.md` section 6).
 

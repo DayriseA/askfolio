@@ -48,11 +48,11 @@ Validation layer:
 
 State and operations:
 
-- [ ] State through the `StateStore` interface of `@askfolio/state`: `ConvexStateStore` in production, admission and end-of-turn writes as one atomic mutation each (owner: `docs/05-agent-runtime.md` section 8).
-- [ ] Degraded mode: switch to `MemoryStateStore` when Convex fails or times out, degraded daily budget, background probe and recovery with ledger replay, `state` in health (D23).
+- [ ] State through the `StateStore` interface of `@askfolio/shared`, implemented in `@askfolio/state`: `ConvexStateStore` in production, admission and end-of-turn writes as one atomic mutation each (owner: `docs/05-agent-runtime.md` section 8).
+- [ ] Degraded mode: switch to `MemoryStateStore` when Convex fails or times out, degraded daily budget, background probe and recovery with ledger replay, `state` in health (D20).
 - [ ] Daily budget in USD (`ASKFOLIO_DAILY_BUDGET_USD`), reset at 00:00 UTC, refusing new agent work when reached.
 - [ ] Anonymous question log with configurable retention (default 30 days); IPs hashed with a daily salt before leaving the service.
-- [ ] Snapshot loading at startup from the read-only `ASKFOLIO_SNAPSHOT_DIR`: validation, refusal of an unsupported `formatVersion` (health `snapshot: null`), fatal startup for a snapshot with a `private` project when `ASKFOLIO_JUDGE_API_KEY` is not set; no hot swap.
+- [ ] Snapshot loading at startup from the read-only `ASKFOLIO_SNAPSHOT_DIR`: validation, refusal of an unsupported `formatVersion` (health `snapshot: null`), fatal startup for a snapshot with a `private` project when `ASKFOLIO_JUDGE_API_KEY` is not set.
 - [ ] Startup refuses an invalid configuration (Zod validation).
 
 ### 1.3 `@askfolio/state` (`packages/state`)
@@ -102,7 +102,7 @@ State and operations:
 
 - [ ] `README.md`, `AGENTS.md`, `CLAUDE.md`.
 - [ ] `docs/01-vision.md` to `docs/11-roadmap.md`.
-- [ ] `docs/decisions/` with D1 to D23 and an index.
+- [ ] `docs/decisions/` with D1 to D20 and an index.
 - [ ] Integration recipe for the widget, including the CSP entries to add (owner: `docs/08-widget.md`).
 - [ ] Deployment notes the owner must handle: AI disclosure, fit-analysis disclaimer, privacy notice, including the disclosure that card generation sends private and summary-only content to the LLM provider at build time (owner: `docs/06-security-and-abuse.md`).
 
@@ -115,8 +115,8 @@ Not in V1. Each item needs its own decision before implementation.
 | **URL fetching for job offers** | Accept a job-offer URL in addition to text and PDF. Requires a hardened fetcher: SSRF protection (no private or link-local addresses, DNS rebinding checks), bounded redirects, size and time limits, content-type checks, and isolation comparable to the PDF worker. Deferred by D15. |
 | **CI pipeline** | Automated lint, type check, unit tests and image build on push, and possibly automated snapshot builds later (D3 deferred CI/CD). It must not run the evaluation battery on every commit (D8). |
 | **Generic fallback judge** | A judge implementation behind the OpenAI-compatible endpoint (structured output), usable when the Decisions API is unavailable or unwanted. Excluded from V1 by D14. |
-| **Postgres `StateStore`** | A third `StateStore` implementation on Postgres (for example Neon's free plan in Frankfurt), the documented fallback if Convex stops fitting. Passes the same conformance suite; needs its own retention job, since Postgres has no scheduled functions. D22. |
-| **Standby second machine** | A second stateless machine in another region. Rejected for V1 because the Fly proxy wakes the nearest machine and no automatic failover on a failed start is documented; adding one later needs no code change. D21. |
+| **Postgres `StateStore`** | A third `StateStore` implementation on Postgres (for example Neon's free plan in Frankfurt), the documented fallback if Convex stops fitting. Passes the same conformance suite; needs its own retention job, since Postgres has no scheduled functions. D19. |
+| **Standby second machine** | A second stateless machine in another region. Rejected for V1 because the Fly proxy wakes the nearest machine and no automatic failover on a failed start is documented; adding one later needs no code change. D18. |
 | **Owner alerts** | Open question, no design. Whether, when and how the owner is notified of events such as budget exhaustion or abuse is undecided. A Grafana-to-Discord route was mentioned once as a possibility and nothing more. |
 
 ## 3. Rejected ideas

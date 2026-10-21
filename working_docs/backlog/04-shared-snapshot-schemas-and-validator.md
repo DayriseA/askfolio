@@ -9,7 +9,7 @@
 - `docs/04-snapshot-and-manifest.md` §1.2 (config types), §1.3 (rules expressible in a schema), §2 (lock and tree hash), §3 (manifest, meta, invalid snapshots), §5.4 (`AllowEntry`), §9.1 (`PushDescriptor`, rule 5: the snapshot version is `builtAt` as `YYYYMMDDTHHMMSSZ`)
 - `docs/02-architecture.md` §5.2-5.3 (layout, snapshot in the owner image), §6 (scope grammar)
 - `docs/03-api-contract.md` §9 (snapshot version name in health)
-- `docs/decisions/D20-snapshot-shipped-in-owner-image.md`
+- `docs/decisions/D03-owner-built-snapshot-shipped-in-image.md`
 - `00-spec-feedback.md` S08 (node-only subpath), S26 (answered: `profile` is reserved)
 ## Scope
 ### In
@@ -27,10 +27,10 @@
 - `scripts/dev/make-fixture-snapshot.mjs <dir> [--with-private] [--built-at <ISO time>] [--read-only]`: writes a snapshot directly into `<dir>` (the layout of `ASKFOLIO_SNAPSHOT_DIR`, `docs/02` §5.2) through `writeFixtureSnapshot`, prints its snapshot version, and with `--read-only` sets files to `0444` and directories to `0555` as in the owner image. Fixture projects: `demo-public` (public, a few TypeScript files), optional `demo-private` (private), `demo-summary` (summary-only).
 - `exports` entry `./node` in `packages/shared/package.json`.
 ### Out (explicitly deferred to which task)
-- Config checks that need the filesystem or git (source kinds, local work tree, profile existence, glob compilation, `line:col` messages): 05.
-- Generating real `index.md`, cards and manifests from repositories: 09.
-- The private-project-without-judge-key rule: 11 (service only).
-- Packaging (`snapshot.tar`, owner Dockerfile): 10.
+- Config checks that need the filesystem or git (source kinds, local work tree, profile existence, glob compilation, `line:col` messages): 07.
+- Generating real `index.md`, cards and manifests from repositories: 11.
+- The private-project-without-judge-key rule: 14 (service only).
+- Packaging (`snapshot.tar`, owner Dockerfile): 12.
 ## Deliverables
 - `packages/shared/src/snapshot.ts`, `packages/shared/src/node/{index,tree-hash,validate-snapshot,fixture}.ts`
 - `packages/shared/test/snapshot-schemas.test.ts`, `packages/shared/test/validate-snapshot.test.ts`, `packages/shared/test/tree-hash.test.ts`
@@ -45,7 +45,7 @@
 7. A copy of a valid snapshot made read-only (files `0444`, directories `0555`, under `os.tmpdir()`) still validates, and validation writes nothing.
 8. The root entry of `@askfolio/shared` still imports no `node:` module (test greps the built `dist/index.js`).
 9. `node scripts/dev/make-fixture-snapshot.mjs "$tmp" --with-private` writes a snapshot that `validateSnapshot` accepts, and prints the version equal to `snapshotVersionOf(manifest.builtAt)`.
-10. `PushDescriptorSchema` accepts a descriptor with the fields of `docs/04` §9.1 and rejects one with the former `archives` list.
+10. `PushDescriptorSchema` accepts a descriptor with the fields of `docs/04` §9.1 and rejects one with an extra `archives` field.
 ## Verification
 ```bash
 pnpm --filter @askfolio/shared test
@@ -60,6 +60,6 @@ pnpm lint && pnpm typecheck && pnpm test
 - Use `lstat`, never `stat`, while walking; never follow symlinks.
 - Rule 10: check UTF-8 validity of names from raw bytes where the platform gives them (`readdir` with `encoding: "buffer"`).
 - The validator must not load whole large files into memory to hash them: stream with `crypto.createHash`.
-- S26 answered yes: `profile` is a reserved project id. The schema rejects it, task 05 reports it with the message `reserved project id "profile": choose another id`, and this task adds that row to the validation table of `docs/04` §1.3 in its commit.
+- S26 answered yes: `profile` is a reserved project id. The schema rejects it, task 07 reports it with the message `reserved project id "profile": choose another id`, and this task adds that row to the validation table of `docs/04` §1.3 in its commit.
 - `yaml` may be a devDependency of `shared` for tests only; the CLI owns YAML parsing at runtime.
 ## Execution notes

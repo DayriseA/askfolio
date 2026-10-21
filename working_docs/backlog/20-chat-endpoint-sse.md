@@ -1,20 +1,20 @@
-# 16 — Chat endpoint and SSE protocol
+# 20 — Chat endpoint and SSE protocol
 **Status:** todo
-**Depends on:** 12, 15
+**Depends on:** 16, 19
 **Human required:** no
 **Size:** L
 ## Goal
-`POST /v1/chat` runs one agent turn end to end: full order of checks, admission as one state store mutation (`turns.admit`: session record, conversation, quotas, budget), the SSE transport and framing, the streaming policy with the mid-turn switch to buffered mode, validation through task 15, sources, and one end-of-turn mutation (`turns.finish`: spend ledger rows and daily total, the conversation and its two messages only when `message` was fully sent, the question-log row, off-topic counting), abort on disconnect and turn deadlines, all through the state store holder of tasks 12 and 12a. A dev SSE client script exercises it live with R1.
+`POST /v1/chat` runs one agent turn end to end: full order of checks, admission as one state store mutation (`turns.admit`: session record, conversation, quotas, budget), the SSE transport and framing, the streaming policy with the mid-turn switch to buffered mode, validation through task 19, sources, and one end-of-turn mutation (`turns.finish`: spend ledger rows and daily total, the conversation and its two messages only when `message` was fully sent, the question-log row, off-topic counting), abort on disconnect and turn deadlines, all through the state store holder of tasks 15 and 16. A dev SSE client script exercises it live with R1.
 ## Governing documents
 - `docs/03-api-contract.md` §2.1, §5 (conversation model), §6, §8 (transport, payloads, ordering, transcripts), §10, §11
 - `docs/05-agent-runtime.md` §6 (streaming versus buffering), §7 (sources), §8.1 (conversation model, question-log fields, `finish`), §8.2 (`admitTurn`, `finishTurn`, `recordSpend`), §8.5 (function errors never switch; ledger rows retried with `recordSpend`), §9 (ledger, `reserved`), §5.7 (observation after `done`)
 - `docs/02-architecture.md` §8 (streaming policy, rewrite loop, sources)
 - `docs/06-security-and-abuse.md` §4.4 (off-topic limit), §4.7 (abort, bounded streams, slots), §13 (streaming switch tests, kill switch)
 - `AGENTS.md` rules 5, 6, 7, 10
-- `00-spec-feedback.md` S22, S23 (off-topic detection and revocation, now counted by `turns.finish`)
+- `00-spec-feedback.md` S22, S23 (off-topic detection and revocation, counted by `turns.finish`)
 ## Scope
 ### In
-- Route with the order of checks: origin → content type → body size → bearer token → `ChatRequest` schema with `normaliseVisitorText` and code-point limit (`413` above `ASKFOLIO_MAX_MESSAGE_CHARS`, `400` empty) → scope (`invalid_scope` against the loaded snapshot) → concurrency slots (in process, task 12) → admission, one `admitTurn` call with `kind: "chat"`, the limits, `budgetUsd` and `reservedUsd` as arguments (session record created on first use or refused if revoked, conversation: `not_found` for an unknown id of this session, `400 invalid_request` on scope mismatch, `409 conversation_limit`; quotas `ASKFOLIO_SESSION_MAX_MESSAGES` life, `ASKFOLIO_RATE_SESSION_PER_HOUR`, `ASKFOLIO_RATE_IP_PER_HOUR`, `ASKFOLIO_RATE_IP_PER_DAY`; daily budget) → stream opens. Every admitted request counts one message whether or not it completes; a refusal consumes nothing.
+- Route with the order of checks: origin → content type → body size → bearer token → `ChatRequest` schema with `normaliseVisitorText` and code-point limit (`413` above `ASKFOLIO_MAX_MESSAGE_CHARS`, `400` empty) → scope (`invalid_scope` against the loaded snapshot) → concurrency slots (in process, task 15) → admission, one `admitTurn` call with `kind: "chat"`, the limits, `budgetUsd` and `reservedUsd` as arguments (session record created on first use or refused if revoked, conversation: `not_found` for an unknown id of this session, `400 invalid_request` on scope mismatch, `409 conversation_limit`; quotas `ASKFOLIO_SESSION_MAX_MESSAGES` life, `ASKFOLIO_RATE_SESSION_PER_HOUR`, `ASKFOLIO_RATE_IP_PER_HOUR`, `ASKFOLIO_RATE_IP_PER_DAY`; daily budget) → stream opens. Every admitted request counts one message whether or not it completes; a refusal consumes nothing.
 - SSE writer: headers immediately (`text/event-stream; charset=utf-8`, `Cache-Control: no-cache, no-transform`, `X-Accel-Buffering: no`, CORS), no compression, `: open\n\n` flushed, `: keepalive\n\n` every 15 s, `encodeSseEvent` framing, no `id:`/`retry:`, stream never outlives `ASKFOLIO_TURN_TIMEOUT_MS` + 10 s, `done` always last then end of body.
 - Mode controller: buffered from the start for a private `project:<id>` scope; otherwise streamed (`delta` per text delta, `progress {stage:"exploring", tool, path}` per tool call between deltas) until `onTouch` reports a private project, then buffered for the rest of the turn (no further `delta`); buffered mode sends `exploring` per tool call, `writing` when the final step starts, `verifying` before each validation round, then `message`.
 - `message { text, mode, validation }`; in streamed mode `text` equals the concatenated deltas (S22); `sources` per `docs/05` §7 (scope block file first unless the delivered text is a refusal; read files in first-read order; dedupe; max 50; kind, projectId, tier; empty on private-code refusal); `done { turnId, conversationId?, status }`.
@@ -24,11 +24,11 @@
 - Off-topic: delivered text equal to the EN or FR off-topic sentence → `finish = 'off_topic'` and the off-topic flag of `finishTurn`, which increments `session:<id>:off_topic` and revokes the session at `ASKFOLIO_MAX_OFF_TOPIC_PER_SESSION` (S23).
 - Abort on disconnect: one `AbortController` per request wired to the LLM call, ripgrep, judge; spend recorded through `finishTurn` (`saved: false`); slot released.
 - Deadlines and failures after open: `error { code: "service_unavailable" | "internal_error", message }` then `done { status: "error" }`; mid-stream provider failure is not retried once deltas were sent.
-- Observation mode hook after `done` (task 15), using the `questionLogId` returned by `finishTurn`.
+- Observation mode hook after `done` (task 19), using the `questionLogId` returned by `finishTurn`.
 - `scripts/dev/sse-client.mjs --url <base> --origin <origin> --scope <scope> --message <text> [--conversation <id>]`: creates a session with the dummy Turnstile token, posts the chat, prints one JSON line per event.
 ### Out (explicitly deferred to which task)
-- `POST /v1/job-offer`: 17. Widget: 18.
-- The store functions themselves (04a, 04b) and the degraded switch (12a): this task only calls the holder.
+- `POST /v1/job-offer`: 21. Widget: 22.
+- The store functions themselves (05, 06) and the degraded switch (16): this task only calls the holder.
 ## Deliverables
 - `packages/service/src/routes/chat.ts`, `packages/service/src/sse/{writer,keepalive}.ts` (thin layer over `streamSSE`), `packages/service/src/chat/{turn,mode,sources,persist,question-log,off-topic}.ts`
 - `packages/service/test/chat/*.test.ts` (mock model, judge fake, fixture snapshot, in-process HTTP client reading the stream)
@@ -57,7 +57,7 @@ kill -TERM $pid; wait $pid
 pnpm lint && pnpm typecheck && pnpm test
 ```
 ## Notes for the implementer
-- `onTouch` fires before the tool result goes back to the model (task 13); switch the mode there, not after the step.
+- `onTouch` fires before the tool result goes back to the model (task 17); switch the mode there, not after the step.
 - S09 answer: use Hono's `streamSSE` helper; write the `: open` and `: keepalive` comments and every event so the bytes match `docs/03` §8.1 exactly (one-line JSON `data:`, no `id:`/`retry:`), with an own 15 s keepalive timer; detect disconnects with `stream.onAbort`. "Fully sent" for persistence = the awaited write of the `message` event resolved without error.
 - Release slots and the budget reservation in `finally`, including on abort and exceptions.
 - S23 default: only exact EN/FR off-topic sentences (trimmed) count; other languages are not detected; revocation happens when the counter reaches the limit after the answer is delivered.

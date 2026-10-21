@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Readiness check of backlog tasks 02 (working_docs/backlog/02-readiness-and-autonomy.md) and
-// 19a (working_docs/backlog/19a-production-readiness.md).
+// 24 (working_docs/backlog/24-production-readiness.md).
 //
 // Verifies that every external resource R1-R8 of working_docs/backlog/README.md is present and
 // works, with minimal live calls (fractions of a cent). Zero dependencies, Node 26, global fetch.
@@ -11,7 +11,7 @@
 // Usage: node working_docs/backlog/readiness/check.mjs [group ...]
 // Default groups (task 02): tools, env, R1, R2, R3, R4, R5, R8, hygiene. No argument runs exactly
 // these; R3 is then the local part only (test keys in .env, Siteverify with the test secret).
-// Opt-in group (task 19a): prod, the production checks R3/prod-site-key, R3/siteverify-prod and
+// Opt-in group (task 24): prod, the production checks R3/prod-site-key, R3/siteverify-prod and
 // R6/allowed-origins. It runs only when named, for example `check.mjs R4 R8 prod`.
 // Live paid calls happen only in R1 (LLM endpoint) and R2 (Decisions API). R4 runs read-only
 // flyctl commands; R8 makes read-only GET calls to the Convex deployment API (free, never deploys).
@@ -24,7 +24,7 @@ import { fileURLToPath } from "node:url";
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 const IS_WINDOWS = process.platform === "win32";
 
-const REQUIRED_NODE_MAJOR = 26; // D19
+const REQUIRED_NODE_MAJOR = 26; // D10
 const MIN_GIT = [2, 30]; // docs/07 section 1.3
 const RECOMMENDED_GIT = [2, 40]; // S07
 const LLM_TIMEOUT_MS = 45_000; // docs/10 ASKFOLIO_LLM_TIMEOUT_MS default
@@ -54,28 +54,32 @@ const JOB_OFFER_MAX_CHARS = 30_000;
 const PDF_MAX_BYTES = 5 * 1024 * 1024;
 const PDF_MAX_PAGES = 20;
 
-// D18 and D21: primary_region of fly.toml, and the prioritized region expression of the machine
+// D18: primary_region of fly.toml, and the prioritized region expression of the machine
 // placement runbook (docs/07 section 3.10, docs/10 section 4), default `cdg,eu`.
 const FLY_REGION = "cdg";
 const FLY_REGION_EXPRESSION_DEFAULT = "cdg,eu";
 const FLY_REGION_ALIASES = new Set(["apac", "eu", "na", "sa", "us"]);
 
-// D22, docs/05 section 8.3, docs/10 section 4. Read-only Convex deployment API
+// D19, docs/05 section 8.3, docs/10 section 4. Read-only Convex deployment API
 // (https://docs.convex.dev/deployment-platform-api, Beta, checked 2026-10-21): GET
 // <deployment URL>/api/v1/deployment_info and /api/v1/list_environment_variables with the header
 // `Authorization: Convex <deploy key>`. Neither deploys nor changes anything.
 const CONVEX_TIMEOUT_MS = 10_000;
 const STATE_SECRET_MIN_CHARS = 32; // docs/10 sections 2.7 and 4
 const LOG_RETENTION_RANGE = [1, 365]; // docs/10 section 4, ASKFOLIO_LOG_RETENTION_DAYS
-// Variables that no longer exist (D20) and that the service would report as unknown.
-const OBSOLETE_VARIABLES = [
-  "ASKFOLIO_DATA_DIR",
-  "ASKFOLIO_SNAPSHOT_KEEP_VERSIONS",
-  "ASKFOLIO_SNAPSHOT_POLL_MS",
-];
+// docs/10 owns every ASKFOLIO_* name. An undocumented name in .env or .env.backlog is only a
+// startup warning for the service, so a misspelled limit would silently keep its default: the
+// env group fails on it instead.
+const CONFIG_REFERENCE = join("docs", "10-configuration-reference.md");
+
+function documentedVariables() {
+  const text = readFileSync(join(ROOT, CONFIG_REFERENCE), "utf8");
+  const names = text.match(/ASKFOLIO_[A-Z0-9_]*[A-Z0-9]/g) ?? [];
+  return new Set(names);
+}
 
 // Run without arguments (task 02). The production resources (R3 production part and R6) are
-// provided in task 19a, so their checks live in the opt-in group `prod`, run only when named.
+// provided in task 24, so their checks live in the opt-in group `prod`, run only when named.
 const DEFAULT_GROUPS = ["tools", "env", "R1", "R2", "R3", "R4", "R5", "R8", "hygiene"];
 const OPT_IN_GROUPS = ["prod"];
 const GROUPS = [...DEFAULT_GROUPS, ...OPT_IN_GROUPS];
@@ -424,7 +428,7 @@ function checkTools() {
     else
       fail(
         "tools/node",
-        `node --version is ${version}; Node ${REQUIRED_NODE_MAJOR}.x is required (D19)`,
+        `node --version is ${version}; Node ${REQUIRED_NODE_MAJOR}.x is required (D10)`,
       );
   }
 
@@ -503,6 +507,13 @@ function flyCommand() {
 }
 
 function checkEnvFiles() {
+  let documented = null;
+  let documentedError = null;
+  try {
+    documented = documentedVariables();
+  } catch (error) {
+    documentedError = `${CONFIG_REFERENCE} not readable (${error.code ?? error.message})`;
+  }
   for (const fileName of Object.keys(env)) {
     const file = env[fileName];
     const name = `env/${fileName}`;
@@ -528,10 +539,13 @@ function checkEnvFiles() {
       problems.push(
         `${convex.join(", ")} must not be set here; R8 keys go in .env.backlog as BACKLOG_CONVEX_* (checklist R8)`,
       );
-    const obsolete = keys.filter((key) => OBSOLETE_VARIABLES.includes(key));
-    if (obsolete.length > 0)
+    const askfolio = keys.filter((key) => key.startsWith("ASKFOLIO_"));
+    if (documented === null && askfolio.length > 0)
+      problems.push(`cannot check the ASKFOLIO_* names: ${documentedError}`);
+    const unknown = documented === null ? [] : askfolio.filter((key) => !documented.has(key));
+    if (unknown.length > 0)
       problems.push(
-        `obsolete variable(s) removed by D20, delete the line(s): ${obsolete.join(", ")}`,
+        `ASKFOLIO_* name(s) not documented in ${CONFIG_REFERENCE} (typo or unsupported), fix or delete the line(s): ${unknown.join(", ")}`,
       );
     if (problems.length > 0) fail(name, `${file.vars.size} variables; ${problems.join("; ")}`);
     else pass(name, `${file.vars.size} variables, parses cleanly (LF, bash-safe)`);
@@ -787,7 +801,7 @@ async function checkTurnstile() {
     );
 }
 
-/** Group `prod` (task 19a): R3 production keys, then R6 production allowed origins. */
+/** Group `prod` (task 24): R3 production keys, then R6 production allowed origins. */
 async function checkProduction() {
   await checkTurnstileProduction();
   checkOrigins();
@@ -841,7 +855,7 @@ async function checkTurnstileProduction() {
 }
 
 /**
- * Group `R4`: Fly.io account, app, no volume (D21), no machine before task 20, region settings.
+ * Group `R4`: Fly.io account, app, no volume (D18), no machine before task 25, region settings.
  * Read-only flyctl commands only; nothing is created, changed or deployed.
  */
 function checkFly() {
@@ -855,7 +869,7 @@ function checkFly() {
       "R4/region",
       region === null
         ? missing(".env.backlog", "BACKLOG_FLY_REGION")
-        : `BACKLOG_FLY_REGION is ${region}; must be ${FLY_REGION} (primary_region, D18 and D21)`,
+        : `BACKLOG_FLY_REGION is ${region}; must be ${FLY_REGION} (primary_region, D18)`,
     );
 
   const expression = get(".env.backlog", "BACKLOG_FLY_REGION_EXPRESSION");
@@ -867,7 +881,7 @@ function checkFly() {
     else
       pass(
         "R4/region-expression",
-        `BACKLOG_FLY_REGION_EXPRESSION=${expression}${expression === FLY_REGION_EXPRESSION_DEFAULT ? " (default, D21)" : ""}`,
+        `BACKLOG_FLY_REGION_EXPRESSION=${expression}${expression === FLY_REGION_EXPRESSION_DEFAULT ? " (default, D18)" : ""}`,
       );
   }
 
@@ -919,7 +933,7 @@ function checkFly() {
   if (status.ok) pass("R4/app-status", `fly status -a ${app} succeeded`);
   else fail("R4/app-status", `fly status -a ${app}: ${status.reason}`);
 
-  // D21: no volume. A volume would be billed and never mounted (fly.toml has no [[mounts]]);
+  // D18: no volume. A volume would be billed and never mounted (fly.toml has no [[mounts]]);
   // FAIL rather than warn, because the specification requires none and removing it is one
   // command the owner runs (checklist R4, troubleshooting).
   const volumes = flyJsonList(fly, ["volumes", "list", "-a", app, "--json"]);
@@ -930,16 +944,16 @@ function checkFly() {
     );
     const describe = (volume) =>
       `${volume?.id ?? volume?.ID ?? "?"} (${volume?.name ?? volume?.Name ?? "?"} in ${volume?.region ?? volume?.Region ?? "?"}, ${volume?.size_gb ?? volume?.SizeGb ?? "?"} GB)`;
-    if (live.length === 0) pass("R4/no-volume", "the app has no volume (D21: stateless machine)");
+    if (live.length === 0) pass("R4/no-volume", "the app has no volume (D18: stateless machine)");
     else
       fail(
         "R4/no-volume",
-        `the app has ${live.length} volume(s): ${live.map(describe).join("; ")}; D21 requires none (billed and unused): destroy with fly volumes destroy <id> -a ${app}`,
+        `the app has ${live.length} volume(s): ${live.map(describe).join("; ")}; D18 requires none (billed and unused): destroy with fly volumes destroy <id> -a ${app}`,
       );
   }
 
   // docs/07 section 3.1 step 9: the single machine is created by the first `fly deploy` of
-  // task 20 (a machine made with `fly machine create`/`run` would not be managed by deploy).
+  // task 25 (a machine made with `fly machine create`/`run` would not be managed by deploy).
   const machines = flyJsonList(fly, ["machine", "list", "-a", app, "--json"]);
   if (machines.error) fail("R4/machines", `fly machine list -a ${app} --json: ${machines.error}`);
   else {
@@ -947,11 +961,11 @@ function checkFly() {
       (machine) => !/destroy/i.test(String(machine?.state ?? machine?.State ?? "")),
     );
     if (live.length === 0)
-      pass("R4/machines", "no machine yet (task 20 creates it with the first deploy)");
+      pass("R4/machines", "no machine yet (task 25 creates it with the first deploy)");
     else
       fail(
         "R4/machines",
-        `found ${live.length} machine(s) (${live.map((m) => `${m?.id ?? "?"} in ${m?.region ?? "?"}`).join("; ")}); before task 20 the app has none: destroy them with fly machine destroy <id> --force -a ${app} (docs/07 section 3.1)`,
+        `found ${live.length} machine(s) (${live.map((m) => `${m?.id ?? "?"} in ${m?.region ?? "?"}`).join("; ")}); before task 25 the app has none: destroy them with fly machine destroy <id> --force -a ${app} (docs/07 section 3.1)`,
       );
   }
 }
@@ -1013,7 +1027,7 @@ function convexUrl(value) {
 }
 
 /**
- * Group `R8`: Convex (D22). For the production and the development deployment: the URL answers,
+ * Group `R8`: Convex (D19). For the production and the development deployment: the URL answers,
  * the deploy key is valid for that deployment and of the right type, and the Convex environment
  * variable ASKFOLIO_STATE_SECRET equals the local value. Read-only GET calls only.
  */
@@ -1544,7 +1558,7 @@ async function main() {
   const unknown = requested.filter((group) => !GROUPS.includes(group));
   if (unknown.length > 0) {
     const hint = unknown.includes("R6")
-      ? " R6 and the R3 production checks are in the opt-in group prod (task 19a)."
+      ? " R6 and the R3 production checks are in the opt-in group prod (task 24)."
       : "";
     console.error(
       `Unknown group(s): ${unknown.join(", ")}. Default groups: ${DEFAULT_GROUPS.join(", ")}; opt-in groups: ${OPT_IN_GROUPS.join(", ")}.${hint}`,
@@ -1564,10 +1578,10 @@ async function main() {
   }
 
   console.log(
-    `Askfolio readiness check (tasks 02 and 19a), repository ${ROOT}, Node ${process.version}, ${process.platform}`,
+    `Askfolio readiness check (tasks 02 and 24), repository ${ROOT}, Node ${process.version}, ${process.platform}`,
   );
   console.log(
-    `Groups: ${GROUPS.filter((group) => selected.has(group)).join(", ")}${selected.has("prod") ? "" : " (production group prod not selected: task 19a)"}`,
+    `Groups: ${GROUPS.filter((group) => selected.has(group)).join(", ")}${selected.has("prod") ? "" : " (production group prod not selected: task 24)"}`,
   );
   const steps = [
     ["tools", checkTools],
