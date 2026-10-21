@@ -1,1 +1,17 @@
+// Root entry of @askfolio/shared. Everything exported here also runs in the browser (widget) and
+// inside Convex (`@askfolio/state`): no Node built-in and no `process.env` read, at import time
+// or later. Node-only helpers go to the `@askfolio/shared/node` subpath (task 04).
+
 export const PACKAGE_NAME = "@askfolio/shared";
+
+export * from "./api.js";
+export * from "./config.js";
+export * from "./convex-env.js";
+export * from "./errors.js";
+export * from "./job-offer.js";
+export * from "./limits.js";
+export * from "./scope.js";
+export * from "./sse.js";
+export * from "./text.js";
+export * from "./tier.js";
+export * from "./versions.js";
