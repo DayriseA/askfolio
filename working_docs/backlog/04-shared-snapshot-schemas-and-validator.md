@@ -1,5 +1,5 @@
 # 04 — Shared snapshot schemas and validator
-**Status:** todo
+**Status:** done
 **Depends on:** 03
 **Human required:** no
 **Size:** M
@@ -48,8 +48,8 @@
 10. `PushDescriptorSchema` accepts a descriptor with the fields of `docs/04` §9.1 and rejects one with an extra `archives` field.
 ## Verification
 ```bash
-pnpm --filter @askfolio/shared test
 pnpm build
+pnpm --filter @askfolio/shared test
 tmp=$(mktemp -d) && node scripts/dev/make-fixture-snapshot.mjs "$tmp" --with-private --read-only   # prints e.g. 20261020T151200Z
 ls "$tmp"                                        # index.md manifest.json profile projects
 stat -c '%a' "$tmp/index.md" "$tmp/projects"     # 444 555
@@ -63,3 +63,27 @@ pnpm lint && pnpm typecheck && pnpm test
 - S26 answered yes: `profile` is a reserved project id. The schema rejects it, task 07 reports it with the message `reserved project id "profile": choose another id`, and this task adds that row to the validation table of `docs/04` §1.3 in its commit.
 - `yaml` may be a devDependency of `shared` for tests only; the CLI owns YAML parsing at runtime.
 ## Execution notes
+
+### What was done
+- `packages/shared/src/snapshot.ts` (root entry, no Node import): `AskfolioConfigSchema` (strict objects; `version` literal 1; defaults of `docs/04` §1.2, plus the `defaults.limits` defaults of §4.2 as `SNAPSHOT_LIMIT_DEFAULTS`; `projects` 0..50 with unique ids; `DeclaredProjectIdSchema` = scope grammar minus `RESERVED_PROJECT_IDS`; `RefSchema` refuses 7-39 hex; hints, card, links, limits with `MAX_FILE_BYTES_CEILING`; `AllowEntrySchema`; allow targets must be `profile` or a declared id), `LockFileSchema`, `LockProjectSchema`, `ResolvedManifestSchema`, `ManifestProjectSchema`, `ProjectMetaSchema`, `PushDescriptorSchema`, the patterns (`SNAPSHOT_VERSION_PATTERN`, `PUSH_ID_PATTERN`, SHA-256, commit, card prompt version, fingerprint) and `snapshotVersionOf`. Messages follow the `docs/04` §1.3 table where the schema has the information (version, id, reserved id, duplicate, ref, tier, limit, link URL, allow target). `schemaIssues()` expands Zod's `unrecognized_keys` into one issue per key whose path ends with the key (`unknown key "<key>"`). Character limits count code points. `SnapshotVersionNameSchema` moved from `api.ts` to `snapshot.ts` (same export).
+- `packages/shared/src/node/`: `walk.ts` (internal: `readdir` with buffer names, `lstat`, never follows links), `tree-hash.ts` (`sha256File` streamed with `O_NOFOLLOW` where available, `treeHashOf`, `treeHash`), `validate-snapshot.ts` (`validateSnapshot(dir, { supportedFormatVersions })`, rules 1-10, violations sorted by rule then path, control characters escaped in paths), `fixture.ts` (`writeFixtureSnapshot`, `fixtureProjects`, `FIXTURE_PROJECTS`, fixed default `builtAt` `2026-10-20T15:12:00Z`), `index.ts`. `exports["./node"]` in `package.json`; `tsconfig.node.json` typechecks `src/node` with Node types while `tsconfig.json` keeps `types: []` for the root entry.
+- `scripts/dev/make-fixture-snapshot.mjs`: writes, optionally makes read-only (`<dir>` included), validates and prints the version; exits 1 on a usage error or an invalid snapshot. Root devDependency `@askfolio/shared: workspace:*`; `yaml` 2.9.1 devDependency of `shared`.
+- `docs/04` §1.3: row for the reserved id `profile` (S26).
+
+### Decisions and feedback items
+- S08 default (accepted) applied: `@askfolio/shared/node`. S26 answer applied.
+- S58 added (default applied): other entries of a project directory fail under rule 2; non-directory entries of `projects/` under rule 4; the rule 9 file limit covers every file, the totals only `files/`; a missing `projects/` is valid with zero projects.
+- S59 added (default applied): strict lock, manifest, meta and push schemas; `cardPromptVersion` names the project's tier; `summary-only` `fileCount` and `bytes` are 0; the manifest `fileCount` and `bytes` are informational, not compared with `files/`.
+- `meta.json` `source.url` must be null unless the project is public with a git source (§3.1); `manifest.json` and `meta.json` are opened with `O_NOFOLLOW` and `O_NONBLOCK` and read whole only up to 4 MiB.
+- The tests that need `dist/` (the built root entry, criterion 8; the script, criterion 9) are in `test/built-package.test.ts`, whose `beforeAll` runs `tsc -p tsconfig.build.json` when `dist/` is missing or older than a source (`test/dist.ts`); only that file writes `dist/`, so test workers do not race. The Verification block runs `pnpm build` before the shared test.
+
+### Verification
+- `pnpm build`: ok. `pnpm --filter @askfolio/shared test`: 13 files, 252 tests passed, 0 skipped; also 0 skipped when run alone after deleting `dist/` (built on demand). The script printed `20261020T151200Z`; `ls`: `index.md manifest.json profile projects`; `stat`: `444 555`.
+- Baseline: lint (biome 64 files, dependency check passed), typecheck, test (shared 252, service, cli, widget 1 each), build: all pass (biome 66 files after the review fixes).
+- Each rule mutation of criterion 6 yields exactly its rule; symlink, socket and invalid-UTF-8 cases ran (not skipped) in the container. The golden tree hash was cross-checked with coreutils `sha256sum`.
+
+### Review
+The independent review approved with fixes; the supervisor's arbitration was applied in one extra commit. Accepted: (1) the schema choices beyond `docs/04` recorded as S59; (2) the `dist/` tests build on demand and never skip, and Verification builds first; (4) the rule 9 file test writes a real file one byte above the default `maxFileBytes` and asserts exactly that one violation; (6) `readJson` opens with the `O_NOFOLLOW` flags of `sha256File` (plus `O_NONBLOCK`) and re-checks type and size on the descriptor. Rejected: (3) comparing the manifest `fileCount` and `bytes` with `files/`: rules 1-10 do not require it, and the values stay informational (S59); (5) platform guards for the backslash, case-collision and script tests: by `AGENTS.md` development tests run in the Linux container.
+
+### Follow-ups
+- Task 07: source kinds and credentials, glob compilation and `line:col` positions (from `schemaIssues` paths).

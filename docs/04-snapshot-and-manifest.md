@@ -111,6 +111,7 @@ Validation runs before any network or LLM access. Every failure exits with code 
 | Unknown key anywhere | `unknown key "<key>"` |
 | `version` missing or not 1 | `unsupported config version <v>; expected 1` |
 | `id` fails the scope grammar | `invalid project id "<id>": use lowercase letters, digits and hyphens, max 64 chars, starting with a letter or digit` |
+| `id` is `profile`, reserved for the profile in scopes, allow entries and job-offer evidence | `reserved project id "profile": choose another id` |
 | Duplicate `id` | `duplicate project id "<id>"` |
 | `source` uses `http://` | `insecure source URL "<url>": use https:// or ssh` |
 | `source` contains credentials (`user:pass@`, `token@` on https) | `credentials must not appear in askfolio.yaml; use your git credential helper or ssh agent` |
