@@ -3,12 +3,8 @@
 // SHA-256 of their concatenation, lowercase hex. Directories, empty or not, contribute nothing;
 // anything that is not a regular file is skipped (the snapshot validator rejects it, rule 8).
 import { createHash } from "node:crypto";
-import { constants } from "node:fs";
 import { open } from "node:fs/promises";
-import { walk } from "./walk.js";
-
-/** `O_NOFOLLOW` where the platform has it (not on Windows). */
-const READ_FLAGS = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0);
+import { READ_FLAGS, walk } from "./walk.js";
 
 /** Lowercase hex SHA-256 of a file's content, streamed; a symbolic link is refused. */
 export async function sha256File(path: string | Buffer): Promise<string> {

@@ -3,7 +3,7 @@
 // tree (files 0444, directories 0555, as in the owner image), never follows a symbolic link and
 // never opens anything but a regular file. File contents are hashed as streams; only
 // `manifest.json` and `meta.json` are read whole, up to `MAX_METADATA_BYTES`.
-import { readFile, stat } from "node:fs/promises";
+import { type FileHandle, open, stat } from "node:fs/promises";
 import type { z } from "zod";
 import {
   INDEX_PATH,
@@ -17,7 +17,7 @@ import {
 } from "../snapshot.js";
 import { SUPPORTED_FORMAT_VERSIONS } from "../versions.js";
 import { sha256File, type TreeFile, treeHashOf } from "./tree-hash.js";
-import { type WalkEntry, walk } from "./walk.js";
+import { READ_FLAGS, type WalkEntry, walk } from "./walk.js";
 
 /** The rule numbers of docs/04 §3.3. */
 export type SnapshotRule = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
@@ -90,7 +90,27 @@ async function readJson(
   if (entry.size > MAX_METADATA_BYTES) {
     return { value: null, error: `larger than ${MAX_METADATA_BYTES} bytes` };
   }
-  const bytes = await readFile(entry.absolute);
+  // Opened without following links; size and type checked again on the open descriptor.
+  let handle: FileHandle;
+  try {
+    handle = await open(entry.absolute, READ_FLAGS);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ELOOP") {
+      return { value: null, error: "not a regular file" };
+    }
+    throw error;
+  }
+  let bytes: Buffer;
+  try {
+    const stats = await handle.stat();
+    if (!stats.isFile()) return { value: null, error: "not a regular file" };
+    if (stats.size > MAX_METADATA_BYTES) {
+      return { value: null, error: `larger than ${MAX_METADATA_BYTES} bytes` };
+    }
+    bytes = await handle.readFile();
+  } finally {
+    await handle.close();
+  }
   let text: string;
   try {
     text = strict.decode(bytes);

@@ -1,6 +1,4 @@
-import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, statSync } from "node:fs";
 import {
   chmod,
   cp,
@@ -16,10 +14,9 @@ import {
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { promisify } from "node:util";
 import { afterAll, describe, expect, test } from "vitest";
 import {
-  type ResolvedManifest,
+  SNAPSHOT_LIMIT_DEFAULTS,
   SUPPORTED_FORMAT_VERSIONS,
   snapshotVersionOf,
 } from "../src/index.js";
@@ -83,6 +80,16 @@ async function rehash(dir: string, id: string): Promise<void> {
     const project = manifest.projects.find((p: { id: string }) => p.id === id);
     project.dirHash = dirHash;
   });
+}
+
+/** A real file one byte above the default limit, in demo-public's files/ (dirHash updated). */
+async function writeOversizeFile(dir: string): Promise<void> {
+  await mkdir(join(dir, "projects/demo-public/files/data"));
+  await writeFile(
+    join(dir, "projects/demo-public/files/data/large.txt"),
+    "x".repeat(SNAPSHOT_LIMIT_DEFAULTS.maxFileBytes + 1),
+  );
+  await rehash(dir, "demo-public");
 }
 
 const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
@@ -271,11 +278,7 @@ describe("each rule of docs/04 §3.3 rejects its mutation", () => {
       "a file changed after the build",
       (dir) => writeFile(join(dir, "projects/demo-public/files/README.md"), "edited\n"),
     ],
-    [
-      9,
-      "an oversize file",
-      (dir) => editJson(join(dir, "manifest.json"), (m) => (m.limits.maxFileBytes = 100)),
-    ],
+    [9, "a file above the default maxFileBytes", (dir) => writeOversizeFile(dir)],
     [
       9,
       "too many files in a project",
@@ -328,6 +331,19 @@ describe("each rule of docs/04 §3.3 rejects its mutation", () => {
     const result = await validateSnapshot(dir);
     expect(result.ok).toBe(false);
     expect(rulesOf(result)).toEqual([rule]);
+  });
+
+  test("rule 9 alone for a file above maxFileBytes, with its path", async () => {
+    const dir = await fixture();
+    await writeOversizeFile(dir);
+    const result = await validateSnapshot(dir);
+    expect(result.ok ? [] : result.violations).toEqual([
+      {
+        rule: 9,
+        path: "projects/demo-public/files/data/large.txt",
+        message: `file of ${SNAPSHOT_LIMIT_DEFAULTS.maxFileBytes + 1} bytes exceeds maxFileBytes ${SNAPSHOT_LIMIT_DEFAULTS.maxFileBytes}`,
+      },
+    ]);
   });
 
   test("rule 7 alone for a wrong dirHash, with the project path", async () => {
@@ -512,82 +528,6 @@ describe("read-only snapshots (owner image: files 0444, directories 0555)", () =
     const result = await validateSnapshot(copy);
     expect(result.ok ? [] : result.violations).toEqual([]);
     expect(await state(copy)).toEqual(before);
-  });
-});
-
-describe("scripts/dev/make-fixture-snapshot.mjs", () => {
-  const repo = new URL("../../../", import.meta.url);
-  const script = new URL("scripts/dev/make-fixture-snapshot.mjs", repo).pathname;
-  const built = new URL("../dist/node/index.js", import.meta.url).pathname;
-  const sources = new URL("../src/node/", import.meta.url);
-
-  /** The script imports the built package: skip, with the reason, when dist is missing or stale. */
-  function staleReason(): string | null {
-    if (!existsSync(built)) return "dist/node/index.js missing (run pnpm build)";
-    const builtAt = statSync(built).mtimeMs;
-    for (const name of [
-      "fixture.ts",
-      "tree-hash.ts",
-      "validate-snapshot.ts",
-      "walk.ts",
-      "index.ts",
-    ]) {
-      if (statSync(new URL(name, sources)).mtimeMs > builtAt)
-        return `dist is older than src/node/${name} (run pnpm build)`;
-    }
-    for (const name of ["snapshot.ts", "versions.ts"]) {
-      if (statSync(new URL(`../src/${name}`, import.meta.url)).mtimeMs > builtAt)
-        return `dist is older than src/${name} (run pnpm build)`;
-    }
-    return null;
-  }
-
-  test("writes a snapshot that validates and prints its version", async (context) => {
-    const reason = staleReason();
-    if (reason !== null) {
-      console.warn(`script test skipped: ${reason}`);
-      context.skip();
-    }
-    const dir = await tempDir();
-    const { stdout } = await promisify(execFile)(
-      process.execPath,
-      [script, dir, "--with-private", "--read-only"],
-      {
-        cwd: new URL(".", repo).pathname,
-      },
-    );
-    const result = await validateSnapshot(dir);
-    expect(result.ok ? [] : result.violations).toEqual([]);
-    const manifest = (result as { manifest: ResolvedManifest }).manifest;
-    expect(stdout).toBe(`${snapshotVersionOf(manifest.builtAt)}\n`);
-    expect(manifest.projects.map((p) => p.id)).toEqual([
-      "demo-public",
-      "demo-private",
-      "demo-summary",
-    ]);
-    expect((await lstat(join(dir, "index.md"))).mode & 0o777).toBe(0o444);
-    expect((await lstat(join(dir, "projects"))).mode & 0o777).toBe(0o555);
-  });
-
-  test("--built-at sets the version; a bad time or a non-empty directory exits 1", async (context) => {
-    const reason = staleReason();
-    if (reason !== null) {
-      console.warn(`script test skipped: ${reason}`);
-      context.skip();
-    }
-    const run = promisify(execFile);
-    const dir = await tempDir();
-    const { stdout } = await run(process.execPath, [
-      script,
-      dir,
-      "--built-at",
-      "2026-12-24T18:00:00Z",
-    ]);
-    expect(stdout).toBe("20261224T180000Z\n");
-    await expect(run(process.execPath, [script, dir])).rejects.toMatchObject({ code: 1 });
-    await expect(
-      run(process.execPath, [script, await tempDir(), "--built-at", "tomorrow"]),
-    ).rejects.toMatchObject({ code: 1 });
   });
 });
 

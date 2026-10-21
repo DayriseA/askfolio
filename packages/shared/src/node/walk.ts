@@ -3,8 +3,16 @@
 // never followed. Relative paths are POSIX byte strings, whatever the platform: the separator is
 // always `/`, so a tree hash computed on Windows equals the one computed on Linux.
 
-import type { Stats } from "node:fs";
+import { constants, type Stats } from "node:fs";
 import { lstat, readdir } from "node:fs/promises";
+
+/**
+ * Flags for reading a walked file: read only, plus `O_NOFOLLOW` and `O_NONBLOCK` where the
+ * platform has them (not on Windows), so an entry replaced after `lstat` by a symbolic link is not
+ * followed and one replaced by a FIFO does not block.
+ */
+export const READ_FLAGS =
+  constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0);
 
 export type EntryKind = "file" | "directory" | "symlink" | "other";
 
