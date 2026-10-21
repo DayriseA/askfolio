@@ -125,25 +125,36 @@ export function sessionScenarios(make: MakeHarness): void {
       expect(nextHour.ok && nextHour.counters[0]?.count).toBe(1);
     });
 
-    test("refuses on the daily budget with reservedUsd, writing nothing", async () => {
+    test("refuses on the daily budget with reservedUsd, writing nothing but exhausted_at", async () => {
       const harness = await make();
       await harness.store.recordSpend({ now: T0, rows: [spendRow(T0, 1.5)] });
+      expect(
+        (await harness.store.createSession(createSessionInput({ now: T0, reservedUsd: 0.25 }))).ok,
+      ).toBe(true);
       const before = await read(harness);
       const refused = await harness.store.createSession(
-        createSessionInput({ now: T0, reservedUsd: 0.5 }),
+        createSessionInput({ now: T0 + 1, session: 2, reservedUsd: 0.5 }),
       );
       const midnight = Date.UTC(2026, 9, 21);
       expect(refused).toEqual({
         ok: false,
         code: "budget_exhausted",
-        retryAfterSeconds: (midnight - T0) / SECOND,
-        budget: { day: utcDayOf(T0), totalUsd: 1.5, exhausted: false },
+        retryAfterSeconds: Math.ceil((midnight - (T0 + 1)) / SECOND),
+        budget: { day: utcDayOf(T0), totalUsd: 1.5, exhausted: true },
       });
-      expect(await read(harness)).toEqual(before);
-      const admitted = await harness.store.createSession(
-        createSessionInput({ now: T0, reservedUsd: 0.25 }),
+      const after = await read(harness);
+      expect(after.daily_spend).toEqual([
+        { day: utcDayOf(T0), total_usd: 1.5, exhausted_at: T0 + 1 },
+      ]);
+      expect({ ...after, daily_spend: [] }).toEqual({ ...before, daily_spend: [] });
+      expect((await harness.store.budgetState(utcDayOf(T0))).exhausted).toBe(true);
+
+      // Tripped, the switch refuses the rest of the day, even with nothing reserved.
+      const later = await harness.store.createSession(
+        createSessionInput({ now: T0 + 2, session: 3, reservedUsd: 0 }),
       );
-      expect(admitted.ok).toBe(true);
+      expect(later.ok === false && later.code).toBe("budget_exhausted");
+      expect((await read(harness)).daily_spend[0]?.exhausted_at).toBe(T0 + 1);
     });
 
     test("checks the IP quota before the budget", async () => {

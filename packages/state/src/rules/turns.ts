@@ -10,8 +10,8 @@ export function messageSeqs(turns: number): { user: number; assistant: number } 
 }
 
 /**
- * Whether a saved turn cannot be appended to an existing conversation: it belongs to another
- * session, or has another scope. Admission refuses both, so this is a caller bug.
+ * Whether a turn does not belong to an existing conversation it names: another session, or
+ * another scope. Admission refuses both, so this is a caller bug, refused saved or not.
  */
 export function conversationMismatch(
   conversation: ConversationDoc,

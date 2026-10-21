@@ -336,6 +336,9 @@ export const TURN_FINISHES = [
 export const TurnFinishSchema = z.enum(TURN_FINISHES);
 export type TurnFinish = z.infer<typeof TurnFinishSchema>;
 
+/** Finishes of a turn that is never saved: an `error`, a dropped connection (docs/03 §5). */
+export const UNSAVED_FINISHES: readonly TurnFinish[] = Object.freeze(["error", "client_abort"]);
+
 /** A judge probability, from 0 to 1. */
 export const ProbabilitySchema = z.number().min(0).max(1);
 
@@ -380,7 +383,8 @@ export type QuestionLogRow = z.infer<typeof QuestionLogRowSchema>;
  * The end of an admitted turn (docs/05 §8.2 `turns.finish`), sent once for every admitted turn,
  * including turns that end in `error` or with a disconnect. `saved` is `true` only when the turn's
  * `message` event was fully sent: `messages` then holds the normalised visitor message and the
- * delivered answer, and `conversationId` the conversation (issued by the service when new).
+ * delivered answer, and `conversationId` the conversation (issued by the service when new); a
+ * turn whose `finish` is `error` or `client_abort` is never saved.
  * `offTopic` is `true` exactly when `questionLog.finish` is `off_topic` (S23).
  */
 export const FinishTurnInputSchema = z
@@ -408,6 +412,10 @@ export const FinishTurnInputSchema = z
   .refine((input) => input.kind === "chat" || input.conversationId === null, {
     message: "a job offer has no conversation",
     path: ["conversationId"],
+  })
+  .refine((input) => !input.saved || !UNSAVED_FINISHES.includes(input.questionLog.finish), {
+    message: "a turn that ends in error or with a disconnect is not saved",
+    path: ["saved"],
   })
   .refine(
     (input) => input.questionLog.kind === input.kind && input.questionLog.scope === input.scope,

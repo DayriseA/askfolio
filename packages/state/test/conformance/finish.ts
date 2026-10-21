@@ -179,7 +179,7 @@ export function finishScenarios(make: MakeHarness): void {
       expect((await harness.store.admitTurn(admitInput({ now: T0 + 1 }))).ok).toBe(true);
     });
 
-    test("saving into a conversation of another session or scope fails and writes nothing", async () => {
+    test("a turn naming a conversation of another session or scope fails, saved or not", async () => {
       const harness = await make();
       const messages = { user: "q", assistant: "a" };
       await harness.store.finishTurn(finishInput({ now: T0, conversation: 1, messages }));
@@ -193,8 +193,10 @@ export function finishScenarios(make: MakeHarness): void {
           spend: [spendRow(T0, 1)],
         }),
         finishInput({ now: T0 + 1, conversation: 1, scope: "profile", messages }),
+        finishInput({ now: T0 + 1, session: 2, conversation: 1, spend: [spendRow(T0, 1)] }),
+        finishInput({ now: T0 + 1, conversation: 1, scope: "profile" }),
       ]) {
-        await expectFunctionError(harness.store.finishTurn(input), "handler_error");
+        await expectFunctionError(harness.store.finishTurn(input), "invalid_argument");
       }
       expect(await read(harness)).toEqual(before);
     });
@@ -211,12 +213,21 @@ export function finishScenarios(make: MakeHarness): void {
         { ...valid, questionLog: { ...valid.questionLog, question: null } },
         { ...finishInput({ now: T0, kind: "job_offer" }), conversationId: conversationId(1) },
         { ...valid, extra: true },
+        ...(["error", "client_abort"] as const).map((finish) => {
+          const saved = finishInput({
+            now: T0,
+            conversation: 1,
+            messages: { user: "q", assistant: "a" },
+          });
+          return { ...saved, questionLog: { ...saved.questionLog, finish } };
+        }),
       ]) {
         await expectFunctionError(harness.store.finishTurn(input as never), "invalid_argument");
       }
       const tables = await read(harness);
       expect(tables.spend_ledger).toEqual([]);
       expect(tables.question_log).toEqual([]);
+      expect(tables.conversations).toEqual([]);
     });
   });
 }

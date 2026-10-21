@@ -164,6 +164,47 @@ export function spendScenarios(make: MakeHarness): void {
       expect(refused.ok === false && refused.code).toBe("rate_limited");
     });
 
+    test("the first real use completes the record with the token's times and IP hash", async () => {
+      const harness = await make();
+      await harness.store.replayDegraded({
+        now: T0,
+        spend: [],
+        counters: [
+          { key: `session:${sessionId(3)}:msg`, window: "life", windowStart: 0, count: 2 },
+        ],
+        revokedSessions: [],
+      });
+      const createdAt = T0 - 10 * 60_000;
+      const expiresAt = T0 + HOUR;
+      const limits = { sessionMaxMessages: 3 };
+      const token = { session: 3, createdAt, expiresAt, ip: 5, limits };
+      expect((await harness.store.admitTurn(admitInput({ now: T0 + 1, ...token }))).ok).toBe(true);
+      expect((await read(harness)).sessions).toEqual([
+        {
+          session_id: sessionId(3),
+          created_at: createdAt,
+          expires_at: expiresAt,
+          ip_hash: ipHash(5),
+          revoked: false,
+          messages: 3,
+          job_offers: 0,
+        },
+      ]);
+      // The life quota frees its slot at the token's expiry, not the placeholder's.
+      const refused = await harness.store.admitTurn(admitInput({ now: T0 + 2, ...token }));
+      expect(refused).toMatchObject({
+        code: "rate_limited",
+        retryAfterSeconds: Math.ceil((expiresAt - (T0 + 2)) / 1000),
+      });
+      // Retention purges it 24 hours after the token's expiry (the placeholder expired later).
+      await harness.runRetention(expiresAt + DAY);
+      expect((await read(harness)).sessions).toHaveLength(1);
+      await harness.runRetention(expiresAt + DAY + 1);
+      const tables = await read(harness);
+      expect(tables.sessions).toEqual([]);
+      expect(tables.rate_counters.filter((doc) => doc.key.startsWith("session:"))).toEqual([]);
+    });
+
     test("revokes the sessions revoked in memory, known or not", async () => {
       const harness = await make();
       expect((await harness.store.admitTurn(admitInput({ now: T0, session: 1 }))).ok).toBe(true);

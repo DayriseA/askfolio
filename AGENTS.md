@@ -6,7 +6,7 @@ Read this file before changing anything in this repository. It applies to AI cod
 
 Askfolio is a self-hostable AI agent for personal portfolio websites: an HTTP service, an embeddable `<askfolio-chat>` web component, and an `askfolio` CLI the owner runs to build and ship a read-only snapshot of their content inside a container image. The service keeps its state in Convex behind a `StateStore` interface.
 It is a pnpm monorepo with five packages under `@askfolio/*`. The specifications in `docs/` are the contract; the code implements them.
-Current status: specification stage, no code yet.
+V1 is being implemented through the backlog in `working_docs/backlog/`.
 
 ## Read these documents first
 

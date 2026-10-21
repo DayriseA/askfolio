@@ -170,8 +170,9 @@ export class MemoryStateStore implements StateStore {
       const today = utcDayOf(valid.now);
       const spend = this.#dailySpend.get(today) ?? null;
       const decision = decideSessionCreation(valid, this.#countOf, spend);
+      if (!decision.ok)
+        return refusalOf(decision, this.#tripKillSwitch(decision, today, valid.now));
       const budget = budgetStateOf(today, spend);
-      if (!decision.ok) return refusalOf(decision, budget);
       this.#sessions.set(decision.session.session_id, decision.session);
       this.#writeCounters(decision.counters);
       return { ok: true, value: null, budget, counters: decision.counters };
@@ -187,17 +188,12 @@ export class MemoryStateStore implements StateStore {
           ? null
           : (this.#conversations.get(valid.conversationId) ?? null);
       const today = utcDayOf(valid.now);
-      let spend = this.#dailySpend.get(today) ?? null;
+      const spend = this.#dailySpend.get(today) ?? null;
       const decision = decideTurnAdmission(valid, { session, conversation, spend }, this.#countOf);
-      if (!decision.ok) {
-        if (decision.tripsKillSwitch) {
-          spend = { day: today, total_usd: spend?.total_usd ?? 0, exhausted_at: valid.now };
-          this.#dailySpend.set(today, spend);
-        }
-        return refusalOf(decision, budgetStateOf(today, spend));
-      }
-      if (decision.createSession !== null) {
-        this.#sessions.set(decision.createSession.session_id, decision.createSession);
+      if (!decision.ok)
+        return refusalOf(decision, this.#tripKillSwitch(decision, today, valid.now));
+      if (decision.writeSession !== null) {
+        this.#sessions.set(decision.writeSession.session_id, decision.writeSession);
       }
       this.#writeCounters(decision.counters);
       const history =
@@ -233,12 +229,8 @@ export class MemoryStateStore implements StateStore {
         valid.conversationId === null
           ? null
           : (this.#conversations.get(valid.conversationId) ?? null);
-      if (
-        valid.saved &&
-        existing !== null &&
-        conversationMismatch(existing, valid.sessionId, valid.scope)
-      ) {
-        fail("finishTurn");
+      if (existing !== null && conversationMismatch(existing, valid.sessionId, valid.scope)) {
+        throw new StateFunctionError("finishTurn", "invalid_argument", "Error");
       }
 
       this.#insertSpend(valid.spend);
@@ -457,6 +449,16 @@ export class MemoryStateStore implements StateStore {
 
   readonly #countOf: CountOf = (check) =>
     this.#counters.get(counterIdentity(check.key, check.window, check.windowStart))?.count ?? 0;
+
+  /** Sets `exhausted_at` when the refusal trips the kill switch; the day's budget state after it. */
+  #tripKillSwitch(decision: AdmissionRefusalDecision, day: string, now: number): BudgetState {
+    let spend = this.#dailySpend.get(day) ?? null;
+    if (decision.tripsKillSwitch) {
+      spend = { day, total_usd: spend?.total_usd ?? 0, exhausted_at: now };
+      this.#dailySpend.set(day, spend);
+    }
+    return budgetStateOf(day, spend);
+  }
 
   #budgetOf(day: string): BudgetState {
     return budgetStateOf(day, this.#dailySpend.get(day) ?? null);

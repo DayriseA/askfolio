@@ -3,6 +3,18 @@
 // harness adds the two things the interface does not offer: running the retention at a given time
 // (the memory store's `runRetention`; Convex, task 06: the internal retention mutation under a
 // fake system time) and reading every table, to check that a call wrote exactly what it should.
+//
+// A second implementation (ConvexStateStore over convex-test, task 06) must:
+// - in `tables()`, strip the system fields `_id` and `_creationTime` from every document, except
+//   `_id` on `question_log`, and convert `v.bytes()` values (ArrayBuffer) to `Uint8Array`;
+// - validate every input against the Zod schemas of `@askfolio/shared` on the client side, so each
+//   `invalid_argument` scenario fails with a `StateFunctionError` of that reason (a `v` validator
+//   is looser than the refinements of the schemas);
+// - in `runRetention(now)`, run the retention under a fake system time set to `now` and drain the
+//   scheduler until its rescheduled batches are done.
+// The race scenario (two admissions on the last quota slot) proves atomicity only for a store that
+// can interleave calls; on a store that serialises them, as convex-test does, it passes trivially,
+// and atomicity rests on the Convex transaction model (one mutation per operation).
 import {
   type AdmitTurnInput,
   type CreateSessionInput,

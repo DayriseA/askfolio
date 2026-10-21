@@ -208,6 +208,8 @@ describe("inputs", () => {
       { ...finish, offTopic: true },
       { ...finish, questionLog: { ...questionLog, scope: "all" } },
       { ...finish, questionLog: { ...questionLog, kind: "job_offer", question: null } },
+      { ...finish, questionLog: { ...questionLog, finish: "error" } },
+      { ...finish, questionLog: { ...questionLog, finish: "client_abort" } },
     ]) {
       expect(FinishTurnInputSchema.safeParse(bad).success).toBe(false);
     }

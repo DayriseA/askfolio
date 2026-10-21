@@ -22,6 +22,7 @@ import {
   decideSessionCreation,
   decideTurnAdmission,
   hourStart,
+  isPlaceholderSession,
   ledgerExpired,
   messageSeqs,
   nextUtcMidnight,
@@ -34,6 +35,7 @@ import {
   retryAfterSeconds,
   type SessionDoc,
   saltExpired,
+  sessionExpiryOf,
   sessionFieldOfCounter,
   sessionIdOfKey,
   sessionKeyPrefix,
@@ -182,7 +184,7 @@ describe("admission", () => {
   test("a new session record takes the token's times and the request's IP hash", () => {
     const input = admitInput({ now: T0, createdAt: T0 - 5, expiresAt: T0 + 5, ip: 4 });
     const decision = decideTurnAdmission(input, empty, zero);
-    expect(decision.ok && decision.createSession).toEqual({
+    expect(decision.ok && decision.writeSession).toEqual({
       session_id: sessionId(1),
       created_at: T0 - 5,
       expires_at: T0 + 5,
@@ -192,7 +194,26 @@ describe("admission", () => {
       job_offers: 0,
     });
     const existing = decideTurnAdmission(input, { ...empty, session: record() }, zero);
-    expect(existing.ok && existing.createSession).toBeNull();
+    expect(existing.ok && existing.writeSession).toBeNull();
+  });
+
+  test("a placeholder record is completed from the token and the request, keeping its counts", () => {
+    const input = admitInput({ now: T0, createdAt: T0 - 5, expiresAt: T0 + HOUR, ip: 4 });
+    const placeholder = { ...placeholderSession(sessionId(1), T0 - 10), messages: 2 };
+    const decision = decideTurnAdmission(input, { ...empty, session: placeholder }, zero);
+    expect(decision.ok && decision.writeSession).toEqual({
+      session_id: sessionId(1),
+      created_at: T0 - 5,
+      expires_at: T0 + HOUR,
+      ip_hash: ipHash(4),
+      revoked: false,
+      messages: 2,
+      job_offers: 0,
+    });
+    expect(sessionExpiryOf(input, placeholder)).toBe(T0 + HOUR);
+    expect(sessionExpiryOf(input, record({ expires_at: T0 + 5 }))).toBe(T0 + 5);
+    expect(isPlaceholderSession(placeholder)).toBe(true);
+    expect(isPlaceholderSession(record())).toBe(false);
   });
 
   test("the record's expiry wins over the token's", () => {
@@ -232,13 +253,15 @@ describe("admission", () => {
     ).toMatchObject({ code: "budget_exhausted", tripsKillSwitch: false });
   });
 
-  test("session creation never trips the kill switch", () => {
+  test("a session creation refused on the budget trips the kill switch once", () => {
     const input = createSessionInput({ now: T0, budgetUsd: 0 });
     expect(decideSessionCreation(input, zero, null)).toMatchObject({
       ok: false,
       code: "budget_exhausted",
-      tripsKillSwitch: false,
+      tripsKillSwitch: true,
     });
+    const tripped = { day: "2026-10-20", total_usd: 0, exhausted_at: T0 - 1 };
+    expect(decideSessionCreation(input, zero, tripped)).toMatchObject({ tripsKillSwitch: false });
     const ok = decideSessionCreation(createSessionInput({ now: T0 }), () => 4, null);
     expect(ok.ok && ok.counters).toEqual([
       { key: `ip:${ipHash(1)}:sessions`, window: "hour", windowStart: T0_HOUR, count: 5 },

@@ -135,9 +135,9 @@ export type SessionCreationDecision =
 
 /**
  * `sessions.create`: the per-IP hourly quota, then the daily budget (`spend`: the `daily_spend`
- * row of the UTC day of `now`). A refusal writes nothing, not even `exhausted_at`: only a turn
- * admission trips the kill switch (docs/05 §8.2, §9.2). On success: insert `session`, write
- * `counters`.
+ * row of the UTC day of `now`). A refusal writes nothing but `exhausted_at`: a budget refusal
+ * trips the kill switch as an admission does, so health reports it (docs/06 §4.2). On success:
+ * insert `session`, write `counters`.
  */
 export function decideSessionCreation(
   input: CreateSessionInput,
@@ -147,7 +147,7 @@ export function decideSessionCreation(
   const checks = sessionCreationQuotas(input);
   const refusal =
     quotaRefusal(checks, countOf, input.now) ??
-    budgetRefusal(spend, input.budgetUsd, input.reservedUsd, input.now, false);
+    budgetRefusal(spend, input.budgetUsd, input.reservedUsd, input.now, true);
   if (refusal !== null) return refusal;
   return {
     ok: true,
@@ -179,21 +179,31 @@ export type TurnAdmissionDecision =
   | AdmissionRefusalDecision
   | {
       ok: true;
-      /** The record to insert when the session had none (created on first use), else `null`. */
-      createSession: SessionDoc | null;
+      /**
+       * The record to write, else `null`: a new one when the session had none (created on first
+       * use), or a placeholder completed with the token's times and the request's IP hash.
+       */
+      writeSession: SessionDoc | null;
       checks: QuotaCheck[];
       /** The counters to write, after the increment; the admission returns them. */
       counters: CounterValue[];
     };
 
-/** The session expiry the admission works with: the record's, else the token's. */
+/** Whether a record is a placeholder (`placeholderSession`): no real token has used it yet. */
+export function isPlaceholderSession(session: SessionDoc): boolean {
+  return session.ip_hash === "";
+}
+
+/** The session expiry the admission works with: the record's, else (none, placeholder) the token's. */
 export function sessionExpiryOf(input: AdmitTurnInput, session: SessionDoc | null): number {
-  return session?.expires_at ?? input.session.expiresAt;
+  return session === null || isPlaceholderSession(session)
+    ? input.session.expiresAt
+    : session.expires_at;
 }
 
 /**
  * `turns.admit`, in the order of docs/03 §2.1: session record (created on first use for a valid
- * token, refused when revoked or expired), conversation (owned by the session, same scope, fewer
+ * token, a placeholder completed, refused when revoked or expired), conversation (owned by the session, same scope, fewer
  * than the maximum turns), session quotas, IP quotas, daily budget (sets `exhausted_at`). `countOf`
  * reads the counters of `turnQuotas(input, sessionExpiryOf(input, state.session))`.
  */
@@ -226,16 +236,16 @@ export function decideTurnAdmission(
 
   return {
     ok: true,
-    createSession:
-      session === null
+    writeSession:
+      session === null || isPlaceholderSession(session)
         ? {
             session_id: input.session.sessionId,
             created_at: input.session.createdAt,
             expires_at: input.session.expiresAt,
             ip_hash: input.ipHash,
             revoked: false,
-            messages: 0,
-            job_offers: 0,
+            messages: session?.messages ?? 0,
+            job_offers: session?.job_offers ?? 0,
           }
         : null,
     checks,
