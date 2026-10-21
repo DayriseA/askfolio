@@ -8,13 +8,13 @@ The `askfolio` binary exists with the global flags, exit codes, JSON output mode
 ## Governing documents
 - `docs/07-maintainer-cli.md` §1.1-1.4, §2.1-2.4, §4 (troubleshooting messages)
 - `docs/04-snapshot-and-manifest.md` §1 (config, validation table), §2 (`lock.json`), §4.1 (ref resolution rules), §7 (`PROFILE.md` template)
-- `docs/10-configuration-reference.md` §3 (CLI variables), §6
+- `docs/10-configuration-reference.md` §3 (CLI variables), §7 (validation rules)
 - `AGENTS.md` (errors shape, English, Conventional Commits)
 - `00-spec-feedback.md` S02, S09, S13, S43
 ## Scope
 ### In
-- `packages/cli/src/bin.ts` and a command dispatcher (`init`, `project add|update|remove`; later tasks add `build`, `push`, `snapshot apply|list|rollback`, `log export`, `eval`); unknown command or flag → exit 2 `invalid_request`.
-- Global flags `--workspace`, `--verbose` (debug logs on stderr), `--json` (exactly one JSON document on stdout at the end; errors as `{ "error": { "code", "message" } }`), `--help`, `--version` (package version).
+- `packages/cli/src/bin.ts` and a command dispatcher (`init`, `project add|update|remove`; later tasks add `build`, `push`, `log export`, `eval`; there are no host-side commands, D20); unknown command or flag → exit 2 `invalid_request`.
+- Global flags `--workspace` (ignored by `log export`, which needs no workspace, `docs/07` §1.1), `--verbose` (debug logs on stderr), `--json` (exactly one JSON document on stdout at the end; errors as `{ "error": { "code", "message" } }`), `--help`, `--version` (package version).
 - `CliError(code, message, exitCode)` with the exit-code table of §1.2 as the single mapping.
 - Workspace discovery: nearest ancestor containing `askfolio.yaml`; `workspace_not_found` exit 3.
 - Workspace lock `.askfolio/.busy` (exclusive create, pid and start time, stale when pid dead) → `workspace_busy` exit 12, released in `finally`.

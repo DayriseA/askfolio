@@ -59,7 +59,7 @@ Names and defaults are owned by `docs/10-configuration-reference.md`.
 | `ASKFOLIO_JOB_OFFER_MAX_REQUIREMENTS` | `15` | Requirements kept from phase A (most important first) |
 | `ASKFOLIO_JOB_OFFER_MAX_STEPS` | `12` | Tool steps in phase B |
 | `ASKFOLIO_JOB_OFFER_TIMEOUT_MS` | `150000` | Whole analysis after the stream opens: SSE `error` `service_unavailable` |
-| `ASKFOLIO_RATE_JOB_OFFER_PER_SESSION`, `ASKFOLIO_RATE_JOB_OFFER_IP_PER_DAY` | `5`, `20` | Quotas: `429 rate_limited` |
+| `ASKFOLIO_RATE_JOB_OFFER_PER_SESSION`, `ASKFOLIO_RATE_JOB_OFFER_IP_PER_DAY` | `5`, `20` | Quotas: `429 rate_limited`. Counted at admission, before PDF extraction: an unreadable PDF (`422`) still counts (`03-api-contract.md` section 2.1) |
 
 ## 4. Analysis flow
 

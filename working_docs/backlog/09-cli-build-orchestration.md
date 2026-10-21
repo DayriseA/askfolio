@@ -27,7 +27,7 @@
 - Output: one status line per project (`files ✔ N files, X MiB`, `card ✔ regenerated (<cardPromptVersion>)`, `reused`), unified diff of every changed `CARD.md` against the previous snapshot (new cards in full), summary `N cards changed. Review them, then run: askfolio push --target <target>`; `--verbose` filter counts per reason; `--json` document of §2.5.
 - `project remove` (task 05) now regenerates `index.md` and `manifest.json` in the local snapshot.
 ### Out (explicitly deferred to which task)
-- `push` preconditions and transport: 10.
+- `push` preconditions, packaging and deploy: 10.
 ## Deliverables
 - `packages/cli/src/commands/build.ts`, `packages/cli/src/build/{orchestrate,index-md,manifest,meta,card-diff}.ts`, update `packages/cli/src/commands/project-remove.ts`
 - `packages/cli/test/build/build.test.ts` (end to end with fixture repos and `MockLanguageModelV4`, injected through the command's programmatic entry point)

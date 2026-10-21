@@ -167,7 +167,7 @@ ASKFOLIO_DAILY_BUDGET_USD=0.50
 ASKFOLIO_LOG_LEVEL=debug
 ```
 
-With `ASKFOLIO_STATE_URL` empty, the development service keeps its state in memory. To develop against Convex, set both state variables to a development deployment of `packages/state`.
+With `ASKFOLIO_STATE_URL` empty, the development service keeps its state in memory. To develop against Convex, deploy `packages/state` to a development deployment (`npx convex dev --once` with its development deploy key) and set both state variables to it; only `askfolio push --target fly` deploys to production.
 
 `deploy/docker-compose.yml` (excerpt):
 

@@ -2,7 +2,7 @@
 
 Everything found while planning that the documentation does not answer, contradicts, or leaves to the implementer. Each item names the documents, the question, and the default the backlog applies if nobody answers. Items whose "Blocks autonomy" line says yes must be answered by the human in task 02. To answer, write after `Answer:`; an answer overrides the default, and the agent executing the affected task records which one it applied.
 
-Counts: 51 items; 51 answered; 1 blocked autonomy until answered (S01, answered in task 02); 15 are contradictions between or within documents (S06, S07, S10, S11, S12, S14, S15, S16, S17, S20, S21, S34, S43, S45, S49); the rest are gaps or unnamed choices.
+Counts: 55 items; 54 answered; S52-S55 were added by task 02b (architecture revision, D20-D23), S52-S54 answered by the supervisor's arbitration, S55 open (its default applies until answered); 1 blocked autonomy until answered (S01, answered in task 02); 16 are contradictions between or within documents (S06, S07, S10, S11, S12, S14, S15, S16, S17, S20, S21, S34, S43, S45, S49, S53); the rest are gaps or unnamed choices. Items made obsolete or changed by D20-D23 carry a "Superseded by" or "Changed by" line after their answer; nothing was deleted.
 
 ## Execution environment and platform
 
@@ -19,6 +19,7 @@ Counts: 51 items; 51 answered; 1 blocked autonomy until answered (S01, answered 
 - Default if unanswered: owner-side commands support Windows; `apply` on win32 skips directory `fsync` where refused, applies modes best-effort, clears the read-only attribute before pruning, and logs each degradation; host-side commands are supported on Linux only.
 - Blocks autonomy: no. Affects tasks: 05, 06, 10, 22.
 - Answer: yes. Owner-side commands (init, project, build, push with both targets, eval) must work natively on Windows 10 (Git Bash or PowerShell) and on Linux/macOS; host-side commands (snapshot apply/list/rollback, log export) are Linux only. Degradations on win32 as in the default, each logged. No longer blocking.
+- Superseded in part by D20/D22 (task 02b): there are no host-side commands any more. `log export` reads Convex from the owner's machine and is an owner-side command that must work natively on Windows and Linux/macOS; `push --target local:` copies the validated snapshot into a directory (no in-process `apply`), so the win32 degradations of `apply` no longer apply. Affects tasks: 05, 06, 10, 10a, 21, 22.
 
 ## Content the documents do not provide
 
@@ -118,6 +119,7 @@ Counts: 51 items; 51 answered; 1 blocked autonomy until answered (S01, answered 
 - Default if unanswered: `@askfolio/shared/node` subpath export (Node built-ins allowed there); the root entry stays browser-safe for the widget.
 - Blocks autonomy: no. Affects tasks: 01, 04, 09, 10, 11.
 - Answer: default accepted
+- Changed by D20 (task 02b): the validator is used by `build`, by `push` before packaging and by the service at startup; `snapshot apply` no longer exists. The default (`@askfolio/shared/node`) is unchanged.
 
 ### S09 — Libraries the documents do not name
 - Docs: `docs/03` §7 ("the multipart parser"), `docs/06` §4.7 ("Node HTTP server"), §8 ("the logger's redaction paths"), `docs/07` §2.2 ("preserving comments"), §2.6 (tar archives), `docs/08` §12 and §15 (bundle, `dev` scripts, port 5173), §15 (automated widget tests).
@@ -132,6 +134,7 @@ Counts: 51 items; 51 answered; 1 blocked autonomy until answered (S01, answered 
 - Default if unanswered: `parseServiceConfig` for the service; `parseCliConfig(env, command)` requiring `ASKFOLIO_LLM_*` only for `build` and `eval`, and only `ASKFOLIO_DATA_DIR`/`ASKFOLIO_SNAPSHOT_KEEP_VERSIONS` for host-side commands; production rules apply to the service only.
 - Blocks autonomy: no. Affects tasks: 03, 05.
 - Answer: default accepted
+- Changed by D20/D22 (task 02b): `parseCliConfig` requires `ASKFOLIO_LLM_*` for `build` and `eval`, `ASKFOLIO_STATE_URL` and `ASKFOLIO_STATE_SECRET` for `log export`, nothing for `push` (`ASKFOLIO_PUBLIC_URL` optional); there are no host-side commands and `ASKFOLIO_DATA_DIR`/`ASKFOLIO_SNAPSHOT_KEEP_VERSIONS` no longer exist. Production rules still apply to the service only. Affects tasks: 03, 05, 10, 10a.
 
 ### S27 — Fixed values without a configuration default
 - Docs: `AGENTS.md` rule 11 ("never hard-code a limit without a default in `@askfolio/shared`"); fixed numbers in `docs/05` §2.4 (`firstChunkMs` 20,000, `chunkMs` 15,000), §9.2 (0.05 USD reservation per in-flight turn), `docs/02` §5.3 (10-minute prune guard), `docs/04` §9.2 (15-minute stale apply lock, archive caps), `docs/03` §4.3 (5 s Siteverify timeout), §11 (45 s client stall), §8.1 (15 s keepalive).
@@ -139,6 +142,7 @@ Counts: 51 items; 51 answered; 1 blocked autonomy until answered (S01, answered 
 - Default if unanswered: named constants in `@askfolio/shared` `limits.ts`, no new variables (adding variables would change `docs/10`).
 - Blocks autonomy: no. Affects tasks: 03, 10, 12, 14, 16, 18.
 - Answer: default accepted
+- Changed by D20/D22 (task 02b): the 10-minute prune guard, the 15-minute stale apply lock, the archive caps and the 03:30 UTC backup time no longer exist; the fixed retention values of `docs/05` §8.4 (24 h, 2 days, 400 days, 500 documents per batch, 500 rows per export page) join the named constants. Affects tasks: 03, 04a, 04b, 12, 14, 16, 18.
 
 ### S41 — Single source of prompt versions
 - Docs: `docs/11` §1.1 (version constants in shared for system prompt, rubric, card prompts), `docs/04` §6.2 and `docs/05` §1.1, §5.4 (versions in the prompt files' front matter).
@@ -183,6 +187,7 @@ Counts: 51 items; 51 answered; 1 blocked autonomy until answered (S01, answered 
 - Default if unanswered: exit 1 at startup; at hot swap keep the previous version. `docs/02` wording to be clarified by a decision record if the owner wants it changed.
 - Blocks autonomy: no. Affects tasks: 11.
 - Answer: default accepted
+- Superseded by D20 (task 02b): there is no hot swap; the snapshot is loaded once at startup, where a private project without `ASKFOLIO_JUDGE_API_KEY` is fatal, and `docs/02` §5.3 now says so. Nothing left to clarify.
 
 ### S14 — "Tests never call Turnstile" versus "use Turnstile test keys"
 - Docs: `AGENTS.md` (automated tests never call Turnstile; use Turnstile test keys), `docs/03` §4.3 (test keys are verified by Cloudflare's real Siteverify endpoint).
@@ -197,6 +202,7 @@ Counts: 51 items; 51 answered; 1 blocked autonomy until answered (S01, answered 
 - Default if unanswered: nullable column `job_offer_prompt_version` in migration 002, filled for `job_offer` rows; `docs/05` §8 updated in the same commit.
 - Blocks autonomy: no. Affects tasks: 17.
 - Answer: default accepted
+- Changed by D22 (task 02b): there are no migrations. Default now: an optional field `job_offer_prompt_version` (`v.optional(v.string())`, an additive change per `docs/05` §8.3) in the Convex `question_log` table, the memory store and `QUESTION_LOG_COLUMNS`, filled for `job_offer` rows; `docs/05` §8.1 and the `log export` columns updated in the task 17 commit. Affects tasks: 17.
 
 ### S22 — Streamed-mode invariant versus appended text
 - Docs: `docs/03` §8.3 (`message.text` equals the concatenation of `delta.text`), `docs/05` §4 (length-capped answer gets a trailing ` …`; empty answer replaced by a fixed sentence).
@@ -218,6 +224,7 @@ Counts: 51 items; 51 answered; 1 blocked autonomy until answered (S01, answered 
 - Default if unanswered: checked before extraction, incremented atomically when the stream opens.
 - Blocks autonomy: no. Affects tasks: 17.
 - Answer: default accepted
+- Changed by D22 (task 02b): admission is now one atomic mutation that checks and increments the quotas before PDF extraction (`docs/03` §2.1, Decision), so the default above cannot be applied as written. See S53 for the new default.
 
 ### S25 — Language of a refused job-offer analysis
 - Docs: `docs/09` §4.5 ("fixed refusal in the language of the offer"), `docs/05` §5.6 (refusal texts exist in EN and FR, chosen by a stopword heuristic on the visitor message).
@@ -274,6 +281,7 @@ Counts: 51 items; 51 answered; 1 blocked autonomy until answered (S01, answered 
 - Default if unanswered: the retention job deletes `session:<id>:*` keys of purged sessions in the same transaction.
 - Blocks autonomy: no. Affects tasks: 12.
 - Answer: default accepted
+- Changed by D22 (task 02b): the rule now lives in the Convex retention job and the memory store (tasks 04a, 04b), and `docs/05` §8.4 states it ("sessions expired more than 24 hours ago, with their `life` counters"). Default unchanged.
 
 ### S49 — Output cap too small for the job-offer report
 - Docs: `docs/05` §4 and `docs/10` §2.4 (`ASKFOLIO_MAX_OUTPUT_TOKENS` 1500 per step), `docs/09` §9 (3k to 6k output tokens per analysis; report up to 15 requirements with evidence).
@@ -288,6 +296,7 @@ Counts: 51 items; 51 answered; 1 blocked autonomy until answered (S01, answered 
 - Default if unanswered: a column constant in `@askfolio/shared`, kept equal to the migration by a test.
 - Blocks autonomy: no. Affects tasks: 20.
 - Answer: default accepted
+- Changed by D22 (task 02b): there is no SQLite migration. The column list is `QUESTION_LOG_COLUMNS` of `@askfolio/state`, kept equal to the field order of the Convex `question_log` table by a test (task 04b), and `log export` reads Convex (task 10a).
 
 ## Snapshot store and deployment
 
@@ -297,6 +306,7 @@ Counts: 51 items; 51 answered; 1 blocked autonomy until answered (S01, answered 
 - Default if unanswered: `snapshots/.history.json` written atomically by `apply` and `rollback`; when missing, prune nothing and warn; `docs/04` §9.2 updated.
 - Blocks autonomy: no. Affects tasks: 10.
 - Answer: default accepted
+- Superseded by D20 (task 02b): no versions directory, no `current` pointer, no pruning; rollback is redeploying the previous owner image (`docs/07` §3.8).
 
 ### S15 — Locations of `.env`, `.env.example` and `./data`
 - Docs: `AGENTS.md` and `docs/02` §4 (`deploy/.env.example`), `docs/10` §5 (compose `env_file: ../.env`, volume `../data:/data`), `docs/07` §3.1 (`askfolio push --target local:./data` from the owner workspace, which D13 keeps outside the repository); `.gitignore` does not ignore `data/`.
@@ -304,6 +314,7 @@ Counts: 51 items; 51 answered; 1 blocked autonomy until answered (S01, answered 
 - Default if unanswered: template `deploy/.env.example`; real `.env` at the repository root; local store `<repo>/data` (gitignored), pushed with an absolute `local:<repo>/data`.
 - Blocks autonomy: no. Affects tasks: 01, 02, 20, 22.
 - Answer: default accepted
+- Superseded by D20 (task 02b): there is no `./data` store. The local target of `push` is `<askfolio checkout>/snapshot`, gitignored as `/snapshot/` (task 02b), mounted read-only by compose (`../snapshot:/snapshot:ro`, `docs/10` §6). The template `deploy/.env.example` and the real `.env` at the repository root are unchanged. Affects tasks: 10, 20, 21, 22.
 
 ### S16 — Compose mounts versus the hardening rules
 - Docs: `docs/06` §7 ("snapshot store mounted with the database directory as the only writable path"), `docs/10` §5 (`../data:/data` read-write), `docs/06` §7 (service runs as uid 1000; local `apply` writes from the host).
@@ -311,6 +322,7 @@ Counts: 51 items; 51 answered; 1 blocked autonomy until answered (S01, answered 
 - Default if unanswered: `../data/snapshots:/data/snapshots:ro` and `../data/db:/data/db`; compose runs `user: "1000:1000"`; on Linux hosts `data/db` is made writable for uid 1000.
 - Blocks autonomy: no. Affects tasks: 20, 22.
 - Answer: default accepted
+- Superseded by D20/D22 (task 02b): compose mounts only `../snapshot:/snapshot:ro`; the service writes nothing (state in memory or in Convex), so there is no `data/db` and no writable path besides `/tmp`; `user: "1000:1000"` is kept. Affects tasks: 20, 22.
 
 ### S17 — Demo page: compose service or dev server
 - Docs: `docs/10` §5 (compose `demo` = nginx serving `examples/portfolio-demo` on 5173), `docs/08` §15 (`pnpm --filter ./examples/portfolio-demo dev` on 5173, "loads the local widget build", which lives in `packages/widget/dist`).
@@ -325,6 +337,7 @@ Counts: 51 items; 51 answered; 1 blocked autonomy until answered (S01, answered 
 - Default if unanswered: the image entrypoint starts as root, creates `/data/db` and `/data/snapshots`, chowns `db` to `node`, then drops to `node` with `setpriv`; skipped when not root (compose).
 - Blocks autonomy: no. Affects tasks: 20.
 - Answer: default accepted
+- Superseded by D21 (task 02b): no volume, hence no entrypoint `chown` and no privilege drop; the image runs as `node` from the start. Affects tasks: 20 (none of this applies).
 
 ### S35 — Scheduled jobs on a suspended machine
 - Docs: `docs/05` §8 (retention hourly, backup at 03:30 UTC), D18 (`auto_stop_machines = "suspend"`).
@@ -332,6 +345,7 @@ Counts: 51 items; 51 answered; 1 blocked autonomy until answered (S01, answered 
 - Default if unanswered: on resume (wall-clock gap detector of `docs/05` §2.4) run retention and the backup if the day's backup is missing.
 - Blocks autonomy: no. Affects tasks: 12, 14, 20.
 - Answer: default accepted
+- Superseded by D22 (task 02b): retention runs as a Convex cron, independent of the machine, and there is no backup job. Only a development service using `MemoryStateStore` runs an in-process hourly timer; the gap detector of task 14 remains for the HTTP agent only.
 
 ### S36 — `push --target fly` to a suspended machine
 - Docs: `docs/07` §2.6, §4 (`transport_failed`: "machine stopped" fixed by `fly machine start`).
@@ -339,6 +353,7 @@ Counts: 51 items; 51 answered; 1 blocked autonomy until answered (S01, answered 
 - Default if unanswered: when `ASKFOLIO_PUBLIC_URL` is set, `push` calls health once before the transport; otherwise rely on flyctl and the documented troubleshooting.
 - Blocks autonomy: no. Affects tasks: 10, 20.
 - Answer: default accepted
+- Superseded by D20 (task 02b): there is no ssh or sftp transport; `fly deploy` restarts the machine whatever its state, so no wake-up call is needed. `ASKFOLIO_PUBLIC_URL` serves only the health check after the deploy.
 
 ### S37 — Default model and routing may not exist together
 - Docs: `docs/05` §2.2 (OpenRouter default `{"provider":{"data_collection":"deny","zdr":true,"require_parameters":true}}` excludes hosts that retain prompts, including DeepSeek first-party), `docs/10` §1 (default model `deepseek/deepseek-v4.1-flash-1017`), §2.3 (`gpt-6-luna`). Model availability under these flags cannot be verified from the documents.
@@ -353,6 +368,7 @@ Counts: 51 items; 51 answered; 1 blocked autonomy until answered (S01, answered 
 - Default if unanswered: agents verify production through health, session refusal with the dummy token, snapshot list and log export; browser checks on production are in the human checklist of task 22.
 - Blocks autonomy: no. Affects tasks: 20, 22.
 - Answer: default accepted
+- Changed by D20/D22 (task 02b): agents verify production through health (including `state`), the session refusal with the dummy token, `fly releases --image`, the machine metadata and `log export` from the production Convex deployment (task 20); browser checks and the manual Fly trial stay in the task 22 checklist.
 
 ### S39 — License and publication
 - Docs: `README.md` (License section), D13 (license before first public release; npm package and GitHub release asset).
@@ -376,3 +392,33 @@ Counts: 51 items; 51 answered; 1 blocked autonomy until answered (S01, answered 
 - Default if unanswered: a suggestion fills the input like a draft; no re-check until reload; shared defaults until the session response provides `limits`.
 - Blocks autonomy: no. Affects tasks: 18, 19.
 - Answer: default accepted
+
+## State store and deployment (architecture revision, task 02b)
+
+### S52 — Where the `StateStore` shapes live, and who supplies the time
+- Docs: `AGENTS.md` ("every contract used by two packages … is a Zod schema in `@askfolio/shared`"), `docs/02` §3.5 and D22 (the `StateStore` interface lives in `@askfolio/state`), `docs/05` §8.2 (limits, the budget and `reservedUsd` travel as arguments; nothing says where the current time comes from), `docs/05` §8.3 (Convex functions validate their arguments).
+- Question: are the input and result types of `StateStore` shared contracts that need Zod schemas in `@askfolio/shared`? Do Convex functions read the clock (`Date.now()`) or receive the time from the service?
+- Default if unanswered: TypeScript types in `@askfolio/state`, which owns the interface (D22), with `v` validators at the Convex function boundary; shapes also used by the API (scope, error codes, budget state) come from `@askfolio/shared`. The service passes `now` (epoch milliseconds, from its injectable clock) with every call, so both implementations agree on UTC windows and tests use a fake clock.
+- Blocks autonomy: no. Affects tasks: 04a, 04b, 12, 16, 17.
+- Answer: (supervisor arbitration, 2026-10-21) the `StateStore` interface and the Zod schemas of the records it exchanges are a contract between `service` and `state`, so they live in `@askfolio/shared` (types inferred, `AGENTS.md` "Shared contracts"); `@askfolio/state` holds the implementations (memory, Convex), the conformance suite and the Convex functions, which keep `v` validators at their boundary. The caller (the service) supplies `now` (UTC epoch milliseconds) to every operation that depends on time, so both implementations and the tests share one clock; Convex functions use the passed `now` for windows, expiries and the ledger day, and the server time only in the retention cron. The matching edits of `docs/05` §8.2, `docs/02` §3.2, §3.4, §3.5 and §4, `AGENTS.md` (layout) and one Consequences line in D22 are prepared but not applied yet (docs edit pending the owner's permission, task 02b); until they land, tasks 03, 04a, 04b, 12 and 12a follow this answer.
+
+### S53 — Order of Turnstile and session creation; job-offer quota consumed by an extraction failure
+- Docs: `docs/03` §2.1 (order of checks ending "admission in the state store … → (job-offer only) PDF extraction → stream opens", and "A request rejected at any step consumes no quota and no budget"), its Decision (the admission steps run as one atomic mutation that increments the counters when all pass), `docs/05` §8.2 (`sessions.create` counts, checks the budget, inserts and increments in one mutation), `docs/03` §4.1 (no order between Turnstile and the session quota).
+- Question: a PDF that fails extraction (`422`) after a successful admission has already consumed the job-offer quota, which contradicts "rejected at any step consumes no quota" (and replaces the S24 default). And is Turnstile verified before or after `sessions.create`?
+- Default if unanswered: follow the order of `docs/03` §2.1: a `422 document_unreadable` after admission consumes the job-offer quota; the service calls `finishTurn` with no ledger row and a question-log row with `finish = 'error'`. Extraction never runs before admission. For sessions, Turnstile is verified first and `sessions.create` runs only on success, so a Turnstile failure consumes nothing and the per-IP session quota counts verified creations only.
+- Blocks autonomy: no. Affects tasks: 12, 17.
+- Answer: (supervisor arbitration, 2026-10-21) admission stays before PDF extraction (it keeps unadmitted requests from making the service parse PDFs). The rule becomes: a request rejected before admission consumes no quota and no budget; once admitted, a later failure such as a `422 document_unreadable` on PDF extraction has consumed the job-offer quota (no budget is spent, no model was called). The wording of `docs/03` §2.1 (and `docs/06` §4.7, `docs/09` §3) is prepared but not applied yet (docs edit pending the owner's permission, task 02b). The Turnstile order was not arbitrated: the default applies (Turnstile first, then `sessions.create`). Task 17 records the `422` question-log row as its own default.
+
+### S54 — Convex code generation and a development deployment for the backlog
+- Docs: `AGENTS.md` ("Functions are deployed only from the owner's machine with `npx convex deploy` and a deploy key, by `askfolio push --target fly`"), `docs/05` §8.3 (`_generated/` committed; tests with `convex-test`, never a real deployment), `docs/10` §6 ("To develop against Convex, set both state variables to a development deployment of `packages/state`").
+- Question: may backlog agents deploy the functions to a development deployment to verify them in the real Convex runtime, and how is `_generated/` produced if code generation needs a deployment?
+- Default if unanswered: yes, to the owner's development deployment of R8 only, with its development deploy key (`npx convex dev --once`, which deploys to that deployment only), in the verification steps of tasks 04b, 10a, 12, 12a and 22; `_generated/` from `convex codegen`, run with the development key if it needs a deployment. Production receives functions only through `askfolio push --target fly` (task 20). The `AGENTS.md` sentence is read as being about production deployments.
+- Blocks autonomy: no. Affects tasks: 02, 04b, 10a, 12, 12a, 20, 22.
+- Answer: (supervisor arbitration, 2026-10-21) the production deployment receives functions only through `askfolio push --target fly` (task 20); the development deployment of R8 may be deployed by backlog verification steps with the development deploy key (`npx convex dev --once`), and `_generated/` may be produced the same way when code generation needs a deployment. Automated tests never call a deployment. The matching wording of `AGENTS.md` ("State store") and `docs/10` §6 is prepared but not applied yet (docs edit pending the owner's permission, task 02b).
+
+### S55 — How `push` runs the Convex CLI
+- Docs: `docs/07` §2.6 step 2 ("runs the Convex CLI's `convex deploy` from its bundled `@askfolio/state` package", marked "Not verified yet"), §1.3 (`askfolio` never reads `CONVEX_DEPLOY_KEY`; the Convex CLI runs with the owner's environment).
+- Question: how does the CLI locate and run the Convex CLI without a shell or an `npx` download?
+- Default if unanswered: resolve the installed `@askfolio/state` directory with `import.meta.resolve("@askfolio/state/package.json")`, run the `convex` binary of that package's own dependency with `process.execPath` and an argument array, environment passed through unchanged; checked offline in task 10 (`--version` from the resolved directory) and live in task 20.
+- Blocks autonomy: no. Affects tasks: 10, 20.
+- Answer:

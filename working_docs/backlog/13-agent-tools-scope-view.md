@@ -53,7 +53,7 @@ pnpm lint && pnpm typecheck && pnpm test && pnpm build
 ## Notes for the implementer
 - S34: `docs/04` §10 says reject host-absolute input, `docs/05` §3.1 says strip one leading `/`. Default: strip exactly one leading `/` (virtual root), then reject anything still absolute.
 - `rg` must be on `PATH` (R7); tests that need it fail with a clear message when it is missing rather than being skipped.
-- Symlink fixtures: create them in tests; where the OS refuses (Windows without privileges, S01), skip with a logged reason and make sure the Linux run (task 20 image or the environment chosen in S01) covers them.
+- Symlink fixtures: create them in tests; where the OS refuses (Windows without privileges, S01), skip with a logged reason and the Linux dev container (S01, task 02a) runs them for real.
 - `--max-filesize 1M` is normative even though `maxFileBytes` can reach 4 MiB (S47): keep the flag.
 - Tool descriptions name the virtual root and example paths (`profile/PROFILE.md`, `projects/<id>/files/...`) consistently with the Tools section of `system.md` (`docs/05` §1.1).
 - Keep tool definitions (names, descriptions, schemas) module constants: byte stability of the cached prefix (`docs/05` §1.3).

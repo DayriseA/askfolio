@@ -5,35 +5,40 @@ This is the checklist the owner completes so that AI agents can run the V1 backl
 It is completed in two sittings:
 
 - **Now, in task 02:** Part 0 to [Final run and hand-back](#final-run-and-hand-back). After it, agents run tasks 03 to 19 without a human. The command without arguments runs the default groups; it does not check anything of the second sitting.
-- **Later, in task 19a** (right before the Fly deployment of task 20): [Part 19a. Production readiness](#part-19a-production-readiness-task-19a-not-now), the production allowed origins (R6) and the production Turnstile widget (R3, production part), which need the portfolio's domain, plus a re-check of the Fly app (R4). The agent of task 19a stops and hands you that part; skip it now. It is checked by the opt-in group `prod`.
+- **Later, in task 19a** (right before the Fly deployment of task 20): [Part 19a. Production readiness](#part-19a-production-readiness-task-19a-not-now), the production allowed origins (R6) and the production Turnstile widget (R3, production part), which need the portfolio's domain, plus a re-check of the Fly app (R4) and of the Convex deployments (R8). The agent of task 19a stops and hands you that part; skip it now. It is checked by the opt-in group `prod`.
 
-It assumes you have never used OpenRouter, the OpenAI Decisions API, Cloudflare Turnstile or Fly.io. Follow the parts in order. Budget about two hours now (and about 15 minutes for Part 19a later), and about 20 USD of prepaid credit (10 USD OpenRouter, 5 USD OpenAI, a card on file at Fly.io; actual spend during the backlog is a few dollars).
+It assumes you have never used OpenRouter, the OpenAI Decisions API, Cloudflare Turnstile, Fly.io or Convex. Follow the parts in order. Budget about two and a half hours now (and about 15 minutes for Part 19a later), and about 20 USD of prepaid credit (10 USD OpenRouter, 5 USD OpenAI, a card on file at Fly.io; Convex stays on its Free plan, no card; actual spend during the backlog is a few dollars).
+
+Architecture revision (task 02b, decisions D20 to D23, 2026-10-21): the snapshot now ships inside an image, the Fly machine has **no volume**, and the service keeps its state in **Convex** (EU). If you followed an earlier version of this checklist, do this: do not create a Fly volume (destroy it if you created one, R4 troubleshooting); delete the line `ASKFOLIO_DATA_DIR=/data` from `.env`; add `BACKLOG_FLY_REGION_EXPRESSION=cdg,eu` to `.env.backlog`; complete the new section [R8](#r8-convex-state-store).
 
 ## Contents
 
 - [Part 0. Ground rules](#part-0-ground-rules)
 - [Part 1. S01 is answered: where agents run](#part-1-s01-is-answered-where-agents-run)
-- [Summary table R1-R7](#summary-table-r1-r7)
+- [Summary table R1-R8](#summary-table-r1-r8)
 - [R7. Local tools](#r7-local-tools)
 - [Create `.env` and `.env.backlog`](#create-env-and-envbacklog)
 - [R1. LLM key (OpenRouter)](#r1-llm-key-openrouter)
 - [R2. Judge key (OpenAI Decisions API)](#r2-judge-key-openai-decisions-api)
 - [R3. Cloudflare Turnstile, local test keys](#r3-cloudflare-turnstile-local-test-keys)
-- [R4. Fly.io account, app and volume](#r4-flyio-account-app-and-volume)
+- [R4. Fly.io account and app, no volume](#r4-flyio-account-and-app-no-volume)
 - [R5. Owner workspace](#r5-owner-workspace)
+- [R8. Convex state store](#r8-convex-state-store)
 - [Templates](#templates)
 - [Final run and hand-back](#final-run-and-hand-back)
 - [Troubleshooting](#troubleshooting)
-- [Part 19a. Production readiness (task 19a, not now)](#part-19a-production-readiness-task-19a-not-now): R6, R3 production, R4 re-check
+- [Part 19a. Production readiness (task 19a, not now)](#part-19a-production-readiness-task-19a-not-now): R6, R3 production, R4 and R8 re-checks
 
 ## Part 0. Ground rules
 
 1. **Never commit a secret or personal content.** The following must never be committed, pasted into a task file, into `00-spec-feedback.md`, into a commit message, or into a chat with an AI agent:
    - `.env` and `.env.backlog` (repository root);
-   - `deploy/fly.toml` (generated later by task 20);
-   - `data/` and `.askfolio/` directories;
+   - `deploy/fly.toml` and the `fly.toml` of the owner workspace (written by task 20);
+   - the `snapshot/` directory at the repository root (local target of `askfolio push`), `data/` and `.askfolio/` directories;
+   - `packages/state/.env.local` (the Convex CLI may write it);
    - the owner workspace (it lives **outside** the repository, decision D13);
    - flyctl login state (`~/.fly/config.yml`) and any Fly token;
+   - Convex deploy keys, the state secrets (`BACKLOG_PROD_STATE_SECRET`, `BACKLOG_DEV_STATE_SECRET`) and any `npx convex export` archive;
    - any API key, secret key or screenshot showing one.
 2. **`.env` and `.env.backlog` are already gitignored** by the existing rules of `.gitignore` (`.env`, `.env.*` with the exception `!.env.example`, and an explicit `.env.backlog` line). Verify it yourself from the repository root, after creating the files:
 
@@ -50,7 +55,7 @@ It assumes you have never used OpenRouter, the OpenAI Decisions API, Cloudflare 
 3. **Both files are sourced by bash** (`set -a; . ./.env; . ./.env.backlog; set +a`) and `.env` is also read by docker compose. Therefore: one `KEY=VALUE` per line, no spaces around `=`, LF line endings, UTF-8 without BOM, and any value containing spaces, quotes, braces or `$` (for example JSON) wrapped in **single quotes**. Windows paths are written with forward slashes (`C:/Users/you/askfolio-owner`), never backslashes. The script rejects lines that bash would silently alter (check `env/.env`, `env/.env.backlog`).
 4. **Variables prefixed `BACKLOG_`** are backlog tooling only, not product configuration. They go in `.env.backlog`, never in `.env`, and product code never reads them.
 5. **Commands** in this file are for Git Bash on the Windows host, unless marked PowerShell. Run them from the repository root unless stated otherwise (S01, Part 1).
-6. You can re-run the check at any time, and limit it to some groups to avoid paid calls while you work: `node working_docs/backlog/readiness/check.mjs tools env R3 R4 R5 hygiene`. Default groups (run when no group is named, task 02): `tools`, `env`, `R1`, `R2`, `R3` (local test keys only), `R4`, `R5`, `hygiene`. Opt-in group (run only when named, task 19a): `prod`, which holds the production checks `R3/prod-site-key`, `R3/siteverify-prod` and `R6/allowed-origins`. Only `R1` and `R2` cost money (fractions of a cent).
+6. You can re-run the check at any time, and limit it to some groups to avoid paid calls while you work: `node working_docs/backlog/readiness/check.mjs tools env R3 R4 R5 R8 hygiene`. Default groups (run when no group is named, task 02): `tools`, `env`, `R1`, `R2`, `R3` (local test keys only), `R4`, `R5`, `R8`, `hygiene`. Opt-in group (run only when named, task 19a): `prod`, which holds the production checks `R3/prod-site-key`, `R3/siteverify-prod` and `R6/allowed-origins`. Only `R1` and `R2` cost money (fractions of a cent); `R4` runs read-only `fly` commands and `R8` read-only calls to your Convex deployments (free, nothing is deployed).
 
 ## Part 1. S01 is answered: where agents run
 
@@ -64,6 +69,7 @@ S01 (`working_docs/backlog/00-spec-feedback.md`, section "Execution environment 
 | Tools to install (R7) | Windows versions, "Git Bash" commands below | Nothing: the container image provides them; it needs Docker Desktop running on the host |
 | Git credentials for the owner's repositories | Git Credential Manager (bundled with Git for Windows) for https; for ssh, the Windows OpenSSH agent with `core.sshCommand` pointing git at Windows OpenSSH (R5 step 4) | Not needed |
 | flyctl login | `fly auth login` in Git Bash | Not needed |
+| Convex | Dashboard in the browser; nothing to install (the Convex CLI comes with the repository's dependencies later) | Agents run the Convex CLI here with the development deploy key (tasks 04b onward); the production key is used only on the host, by `askfolio push` in task 20 |
 | `.env`, `.env.backlog`, `BACKLOG_OWNER_WORKSPACE` | At the root of the Windows clone; workspace path like `C:/Users/<you>/askfolio-owner` | Not needed for the checklist |
 
 WSL2 is not used: ignore any older instruction that mentions it.
@@ -80,7 +86,7 @@ ls working_docs/backlog/readiness/      # must list checklist.md and check.mjs
 
 Verified by: the task 02 acceptance criterion 3 (`grep -n "Blocks autonomy: yes" -A6 working_docs/backlog/00-spec-feedback.md | grep -c "Answer: ."` prints `1`). The script does not read `00-spec-feedback.md`.
 
-## Summary table R1-R7
+## Summary table R1-R8
 
 | Id | Item | Where | Variables | Never commit | Verified by (`check.mjs`) |
 |---|---|---|---|---|---|
@@ -88,18 +94,19 @@ Verified by: the task 02 acceptance criterion 3 (`grep -n "Blocks autonomy: yes"
 | R2 | OpenAI project key with a monthly budget and Decisions API access for `ASKFOLIO_JUDGE_MODEL` (`gpt-6-luna`) | `.env` | `ASKFOLIO_JUDGE_API_KEY` | the key | `R2/decisions-api` |
 | R3 (local) | Local `.env` keeps Cloudflare's documented Turnstile test keys (required by `askfolio eval` and local development); nothing to obtain | `.env` | `ASKFOLIO_TURNSTILE_SITE_KEY`, `ASKFOLIO_TURNSTILE_SECRET` | n/a (public test values, but `.env` is never committed) | `R3/local-test-keys`, `R3/siteverify-test` |
 | R3 (production) | **Task 19a, not now.** Turnstile widget in the Cloudflare dashboard with the portfolio hostnames ([Part 19a](#part-19a-production-readiness-task-19a-not-now)) | `.env.backlog` | `BACKLOG_PROD_TURNSTILE_SITE_KEY`, `BACKLOG_PROD_TURNSTILE_SECRET` | the secret | group `prod`: `R3/prod-site-key`, `R3/siteverify-prod` |
-| R4 | Fly.io account; flyctl installed and logged in; app created; one 1 GB volume `askfolio_data` in `cdg` | flyctl login state, `.env.backlog` | `BACKLOG_FLY_APP`, `BACKLOG_FLY_REGION=cdg`, `ASKFOLIO_PUBLIC_URL=https://<app>.fly.dev` | Fly tokens, `~/.fly/config.yml` | `tools/flyctl`, `R4/region`, `R4/public-url`, `R4/whoami`, `R4/app-status`, `R4/volume` |
+| R4 | Fly.io account; flyctl installed and logged in; app created, with **no volume** (D21) and no machine yet (task 20's first deploy creates it); primary region `cdg` and region expression `cdg,eu` (docs/07 §3.10) | flyctl login state, `.env.backlog` | `BACKLOG_FLY_APP`, `BACKLOG_FLY_REGION=cdg`, `BACKLOG_FLY_REGION_EXPRESSION=cdg,eu`, `ASKFOLIO_PUBLIC_URL=https://<app>.fly.dev` | Fly tokens, `~/.fly/config.yml` | `tools/flyctl`, `R4/region`, `R4/region-expression`, `R4/public-url`, `R4/whoami`, `R4/app-status`, `R4/no-volume`, `R4/machines` |
 | R5 | Owner workspace **outside the repository**: `askfolio.yaml`, `profile/PROFILE.md`, 2-3 real projects (at least one `public`, one `private`, ideally one `summary-only`), git access to every source, `job-offers/offer.txt` and `job-offers/offer.pdf` | the workspace, path in `.env.backlog` | `BACKLOG_OWNER_WORKSPACE` | everything (owner content, D13) | `R5/workspace`, `R5/askfolio.yaml`, `R5/PROFILE.md`, `R5/tiers`, `R5/source-N`, `R5/offer.txt`, `R5/offer.pdf` |
 | R6 | **Task 19a, not now.** Production allowed origins: `https` only, exact, comma-separated, no spaces ([Part 19a](#part-19a-production-readiness-task-19a-not-now)) | `.env.backlog` | `BACKLOG_PROD_ALLOWED_ORIGINS` | n/a | group `prod`: `R6/allowed-origins` |
 | R7 | Node 26, pnpm (version of `packageManager`), git ≥ 2.30 (≥ 2.40 recommended, S07), Docker with compose v2 or later, ripgrep (`rg`), flyctl; optional gitleaks and trufflehog | the Windows host (S01) | none | n/a | `tools/*` |
+| R8 | Convex account on the Free plan, with two-factor authentication; one project in region `aws-eu-west-1` (EU West, Ireland; cannot be changed later) with its **production** deployment (task 20) and your **development** deployment (live checks of tasks 04b, 10a, 12, 12a, 22); one deploy key per deployment; one state secret per deployment, set in Convex as `ASKFOLIO_STATE_SECRET` | Convex dashboard, `.env.backlog` | `BACKLOG_CONVEX_PROD_URL`, `BACKLOG_CONVEX_PROD_DEPLOY_KEY`, `BACKLOG_PROD_STATE_SECRET`, `BACKLOG_CONVEX_DEV_URL`, `BACKLOG_CONVEX_DEV_DEPLOY_KEY`, `BACKLOG_DEV_STATE_SECRET` | deploy keys, state secrets, `packages/state/.env.local` | `R8/prod-*`, `R8/dev-*`, `R8/separation`, `R8/local-env`; region and plan confirmed by you (no read-only API shows them) |
 
-Also checked: `env/.env`, `env/.env.backlog` (files exist and parse safely), `env/ASKFOLIO_ENV`, `env/daily-budget`, `env/session-rate` (S04 values), `hygiene/*` (gitignore and git status).
+Also checked: `env/.env`, `env/.env.backlog` (files exist and parse safely; no `CONVEX_*` variable; no obsolete `ASKFOLIO_DATA_DIR`), `env/ASKFOLIO_ENV`, `env/daily-budget`, `env/session-rate` (S04 values), `hygiene/*` (gitignore and git status, including `snapshot/` and `packages/state/.env.local`).
 
 The rows marked "Task 19a, not now" are skipped in task 02: the default run of the script does not check them and prints no line for them. They are checked in task 19a by the opt-in group `prod`.
 
 ## R7. Local tools
 
-**What to obtain:** Node 26, pnpm at exactly the version pinned in the root `package.json`, git 2.30 or later (2.40 or later recommended), Docker with the `docker compose` plugin, ripgrep, flyctl; optionally gitleaks and trufflehog. All on the Windows host (S01: agents, git, this check, docker and fly run there natively; development commands run in the dev container, which brings its own tools).
+**What to obtain:** Node 26, pnpm at exactly the version pinned in the root `package.json`, git 2.30 or later (2.40 or later recommended), Docker with the `docker compose` plugin, ripgrep, flyctl; optionally gitleaks and trufflehog. All on the Windows host (S01: agents, git, this check, docker and fly run there natively; development commands run in the dev container, which brings its own tools). Docker is also what `askfolio push --target fly` uses to build the owner image (D20).
 
 **Where it goes:** on `PATH` of the environment where agents run. After installing anything on Windows, close and reopen Git Bash (and the agent) so the new `PATH` is picked up.
 
@@ -226,13 +233,13 @@ This is the local part of R3, done now. The production part (a Turnstile widget 
 
 The production checks `R3/prod-site-key` and `R3/siteverify-prod` belong to the opt-in group `prod` (task 19a); the default run does not include them.
 
-## R4. Fly.io account, app and volume
+## R4. Fly.io account and app, no volume
 
-**What to obtain:** a Fly.io account with a payment method, flyctl logged in on the Windows host, an app (no machine yet; task 20 deploys), and exactly one volume named `askfolio_data` of 1 GB in Paris (`cdg`), as decided in D18 and encoded in `deploy/fly.toml.example` (`[[mounts]] source = "askfolio_data"`). Cost before deployment: about 0.15 USD a month for the volume.
+**What to obtain:** a Fly.io account with a payment method, flyctl logged in on the Windows host, and an app with **no volume** and no machine yet. The service runs on one stateless machine (D21): the snapshot ships inside the image (D20) and the state lives in Convex (D22, R8), so nothing needs a volume, and `deploy/fly.toml.example` has no `[[mounts]]`. The machine is created by the first `askfolio push --target fly` of task 20 in the primary region `cdg` (`docs/07` §3.1 step 9); the region expression `cdg,eu` (Paris, else anywhere in Europe) is the setting of the region-outage runbook (`docs/07` §3.10). Cost before deployment: nothing.
 
 **Steps:**
 
-1. Sign up at https://fly.io/app/sign-up. Add a credit card when asked (Dashboard → Billing); Fly requires one to create apps and volumes.
+1. Sign up at https://fly.io/app/sign-up. Add a credit card when asked (Dashboard → Billing); Fly requires one to create apps.
 2. Install flyctl (R7) and log in from Git Bash:
 
    ```bash
@@ -241,27 +248,27 @@ The production checks `R3/prod-site-key` and `R3/siteverify-prod` belong to the 
    ```
 
 3. Choose an app name: globally unique, lowercase letters, digits and hyphens, for example `<yourname>-askfolio`. It becomes the hostname `https://<app>.fly.dev`.
-4. Create the app and the volume (replace `<app>`):
+4. Create the app only (replace `<app>`), then check that it has neither volume nor machine:
 
    ```bash
    fly apps create <app> --org personal
-   fly volumes create askfolio_data --region cdg --size 1 --vm-size shared-cpu-1x -a <app> --yes
-   fly volumes list -a <app>
+   fly volumes list -a <app>      # expected: no volume
+   fly machine list -a <app>      # expected: no machine
    ```
 
-   Without `--yes`, flyctl warns that a single volume is pinned to one host and asks for confirmation: answering yes is correct, the single volume is intended (D18: one machine, SQLite needs a single instance). `--vm-size shared-cpu-1x` makes Fly place the volume on a host that can also run the machine size task 20 deploys (D18). Do not create a second volume.
-5. Fill `.env.backlog`: `BACKLOG_FLY_APP=<app>`, `BACKLOG_FLY_REGION=cdg`, `ASKFOLIO_PUBLIC_URL=https://<app>.fly.dev`.
+   Do not run `fly launch` (it writes a `fly.toml` and may create machines), `fly volumes create` or `fly machine create`. If you created the volume `askfolio_data` with an earlier version of this checklist, destroy it yourself: `fly volumes list -a <app>`, then `fly volumes destroy <id> -a <app>` (irreversible; it holds nothing, D21).
+5. Fill `.env.backlog`: `BACKLOG_FLY_APP=<app>`, `BACKLOG_FLY_REGION=cdg`, `BACKLOG_FLY_REGION_EXPRESSION=cdg,eu`, `ASKFOLIO_PUBLIC_URL=https://<app>.fly.dev`.
 6. Run `node working_docs/backlog/readiness/check.mjs R4`.
 
 Do not deploy, do not set Fly secrets, do not generate `ASKFOLIO_SESSION_SECRET`: task 20 does all of that.
 
 **Where it goes:** flyctl login state (in `~/.fly/`, managed by flyctl), `.env.backlog`.
 
-**Variables:** `BACKLOG_FLY_APP`, `BACKLOG_FLY_REGION`, `ASKFOLIO_PUBLIC_URL`.
+**Variables:** `BACKLOG_FLY_APP`, `BACKLOG_FLY_REGION`, `BACKLOG_FLY_REGION_EXPRESSION`, `ASKFOLIO_PUBLIC_URL`. The region expression is an owner-side setting, not a service variable (`docs/10` §4); task 20 and the runbook pass it to `fly machine clone --region`.
 
 **Never commit:** Fly tokens, `~/.fly/config.yml`, any output of `fly tokens …` or `fly auth token`.
 
-**How it is verified:** `tools/flyctl` (`fly version`), `R4/whoami` (`fly auth whoami --json` succeeds), `R4/region` (`BACKLOG_FLY_REGION=cdg`), `R4/public-url` (an exact `https` origin), `R4/app-status` (`fly status -a $BACKLOG_FLY_APP` succeeds), `R4/volume` (`fly volumes list -a $BACKLOG_FLY_APP --json` lists exactly one live volume, named `askfolio_data`, in `cdg`, of 1 to 3 GB).
+**How it is verified:** `tools/flyctl` (`fly version`), `R4/whoami` (`fly auth whoami --json` succeeds), `R4/region` (`BACKLOG_FLY_REGION=cdg`, the `primary_region`), `R4/region-expression` (comma-separated 3-letter region codes or the aliases `eu`, `na`, `sa`, `us`, `apac`, starting with `cdg`, no duplicate), `R4/public-url` (an exact `https` origin), `R4/app-status` (`fly status -a $BACKLOG_FLY_APP` succeeds), `R4/no-volume` (`fly volumes list --json` lists no live volume: FAIL otherwise, because D21 requires none and a volume is billed and never mounted), `R4/machines` (`fly machine list --json` lists no machine before task 20, because a machine made by hand would not be managed by `fly deploy`).
 
 ## R5. Owner workspace
 
@@ -338,6 +345,59 @@ Do not deploy, do not set Fly secrets, do not generate `ASKFOLIO_SESSION_SECRET`
 
 **How it is verified:** `R5/workspace` (absolute path, exists, outside the repository), `R5/askfolio.yaml`, `R5/PROFILE.md` (files exist), `R5/tiers` (values valid, `public` and `private` present), `R5/source-N` (for every `source:`, a remote must be `https://`, `ssh://` or `user@host:path` and `git ls-remote <source> HEAD` must succeed; a local path must be the root of a git work tree (`git -C <path> rev-parse --show-toplevel` equals the path) and `git -C <path> rev-parse HEAD` must succeed; all with `GIT_TERMINAL_PROMPT=0` and a 60 s timeout), `R5/offer.txt` (200 to 30,000 characters), `R5/offer.pdf` (starts with `%PDF-`, at most 5 MiB, at most 20 pages when the page count is readable). The script prints no path, URL or content from the workspace.
 
+## R8. Convex state store
+
+**What to obtain:** the state store of the service (D22): a Convex account on the **Free plan** (no card, hard caps, no billing), one project in region **`aws-eu-west-1`** (EU West, Ireland), and two deployments of that project:
+
+- the **production** deployment, which the Fly service uses from task 20 on, with a **production deploy key** (`prod:<deployment>|…`) and a state secret;
+- your **development** deployment, on which agents deploy and test the Convex functions live (tasks 04b, 10a, 12, 12a, 22) without touching production data, with a **development deploy key** (`dev:<deployment>|…`, which gives access to that deployment only) and a different state secret.
+
+A deployment's region is fixed at creation (moving means an export and an import into a new deployment), so pick the EU region when you create the project. Automated tests never call Convex; only the verification steps that say so do.
+
+**Steps:**
+
+1. Sign up at https://dashboard.convex.dev (GitHub, Google or email). Stay on the Free plan. In your account settings, enable two-factor authentication: whoever controls the account can read and change everything in the deployments (`docs/06` §7.1).
+2. Create the project: "Create Project", name `askfolio`, region **EU West (Ireland)** (`aws-eu-west-1`). If the dialog shows no region choice, set the team's default region to EU West in the team settings first, then create the project. If the project was created in another region, delete it and create it again.
+3. Production deployment: in the project, open the deployment selector at the top and choose **Production** (create it if the dashboard offers to). Open its **Settings**: check that the region is EU West (Ireland); copy the **Deployment URL**, the `https://<name>.convex.cloud` one (not the `.convex.site` URL, which serves HTTP actions that Askfolio does not use); generate a **production deploy key** and copy it (shown once).
+4. Development deployment: choose **Development** in the selector (your personal development deployment; create it if offered). In its **Settings**: check the region again; copy its Deployment URL; generate a **development deploy key** and copy it.
+5. Generate two different state secrets (at least 32 characters each), one per deployment, in Git Bash; each run prints one 64-character value:
+
+   ```bash
+   node -e "console.log(require('node:crypto').randomBytes(48).toString('base64url'))"
+   ```
+
+6. Set each secret in its deployment: **Settings → Environment Variables → Add**, name `ASKFOLIO_STATE_SECRET`, value the secret of that deployment (production secret in production, development secret in development). Leave `ASKFOLIO_LOG_RETENTION_DAYS` unset (default 30 days). Deploy nothing: task 04b deploys the functions to the development deployment, task 20 to production.
+7. Fill `.env.backlog` in the editor. The deploy keys contain `|`: wrap them in **single quotes**.
+
+   ```dotenv
+   BACKLOG_CONVEX_PROD_URL=https://<production name>.convex.cloud
+   BACKLOG_CONVEX_PROD_DEPLOY_KEY='prod:<production name>|…'
+   BACKLOG_PROD_STATE_SECRET=<production secret>
+   BACKLOG_CONVEX_DEV_URL=https://<development name>.convex.cloud
+   BACKLOG_CONVEX_DEV_DEPLOY_KEY='dev:<development name>|…'
+   BACKLOG_DEV_STATE_SECRET=<development secret>
+   ```
+
+8. Keep `ASKFOLIO_STATE_URL` and `ASKFOLIO_STATE_SECRET` **empty** in `.env`: local services then keep their state in memory (`docs/10` §7), and agents point a local service at the development deployment explicitly when a task says so. Never set `CONVEX_DEPLOY_KEY` or `CONVEX_DEPLOYMENT` in `.env` or `.env.backlog`: both files are sourced into every verification command (and `.env` into the compose service), and the Convex CLI would then target that deployment from any command. Agents pass the development key to the Convex CLI explicitly, and the production key to `askfolio push` in task 20 only.
+9. Run `node working_docs/backlog/readiness/check.mjs R8` (free: read-only calls).
+10. Tell the agent which region the dashboard shows for both deployments and that the team is on the Free plan: the script cannot read them, and the agent records your confirmation in the task 02 execution notes.
+
+**Where it goes:** the Convex dashboard (project, deployments, environment variables); `.env.backlog` (URLs, deploy keys, secrets).
+
+**Variables:** `BACKLOG_CONVEX_PROD_URL`, `BACKLOG_CONVEX_PROD_DEPLOY_KEY`, `BACKLOG_PROD_STATE_SECRET`, `BACKLOG_CONVEX_DEV_URL`, `BACKLOG_CONVEX_DEV_DEPLOY_KEY`, `BACKLOG_DEV_STATE_SECRET`. How later tasks use them: in task 20, `BACKLOG_CONVEX_PROD_URL` becomes `ASKFOLIO_STATE_URL` in the `[env]` of the deployment's `fly.toml`, `BACKLOG_PROD_STATE_SECRET` becomes the Fly secret `ASKFOLIO_STATE_SECRET`, and `BACKLOG_CONVEX_PROD_DEPLOY_KEY` is passed as `CONVEX_DEPLOY_KEY` to `askfolio push --target fly` only (`docs/07` §1.3, §2.6); both production values also serve `askfolio log export` (`docs/07` §2.8). The development values are passed the same way, explicitly, by the live verification steps of tasks 04b, 10a, 12, 12a and 22 (`docs/10` §6: "To develop against Convex, set both state variables to a development deployment").
+
+**Never commit:** the deploy keys, the state secrets, `packages/state/.env.local` (the Convex CLI may write one; ignored by `.env.*`), any `npx convex export` archive.
+
+**How it is verified** (read-only GET calls to the deployment API, `Authorization: Convex <deploy key>`, https://docs.convex.dev/deployment-platform-api, a Beta API checked 2026-10-21; nothing is deployed or changed):
+
+- `R8/prod-url`, `R8/dev-url`: exactly `https://<name>.convex.cloud` (no path, not `.convex.site`).
+- `R8/prod-deploy-key`, `R8/dev-deploy-key`: a `prod:` (respectively `dev:`) deploy key whose deployment name equals the one in the URL.
+- `R8/prod-deployment`, `R8/dev-deployment`: `GET <url>/api/v1/deployment_info` answers `200` with `kind: "cloud"` and `deploymentType` `prod` (respectively `dev`): the URL answers, the key is accepted with admin access, and the key and URL are of the right deployment.
+- `R8/prod-state-secret`, `R8/dev-state-secret`: the local secret has at least 32 characters, and `GET <url>/api/v1/list_environment_variables` shows `ASKFOLIO_STATE_SECRET` equal to it (compared in memory, never printed), and `ASKFOLIO_LOG_RETENTION_DAYS`, when set, an integer from 1 to 365.
+- `R8/separation`: the two deployments and the two secrets differ.
+- `R8/local-env`: `.env` leaves `ASKFOLIO_STATE_URL` empty (or names the development deployment with its secret), never the production one.
+- Not checkable by the script, confirmed by you (step 10): the region of both deployments (EU West, Ireland) and the Free plan. No read-only endpoint reachable with a deploy key reports the region.
+
 ## Templates
 
 Placeholders only. Every `replace-me` must be replaced (the script reports any left). Values shown without `replace-me` are the required ones: keep them.
@@ -348,7 +408,6 @@ Placeholders only. Every `replace-me` must be replaced (the script reports any l
 # Askfolio local development and eval configuration (task 02, S04). Never commit.
 # One KEY=VALUE per line, LF line endings; single-quote values with spaces, quotes or braces.
 ASKFOLIO_ENV=development
-ASKFOLIO_DATA_DIR=/data
 ASKFOLIO_PORT=8787
 ASKFOLIO_ALLOWED_ORIGINS=http://localhost:5173
 ASKFOLIO_LOG_LEVEL=debug
@@ -372,6 +431,10 @@ ASKFOLIO_TURNSTILE_SECRET=1x0000000000000000000000000000000AA
 # Empty in development: a random secret is generated per process
 ASKFOLIO_SESSION_SECRET=
 
+# R8: empty, so local services keep their state in memory. Never the production deployment.
+ASKFOLIO_STATE_URL=
+ASKFOLIO_STATE_SECRET=
+
 # S04: budget and raised session limit for eval runs
 ASKFOLIO_DAILY_BUDGET_USD=2.00
 ASKFOLIO_RATE_SESSIONS_PER_IP_PER_HOUR=200
@@ -385,14 +448,24 @@ ASKFOLIO_RATE_SESSIONS_PER_IP_PER_HOUR=200
 #BACKLOG_PROD_TURNSTILE_SITE_KEY=replace-me
 #BACKLOG_PROD_TURNSTILE_SECRET=replace-me
 
-# R4: Fly.io
+# R4: Fly.io (no volume, D21)
 BACKLOG_FLY_APP=replace-me
 BACKLOG_FLY_REGION=cdg
+BACKLOG_FLY_REGION_EXPRESSION=cdg,eu
 ASKFOLIO_PUBLIC_URL=https://replace-me.fly.dev
 
 # R5: owner workspace, absolute path outside the repository
 # C:/Users/<you>/askfolio-owner (forward slashes, as printed by pwd -W in Git Bash)
 BACKLOG_OWNER_WORKSPACE=replace-me
+
+# R8: Convex, project in aws-eu-west-1. Deploy keys contain "|": keep the single quotes.
+# Never add CONVEX_DEPLOY_KEY or CONVEX_DEPLOYMENT to this file or to .env.
+BACKLOG_CONVEX_PROD_URL=https://replace-me.convex.cloud
+BACKLOG_CONVEX_PROD_DEPLOY_KEY='replace-me'
+BACKLOG_PROD_STATE_SECRET=replace-me
+BACKLOG_CONVEX_DEV_URL=https://replace-me.convex.cloud
+BACKLOG_CONVEX_DEV_DEPLOY_KEY='replace-me'
+BACKLOG_DEV_STATE_SECRET=replace-me
 
 # R6: production allowed origins, https only, comma-separated, no spaces.
 # Filled in task 19a: leave commented out in task 02.
@@ -414,7 +487,7 @@ The R3 production and R6 lines stay commented out until task 19a ([Part 19a](#pa
 
    Expected: every line `PASS` (only `tools/gitleaks` and `tools/trufflehog` may be `SKIP`), `exit=0`; both file names printed; `clean`; `1`. The run without arguments uses the default groups only: no `R3/prod-*` or `R6/*` line appears, and none is expected before task 19a.
 2. The output masks secrets (at most 4 characters then `…`) and prints no workspace content, so it can be pasted into the task 02 execution notes by the agent.
-3. Tell the agent (or start a new agent session on the Windows host) to resume task 02: it runs the script, records the output and the S37 step used (if any), and marks the task `done`.
+3. Tell the agent (or start a new agent session on the Windows host) to resume task 02, with your confirmation of R8 step 10 (Convex region EU West for both deployments, Free plan): it runs the script, records the output, your confirmation and the S37 step used (if any), and marks the task `done`.
 4. Keep Docker Desktop running and the machine awake while agents work on tasks 20 to 22.
 5. Later, when the agents reach task 19a, its agent stops `blocked` and asks you to complete [Part 19a](#part-19a-production-readiness-task-19a-not-now).
 
@@ -430,14 +503,24 @@ The R3 production and R6 lines stay commented out until task 19a ([Part 19a](#pa
 | `R1 … HTTP 401` / `HTTP 402` | Wrong key / no credits or daily limit reached (wait for 00:00 UTC or raise the limit temporarily). |
 | `R1 … No endpoints found` | Follow R1 step 8 (S37 order). |
 | `R2 … HTTP 403` or `404` | Project lacks Decisions API or model access (R2 steps 4 and 5). |
+| `env/.env … obsolete variable(s) removed by D20` | Delete the `ASKFOLIO_DATA_DIR` line (and any other listed) from `.env`: the snapshot now ships in the image and the service writes nothing to disk. |
+| `env/… CONVEX_DEPLOY_KEY … must not be set here` | Remove the line; put the key in `.env.backlog` as `BACKLOG_CONVEX_PROD_DEPLOY_KEY` or `BACKLOG_CONVEX_DEV_DEPLOY_KEY` (R8). |
 | `R4/whoami … not logged in` | `fly auth login` in Git Bash. |
-| `R4/volume … expected exactly one volume` | `fly volumes list -a <app>`; destroy extra volumes with `fly volumes destroy <id> -a <app>` (you run it yourself; it is irreversible). |
+| `R4/no-volume … the app has N volume(s)` | D21: no volume. `fly volumes list -a <app>`, then destroy each with `fly volumes destroy <id> -a <app>` (you run it yourself; it is irreversible). |
+| `R4/machines … found N machine(s)` | Task 20's first deploy creates the single machine. `fly machine list -a <app>`, then `fly machine destroy <id> --force -a <app>` (you run it yourself). |
+| `R4/region-expression …` | Write `BACKLOG_FLY_REGION_EXPRESSION=cdg,eu` (no spaces). |
+| `R8/…-url … is not a Convex deployment URL` | Copy the `https://<name>.convex.cloud` URL from the deployment's Settings, not the `.convex.site` one. |
+| `R8/…-deploy-key … not a deploy key` or `unquoted value` | Generate the key again in that deployment's Settings and write it between single quotes. |
+| `R8/…-deployment … HTTP 401` or `403` | The key was revoked or belongs to another deployment: generate a new deploy key for that deployment. |
+| `R8/…-deployment … deploymentType is dev` (on prod) | `BACKLOG_CONVEX_PROD_URL` names the development deployment: copy the production one. |
+| `R8/…-state-secret … not set in the Convex deployment` or `differs` | Set or correct `ASKFOLIO_STATE_SECRET` in that deployment's Settings → Environment Variables (R8 step 6). |
+| `R8/…-state-secret … unexpected list_environment_variables response` | Convex changed its Beta API: the agent fixes `check.mjs` (never weakening the check). |
 | `R5/source-N … failed` | Run `git ls-remote <source> HEAD` yourself in Git Bash and fix credentials until it prints a hash without any prompt. |
 | `R5/workspace … Git Bash path (/c/...)` | Write `C:/Users/<you>/askfolio-owner` instead (`pwd -W` prints it). |
 
 ## Part 19a. Production readiness (task 19a, not now)
 
-**Done in task 19a, not now.** Skip this whole part during task 02. When tasks 03 to 19 are done, the agent of task 19a refreshes this part if needed, stops `blocked` and hands it to you; complete it then, right before the Fly deployment of task 20.
+**Done in task 19a, not now.** Skip this whole part during task 02. When tasks 03 to 19 are done, the agent of task 19a refreshes this part if needed, stops `blocked` and hands it to you; complete it then, right before the Fly deployment of task 20. It also re-checks the Fly app (R4) and the Convex deployments (R8) of task 02, which task 20 uses.
 
 Why it is deferred: the production allowed origins (R6) and the production Turnstile widget (R3, production part) depend on the domain of your portfolio website, which may not exist yet. Only task 20 uses them. The local part of R3 (test keys in `.env`) stays in task 02 because local development and `askfolio eval` need it.
 
@@ -491,9 +574,13 @@ Do the steps in this order: R6 first, because the Turnstile widget needs the sam
 
 The hostnames of the widget cannot be checked by the script: make sure they equal the hosts of R6.
 
-### R4 re-check. Fly app and volume still present
+### R4 re-check. Fly app still present, still without volume or machine
 
-Nothing to obtain if nothing changed since task 02. Run `node working_docs/backlog/readiness/check.mjs R4`. If a check fails, fix it with the steps of [R4](#r4-flyio-account-app-and-volume): `fly auth login` when the login expired, recreate the app or the single `askfolio_data` volume in `cdg` if they were deleted, and keep `BACKLOG_FLY_APP` and `ASKFOLIO_PUBLIC_URL` in `.env.backlog` in line with the app. Do not deploy: task 20 does it.
+Nothing to obtain if nothing changed since task 02. Run `node working_docs/backlog/readiness/check.mjs R4`. If a check fails, fix it with the steps of [R4](#r4-flyio-account-and-app-no-volume): `fly auth login` when the login expired, recreate the app if it was deleted, destroy any volume or machine that appeared, and keep `BACKLOG_FLY_APP`, `BACKLOG_FLY_REGION_EXPRESSION` and `ASKFOLIO_PUBLIC_URL` in `.env.backlog` in line with the app. Do not deploy: task 20 does it.
+
+### R8 re-check. Convex deployments, keys and secrets still valid
+
+Nothing to obtain if nothing changed since task 02. Run `node working_docs/backlog/readiness/check.mjs R8`. If a check fails, fix it with the steps of [R8](#r8-convex-state-store): a revoked deploy key is generated again, a changed secret is set again in the deployment's environment variables. Task 20 deploys the functions to production with `BACKLOG_CONVEX_PROD_DEPLOY_KEY`; do not deploy them yourself.
 
 ### `.env.backlog` lines for task 19a
 
@@ -513,10 +600,10 @@ BACKLOG_PROD_ALLOWED_ORIGINS=https://replace-me.example
 1. From the repository root, in Git Bash on the Windows host:
 
    ```bash
-   node working_docs/backlog/readiness/check.mjs tools env R3 R4 prod hygiene; echo "exit=$?"
+   node working_docs/backlog/readiness/check.mjs tools env R3 R4 R8 prod hygiene; echo "exit=$?"
    ```
 
-   Expected: every line `PASS` (only `tools/gitleaks` and `tools/trufflehog` may be `SKIP`), including `R3/prod-site-key`, `R3/siteverify-prod` and `R6/allowed-origins`; `exit=0`. These groups make no paid call.
+   Expected: every line `PASS` (only `tools/gitleaks` and `tools/trufflehog` may be `SKIP`), including `R3/prod-site-key`, `R3/siteverify-prod`, `R6/allowed-origins`, `R4/no-volume`, `R4/machines` and every `R8/*` line; `exit=0`. These groups make no paid call.
 2. Tell the agent to resume task 19a: it runs the checks, records the masked output and marks the task `done`.
 
 ### Troubleshooting (task 19a)

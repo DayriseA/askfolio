@@ -111,7 +111,7 @@ One Node.js process, one container. Four internal parts:
 - **HTTP API.** Sessions, chat, job-offer, health. Listens on `ASKFOLIO_PORT` (default 8787). CORS restricted to an allowlist of exact origins. Streams with Server-Sent Events. Conversations are stored server-side, bounded, keyed by a `conversationId` that belongs to one session and one scope; the client sends only the new message. `GET /v1/health` is public and returns the service version, the loaded snapshot version and `formatVersion`, the budget state (never amounts), the state store state (`ok` or `degraded`) and the Turnstile site key. Contract: `docs/03-api-contract.md`.
 - **Agent runtime.** Builds the prompt for the scope, runs the tool loop with the LLM, collects which files were read. Built on the Vercel AI SDK with an OpenAI-compatible provider. Details: `docs/05-agent-runtime.md`.
 - **Validation layer.** Decides whether an answer must be checked, runs the deterministic pre-check and the judge, drives the rewrite loop, and decides between streaming and buffering. Details: `docs/05-agent-runtime.md` and `docs/06-security-and-abuse.md`.
-- **State store client.** Everything that outlives a request goes through the `StateStore` interface of `@askfolio/state`: daily IP salts, sessions, conversations, rate counters, spend ledger and daily spend, question log. Production uses `ConvexStateStore` (section 3.5); the check-and-increment before an LLM call and the end-of-turn writes are each one atomic Convex mutation. When Convex is unreachable, the service switches to `MemoryStateStore` in degraded mode, under a reduced daily budget, and reports it in `GET /v1/health`. Details: `docs/05-agent-runtime.md` section 8.
+- **State store client.** Everything that outlives a request goes through the `StateStore` interface (defined in `@askfolio/shared`, implemented in `@askfolio/state`): daily IP salts, sessions, conversations, rate counters, spend ledger and daily spend, question log. Production uses `ConvexStateStore` (section 3.5); the check-and-increment before an LLM call and the end-of-turn writes are each one atomic Convex mutation. When Convex is unreachable, the service switches to `MemoryStateStore` in degraded mode, under a reduced daily budget, and reports it in `GET /v1/health`. Details: `docs/05-agent-runtime.md` section 8.
 
 The service keeps nothing on local disk. It loads the snapshot once at startup from the read-only directory `ASKFOLIO_SNAPSHOT_DIR` (default `/snapshot`) baked into the owner image; a new snapshot means a new image and a restart (section 5.3).
 
@@ -123,11 +123,11 @@ The build never runs on the host. The host never sees a git token, and the servi
 
 ### 3.4 Shared (`packages/shared`)
 
-Types, Zod schemas and constants used by the others: scope grammar, manifest schemas, API request and response schemas, SSE event schemas, config schema, limits defaults. Any contract that two packages share is defined here once. What `@askfolio/state` imports from it also runs inside Convex, so that part stays free of Node built-ins.
+Types, Zod schemas and constants used by the others: scope grammar, manifest schemas, API request and response schemas, SSE event schemas, config schema, limits defaults, and the `StateStore` interface with the Zod schemas of the records it exchanges (a contract between `service` and `state`, D22). Any contract that two packages share is defined here once. What `@askfolio/state` imports from it also runs inside Convex, so that part stays free of Node built-ins.
 
 ### 3.5 State (`packages/state`)
 
-The `StateStore` interface, its two implementations (`ConvexStateStore`, `MemoryStateStore`), a conformance test suite run against both, and the Convex backend in `packages/state/convex/`: schema, functions, scheduled retention (`crons.ts`) and the committed `_generated` code. Every Convex function callable from outside checks the shared secret `ASKFOLIO_STATE_SECRET` or is internal; none is callable anonymously. Code under `convex/` runs inside Convex and reads Convex environment variables, never the service configuration. Details: `docs/05-agent-runtime.md` section 8 and `docs/06-security-and-abuse.md` section 7.1.
+The two implementations of the `StateStore` interface of `@askfolio/shared` (`ConvexStateStore`, `MemoryStateStore`), a conformance test suite run against both, and the Convex backend in `packages/state/convex/`: schema, functions, scheduled retention (`crons.ts`) and the committed `_generated` code. Every Convex function callable from outside checks the shared secret `ASKFOLIO_STATE_SECRET` or is internal; none is callable anonymously. Code under `convex/` runs inside Convex and reads Convex environment variables, never the service configuration. Details: `docs/05-agent-runtime.md` section 8 and `docs/06-security-and-abuse.md` section 7.1.
 
 ### 3.6 External dependencies
 
@@ -155,7 +155,7 @@ askfolio/
       prompts/                   card generation prompts, versioned, public
       eval/cases.yaml            built-in evaluation and attack cases
     widget/                      @askfolio/widget   <askfolio-chat>
-    state/                       @askfolio/state    StateStore interface, implementations, Convex backend
+    state/                       @askfolio/state    StateStore implementations, conformance suite, Convex backend
       convex/                    Convex schema, functions, crons.ts, committed _generated/
   examples/
     portfolio-demo/              static page that embeds the widget, used in dev

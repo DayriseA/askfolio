@@ -40,3 +40,4 @@ This record amends D17 (where the question log is stored and how it is read), D7
 ### Follow-ups
 
 - `docs/05-agent-runtime.md` section 8 defines the interface, tables, functions and retention; `docs/06-security-and-abuse.md` the function security; `docs/07-maintainer-cli.md` the deploy order and `log export`; `docs/10-configuration-reference.md` the variables.
+- Clarified during the backlog revision (task 02b, supervisor arbitration of S52, 2026-10-21): the `StateStore` interface and the Zod schemas of the records it exchanges are a contract between `service` and `state`, so they live in `@askfolio/shared` (types inferred), and `@askfolio/state` holds the two implementations, the conformance suite and the Convex backend; the caller passes `now` to every operation that depends on time. `docs/02-architecture.md` sections 3.2, 3.4, 3.5 and 4 and `docs/05-agent-runtime.md` section 8.2 say so.

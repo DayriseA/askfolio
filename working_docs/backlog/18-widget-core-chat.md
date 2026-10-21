@@ -15,7 +15,7 @@
 ## Scope
 ### In
 - Element registration guarded by `customElements.get`; attributes `service-url` (missing → render nothing, one console error), `scope` (invalid → `all` with a warning), `lang` (`fr` if `document.documentElement.lang` starts with `fr`, else `en`), `contact-url`, `privacy-url`, `no-launcher`, `hide-when-unavailable`; observed attribute changes as §2.
-- Lifecycle §5: health with 5 s timeout on connect (nothing visible until resolved), mapping to `unavailable` / `budget-exhausted` / `idle`; re-check on `open()` when older than 5 minutes or not ok; disconnect aborts and cleans up.
+- Lifecycle §5: health with 5 s timeout on connect (nothing visible until resolved), mapping to `unavailable` / `budget-exhausted` / `idle`, the `state` field ignored (degraded mode changes nothing the widget shows); re-check on `open()` when older than 5 minutes or not ok; disconnect aborts and cleans up.
 - States §7 with `askfolio:statechange`; `waiting` labels (`status.reading` with path for `read_file`, `status.searching`, `status.writing`, `status.waking` after 1 s without response on the health request or the first request), `streaming` with transient status line, `verifying`, `limited` (back to `idle` after `Retry-After`), `budget-exhausted`, `error` with Retry (puts the last message back), `409 conversation_limit` notice with New conversation.
 - API §3: `open({ scope?, draft?, view? })` (scope change starts a new conversation with the `conversation.scopeChanged` divider; draft truncated to the message limit, caret at end, never sent automatically), `close()`, read-only `state`. The `view: "job-offer"` option opens a placeholder until task 19.
 - Events §4 with exact `detail` shapes; no message text ever in a payload.
@@ -36,7 +36,7 @@
 ## Acceptance criteria
 1. Replaying each transcript of `docs/03` §8.4 through the mocked `fetch` produces the expected final DOM text, `askfolio:message` events with `validation`, and state sequence (`waiting` → `streaming` → `idle` for streamed; `waiting` → `verifying` → `idle` for buffered).
 2. A stream cut before `done` ends in state `error` with `message.interrupted` and makes no second request.
-3. Health failure, `snapshot: null`, and `budget: "exhausted"` yield `unavailable`, `unavailable`, `budget-exhausted`; with `hide-when-unavailable` nothing is rendered.
+3. Health failure, `snapshot: null`, and `budget: "exhausted"` yield `unavailable`, `unavailable`, `budget-exhausted`; `state: "degraded"` with a loaded snapshot and `budget: "ok"` yields `idle`; with `hide-when-unavailable` nothing is rendered.
 4. `open({ draft })` fills the input and sends nothing (no `fetch` call to `/v1/chat`) until Send or Enter.
 5. Sanitiser: raw `<script>`, `<img onerror>`, `javascript:` links, `![x](http://a/b.png)` and `style` attributes never produce elements or attributes in the shadow root; `h1` becomes `h3`.
 6. No event `detail` contains the message or answer text (asserted for every dispatched event in the transcript tests).

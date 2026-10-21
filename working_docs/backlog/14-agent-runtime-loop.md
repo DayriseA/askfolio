@@ -6,11 +6,11 @@
 ## Goal
 The service can run one agent turn independently of HTTP: it assembles the byte-stable prompt (segment 1 `system.md`, segment 2 scope block, then the conversation), calls the model through one explicit `@ai-sdk/openai-compatible` provider instance with provider options, resilient fetch, cost extraction and timeouts, runs the bounded tool loop with forced answers, and emits a typed stream of runtime events (text deltas, tool calls, step and usage records, final text) that tasks 15-17 consume. Tested with `MockLanguageModelV4` only.
 ## Governing documents
-- `docs/05-agent-runtime.md` §1 (prompt assembly, `system.md` text, scope block, byte stability, cache control), §2 (provider, options, usage and cost, retries and timeouts, tests), §4 (tool loop), §8 (history replay cap), §9.1 (per-call cost)
+- `docs/05-agent-runtime.md` §1 (prompt assembly, `system.md` text, scope block, byte stability, cache control), §2 (provider, options, usage and cost, retries and timeouts, tests), §4 (tool loop), §8 (intro: the state store's `fetch` wraps `resilientFetch`), §8.1 (history replay cap), §9.1 (per-call cost)
 - `docs/02-architecture.md` §8 (prompt layout, language)
 - `docs/decisions/D02-…`, `D10-typescript-and-vercel-ai-sdk.md`, `D16-languages.md`
 - `AGENTS.md` (never a bare model string, AI SDK 7 names), rules 10 and 14
-- `00-spec-feedback.md` S22 (truncation suffix and empty answer in streamed mode), S28 (AI SDK 7 names), S35 (gap detector)
+- `00-spec-feedback.md` S22 (truncation suffix and empty answer in streamed mode), S28 (AI SDK 7 names), S35 (superseded by D22; the gap detector stays for the HTTP agent)
 ## Scope
 ### In
 - `packages/service/prompts/system.md`: front matter `version: system-v1`, body = the markdown block of `docs/05` §1.1 verbatim. Loader: strip front matter, normalise to `\n`, trim the trailing newline; version string exposed for the question log.
@@ -18,7 +18,7 @@ The service can run one agent turn independently of HTTP: it assembles the byte-
 - `instructions = segment1 + "\n\n" + segment2`; `allowSystemInMessages` left at default.
 - Provider: `createOpenAICompatible({ name: "askfolio", baseURL, apiKey, includeUsage: true, fetch: resilientFetch, metadataExtractor: openRouterCostExtractor })`, `llm(ASKFOLIO_LLM_MODEL)`.
 - Provider options per call: `ASKFOLIO_LLM_PROVIDER_OPTIONS` or the host default, `cache_control: { type: "ephemeral" }` when `ASKFOLIO_LLM_CACHE_CONTROL=auto`, the model starts with `anthropic/` and the integrator did not set it, `session_id` = first 32 hex of SHA-256 of the conversation id when the base URL host is `openrouter.ai`.
-- `resilientFetch`: dedicated undici `Agent` (`keepAliveTimeout: 10_000`); one immediate retry on a fresh connection for `ECONNRESET`, `EPIPE`, `UND_ERR_SOCKET`, `UND_ERR_CLOSED`, connect `ETIMEDOUT` before any response byte; wall-clock gap detector (5 s interval, > 30 s gap) recreating the agent and emitting a `resumed` event (reused for S35 jobs).
+- `resilientFetch`: dedicated undici `Agent` (`keepAliveTimeout: 10_000`); one immediate retry on a fresh connection for `ECONNRESET`, `EPIPE`, `UND_ERR_SOCKET`, `UND_ERR_CLOSED`, connect `ETIMEDOUT` before any response byte; wall-clock gap detector (5 s interval, > 30 s gap) recreating the agent and emitting a `resumed` event (a suspended machine resumes with dead sockets). The service's `ConvexStateStore` caller (task 12) now receives `resilientFetch` as its `fetch`, still bounded by `ASKFOLIO_STATE_TIMEOUT_MS` (`docs/05` §8).
 - `openRouterCostExtractor`: `usage.cost` from the final body or last stream chunk → `providerMetadata.askfolio.costUsd`; per-call record: input, cache read, cache write, output tokens (`usage.inputTokenDetails.cacheReadTokens` / `cacheWriteTokens`), `costUsd`, `costSource` (`provider` or `configured` via task 12 helper).
 - Tool loop, as in `docs/05` §4:
   - `streamText({ model, instructions, messages, tools, toolChoice: "auto", stopWhen: isStepCount(ASKFOLIO_MAX_TOOL_STEPS), maxOutputTokens: ASKFOLIO_MAX_OUTPUT_TOKENS, toolCallConcurrency: 1, prepareStep, maxRetries: ASKFOLIO_LLM_MAX_RETRIES, timeout, abortSignal, providerOptions })`;
@@ -27,7 +27,7 @@ The service can run one agent turn independently of HTTP: it assembles the byte-
   - `finishReason: "length"` → deliver with a trailing ` …`;
   - empty final text → the fixed EN/FR sentence of §4, language from the stopword heuristic of §5.6, `finish = 'error'`;
   - no retry once text deltas were emitted; a failing step before any delta is retried as `docs/05` §2.4 allows.
-- History: stored turns replayed exactly; keep the most recent whole turns fitting `ASKFOLIO_CONVERSATION_CONTEXT_CHARS`.
+- History: the turns returned by admission (`AdmittedTurn`, task 04a) replayed exactly; keep the most recent whole turns fitting `ASKFOLIO_CONVERSATION_CONTEXT_CHARS`.
 - Runtime event stream (`AsyncIterable`): `text-delta`, `tool-call` (tool, virtual path), `tool-touch` (from `onTouch`), `step-finish` (usage record), `finish` (final text, finish reason, steps, tool calls). No HTTP or SSE knowledge.
 - 402 from the provider → sets the budget provider-402 flag (task 12).
 ### Out (explicitly deferred to which task)

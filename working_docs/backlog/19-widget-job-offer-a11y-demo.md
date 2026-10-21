@@ -53,7 +53,7 @@ kill $(cat /tmp/demo.pid)
 pnpm lint && pnpm typecheck && pnpm test
 ```
 ## Notes for the implementer
-- The demo page and the compose `demo` service both use port 5173 (`docs/08` §15, `docs/10` §5): never run both at once (S17).
+- The demo page and the compose `demo` service both use port 5173 (`docs/08` §15, `docs/10` §6): never run both at once (S17).
 - Report strings come from the service in the offer's language; only headings follow `lang`.
 - Keep the job-offer view lazy (created on first use) to protect the size budget.
 - Do not add analytics or any third-party script to the demo page besides Turnstile, loaded by the widget.

@@ -2,18 +2,19 @@
 // Readiness check of backlog tasks 02 (working_docs/backlog/02-readiness-and-autonomy.md) and
 // 19a (working_docs/backlog/19a-production-readiness.md).
 //
-// Verifies that every external resource R1-R7 of working_docs/backlog/README.md is present and
+// Verifies that every external resource R1-R8 of working_docs/backlog/README.md is present and
 // works, with minimal live calls (fractions of a cent). Zero dependencies, Node 26, global fetch.
 // Reads `.env` and `.env.backlog` at the repository root itself (resolved from this file, not
 // from the current directory). Prints one PASS/FAIL/SKIP line per check, never a secret value
 // (at most its first 4 characters, then "…"), and exits 1 when any check fails.
 //
 // Usage: node working_docs/backlog/readiness/check.mjs [group ...]
-// Default groups (task 02): tools, env, R1, R2, R3, R4, R5, hygiene. No argument runs exactly
+// Default groups (task 02): tools, env, R1, R2, R3, R4, R5, R8, hygiene. No argument runs exactly
 // these; R3 is then the local part only (test keys in .env, Siteverify with the test secret).
 // Opt-in group (task 19a): prod, the production checks R3/prod-site-key, R3/siteverify-prod and
-// R6/allowed-origins. It runs only when named, for example `check.mjs R4 prod`.
-// Live paid calls happen only in R1 (LLM endpoint) and R2 (Decisions API).
+// R6/allowed-origins. It runs only when named, for example `check.mjs R4 R8 prod`.
+// Live paid calls happen only in R1 (LLM endpoint) and R2 (Decisions API). R4 runs read-only
+// flyctl commands; R8 makes read-only GET calls to the Convex deployment API (free, never deploys).
 
 import { spawnSync } from "node:child_process";
 import { accessSync, constants, readFileSync, realpathSync, statSync } from "node:fs";
@@ -53,12 +54,29 @@ const JOB_OFFER_MAX_CHARS = 30_000;
 const PDF_MAX_BYTES = 5 * 1024 * 1024;
 const PDF_MAX_PAGES = 20;
 
-const FLY_VOLUME_NAME = "askfolio_data"; // deploy/fly.toml.example [[mounts]] source
+// D18 and D21: primary_region of fly.toml, and the prioritized region expression of the machine
+// placement runbook (docs/07 section 3.10, docs/10 section 4), default `cdg,eu`.
 const FLY_REGION = "cdg";
+const FLY_REGION_EXPRESSION_DEFAULT = "cdg,eu";
+const FLY_REGION_ALIASES = new Set(["apac", "eu", "na", "sa", "us"]);
+
+// D22, docs/05 section 8.3, docs/10 section 4. Read-only Convex deployment API
+// (https://docs.convex.dev/deployment-platform-api, Beta, checked 2026-10-21): GET
+// <deployment URL>/api/v1/deployment_info and /api/v1/list_environment_variables with the header
+// `Authorization: Convex <deploy key>`. Neither deploys nor changes anything.
+const CONVEX_TIMEOUT_MS = 10_000;
+const STATE_SECRET_MIN_CHARS = 32; // docs/10 sections 2.7 and 4
+const LOG_RETENTION_RANGE = [1, 365]; // docs/10 section 4, ASKFOLIO_LOG_RETENTION_DAYS
+// Variables that no longer exist (D20) and that the service would report as unknown.
+const OBSOLETE_VARIABLES = [
+  "ASKFOLIO_DATA_DIR",
+  "ASKFOLIO_SNAPSHOT_KEEP_VERSIONS",
+  "ASKFOLIO_SNAPSHOT_POLL_MS",
+];
 
 // Run without arguments (task 02). The production resources (R3 production part and R6) are
 // provided in task 19a, so their checks live in the opt-in group `prod`, run only when named.
-const DEFAULT_GROUPS = ["tools", "env", "R1", "R2", "R3", "R4", "R5", "hygiene"];
+const DEFAULT_GROUPS = ["tools", "env", "R1", "R2", "R3", "R4", "R5", "R8", "hygiene"];
 const OPT_IN_GROUPS = ["prod"];
 const GROUPS = [...DEFAULT_GROUPS, ...OPT_IN_GROUPS];
 
@@ -226,6 +244,31 @@ async function postJson(url, { headers = {}, body, timeoutMs, form = false }) {
         "content-type": form ? "application/x-www-form-urlencoded" : "application/json",
       },
       body: form ? new URLSearchParams(body).toString() : JSON.stringify(body),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    const text = await response.text();
+    let json = null;
+    try {
+      json = JSON.parse(text);
+    } catch {
+      json = null;
+    }
+    return { ok: true, status: response.status, json, text };
+  } catch (error) {
+    const reason =
+      error?.name === "TimeoutError" || error?.name === "AbortError"
+        ? `timeout after ${timeoutMs / 1000} s`
+        : `network error: ${networkCause(error)}`;
+    return { ok: false, reason };
+  }
+}
+
+async function getJson(url, { headers = {}, timeoutMs }) {
+  try {
+    const response = await fetch(url, {
+      method: "GET",
+      headers,
+      redirect: "error",
       signal: AbortSignal.timeout(timeoutMs),
     });
     const text = await response.text();
@@ -471,11 +514,25 @@ function checkEnvFiles() {
       continue;
     }
     const problems = [...file.problems];
+    const keys = [...file.vars.keys()];
     if (fileName === ".env") {
-      const stray = [...file.vars.keys()].filter((key) => key.startsWith("BACKLOG_"));
+      const stray = keys.filter((key) => key.startsWith("BACKLOG_"));
       if (stray.length > 0)
         problems.push(`BACKLOG_* variables belong in .env.backlog: ${stray.join(", ")}`);
     }
+    // Both files are sourced with `set -a`, and .env is also the env_file of docker compose: a
+    // CONVEX_* variable there would point every Convex CLI run, or the service container, at a
+    // deployment. R8 keys live in .env.backlog under BACKLOG_CONVEX_* and are passed explicitly.
+    const convex = keys.filter((key) => key.startsWith("CONVEX_"));
+    if (convex.length > 0)
+      problems.push(
+        `${convex.join(", ")} must not be set here; R8 keys go in .env.backlog as BACKLOG_CONVEX_* (checklist R8)`,
+      );
+    const obsolete = keys.filter((key) => OBSOLETE_VARIABLES.includes(key));
+    if (obsolete.length > 0)
+      problems.push(
+        `obsolete variable(s) removed by D20, delete the line(s): ${obsolete.join(", ")}`,
+      );
     if (problems.length > 0) fail(name, `${file.vars.size} variables; ${problems.join("; ")}`);
     else pass(name, `${file.vars.size} variables, parses cleanly (LF, bash-safe)`);
   }
@@ -783,19 +840,36 @@ async function checkTurnstileProduction() {
   }
 }
 
+/**
+ * Group `R4`: Fly.io account, app, no volume (D21), no machine before task 20, region settings.
+ * Read-only flyctl commands only; nothing is created, changed or deployed.
+ */
 function checkFly() {
   const fly = flyCommand();
   const app = get(".env.backlog", "BACKLOG_FLY_APP");
   const region = get(".env.backlog", "BACKLOG_FLY_REGION");
 
-  if (region === FLY_REGION) pass("R4/region", `BACKLOG_FLY_REGION=${FLY_REGION}`);
+  if (region === FLY_REGION) pass("R4/region", `BACKLOG_FLY_REGION=${FLY_REGION} (primary_region)`);
   else
     fail(
       "R4/region",
       region === null
         ? missing(".env.backlog", "BACKLOG_FLY_REGION")
-        : `BACKLOG_FLY_REGION is ${region}; must be ${FLY_REGION} (D18)`,
+        : `BACKLOG_FLY_REGION is ${region}; must be ${FLY_REGION} (primary_region, D18 and D21)`,
     );
+
+  const expression = get(".env.backlog", "BACKLOG_FLY_REGION_EXPRESSION");
+  if (expression === null) {
+    fail("R4/region-expression", missing(".env.backlog", "BACKLOG_FLY_REGION_EXPRESSION"));
+  } else {
+    const problem = regionExpressionProblem(expression);
+    if (problem) fail("R4/region-expression", `BACKLOG_FLY_REGION_EXPRESSION ${problem}`);
+    else
+      pass(
+        "R4/region-expression",
+        `BACKLOG_FLY_REGION_EXPRESSION=${expression}${expression === FLY_REGION_EXPRESSION_DEFAULT ? " (default, D21)" : ""}`,
+      );
+  }
 
   const publicUrl = get(".env.backlog", "ASKFOLIO_PUBLIC_URL");
   if (publicUrl === null) fail("R4/public-url", missing(".env.backlog", "ASKFOLIO_PUBLIC_URL"));
@@ -811,10 +885,10 @@ function checkFly() {
       );
   }
 
+  const appChecks = ["R4/app-status", "R4/no-volume", "R4/machines"];
   if (!fly) {
     fail("R4/whoami", 'neither "fly" nor "flyctl" found on PATH');
-    fail("R4/app-status", "flyctl missing");
-    fail("R4/volume", "flyctl missing");
+    for (const name of appChecks) fail(name, "flyctl missing");
     return;
   }
 
@@ -831,13 +905,13 @@ function checkFly() {
   }
 
   if (!app) {
-    fail("R4/app-status", missing(".env.backlog", "BACKLOG_FLY_APP"));
-    fail("R4/volume", missing(".env.backlog", "BACKLOG_FLY_APP"));
+    for (const name of appChecks) fail(name, missing(".env.backlog", "BACKLOG_FLY_APP"));
     return;
   }
   if (!/^[a-z0-9][a-z0-9-]*$/.test(app)) {
     fail("R4/app-status", "BACKLOG_FLY_APP must use lowercase letters, digits and hyphens");
-    fail("R4/volume", "invalid BACKLOG_FLY_APP");
+    fail("R4/no-volume", "invalid BACKLOG_FLY_APP");
+    fail("R4/machines", "invalid BACKLOG_FLY_APP");
     return;
   }
 
@@ -845,45 +919,294 @@ function checkFly() {
   if (status.ok) pass("R4/app-status", `fly status -a ${app} succeeded`);
   else fail("R4/app-status", `fly status -a ${app}: ${status.reason}`);
 
-  const volumes = run(fly, ["volumes", "list", "-a", app, "--json"]);
-  if (!volumes.ok) {
-    fail("R4/volume", `fly volumes list -a ${app} --json: ${volumes.reason}`);
-    return;
-  }
-  let list;
-  try {
-    list = JSON.parse(volumes.stdout);
-  } catch {
-    fail("R4/volume", "fly volumes list --json did not print JSON");
-    return;
-  }
-  if (!Array.isArray(list)) {
-    fail("R4/volume", "fly volumes list --json did not print an array");
-    return;
-  }
-  const live = list.filter(
-    (volume) => !/destroy/i.test(String(volume.state ?? volume.State ?? "")),
-  );
-  const describe = (volume) =>
-    `${volume.name ?? volume.Name ?? "?"} in ${volume.region ?? volume.Region ?? "?"}, ${volume.size_gb ?? volume.SizeGb ?? "?"} GB`;
-  if (live.length !== 1) {
-    fail(
-      "R4/volume",
-      `expected exactly one volume, found ${live.length}${live.length ? `: ${live.map(describe).join("; ")}` : ""}`,
+  // D21: no volume. A volume would be billed and never mounted (fly.toml has no [[mounts]]);
+  // FAIL rather than warn, because the specification requires none and removing it is one
+  // command the owner runs (checklist R4, troubleshooting).
+  const volumes = flyJsonList(fly, ["volumes", "list", "-a", app, "--json"]);
+  if (volumes.error) fail("R4/no-volume", `fly volumes list -a ${app} --json: ${volumes.error}`);
+  else {
+    const live = volumes.list.filter(
+      (volume) => !/destroy/i.test(String(volume?.state ?? volume?.State ?? "")),
     );
-    return;
+    const describe = (volume) =>
+      `${volume?.id ?? volume?.ID ?? "?"} (${volume?.name ?? volume?.Name ?? "?"} in ${volume?.region ?? volume?.Region ?? "?"}, ${volume?.size_gb ?? volume?.SizeGb ?? "?"} GB)`;
+    if (live.length === 0) pass("R4/no-volume", "the app has no volume (D21: stateless machine)");
+    else
+      fail(
+        "R4/no-volume",
+        `the app has ${live.length} volume(s): ${live.map(describe).join("; ")}; D21 requires none (billed and unused): destroy with fly volumes destroy <id> -a ${app}`,
+      );
   }
-  const volume = live[0];
-  const name = volume.name ?? volume.Name;
-  const volumeRegion = volume.region ?? volume.Region;
-  const size = Number(volume.size_gb ?? volume.SizeGb);
+
+  // docs/07 section 3.1 step 9: the single machine is created by the first `fly deploy` of
+  // task 20 (a machine made with `fly machine create`/`run` would not be managed by deploy).
+  const machines = flyJsonList(fly, ["machine", "list", "-a", app, "--json"]);
+  if (machines.error) fail("R4/machines", `fly machine list -a ${app} --json: ${machines.error}`);
+  else {
+    const live = machines.list.filter(
+      (machine) => !/destroy/i.test(String(machine?.state ?? machine?.State ?? "")),
+    );
+    if (live.length === 0)
+      pass("R4/machines", "no machine yet (task 20 creates it with the first deploy)");
+    else
+      fail(
+        "R4/machines",
+        `found ${live.length} machine(s) (${live.map((m) => `${m?.id ?? "?"} in ${m?.region ?? "?"}`).join("; ")}); before task 20 the app has none: destroy them with fly machine destroy <id> --force -a ${app} (docs/07 section 3.1)`,
+      );
+  }
+}
+
+/** Runs a flyctl command printing a JSON array (flyctl prints `null` or nothing when empty). */
+function flyJsonList(fly, args) {
+  const result = run(fly, args);
+  if (!result.ok) return { error: result.reason };
+  const text = result.stdout.trim();
+  if (text === "" || text === "null") return { list: [] };
+  try {
+    const parsed = JSON.parse(text);
+    if (Array.isArray(parsed)) return { list: parsed };
+    return { error: "did not print a JSON array" };
+  } catch {
+    return { error: "did not print JSON" };
+  }
+}
+
+/**
+ * docs/07 section 3.10: a prioritized list of Fly region codes or aliases (`cdg,eu` by default)
+ * passed to `fly machine clone --region`; the first entry is the primary region.
+ */
+function regionExpressionProblem(value) {
+  const entries = value.split(",");
+  if (entries.some((entry) => entry === ""))
+    return "must be comma-separated without spaces or empty entries";
+  const invalid = entries.filter(
+    (entry) => !/^[a-z]{3}$/.test(entry) && !FLY_REGION_ALIASES.has(entry),
+  );
+  if (invalid.length > 0)
+    return `has invalid entries (${invalid.join(", ")}): use 3-letter region codes or the aliases ${[...FLY_REGION_ALIASES].join(", ")}`;
+  if (entries[0] !== FLY_REGION)
+    return `must start with the primary region ${FLY_REGION} (default ${FLY_REGION_EXPRESSION_DEFAULT})`;
+  if (new Set(entries).size !== entries.length) return "lists an entry twice";
+  return null;
+}
+
+/** Returns `{ name }` for a Convex deployment URL `https://<name>[.<label>…].convex.cloud`. */
+function convexUrl(value) {
+  let url;
+  try {
+    url = new URL(value);
+  } catch {
+    return { problem: "is not a URL" };
+  }
+  if (url.protocol !== "https:") return { problem: "is not https" };
+  if (url.origin !== value)
+    return {
+      problem: "must be exactly https://<deployment>.convex.cloud (no path, no trailing slash)",
+    };
+  const match = /^([a-z0-9]+(?:-[a-z0-9]+)*)(?:\.[a-z0-9-]+)*\.convex\.cloud$/.exec(url.hostname);
+  if (!match)
+    return {
+      problem:
+        "is not a Convex deployment URL https://<deployment>.convex.cloud (the .convex.site URL is for HTTP actions, which Askfolio does not use)",
+    };
+  return { name: match[1] };
+}
+
+/**
+ * Group `R8`: Convex (D22). For the production and the development deployment: the URL answers,
+ * the deploy key is valid for that deployment and of the right type, and the Convex environment
+ * variable ASKFOLIO_STATE_SECRET equals the local value. Read-only GET calls only.
+ */
+async function checkConvex() {
+  const prod = await checkConvexDeployment("prod");
+  const dev = await checkConvexDeployment("dev");
+
+  if (prod.url && dev.url) {
+    const problems = [];
+    if (prod.name === dev.name) problems.push("the two URLs name the same deployment");
+    if (prod.secret && dev.secret && prod.secret === dev.secret)
+      problems.push("BACKLOG_PROD_STATE_SECRET and BACKLOG_DEV_STATE_SECRET are equal");
+    if (problems.length > 0) fail("R8/separation", `${problems.join("; ")}; they must differ`);
+    else pass("R8/separation", "production and development deployments and secrets are distinct");
+  } else {
+    fail("R8/separation", "needs both deployment URLs (see R8/prod-url and R8/dev-url)");
+  }
+
+  // Local runs (.env) keep their state in memory, or use the development deployment; never the
+  // production one (verification commands start local services with .env).
+  const localUrl = get(".env", "ASKFOLIO_STATE_URL");
+  if (!env[".env"]?.exists) fail("R8/local-env", missing(".env", "ASKFOLIO_STATE_URL"));
+  else if (localUrl === null)
+    pass(
+      "R8/local-env",
+      ".env leaves ASKFOLIO_STATE_URL empty: local services keep state in memory",
+    );
+  else if (prod.url && localUrl === prod.url)
+    fail("R8/local-env", ".env ASKFOLIO_STATE_URL is the PRODUCTION deployment; leave it empty");
+  else if (dev.url && localUrl === dev.url) {
+    const localSecret = get(".env", "ASKFOLIO_STATE_SECRET");
+    if (localSecret !== null && localSecret === dev.secret)
+      pass("R8/local-env", ".env uses the development deployment with BACKLOG_DEV_STATE_SECRET");
+    else
+      fail(
+        "R8/local-env",
+        ".env ASKFOLIO_STATE_URL is the development deployment but ASKFOLIO_STATE_SECRET differs from BACKLOG_DEV_STATE_SECRET",
+      );
+  } else
+    fail(
+      "R8/local-env",
+      ".env ASKFOLIO_STATE_URL is neither empty nor BACKLOG_CONVEX_DEV_URL; leave it empty",
+    );
+}
+
+async function checkConvexDeployment(kind) {
+  const KIND = kind.toUpperCase();
+  const urlVar = `BACKLOG_CONVEX_${KIND}_URL`;
+  const keyVar = `BACKLOG_CONVEX_${KIND}_DEPLOY_KEY`;
+  const secretVar = `BACKLOG_${KIND}_STATE_SECRET`;
+  const result = { url: null, name: null, secret: null };
+
+  const url = get(".env.backlog", urlVar);
+  let name = null;
+  if (url === null) fail(`R8/${kind}-url`, missing(".env.backlog", urlVar));
+  else {
+    const parsed = convexUrl(url);
+    if (parsed.problem) fail(`R8/${kind}-url`, `${urlVar} ${parsed.problem}`);
+    else {
+      name = parsed.name;
+      result.url = url;
+      result.name = name;
+      pass(`R8/${kind}-url`, `${urlVar}=${url}`);
+    }
+  }
+
+  const key = get(".env.backlog", keyVar);
+  let keyOk = false;
+  if (key === null) fail(`R8/${kind}-deploy-key`, missing(".env.backlog", keyVar));
+  else {
+    // https://docs.convex.dev/cli/deploy-key-types: prod:<deployment>|<token>, dev:<deployment>|<token>.
+    const match = /^(prod|dev|preview|project):([^|]+)\|.+$/.exec(key);
+    if (!match)
+      fail(
+        `R8/${kind}-deploy-key`,
+        `${keyVar} is not a deploy key of the form ${kind}:<deployment>|<token> (single-quote it in .env.backlog)`,
+      );
+    else if (match[1] !== kind)
+      fail(
+        `R8/${kind}-deploy-key`,
+        `${keyVar} is a ${match[1]} key; generate a ${kind === "prod" ? "production" : "development"} deploy key`,
+      );
+    else if (name !== null && match[2] !== name)
+      fail(
+        `R8/${kind}-deploy-key`,
+        `${keyVar} is for deployment ${match[2]}, not ${name} (${urlVar})`,
+      );
+    else {
+      keyOk = true;
+      pass(`R8/${kind}-deploy-key`, `${kind} deploy key for ${match[2]} (${mask(key)})`);
+    }
+  }
+
+  const headers = key ? { authorization: `Convex ${key}` } : {};
+  const convexError = (response) => {
+    if (response.status === 401 || response.status === 403)
+      return `HTTP ${response.status}: deploy key rejected by the deployment`;
+    if (response.status === 404)
+      return "HTTP 404: no deployment API at this URL (wrong deployment URL?)";
+    return `HTTP ${response.status}: ${oneLine(response.json?.message ?? response.json?.code ?? response.text ?? "") || "(empty body)"}`;
+  };
+
+  if (!result.url || !keyOk) {
+    fail(`R8/${kind}-deployment`, `needs a valid ${urlVar} and ${keyVar}`);
+  } else {
+    const info = await getJson(`${result.url}/api/v1/deployment_info`, {
+      headers,
+      timeoutMs: CONVEX_TIMEOUT_MS,
+    });
+    if (!info.ok) fail(`R8/${kind}-deployment`, `${result.url}: ${info.reason}`);
+    else if (info.status !== 200) fail(`R8/${kind}-deployment`, convexError(info));
+    else if (info.json?.kind !== "cloud")
+      fail(
+        `R8/${kind}-deployment`,
+        `expected a cloud deployment, got kind ${String(info.json?.kind)}`,
+      );
+    else if (info.json?.deploymentType !== kind)
+      fail(
+        `R8/${kind}-deployment`,
+        `deploymentType is ${String(info.json?.deploymentType)}; ${urlVar} must be the ${kind} deployment`,
+      );
+    else
+      pass(
+        `R8/${kind}-deployment`,
+        `answers, key accepted, cloud ${kind} deployment${info.json.projectSlug ? ` of project ${info.json.projectSlug}` : ""} (region: confirm in the dashboard)`,
+      );
+  }
+
+  const secret = get(".env.backlog", secretVar);
+  if (secret === null) {
+    fail(`R8/${kind}-state-secret`, missing(".env.backlog", secretVar));
+    return result;
+  }
+  if (secret.length < STATE_SECRET_MIN_CHARS) {
+    fail(
+      `R8/${kind}-state-secret`,
+      `${secretVar} has ${secret.length} characters; at least ${STATE_SECRET_MIN_CHARS} (docs/10 section 2.7)`,
+    );
+    return result;
+  }
+  result.secret = secret;
+  if (!result.url || !keyOk) {
+    fail(`R8/${kind}-state-secret`, `needs a valid ${urlVar} and ${keyVar} to compare with Convex`);
+    return result;
+  }
+  const vars = await getJson(`${result.url}/api/v1/list_environment_variables`, {
+    headers,
+    timeoutMs: CONVEX_TIMEOUT_MS,
+  });
+  if (!vars.ok) {
+    fail(`R8/${kind}-state-secret`, `${result.url}: ${vars.reason}`);
+    return result;
+  }
+  if (vars.status !== 200) {
+    fail(`R8/${kind}-state-secret`, convexError(vars));
+    return result;
+  }
+  const map = vars.json?.environmentVariables;
+  if (map === null || typeof map !== "object" || Array.isArray(map)) {
+    fail(
+      `R8/${kind}-state-secret`,
+      "unexpected list_environment_variables response (no environmentVariables object); fix this script against the Convex deployment API, never weaken the check",
+    );
+    return result;
+  }
+  for (const value of Object.values(map)) {
+    if (typeof value === "string" && value.length > 0) secrets.add(value);
+  }
   const problems = [];
-  if (name !== FLY_VOLUME_NAME)
-    problems.push(`name must be ${FLY_VOLUME_NAME} (deploy/fly.toml.example mount)`);
-  if (volumeRegion !== FLY_REGION) problems.push(`region must be ${FLY_REGION}`);
-  if (!(size >= 1 && size <= 3)) problems.push("size must be 1 to 3 GB");
-  if (problems.length > 0) fail("R4/volume", `${describe(volume)}: ${problems.join("; ")}`);
-  else pass("R4/volume", describe(volume));
+  const remote = map.ASKFOLIO_STATE_SECRET;
+  if (typeof remote !== "string" || remote === "")
+    problems.push("ASKFOLIO_STATE_SECRET is not set in the Convex deployment");
+  else if (remote !== secret)
+    problems.push(`ASKFOLIO_STATE_SECRET in Convex differs from ${secretVar}`);
+  const retention = map.ASKFOLIO_LOG_RETENTION_DAYS;
+  if (retention !== undefined) {
+    const days = Number(retention);
+    if (
+      !/^\d+$/.test(String(retention)) ||
+      days < LOG_RETENTION_RANGE[0] ||
+      days > LOG_RETENTION_RANGE[1]
+    )
+      problems.push(
+        `ASKFOLIO_LOG_RETENTION_DAYS in Convex must be an integer ${LOG_RETENTION_RANGE.join("-")} (docs/10 section 4)`,
+      );
+  }
+  if (problems.length > 0) fail(`R8/${kind}-state-secret`, problems.join("; "));
+  else
+    pass(
+      `R8/${kind}-state-secret`,
+      `Convex ASKFOLIO_STATE_SECRET equals ${secretVar} (${secret.length} characters)${retention === undefined ? "" : `, ASKFOLIO_LOG_RETENTION_DAYS=${retention}`}`,
+    );
+  return result;
 }
 
 // Minimal reader of the `source:` and `tier:` keys of askfolio.yaml: block mappings
@@ -1172,7 +1495,14 @@ function checkOrigins() {
 }
 
 function checkHygiene() {
-  for (const fileName of [".env", ".env.backlog"]) {
+  // The two files, the local snapshot target of push (docs/10 section 6; a sample path inside
+  // it, which need not exist) and the file the Convex CLI may write in packages/state.
+  for (const fileName of [
+    ".env",
+    ".env.backlog",
+    "snapshot/manifest.json",
+    "packages/state/.env.local",
+  ]) {
     const result = run("git", ["check-ignore", "-q", "--", fileName]);
     if (result.ok) pass(`hygiene/ignored ${fileName}`, "git check-ignore: ignored");
     else if (result.code === 1) fail(`hygiene/ignored ${fileName}`, "NOT ignored by .gitignore");
@@ -1193,11 +1523,18 @@ function checkHygiene() {
     if (leaked.length > 0) fail("hygiene/git-status", `git status lists ${leaked.join(", ")}`);
     else pass("hygiene/git-status", "git status --porcelain lists neither .env nor .env.backlog");
   }
-  const tracked = run("git", ["ls-files", "--", ".env", ".env.backlog", "deploy/fly.toml"]);
+  const neverTracked = [
+    ".env",
+    ".env.backlog",
+    "deploy/fly.toml",
+    "snapshot",
+    "packages/state/.env.local",
+  ];
+  const tracked = run("git", ["ls-files", "--", ...neverTracked]);
   if (!tracked.ok) fail("hygiene/not-tracked", tracked.reason);
   else if (tracked.stdout.trim())
     fail("hygiene/not-tracked", `tracked by git: ${oneLine(tracked.stdout)}`);
-  else pass("hygiene/not-tracked", ".env, .env.backlog and deploy/fly.toml are not tracked");
+  else pass("hygiene/not-tracked", `${neverTracked.join(", ")} are not tracked`);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1220,7 +1557,9 @@ async function main() {
   for (const fileName of Object.keys(env)) env[fileName] = loadEnvFile(fileName);
   for (const file of Object.values(env)) {
     for (const [key, value] of file.vars) {
-      if (isSecretName(key) && value.length > 0) secrets.add(value);
+      // A "replace-me" placeholder is not a secret; masking it would garble the messages that
+      // name the placeholder.
+      if (isSecretName(key) && value.length > 0 && !/^replace-me$/i.test(value)) secrets.add(value);
     }
   }
 
@@ -1238,6 +1577,7 @@ async function main() {
     ["R3", checkTurnstile],
     ["R4", checkFly],
     ["R5", checkWorkspace],
+    ["R8", checkConvex],
     ["prod", checkProduction],
     ["hygiene", checkHygiene],
   ];

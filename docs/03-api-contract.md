@@ -50,7 +50,7 @@ Errors detected before a stream opens are plain HTTP responses with `ErrorBody`.
 
 ### 2.1 Order of checks
 
-Every POST is checked in this order, and the first failure is returned: origin → `Content-Type` → body size (rejected while reading, before parsing) → bearer token (format, MAC, expiry) → body schema → scope → concurrency (in process) → admission in the state store: session not revoked, conversation lookup and turn limit, quotas (session, IP), daily budget → (job-offer only) PDF extraction → stream opens. A request rejected at any step consumes no quota and no budget.
+Every POST is checked in this order, and the first failure is returned: origin → `Content-Type` → body size (rejected while reading, before parsing) → bearer token (format, MAC, expiry) → body schema → scope → concurrency (in process) → admission in the state store: session not revoked, conversation lookup and turn limit, quotas (session, IP), daily budget → (job-offer only) PDF extraction → stream opens. A request rejected before admission consumes no quota and no budget. Once admitted, it has consumed its quota: a later failure, such as a `422 document_unreadable` from PDF extraction, does not give it back, while it spends no budget since no model was called. Admission comes before extraction so that a request that would be refused never makes the service parse a PDF.
 
 **Decision (this document):** the admission steps run as one atomic state store mutation (`docs/05-agent-runtime.md` section 8.2), which checks them in the order above and increments the counters only when all pass. The session record is therefore checked after the body and the scope; a revoked session still yields `401 unauthorized`.
 
