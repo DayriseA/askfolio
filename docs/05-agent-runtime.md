@@ -475,7 +475,7 @@ Conversations follow the model of `03-api-contract.md` section 5: the service is
 
 ### 8.2 Operations
 
-The interface and the Zod schemas of the records it exchanges (inputs, `BudgetState`, `CounterValue`, `Admission`, spend and question-log rows) are a contract between `service` and `state`, so they live in `@askfolio/shared`, types inferred; `@askfolio/state` holds the two implementations and the Convex functions, which validate the same shapes with `v` validators (D19). The caller supplies the time: every operation that depends on it receives `now` (UTC epoch milliseconds, from the service's clock), and the `day` arguments of `dailySalt` and `budgetState` derive from the same clock, so both implementations and the tests share one clock. Convex functions use the passed `now` for windows, expiries and the ledger day, and the server time only in the retention cron (section 8.4).
+The interface and the Zod schemas of the records it exchanges (inputs, `BudgetState`, `CounterValue`, `Admission`, spend and question-log rows) are a contract between `service` and `state`, so they live in `@askfolio/shared`, types inferred; `@askfolio/state` holds the two implementations and the Convex functions, which validate the same shapes with `v` validators (D19). The caller supplies the time: every operation that depends on it receives `now` (UTC epoch milliseconds, from the service's clock), and the `day` arguments of `dailySalt` and `budgetState` derive from the same clock, so both implementations and the tests share one clock. Convex functions use the passed `now` for windows, expiries and the ledger day, and the server time only in the retention cron (section 8.4). The `BudgetState` an operation returns is that of the UTC day of its `now` (of `day` for `budgetState`).
 
 ```ts
 interface StateStore {
@@ -483,8 +483,8 @@ interface StateStore {
   createSession(input: CreateSessionInput): Promise<Admission<null>>;
   admitTurn(input: AdmitTurnInput): Promise<Admission<AdmittedTurn>>;   // AdmittedTurn carries the history
   finishTurn(input: FinishTurnInput): Promise<{ budget: BudgetState; questionLogId: string | null }>;
-  recordSpend(rows: SpendRow[]): Promise<BudgetState>;
-  replayDegraded(input: { spend: SpendRow[]; counters: CounterValue[]; revokedSessions: string[] }): Promise<BudgetState>;
+  recordSpend(input: { now: number; rows: SpendRow[] }): Promise<BudgetState>;
+  replayDegraded(input: { now: number; spend: SpendRow[]; counters: CounterValue[]; revokedSessions: string[] }): Promise<BudgetState>;
   recordObservation(input: { questionLogId: string; verdict: "observed_pass" | "observed_flag"; probability: number }): Promise<void>;
   budgetState(day: string): Promise<BudgetState>;
   ping(): Promise<void>;

@@ -51,13 +51,19 @@ export type CreateSessionResponse = z.infer<typeof CreateSessionResponseSchema>;
 
 // §4.2 Session token: "af1." base64url(JSON payload) "." base64url(HMAC-SHA256)
 
+/** `sid` of the token: 16 random bytes, base64url without padding; key of the session record. */
+export const SessionIdSchema = z.string().regex(/^[A-Za-z0-9_-]{22}$/, {
+  message: "must be 16 bytes in base64url",
+});
+export type SessionId = z.infer<typeof SessionIdSchema>;
+
 export const SESSION_TOKEN_PREFIX = "af1.";
 export const SESSION_TOKEN_VERSION = 1;
 
 export const SessionTokenPayloadSchema = z
   .strictObject({
     v: z.literal(SESSION_TOKEN_VERSION),
-    sid: z.string().regex(/^[A-Za-z0-9_-]{22}$/, { message: "must be 16 bytes in base64url" }),
+    sid: SessionIdSchema,
     iat: z.number().int().nonnegative(),
     exp: z.number().int().nonnegative(),
   })
@@ -90,8 +96,9 @@ export type JobOfferTextRequest = z.infer<typeof JobOfferTextRequestSchema>;
 
 // §9 GET /v1/health
 
-export const BudgetStateSchema = z.enum(["ok", "exhausted"]);
-export type BudgetState = z.infer<typeof BudgetStateSchema>;
+/** Health `budget`: state only, never amounts (the state store's `BudgetState` has the amounts). */
+export const HealthBudgetSchema = z.enum(["ok", "exhausted"]);
+export type HealthBudget = z.infer<typeof HealthBudgetSchema>;
 
 export const StateStoreStateSchema = z.enum(["ok", "degraded"]);
 export type StateStoreState = z.infer<typeof StateStoreStateSchema>;
@@ -104,7 +111,7 @@ export const HealthResponseSchema = z.object({
       formatVersion: z.number().int().positive(),
     })
     .nullable(),
-  budget: BudgetStateSchema,
+  budget: HealthBudgetSchema,
   state: StateStoreStateSchema,
   turnstileSiteKey: z.string().min(1),
 });

@@ -124,6 +124,8 @@ export const SESSION_RETENTION_AFTER_EXPIRY_MS = 24 * HOUR_MS;
 export const RATE_COUNTER_RETENTION_MS = 2 * DAY_MS;
 /** Spend ledger and daily spend rows older than this many days are deleted. */
 export const SPEND_LEDGER_RETENTION_DAYS = 400;
+/** Interval of the retention run: the hourly Convex cron, and MemoryStateStore's timer. */
+export const RETENTION_INTERVAL_MS = HOUR_MS;
 /** Documents deleted per retention mutation before it reschedules itself. */
 export const RETENTION_BATCH_SIZE = 500;
 /** Rows returned per `question_log.exportPage` call. */

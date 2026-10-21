@@ -11,8 +11,11 @@ const ZERO_WIDTH = /\u200B|\u200C|\u200D|\u2060|\uFEFF/g;
 const SPACE_RUN = /[ \u00A0\u1680\u2000-\u200A\u202F\u205F\u3000]{2,}/g;
 const NEWLINE_RUN = /\n{3,}/g;
 
-/** Same result as `String.prototype.toWellFormed()` (ES2024): lone surrogates become U+FFFD. */
-function toWellFormed(text: string): string {
+/**
+ * Same result as `String.prototype.toWellFormed()` (ES2024, not in this package's `lib`): lone
+ * surrogates become U+FFFD. Every string sent to the state store goes through it (docs/05 §8).
+ */
+export function toWellFormed(text: string): string {
   return text.replace(LONE_SURROGATE, "\uFFFD");
 }
 

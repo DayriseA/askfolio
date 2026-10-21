@@ -1,5 +1,5 @@
 # 05 — State contract and package: `StateStore` interface, memory store, conformance suite
-**Status:** todo
+**Status:** done
 **Depends on:** 04
 **Human required:** no
 **Size:** L
@@ -62,3 +62,26 @@ pnpm install --frozen-lockfile && pnpm lint                                     
 - The dev container image is rebuilt automatically by the wrapper when `deploy/dev/Dockerfile` changes (the image tag hashes the Dockerfile); a fresh volume needs one `pnpm install`.
 - If the session runs out, split retention (`runRetention`, its timer and its conformance scenarios) into a follow-up task file inserted right after this one in the README sequence table, keeping criteria 1-5 in this task.
 ## Execution notes
+
+### What was done
+- `packages/state` (`@askfolio/state` 0.1.0, MIT, ESM, root export with the `askfolio-source` condition, plus `./package.json` for S55), strict `tsconfig.json`/`tsconfig.build.json`, `vitest.config.ts` with `test/setup.ts` (stubs `fetch` to throw: no test reaches the network). Runtime dependency: `@askfolio/shared` only.
+- Plumbing: `scripts/check-deps.mjs` (`state` → `shared`; `service` and `cli` may use `state`; `widget` may not; header updated), `deploy/dev/compose.yml` (`node_modules_state` volume) and `deploy/dev/Dockerfile` (mount point), `pnpm-lock.yaml`.
+- `packages/shared/src/state-store.ts` (root entry, `zod` only): the `StateStore` interface and the schemas, types inferred: `BudgetState`, `CounterValue` (key pattern, window-aligned starts), `Admission<T>` (`admissionSchema`, `TurnAdmissionSchema`, `SessionAdmissionSchema`; `retryAfterSeconds` exactly for `rate_limited`/`budget_exhausted`), `AdmittedTurn` (history in `seq` order), `CreateSessionInput`, `AdmitTurnInput` (`kind`, token session, `conversationId` null for a first turn and a job offer), `FinishTurnInput` (consistency refinements), `SpendRow`, `QuestionLogRow` (fields of §8.1 in order, checked against the document), `RecordSpendInput`, `ReplayInput`, `ObservationInput`, `StateLimits` (service configuration key names), branded `IpHash`, `UtcDay`, `utcDayOf`. Also in shared: `SessionIdSchema` extracted in `api.ts`, `toWellFormed` exported from `text.ts`, `RETENTION_INTERVAL_MS` in `limits.ts`; the health enum `BudgetStateSchema` is renamed `HealthBudgetSchema` (no user yet) so `BudgetState` names the store's type as in `docs/05`.
+- `src/errors.ts`: `StateUnavailableError` (`transport`, `timeout`, `refused`, `unauthorized`) and `StateFunctionError` (`invalid_argument`, `handler_error`), each with the operation and the underlying error's class name only.
+- `src/rules/` (pure, `@askfolio/shared` and relative imports only): windows and `Retry-After`, counter keys, budget, admission decisions (`decideSessionCreation`, `decideTurnAdmission`, which the Convex mutations of task 06 can feed with pre-read documents), end of turn and replay, retention cut-offs, `wellFormed`, document types (`records.ts`).
+- `src/memory.ts`: `MemoryStateStore`, every operation in one synchronous section; `seed` option and `exportForReplay()` (task 16); `runRetention(now)` returning the deletions per table, `startRetention()`/`stopRetention()` (hourly, `unref`); `inspect()` for the conformance harness.
+- `test/conformance/`: `describeStateStoreConformance(name, makeStore)` over a harness (`store`, `runRetention(now)`, `tables()`) with a fake clock; 62 scenarios covering every item of the Scope list. `test/memory.test.ts` runs it on `MemoryStateStore` plus seed, export, timer, error and atomicity tests; `test/rules.test.ts` unit-tests the rules and greps the boundaries (criterion 7). `packages/shared/test/state-store.test.ts`.
+- `docs/05` §8.2: `recordSpend` and `replayDegraded` take `now`; the returned `BudgetState` is that of the day of `now`.
+
+### Decisions and feedback items
+- S52 answer, S27 default (named constants), S48 default (purge of every `session:<id>:*` key with its session), S23 default (revocation when the count reaches the limit) applied.
+- S60 added (default applied): `now` on `recordSpend`/`replayDegraded`; the kill switch stays tripped for the day and only `admitTurn` sets `exhausted_at`; `Retry-After` rules; expired sessions refused by the store; placeholder session records for revocations and counters of unknown sessions; strict retention thresholds, orphan conversations deleted; whole history returned; strict inputs and function errors.
+
+### Verification
+- `pnpm install --frozen-lockfile` in the container: exit 0. `pnpm --filter @askfolio/state test`: 2 files, 96 tests passed; `check-deps`: passed. The `node:` grep: `clean`.
+- Baseline in the container: lint (biome 95 files, dependency check passed), typecheck, test (shared 270, state 96, service, cli, widget 1 each), build: all pass. Host: `pnpm install --frozen-lockfile && pnpm lint` passed.
+- Criterion 2 by hand: a throwaway `import "@askfolio/service"` in `packages/state/src` and `import "@askfolio/state"` in `packages/widget/src` each made `check-deps` exit 1 (removed).
+- Mutation spot checks of the rules (`>=` to `>` on quotas, `<` to `<=` on retention, no sticky kill switch, no S48 purge, no scope check, `min` instead of `max` for `Retry-After`, no off-topic revocation at the limit, no well-forming, no `max` on replay) each fail the conformance suite.
+
+### Follow-ups
+- Task 06: the Convex functions reuse `src/rules/` and the placeholder record of S60; the conformance harness needs `runRetention(now)` (fake system time around the internal retention mutation) and `tables()` (`t.run` reading every table, `_id` only on `question_log`).

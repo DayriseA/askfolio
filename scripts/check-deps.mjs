@@ -1,8 +1,9 @@
 #!/usr/bin/env node
-// Dependency-direction check (AGENTS.md, "Repository layout"): `service`, `cli` and `widget`
-// may depend on `shared`; `shared` depends on none of them; `service` and `cli` never import
-// each other; `widget` imports nothing from `service` or `cli`. Internal dependencies must use
-// the `workspace:` protocol. Run by `pnpm lint`; exits 1 on the first violation set.
+// Dependency-direction check (AGENTS.md, "Repository layout"): `service`, `cli`, `widget` and
+// `state` may depend on `shared`; `shared` depends on none of them; `service` and `cli` may
+// depend on `state`, which depends on nothing but `shared`; `service` and `cli` never import
+// each other; `widget` imports nothing from `service`, `cli` or `state`. Internal dependencies
+// must use the `workspace:` protocol. Run by `pnpm lint`; exits 1 on the first violation set.
 
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
@@ -14,9 +15,10 @@ const packagesDir = join(root, "packages");
 /** Allowed internal dependencies per package. */
 const ALLOWED = {
   "@askfolio/shared": [],
-  "@askfolio/service": ["@askfolio/shared"],
-  "@askfolio/cli": ["@askfolio/shared"],
+  "@askfolio/service": ["@askfolio/shared", "@askfolio/state"],
+  "@askfolio/cli": ["@askfolio/shared", "@askfolio/state"],
   "@askfolio/widget": ["@askfolio/shared"],
+  "@askfolio/state": ["@askfolio/shared"],
 };
 
 const DEPENDENCY_FIELDS = [

@@ -31,6 +31,7 @@ RUN mkdir -p \
     /workspace/packages/service/node_modules \
     /workspace/packages/cli/node_modules \
     /workspace/packages/widget/node_modules \
+    /workspace/packages/state/node_modules \
     /workspace/examples/portfolio-demo/node_modules \
   && chown -R node:node /workspace
 

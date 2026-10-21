@@ -14,6 +14,7 @@ export * from "./limits.js";
 export * from "./scope.js";
 export * from "./snapshot.js";
 export * from "./sse.js";
+export * from "./state-store.js";
 export * from "./text.js";
 export * from "./tier.js";
 export * from "./versions.js";
