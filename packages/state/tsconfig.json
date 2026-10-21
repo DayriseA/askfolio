@@ -1,0 +1,10 @@
+{
+  // Typecheck project: sources, tests and config files. `src/rules/` must also run inside Convex
+  // (task 06): it imports nothing but `@askfolio/shared` and itself, checked by test/rules.test.ts.
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "types": ["node"]
+  },
+  "include": ["src", "test", "*.ts"]
+}

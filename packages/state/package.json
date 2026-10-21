@@ -1,0 +1,26 @@
+{
+  "name": "@askfolio/state",
+  "version": "0.1.0",
+  "description": "StateStore implementations, their conformance suite and the Convex backend of Askfolio.",
+  "license": "MIT",
+  "type": "module",
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": {
+      "askfolio-source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "build": "tsc -p tsconfig.build.json"
+  },
+  "dependencies": {
+    "@askfolio/shared": "workspace:*"
+  }
+}

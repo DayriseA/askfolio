@@ -55,7 +55,7 @@ Task 02 provides every resource except the production ones: the R3 production pa
 | 02a | [Development container](02a-dev-container.md) | 01 | no | S | done |
 | 03 | [Shared contracts and configuration schema](03-shared-contracts-and-config.md) | 02, 02a | no | L | done |
 | 04 | [Shared snapshot schemas and validator](04-shared-snapshot-schemas-and-validator.md) | 03 | no | M | done |
-| 05 | [State contract and package: `StateStore` interface, memory store, conformance suite](05-state-package-memory-store.md) | 04 | no | L | todo |
+| 05 | [State contract and package: `StateStore` interface, memory store, conformance suite](05-state-package-memory-store.md) | 04 | no | L | done |
 | 06 | [Convex backend and `ConvexStateStore`](06-convex-backend.md) | 05 | no | L | todo |
 | 07 | [CLI foundation, init and project commands](07-cli-foundation-and-project-commands.md) | 04 | no | L | todo |
 | 08 | [CLI files stage: fetch and filter pipeline](08-cli-files-stage.md) | 07 | no | L | todo |

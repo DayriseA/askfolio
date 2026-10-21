@@ -34,6 +34,7 @@ services:
       - node_modules_service:/workspace/packages/service/node_modules
       - node_modules_cli:/workspace/packages/cli/node_modules
       - node_modules_widget:/workspace/packages/widget/node_modules
+      - node_modules_state:/workspace/packages/state/node_modules
       - node_modules_portfolio_demo:/workspace/examples/portfolio-demo/node_modules
     # Published only with `node scripts/container.mjs --ports ...` (service, demo dev server).
     ports:
@@ -46,4 +47,5 @@ volumes:
   node_modules_service:
   node_modules_cli:
   node_modules_widget:
+  node_modules_state:
   node_modules_portfolio_demo:
