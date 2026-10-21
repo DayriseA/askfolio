@@ -1,6 +1,6 @@
 # 10 — Configuration reference
 
-Askfolio is configured with environment variables only (`02-architecture.md` section 12). The schema lives once in `packages/shared` (`configSchema`, Zod) and is read by the service at startup and by the CLI per command. This document lists every `ASKFOLIO_*` variable; the "Owner" column names the document that specifies the behaviour. A document that introduces a new variable must add it here.
+Askfolio is configured with environment variables only (`02-architecture.md` section 12). The schema lives once in `packages/shared` (`configSchema`, Zod) and is read by the service at startup and by the CLI per command; the variables set in the Convex deployment have their own schema (section 4). This document lists every `ASKFOLIO_*` variable; the "Owner" column names the document that specifies the behaviour. A document that introduces a new variable must add it here.
 
 Conventions: durations in milliseconds unless the name says otherwise; sizes in bytes; money in USD; booleans are `true` or `false`; lists are comma-separated without spaces. "Prod" in the Required column means required when `ASKFOLIO_ENV=production`.
 
@@ -8,8 +8,7 @@ Conventions: durations in milliseconds unless the name says otherwise; sizes in 
 
 | Name | Type | Default | Required | Description | Owner |
 |---|---|---|---|---|---|
-| `ASKFOLIO_ENV` | `production` \| `development` | `production` | no | Selects validation strictness (section 6) and development conveniences (Turnstile test keys, `localhost` hostname). **Decision (this document).** | 10 |
-| `ASKFOLIO_DATA_DIR` | path | `/data` | no | Root of the snapshot store (`snapshots/`) and database (`db/`). Local development bind-mounts `./data` there. | 02, 04 |
+| `ASKFOLIO_ENV` | `production` \| `development` | `production` | no | Selects validation strictness (section 7) and development conveniences (Turnstile test keys, `localhost` hostname). **Decision (this document).** | 10 |
 | `ASKFOLIO_LOG_LEVEL` | `fatal`\|`error`\|`warn`\|`info`\|`debug` | `info` | no | Log verbosity. No level ever logs message text, secrets or raw IPs. | 06 |
 | `ASKFOLIO_LLM_BASE_URL` | URL | `https://openrouter.ai/api/v1` | no | OpenAI-compatible endpoint for the agent (service) and card generation (CLI). | 05 |
 | `ASKFOLIO_LLM_API_KEY` | secret | — | yes | Key for that endpoint. Use a dedicated key with a daily limit. | 05, 06 |
@@ -49,7 +48,7 @@ Conventions: durations in milliseconds unless the name says otherwise; sizes in 
 
 | Name | Type | Default | Required | Description | Owner |
 |---|---|---|---|---|---|
-| `ASKFOLIO_JUDGE_API_KEY` | secret | — | when the snapshot has a `private` project | OpenAI key for the Decisions API. Optional while the snapshot has only `public` and `summary-only` projects. Without it, a snapshot containing a `private` project is refused: at startup the service exits with an error; at hot swap the previous version keeps serving and the error is logged (`02-architecture.md` section 5.3). | 05, 06 |
+| `ASKFOLIO_JUDGE_API_KEY` | secret | — | when the snapshot has a `private` project | OpenAI key for the Decisions API. Optional while the snapshot has only `public` and `summary-only` projects. Without it, a snapshot containing a `private` project is refused: at startup the service exits with an error (`02-architecture.md` section 5.3). | 05, 06 |
 | `ASKFOLIO_JUDGE_BASE_URL` | URL | `https://api.openai.com/v1` | no | Decisions API base; change for regional processing. | 05 |
 | `ASKFOLIO_JUDGE_MODEL` | string | `gpt-6-luna` | no | Decision model (the only one offered in the beta). | 05 |
 | `ASKFOLIO_JUDGE_THRESHOLD` | decimal 0–1 | `0.4` | no | Reject when the predicate probability is at or above it. | 05 |
@@ -106,40 +105,53 @@ Conventions: durations in milliseconds unless the name says otherwise; sizes in 
 | `ASKFOLIO_PDF_MAX_MEMORY_MB` | int 32–512 | `128` | no | Worker heap limit. | 06, 09 |
 | `ASKFOLIO_PDF_CONCURRENCY` | int ≥ 1 | `1` | no | Extraction workers running at once; extra requests wait in a FIFO queue. | 09 |
 
-### 2.7 State, logs, snapshots
+### 2.7 State store and snapshot
 
 | Name | Type | Default | Required | Description | Owner |
 |---|---|---|---|---|---|
-| `ASKFOLIO_LOG_RETENTION_DAYS` | int 1–365 | `30` | no | Question log retention. | 05, 06 |
-| `ASKFOLIO_BACKUP_KEEP_DAYS` | int 1–60 | `7` | no | Daily SQLite backups kept on the volume. | 05 |
-| `ASKFOLIO_SNAPSHOT_POLL_MS` | int ≥ 1000 | `5000` | no | Poll interval of the `current` pointer, in addition to file watching. | 05 |
+| `ASKFOLIO_SNAPSHOT_DIR` | path | `/snapshot` | no | Read-only directory holding the snapshot, loaded once at startup: baked into the owner image in production, bind-mounted read-only in local development. **Decision (this document).** | 02, 04, 05 |
+| `ASKFOLIO_STATE_URL` | URL | dev: empty | Prod | Convex deployment URL (`https://<deployment>.convex.cloud`). Empty, allowed only in development: the service keeps its state in memory for its whole life, which is not degraded mode. Also read by `askfolio log export`. | 05, 07 |
+| `ASKFOLIO_STATE_SECRET` | secret, ≥ 32 chars | — | when `ASKFOLIO_STATE_URL` is set | Shared secret sent with every state store call; must equal the Convex environment variable of the same name (section 4). Also read by `askfolio log export`. | 05, 06 |
+| `ASKFOLIO_STATE_TIMEOUT_MS` | int 200–30000 | `3000` | no | Deadline of one state store call; past it the service switches to degraded mode. **Decision (this document).** | 05 |
+| `ASKFOLIO_STATE_RETRY_MS` | int ≥ 1000 | `30000` | no | Interval of the background probe that brings a degraded service back to Convex. **Decision (this document).** | 05 |
+| `ASKFOLIO_STATE_DEGRADED_BUDGET_FRACTION` | decimal 0–1 | `0.25` | no | Share of `ASKFOLIO_DAILY_BUDGET_USD` allowed per UTC day in degraded mode, never more than what remained of the day's budget when the state store was last seen; `0` stops agent work while degraded. **Decision (this document).** | 05, 06 |
 
 ## 3. CLI (`packages/cli`)
 
-The CLI also reads the variables of section 1 (`ASKFOLIO_LLM_*` for card generation, `ASKFOLIO_DATA_DIR` for the host-side commands `snapshot apply`, `snapshot list`, `snapshot rollback` and `log export`).
+The CLI also reads the variables of section 1 (`ASKFOLIO_LLM_*` for card generation) and, for `log export` only, `ASKFOLIO_STATE_URL` and `ASKFOLIO_STATE_SECRET` (section 2.7). It has no host-side command.
 
 | Name | Type | Default | Required | Description | Owner |
 |---|---|---|---|---|---|
 | `ASKFOLIO_CARD_MODEL` | string | value of `ASKFOLIO_LLM_MODEL` | no | Model used by `build` for card generation (same endpoint and key as `ASKFOLIO_LLM_*`). Part of each card's rebuild key. CLI only. | 04, 07 |
-| `ASKFOLIO_PUBLIC_URL` | URL | — | no | Base URL of the deployed service. When set, `push` checks `GET /v1/health` after apply. | 07 |
-| `ASKFOLIO_SNAPSHOT_KEEP_VERSIONS` | int 2–20 | `2` | no | Versions kept by `snapshot apply`; a version that stopped being current less than 10 minutes ago is never pruned. | 04, 07 |
+| `ASKFOLIO_PUBLIC_URL` | URL | — | no | Base URL of the deployed service. When set, `push --target fly` checks `GET /v1/health` after the deploy. | 07 |
 
 `07-maintainer-cli.md` may add CLI-only variables (for example a workspace path); they must be registered here.
 
-## 4. Notes on budget-related defaults
+## 4. Convex deployment environment (`packages/state/convex`)
+
+Code running inside Convex never sees the service's environment. It reads only these Convex environment variables, set with `npx convex env set <name>` on the owner's machine, through one module (`convex/lib/env.ts`) that validates them with `convexEnvSchema` of `@askfolio/shared` (a subset of the same Zod rules and defaults). **Decision (this document).**
+
+| Name | Type | Default | Required | Description | Owner |
+|---|---|---|---|---|---|
+| `ASKFOLIO_STATE_SECRET` | secret, ≥ 32 chars | — | yes | Same value as the service's. Every public function rejects calls whose `secret` argument differs; without it, every call is rejected. | 05, 06 |
+| `ASKFOLIO_LOG_RETENTION_DAYS` | int 1–365 | `30` | no | Question log retention, applied by the hourly retention cron. | 05, 06 |
+
+Owner-side settings that are not Askfolio variables and are never read by the service: `CONVEX_DEPLOY_KEY` (owner's machine only, read by the Convex CLI that `askfolio push --target fly` runs), and the Fly region expression of the machine-placement runbook, default `cdg,eu`, passed to `fly machine clone --region` (`07-maintainer-cli.md` section 3.10).
+
+## 5. Notes on budget-related defaults
 
 - `ASKFOLIO_DAILY_BUDGET_USD=2.00`: research 05 measured 0.007 to 0.022 USD per ten-turn conversation for the default model, so 2 USD covers roughly 100 to 250 conversations a day, an order of magnitude above expected traffic (about 300 a month), while capping a worst month at about 60 USD. Set the OpenRouter key's daily limit to about 3 USD as the backstop (`06-security-and-abuse.md` section 4.1).
 - The `ASKFOLIO_LLM_PRICE_*` defaults are deliberately pessimistic (several times the default model's prices). They only apply when the provider reports no cost; OpenRouter reports it. With another endpoint, set real prices or accept that the budget trips early.
 - Quotas are generous for humans (D7): no recruiter sends 60 messages an hour; a script is stopped by per-IP limits and, at worst, by the budget.
 - The judge costs about 0.0003 USD per check (0.10 USD per million input tokens, no output charge); at most three checks per private-tier turn.
+- `ASKFOLIO_STATE_DEGRADED_BUDGET_FRACTION=0.25`: while the state store is unreachable, a day costs at most 0.50 USD with the default budget, plus the turns in flight; the key limit stays the hard backstop.
 
-## 5. Examples
+## 6. Examples
 
 `.env.example` (development, used by `deploy/docker-compose.yml`):
 
 ```dotenv
 ASKFOLIO_ENV=development
-ASKFOLIO_DATA_DIR=/data
 ASKFOLIO_PORT=8787
 ASKFOLIO_ALLOWED_ORIGINS=http://localhost:5173
 ASKFOLIO_LLM_BASE_URL=https://openrouter.ai/api/v1
@@ -149,9 +161,13 @@ ASKFOLIO_JUDGE_API_KEY=
 ASKFOLIO_TURNSTILE_SITE_KEY=1x00000000000000000000AA
 ASKFOLIO_TURNSTILE_SECRET=1x0000000000000000000000000000000AA
 ASKFOLIO_SESSION_SECRET=
+ASKFOLIO_STATE_URL=
+ASKFOLIO_STATE_SECRET=
 ASKFOLIO_DAILY_BUDGET_USD=0.50
 ASKFOLIO_LOG_LEVEL=debug
 ```
+
+With `ASKFOLIO_STATE_URL` empty, the development service keeps its state in memory. To develop against Convex, set both state variables to a development deployment of `packages/state`.
 
 `deploy/docker-compose.yml` (excerpt):
 
@@ -161,7 +177,7 @@ services:
     build: { context: .., dockerfile: deploy/Dockerfile }
     env_file: ../.env
     ports: ["8787:8787"]
-    volumes: ["../data:/data"]
+    volumes: ["../snapshot:/snapshot:ro"]
     read_only: true
     tmpfs: ["/tmp:size=64m,noexec,nosuid"]
     cap_drop: [ALL]
@@ -174,36 +190,40 @@ services:
     ports: ["5173:80"]
 ```
 
-Fly production. Secrets go through `fly secrets`; non-secret values go in the `[env]` section of `fly.toml`:
+`../snapshot` is the directory written by `askfolio push --target local:<askfolio checkout>/snapshot`; restart the `askfolio` service after each push.
+
+Fly production. Secrets go through `fly secrets`; non-secret values go in the `[env]` section of `fly.toml`, which has no `[[mounts]]` section (D21):
 
 ```sh
 fly secrets set \
   ASKFOLIO_LLM_API_KEY=sk-or-v1-... \
   ASKFOLIO_JUDGE_API_KEY=sk-proj-... \
   ASKFOLIO_TURNSTILE_SECRET=0x4AAAAAAA... \
-  ASKFOLIO_SESSION_SECRET="$(openssl rand -base64 48)"
+  ASKFOLIO_SESSION_SECRET="$(openssl rand -base64 48)" \
+  ASKFOLIO_STATE_SECRET=<same value as in Convex>
 ```
 
 ```toml
 [env]
   ASKFOLIO_ENV = "production"
-  ASKFOLIO_DATA_DIR = "/data"
   ASKFOLIO_PORT = "8787"
+  ASKFOLIO_STATE_URL = "https://example-deployment-123.convex.cloud"
   ASKFOLIO_ALLOWED_ORIGINS = "https://example.dev,https://www.example.dev"
   ASKFOLIO_TURNSTILE_SITE_KEY = "0x4AAAAAAA..."
   ASKFOLIO_DAILY_BUDGET_USD = "2.00"
   ASKFOLIO_LLM_PROVIDER_OPTIONS = '{"provider":{"order":["deepinfra","fireworks","parasail"],"allow_fallbacks":true,"data_collection":"deny","zdr":true,"require_parameters":true}}'
 ```
 
-## 6. Validation rules (Zod, in prose)
+## 7. Validation rules (Zod, in prose)
 
 - The schema parses `process.env` once at startup. Any failure prints one line per invalid variable (name and rule, never the value) and exits with code 1. The service never starts with an invalid configuration.
 - Numbers use coercion from strings, must be finite, and respect the integer and range constraints in the tables. Booleans accept only `true` or `false`. Enums are case-sensitive.
-- URLs must parse with `new URL()`; in production `ASKFOLIO_LLM_BASE_URL` and `ASKFOLIO_JUDGE_BASE_URL` must be `https`. Origins in `ASKFOLIO_ALLOWED_ORIGINS` are normalised to `scheme://host[:port]`; a path, query, wildcard or trailing slash is an error.
+- URLs must parse with `new URL()`; in production `ASKFOLIO_LLM_BASE_URL`, `ASKFOLIO_JUDGE_BASE_URL` and `ASKFOLIO_STATE_URL` must be `https`. Origins in `ASKFOLIO_ALLOWED_ORIGINS` are normalised to `scheme://host[:port]`; a path, query, wildcard or trailing slash is an error.
 - `ASKFOLIO_LLM_PROVIDER_OPTIONS` must parse as JSON and be an object (not an array or scalar), at most 4 KiB.
-- **Required in production**: `ASKFOLIO_LLM_API_KEY`, `ASKFOLIO_SESSION_SECRET` (at least 32 characters), `ASKFOLIO_TURNSTILE_SECRET`, `ASKFOLIO_TURNSTILE_SITE_KEY`, `ASKFOLIO_ALLOWED_ORIGINS` (non-empty). Turnstile test keys are rejected in production.
-- **Judge key, every environment**: `ASKFOLIO_JUDGE_API_KEY` is not checked by the Zod schema alone but against the snapshot: it is mandatory as soon as the snapshot to load contains a `private` project. Startup with such a snapshot and no key is fatal (exit code 1); a hot swap to such a snapshot is refused, the previous version keeps serving and the error is logged (`02-architecture.md` section 5.3).
-- **Development** (`ASKFOLIO_ENV=development`): Turnstile variables default to Cloudflare's always-pass test keys; an empty `ASKFOLIO_SESSION_SECRET` is replaced by a random value per process (warning logged); `ASKFOLIO_ALLOWED_ORIGINS` defaults to the demo page origins. `ASKFOLIO_LLM_API_KEY` stays required for the service; automated tests do not load the environment and use the mock model.
+- **Required in production**: `ASKFOLIO_LLM_API_KEY`, `ASKFOLIO_SESSION_SECRET` (at least 32 characters), `ASKFOLIO_TURNSTILE_SECRET`, `ASKFOLIO_TURNSTILE_SITE_KEY`, `ASKFOLIO_ALLOWED_ORIGINS` (non-empty), `ASKFOLIO_STATE_URL`. Turnstile test keys are rejected in production.
+- **State store, every environment**: when `ASKFOLIO_STATE_URL` is set, `ASKFOLIO_STATE_SECRET` is required and at least 32 characters. Whether Convex answers is not a configuration check: an unreachable store at startup means degraded mode, not a refusal to start.
+- **Judge key, every environment**: `ASKFOLIO_JUDGE_API_KEY` is not checked by the Zod schema alone but against the snapshot: it is mandatory as soon as the snapshot to load contains a `private` project. Startup with such a snapshot and no key is fatal (exit code 1) (`02-architecture.md` section 5.3).
+- **Development** (`ASKFOLIO_ENV=development`): an empty `ASKFOLIO_STATE_URL` selects the in-memory state store (warning logged); Turnstile variables default to Cloudflare's always-pass test keys; an empty `ASKFOLIO_SESSION_SECRET` is replaced by a random value per process (warning logged); `ASKFOLIO_ALLOWED_ORIGINS` defaults to the demo page origins. `ASKFOLIO_LLM_API_KEY` stays required for the service; automated tests do not load the environment and use the mock model.
 - Secret fields (`*_API_KEY`, `*_SECRET`) are typed as redacted strings: their `toString` and JSON serialisation yield `[redacted]`.
 - Unknown variables starting with `ASKFOLIO_` produce a startup warning, to catch typos.
 - The parsed configuration is frozen and passed explicitly; no module reads `process.env` directly.

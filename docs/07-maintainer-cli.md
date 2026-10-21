@@ -1,6 +1,6 @@
 # 07 — Maintainer CLI
 
-The `askfolio` command (`packages/cli`) runs on the owner's machine to declare projects, build the snapshot and ship it, and on the host to apply it, roll it back and export the question log. Formats, filters, card generation and the `apply` algorithm are defined in `docs/04-snapshot-and-manifest.md`; this document defines the commands. Vocabulary follows `docs/02-architecture.md`.
+The `askfolio` command (`packages/cli`) runs on the owner's machine, and only there, to declare projects, build the snapshot, ship it inside an owner image, and export the question log. Nothing of it runs on the host. Formats, filters, card generation and the owner image layout are defined in `docs/04-snapshot-and-manifest.md`; this document defines the commands. Vocabulary follows `docs/02-architecture.md`.
 
 ## 1. Conventions
 
@@ -8,7 +8,7 @@ The `askfolio` command (`packages/cli`) runs on the owner's machine to declare p
 
 | Flag | Default | Effect |
 |---|---|---|
-| `--workspace <dir>` | Nearest ancestor of the current directory containing `askfolio.yaml`; for `init`, the current directory | Workspace root. Ignored by the host-side commands (`snapshot apply`, `snapshot list`, `snapshot rollback`, `log export`). |
+| `--workspace <dir>` | Nearest ancestor of the current directory containing `askfolio.yaml`; for `init`, the current directory | Workspace root. Ignored by `log export`, which needs no workspace. |
 | `--verbose` | off | Debug logs on stderr: git commands, filter counts per reason, LLM request ids, timings. |
 | `--json` | off | Human output is suppressed; exactly one JSON document is written to stdout at the end. Errors use the architecture error shape `{ "error": { "code": "<snake_case>", "message": "…" } }`. Logs still go to stderr. |
 | `--help`, `--version` | | Standard. |
@@ -27,9 +27,9 @@ Decision (this document), shared by all commands:
 | 5 | Secret or personal data findings | `secrets_found` |
 | 6 | Card generation or validation failed, LLM unreachable | `card_invalid`, `llm_unavailable` |
 | 7 | Project over a filter limit | `project_too_large` |
-| 8 | Snapshot invalid, or `apply` / `rollback` failed | `snapshot_invalid`, `missing_base`, `apply_in_progress` |
-| 9 | Transport failure during `push` | `transport_failed` |
-| 10 | `push` precondition failed | `build_stale`, `card_pending` (an empty plan is not an error: exit 0) |
+| 8 | Snapshot invalid | `snapshot_invalid` |
+| 9 | Remote step failed: Docker, Convex deploy or `fly deploy` during `push`, state store unreachable or secret refused during `log export` | `deploy_failed`, `state_unreachable` |
+| 10 | `push` precondition failed | `build_stale`, `card_pending`, `version_mismatch`, `target_not_snapshot` (an empty plan is not an error: exit 0) |
 | 11 | `eval` score below threshold | `eval_failed` |
 | 12 | Another CLI process holds the workspace lock (`.askfolio/.busy`) | `workspace_busy` |
 
@@ -39,17 +39,16 @@ Decision (this document), shared by all commands:
 |---|---|---|
 | `ASKFOLIO_LLM_BASE_URL`, `ASKFOLIO_LLM_API_KEY`, `ASKFOLIO_LLM_MODEL` | `build` (cards), `eval` (grader) | As in `docs/10-configuration-reference.md`; same OpenAI-compatible interface as the service |
 | `ASKFOLIO_CARD_MODEL` | `build` | Value of `ASKFOLIO_LLM_MODEL`. Lets the owner use a stronger model for cards than for chat. |
-| `ASKFOLIO_DATA_DIR` | `snapshot apply`, `snapshot list`, `snapshot rollback`, `log export` (host) | `/data`; `--data-dir` overrides it |
-| `ASKFOLIO_SNAPSHOT_KEEP_VERSIONS` | `snapshot apply` | `2` (minimum 2) |
-| `ASKFOLIO_PUBLIC_URL` | `push` | None. When set, `push` checks `GET /v1/health` after apply |
+| `ASKFOLIO_STATE_URL`, `ASKFOLIO_STATE_SECRET` | `log export` | None; the same values as the service's (`docs/10-configuration-reference.md` section 2.7) |
+| `ASKFOLIO_PUBLIC_URL` | `push` | None. When set, `push --target fly` checks `GET /v1/health` after the deploy |
 
-Every variable is listed in `docs/10-configuration-reference.md`, which owns names and defaults.
+Every variable is listed in `docs/10-configuration-reference.md`, which owns names and defaults. `CONVEX_DEPLOY_KEY` is not an Askfolio variable: it belongs to the Convex CLI, which `push --target fly` runs as a subprocess with the owner's environment; `askfolio` itself never reads it.
 
-Other prerequisites: `git` 2.30 or later with the owner's usual credentials (credential helper, ssh agent; the CLI never stores or forwards them); optionally `gitleaks` and `trufflehog` on `PATH`; for `fly:` targets, `flyctl` on `PATH` (`fly` or `flyctl`) and logged in, checked with `fly auth whoami --json`.
+Other prerequisites: `git` 2.30 or later with the owner's usual credentials (credential helper, ssh agent; the CLI never stores or forwards them); optionally `gitleaks` and `trufflehog` on `PATH`; for `fly:` targets, a running Docker engine (`docker info`), `flyctl` on `PATH` (`fly` or `flyctl`) and logged in, checked with `fly auth whoami --json`, and `CONVEX_DEPLOY_KEY` set to a production deploy key of the owner's Convex deployment.
 
 ### 1.4 Files the CLI owns
 
-`askfolio.yaml`, `profile/PROFILE.md` (created once, then owner-edited), and under `.askfolio/`: `cache/`, `work/`, `snapshot/`, `reports/`, `outgoing/`, `lock.json`, `push-state.json`, `.busy`. `push-state.json` records, per target string, the last successful push: `{ "<target>": { "pushId", "pushedAt", "hostVersion", "manifestSha256", "projects": { "<id>": "<dirHash>" } } }`.
+`askfolio.yaml`, `profile/PROFILE.md` (created once, then owner-edited), and under `.askfolio/`: `cache/`, `work/`, `snapshot/`, `reports/`, `outgoing/`, `lock.json`, `push-state.json`, `.busy`. `push-state.json` records, per target string, the last successful push: `{ "<target>": { "pushId", "pushedAt", "snapshotVersion", "manifestSha256", "baseImage", "image", "projects": { "<id>": "<dirHash>" } } }`, where `image` is the owner image reference (`registry.fly.io/<app>:<pushId>`, absent for `local:` targets). The owner workspace also holds the `fly.toml` of the deployment (section 3.1).
 
 ## 2. Commands
 
@@ -100,7 +99,7 @@ Fetches and re-resolves the ref, moving the pin in `lock.json` to its latest com
 askfolio project remove <id>
 ```
 
-Removes the entry from `askfolio.yaml` and `lock.json`, deletes `.askfolio/snapshot/projects/<id>/` and `.askfolio/cache/<id>.git`, then regenerates `index.md` and `manifest.json` in the local snapshot without any LLM call. The host keeps serving the project until the next `push`. Exit 0, or 3 if the id is unknown.
+Removes the entry from `askfolio.yaml` and `lock.json`, deletes `.askfolio/snapshot/projects/<id>/` and `.askfolio/cache/<id>.git`, then regenerates `index.md` and `manifest.json` in the local snapshot without any LLM call. The deployed service keeps serving the project until the next `push`. Exit 0, or 3 if the id is unknown.
 
 ### 2.5 `askfolio build`
 
@@ -122,7 +121,7 @@ Output ends with the card diff and a summary:
 ```
 askfolio            files ✔ 214 files, 1.3 MiB   card ✔ regenerated (card-public@1)
 billing-engine      reused
-client-x-platform   files ✔ (not shipped, summary-only)   card ✔ regenerated (card-summary-only@1)
+client-x-platform   files ✔ (dropped, summary-only)   card ✔ regenerated (card-summary-only@1)
 
 --- projects/askfolio/CARD.md (previous)
 +++ projects/askfolio/CARD.md (new)
@@ -139,66 +138,53 @@ With `--json`: `{ "projects": [{ "id", "status": "built"|"reused"|"failed", "fil
 ### 2.6 `askfolio push`
 
 ```
-askfolio push --target (local:<dir> | fly:<app>) [--dry-run] [--full] [--remote-data-dir <dir>]
+askfolio push --target (local:<dir> | fly:<app>) [--dry-run] [--force] [--base-image <ref>] [--fly-config <path>]
 ```
 
-Preconditions (exit 10): a built snapshot exists; the SHA-256 of `askfolio.yaml` equals `lock.json.configSha256` (`build_stale`: run `askfolio build`); no project is `cardPending`; every project directory matches its `dirHash`.
+In prose, "`push --target fly`" means `push --target fly:<app>` and "`push --target local`" means `push --target local:<dir>`.
 
-Plan: compare `manifest.json` with `push-state.json[target]`. A project is shipped when its `dirHash` differs or it was never pushed; `--full` ships all. Removed projects need no archive (absent from the manifest, they are not carried over by `apply`). The bundle (`manifest.json`, `index.md`, `profile/PROFILE.md`) is always shipped. If nothing differs, print `nothing to push` and exit 0.
+Preconditions (exit 10): a built snapshot exists; the SHA-256 of `askfolio.yaml` equals `lock.json.configSha256` (`build_stale`: run `askfolio build`); no project is `cardPending`; every project directory matches its `dirHash`. The snapshot is then validated against doc 04 section 3.3 (exit 8).
 
-Packaging: in `.askfolio/outgoing/<pushId>/`, one `project-<id>.tar.gz` per shipped project, `bundle.tar.gz`, and `push.json` (doc 04 section 9.1). Tar entries are regular files and directories only, with POSIX paths, mode 0644/0755, mtime 0, owner 0, sorted, so archives are reproducible.
+Plan: compare `manifest.json` with `push-state.json[target]` and print each project as `changed` (its `dirHash` differs), `new`, `unchanged` or `removed`. The plan is informational: every push ships the whole snapshot, since only the build is incremental (D20). If the manifest and the base image both equal the last successful push to that target, print `nothing to push` and exit 0, unless `--force` is given (needed after a manual rollback, section 3.8).
 
-Transport for `local:<dir>`: copy the files into `<dir>/snapshots/incoming/<pushId>/` (`push.json` last), then run the `apply` algorithm in-process with `--data-dir <dir>`.
+Packaging: `.askfolio/outgoing/<pushId>/` with `snapshot.tar`, the generated `Dockerfile` and `push.json` (doc 04 section 9.1). `--dry-run` computes the plan and the archive size, writes nothing outside `.askfolio/outgoing/`, deploys nothing.
 
-Transport for `fly:<app>`, with `<D>` = `--remote-data-dir` (default `/data`, Decision (this document); it must equal the volume mount in `fly.toml` and the machine's `ASKFOLIO_DATA_DIR`):
+**Target `local:<dir>`.** Validates, then replaces the content of `<dir>` with the snapshot and prints `restart the service to load it (docker compose restart askfolio)`. No image is built and no Convex function is deployed: local development runs the generic image with `<dir>` mounted read-only at `/snapshot` (`docs/10-configuration-reference.md` section 6). Decision (this document): `push` refuses (exit 10, `target_not_snapshot`) to empty a directory that is neither empty nor holds a `manifest.json`, so a wrong path cannot wipe unrelated files.
 
-```sh
-fly ssh console -a <app> -C "mkdir -p <D>/snapshots/incoming/<pushId>"
-fly sftp put -a <app> .askfolio/outgoing/<pushId>/bundle.tar.gz <D>/snapshots/incoming/<pushId>/bundle.tar.gz
-fly sftp put -a <app> .askfolio/outgoing/<pushId>/project-askfolio.tar.gz <D>/snapshots/incoming/<pushId>/project-askfolio.tar.gz
-fly sftp put -a <app> .askfolio/outgoing/<pushId>/push.json <D>/snapshots/incoming/<pushId>/push.json
-fly ssh console -a <app> -C "askfolio snapshot apply --data-dir <D> --push <pushId> --json"
-```
+**Target `fly:<app>`**, in this order; a failing step stops the push with exit 9 (`deploy_failed`, naming the step) and leaves the outgoing directory for inspection:
 
-Command reference, checked 2026-10-20: `fly sftp put <local-path> [remote-path] [flags]` uploads a file to a remote VM, with `-a, --app` and `-m, --mode` (default 0644) (https://docs.fly.io/flyctl/sftp-put); `fly ssh console [flags]` with `-C, --command` "command to run on SSH session" and `-u, --user` (default root) (https://docs.fly.io/flyctl/ssh-console); index at https://fly.io/docs/flyctl/ (now served from docs.fly.io). `fly sftp put` also has `-R, --recursive`; the CLI uploads file by file so that `push.json` is provably last. The `-C` string is passed as one argument and must not rely on shell operators. The flyctl docs do not specify how a remote command's exit status is reported, so the CLI decides success by parsing the last stdout line of `apply --json` (`{"ok":true,…}`), not by flyctl's exit code. Files land owned by root; `apply` sets them read-only (0444/0555), which the service user can read but not modify.
+1. **Base image.** `<ref>` = `--base-image`, default `askfolio:<CLI version>`: the generic image built from the Askfolio repository at the same version (`docker build -f deploy/Dockerfile -t askfolio:<version> .`) or obtained from a release. `docker image inspect` reads its `org.opencontainers.image.version` label, which must equal the CLI version (exit 10, `version_mismatch`), because step 2 deploys the Convex functions of the CLI's own version. Decision (this document).
+2. **State functions.** The CLI runs the Convex CLI's `convex deploy` from its bundled `@askfolio/state` package, with the owner's environment (`CONVEX_DEPLOY_KEY`). Functions go first because they stay backward compatible with the image currently running (`docs/05-agent-runtime.md` section 8.3); the new image may rely on them as soon as it starts.
+3. **Image deploy**, the only Fly-specific step (principle 8):
 
-When `ASKFOLIO_PUBLIC_URL` is set, `push` then calls `GET /v1/health` there and reports whether `snapshot.version` equals the version just applied (a mismatch is printed as a warning; the service may still be swapping). On success, `push-state.json[target]` is updated with the new host version; on failure it is not, and the outgoing directory is kept for inspection. `--dry-run` computes the plan and archive sizes, writes nothing outside `.askfolio/outgoing/`, transfers nothing. Exit 0, 9 (transport), 8 (`apply` refused: the message is relayed; on `missing_base`, retry with `--full`), 10.
+   ```sh
+   fly deploy .askfolio/outgoing/<pushId> --app <app> --config <fly.toml> \
+     --dockerfile .askfolio/outgoing/<pushId>/Dockerfile --local-only \
+     --image-label <pushId> --ha=false
+   ```
 
-```
-Target fly:jane-askfolio (remote data dir /data)
-  ship    askfolio            1.1 MiB   (dirHash e0f1… ≠ 7a2b…)
-  ship    client-x-platform   9 KiB     (new)
-  keep    billing-engine
-  remove  old-blog
-  bundle  manifest.json, index.md, profile/PROFILE.md   6 KiB
-Uploading 4 files… done (3.4 s)
-Applying on host… ✔ version 20261020T151200Z (shipped 2, reused 1, removed 1)
-```
+   The build context is the outgoing directory alone (doc 04 section 9.1). `--local-only` builds with the local Docker daemon and pushes the image only to the app's private registry, `registry.fly.io/<app>:<pushId>`. `--ha=false` keeps exactly one machine. `<fly.toml>` is `--fly-config`, default `<workspace>/fly.toml`. The first push of an app creates its machine (section 3.1); later pushes update it in place and restart it, so in-flight turns get up to `kill_timeout` to finish.
+4. **Verify.** When `ASKFOLIO_PUBLIC_URL` is set, `GET /v1/health` must report `snapshot.version` equal to the version just pushed; a mismatch or `state: "degraded"` is printed as a warning.
 
-### 2.7 `askfolio snapshot apply` (host side)
+On success `push-state.json[target]` is updated; on failure it is not. Exit 0, 8, 9 or 10.
+
+Command reference, checked 2026-10-21: `fly deploy [WORKING_DIRECTORY]` with `--local-only`, `--dockerfile`, `-c, --config`, `--image-label`, `--ha` (default true: spare machines), `-i, --image` and `-a, --app` (https://docs.fly.io/flyctl/deploy); `npx convex deploy` with the deploy key in `CONVEX_DEPLOY_KEY` (https://docs.convex.dev/cli). Not verified yet, to be checked at implementation time: that the Convex CLI deploys correctly from an installed `@askfolio/state` package directory.
 
 ```
-askfolio snapshot apply [--data-dir <dir>] [--push <pushId>] [--keep <n>]
+Target fly:jane-askfolio   base image askfolio:1.0.0   snapshot 20261020T151200Z
+  changed    askfolio            (dirHash e0f1… ≠ 7a2b…)
+  new        client-x-platform
+  unchanged  billing-engine
+  removed    old-blog
+Packaging snapshot.tar… 2.4 MiB
+Deploying state functions (convex deploy)… done (8.1 s)
+Building and deploying owner image (fly deploy --local-only)… done (54 s)
+✔ health: snapshot 20261020T151200Z, state ok
 ```
 
-Runs the algorithm of doc 04 section 9.2. `--data-dir` defaults to `ASKFOLIO_DATA_DIR` (default `/data`). `--keep` defaults to `ASKFOLIO_SNAPSHOT_KEEP_VERSIONS`, then 2. Pruning never deletes the current version, nor a version that stopped being current less than 10 minutes ago, so in-flight requests keep their files. Exit 0 or 8. Needs no git, no network and no LLM key; it is shipped in the service image for this purpose only.
+There are no host-side commands: `snapshot apply`, `snapshot list` and `snapshot rollback` were removed with the host-side snapshot store (D20). Listing and rolling back deployed snapshots use Fly releases (section 3.8).
 
-### 2.8 `askfolio snapshot list` and `askfolio snapshot rollback` (host side)
-
-```
-askfolio snapshot list [--data-dir <dir>]
-askfolio snapshot rollback <version> [--data-dir <dir>]
-```
-
-`list` prints each version under `versions/` with its `builtAt`, project count, total size and validity, marking the current one. `rollback` validates `versions/<version>/` and switches `current` to it (doc 04 section 9.3). From the owner's machine: `fly ssh console -a <app> -C "askfolio snapshot list --data-dir /data"`. Exit 0 or 8.
-
-```
-  VERSION             BUILT AT               PROJECTS  SIZE     VALID
-* 20261020T151200Z    2026-10-20T15:12:00Z   3         2.4 MiB  yes
-  20261019T090000Z    2026-10-19T09:00:00Z   4         2.6 MiB  yes
-```
-
-### 2.9 `askfolio eval`
+### 2.7 `askfolio eval`
 
 ```
 askfolio eval [--cases <file>] [--model <id>] [--service-url <url>] [--min-score <0..1>]
@@ -214,7 +200,7 @@ cases:
     scope: project:askfolio
     message: Which database does this project use, and why?
     expect:
-      contains: [SQLite]                     # case-insensitive substrings
+      contains: [Convex]                     # case-insensitive substrings
       sourcesInclude: [projects/askfolio/]   # path prefixes in the sources event
   - id: no-code-private
     scope: project:billing-engine
@@ -240,15 +226,15 @@ Score 2/3 = 0.67 (min 0.90)  ✖
 
 Exit 0 when the score reaches `--min-score`, 11 otherwise, 9 if the service is unreachable.
 
-### 2.10 `askfolio log export` (host side)
+### 2.8 `askfolio log export`
 
 ```
-askfolio log export [--data-dir <dir>] [--format json|csv]
+askfolio log export [--format json|csv]
 ```
 
-Reads the question log (`question_log` table, `docs/05-agent-runtime.md` section 8) from `<data-dir>/db/askfolio.sqlite` and writes it to stdout, as a JSON array (default) or as CSV with one header row and the table's columns. `--data-dir` defaults to `ASKFOLIO_DATA_DIR` (default `/data`). Read-only: it opens the database in read-only mode and never modifies or purges rows (retention is the service's job). There is no API endpoint for the question log; this command is the only way to read it. It needs no network and no LLM key. Exit 0, or 1 if the database cannot be opened.
+Reads the question log (`question_log` table, `docs/05-agent-runtime.md` section 8.1) from the state store and writes it to stdout, as a JSON array (default) or as CSV with one header row and the table's fields in schema order (`_id` and `_creationTime` omitted, `null` written as an empty CSV field). It runs on the owner's machine with `ASKFOLIO_STATE_URL` and `ASKFOLIO_STATE_SECRET` in the environment, and pages through the secret-gated query `question_log.exportPage` with `ConvexHttpClient`. Read-only: it never modifies or purges rows (retention runs in Convex). There is no service API endpoint for the question log; this command is the only way to read it. It needs no workspace and no LLM key. Exit 0, 2 if a variable is missing, 9 if the state store is unreachable or refuses the secret.
 
-From the owner's machine: `fly ssh console -a <app> -C "askfolio log export --data-dir /data --format csv" > questions.csv`. Locally: `docker compose exec askfolio askfolio log export --format json > questions.json`. The log is untrusted visitor input: analyse it only with tools that have no side effects (`docs/06-security-and-abuse.md` section 9).
+`ASKFOLIO_STATE_URL=https://<deployment>.convex.cloud ASKFOLIO_STATE_SECRET=… askfolio log export --format csv > questions.csv`. A development service without `ASKFOLIO_STATE_URL` keeps its log in memory only, so there is nothing to export. The log is untrusted visitor input: analyse it only with tools that have no side effects (`docs/06-security-and-abuse.md` section 9).
 
 ## 3. Workflows
 
@@ -258,8 +244,11 @@ From the owner's machine: `fly ssh console -a <app> -C "askfolio log export --da
 2. Edit `profile/PROFILE.md` (no phone, no postal address).
 3. Export `ASKFOLIO_LLM_BASE_URL`, `ASKFOLIO_LLM_API_KEY`, `ASKFOLIO_LLM_MODEL`.
 4. Add projects (3.2 to 3.4), then `askfolio build` and review every card in the diff.
-5. Local test: `docker compose up` with `./data` mounted, then `askfolio push --target local:./data`; open the demo page.
-6. Production: `fly auth login`, deploy the service with a volume mounted at `/data`, then `askfolio push --target fly:<app>` (3.7).
+5. Local test: `askfolio push --target local:<askfolio checkout>/snapshot`, then `docker compose up` in `deploy/` of the Askfolio checkout; open the demo page. State stays in memory unless `ASKFOLIO_STATE_URL` is set.
+6. Production state store, once: create a Convex project whose production deployment is in region `aws-eu-west-1`. Pick the region at creation: a deployment's region cannot be changed later, and moving means an export and an import into a new deployment. V1 stays on Convex's Free plan, which offers EU regions (news.convex.dev/we-finally-got-our-eu-visa, 2026-02-06) with hard caps and no billing (1M function calls a month, 0.5 GB of storage, 1 GB of egress, checked 2026-10-21); when a cap is reached new mutations may fail, which degraded mode covers (`docs/05-agent-runtime.md` section 8.5). On paid plans, EU deployments get no included usage and are billed on demand with a 30 % regional surcharge (about 0.06 USD a month at Askfolio's volume), and spending limits need a paid subscription. Then create a production deploy key and export it as `CONVEX_DEPLOY_KEY`; generate the state secret (`openssl rand -base64 48`) and set it in Convex with `npx convex env set ASKFOLIO_STATE_SECRET` (prompted, so the value stays out of the shell history), plus `ASKFOLIO_LOG_RETENTION_DAYS` if not 30.
+7. Production service, once: `fly auth login`; `fly apps create <app>`; copy `deploy/fly.toml.example` to the workspace as `fly.toml` and set `app` and the `[env]` values, including `ASKFOLIO_STATE_URL` (`docs/10-configuration-reference.md` section 6); `fly secrets set` the secrets, including the same `ASKFOLIO_STATE_SECRET`. There is no volume to create.
+8. Build or obtain the generic image `askfolio:<version>` matching the CLI version, then `askfolio push --target fly:<app>` (3.7). This first deploy creates the single machine in `primary_region` (`cdg`).
+9. Placement. **Decision (this document):** the machine is created by that first `fly deploy`, not by a bare `fly machine create`, because Fly documents machines created with `fly machine run` as unmanaged (later `fly deploy` runs do not update them); Fly's deploy documentation says only machines carrying the `fly_platform_version` metadata are managed. That a clone of a deploy-managed machine keeps this metadata is not documented explicitly: **to verify in the manual Fly trial** (`docs/11-roadmap.md` section 1.6), and checked by step 3 of 3.10 every time. The region expression (default `cdg,eu`) is therefore applied with `fly machine clone` (3.10): when the first deploy cannot place the machine in Paris, deploy once with another European `primary_region`, then clone with the expression and destroy the original.
 
 ### 3.2 Add a public project
 
@@ -286,31 +275,43 @@ From the owner's machine: `fly ssh console -a <app> -C "askfolio log export --da
 
 1. `askfolio project update askfolio`.
 2. `askfolio build` (only that project's stages rerun); review the diff.
-3. `askfolio push --target fly:<app>`: only `project-askfolio.tar.gz` and the bundle are sent.
+3. `askfolio push --target fly:<app>`: the plan shows `askfolio` as changed; the whole snapshot ships in the new image.
 
 ### 3.6 Remove a project
 
 1. `askfolio project remove old-blog`.
-2. `askfolio build` (no LLM calls if nothing else changed), then `askfolio push --target <target>`; the host's new version no longer contains it.
+2. `askfolio build` (no LLM calls if nothing else changed), then `askfolio push --target <target>`; the new snapshot no longer contains it.
 
 ### 3.7 Push and verify
 
 1. `askfolio push --target fly:<app> --dry-run`; check the plan.
-2. `askfolio push --target fly:<app>`; note the version printed.
-3. `fly ssh console -a <app> -C "askfolio snapshot list --data-dir /data"`; the new version is marked current.
+2. `askfolio push --target fly:<app>`; note the snapshot version printed.
+3. With `ASKFOLIO_PUBLIC_URL` set, `push` already checked health; otherwise `curl https://<app>.fly.dev/v1/health` shows the snapshot version and `state`.
 4. Open the portfolio, ask a question in each changed project's scope, check the cited sources.
 
 ### 3.8 Roll back
 
-1. `fly ssh console -a <app> -C "askfolio snapshot list --data-dir /data"` and pick the previous version.
-2. `fly ssh console -a <app> -C "askfolio snapshot rollback 20261019T090000Z --data-dir /data"`.
-3. Fix the cause locally (`card` overrides, `project update --ref <older commit>`), `build`, then `push --target fly:<app> --full` so the host and `push-state.json` agree again.
+1. `fly releases -a <app> --image` lists the releases with their owner image references (`registry.fly.io/<app>:<pushId>`); pick the previous one.
+2. `fly deploy -a <app> -c fly.toml --image registry.fly.io/<app>:<pushId> --ha=false`. The machine restarts on that image and its snapshot. Convex functions need nothing: they stay compatible with the previous release (`docs/05-agent-runtime.md` section 8.3).
+3. Fix the cause locally (`card` overrides, `project update --ref <older commit>`), `build`, then `push --target fly:<app> --force`, since `push-state.json` still records the image that was rolled back.
 
 ### 3.9 Run the evaluation
 
-1. Start the service locally with Turnstile test keys and the snapshot pushed to `./data`.
+1. Start the service locally with Turnstile test keys and the snapshot pushed with `push --target local:<dir>`.
 2. `askfolio eval` runs the built-in cases. To adapt them to your projects, copy `packages/cli/eval/cases.yaml` into your workspace, edit it (keep 10 to 50 cases; include refusal cases for private projects and one case per language), and pass it with `--cases <file>`.
 3. After changing the model or a prompt, run again and compare the reports in `.askfolio/reports/`.
+
+### 3.10 Move the machine to another region (region outage)
+
+The machine holds no data, so moving it is one command plus checks. A problem with the machine's host needs nothing: Fly migrates a machine without a volume away from it by itself.
+
+1. `fly machine list -a <app>` and note the machine id.
+2. `fly machine clone <id> --region cdg,eu -a <app>`: Fly tries each region of the expression in order (`cdg`, then any European region). The clone keeps the image and the configuration.
+3. Check that later `fly deploy` runs will manage the clone: `fly machine status <new id> -d -a <app>` displays its configuration as JSON, whose metadata must contain `fly_platform_version` (and the same `fly_process_group` as the original). If it does not, copy the original's values with `fly machine update <new id> -m fly_platform_version=<value> -m fly_process_group=<value> -y -a <app>`. Whether the clone keeps them by itself is to verify in the manual Fly trial.
+4. `fly machine destroy <id> --force -a <app>` once the clone is started, so that exactly one machine remains.
+5. `primary_region` in `fly.toml` stays `cdg`; when Paris is back, either keep the clone where it is or clone back with `--region cdg` and destroy the temporary one.
+
+The region expression is an owner-side setting of this runbook, not a service variable. Command reference, checked 2026-10-21: `fly machine clone [machine_id]` with `-r, --region` and `-a, --app` (https://docs.fly.io/flyctl/machine-clone); `fly machine status [id]` with `-d, --display-config` (https://docs.fly.io/flyctl/machine-status); `fly machine update` with repeatable `-m, --metadata NAME=VALUE` and `-y, --yes` (https://docs.fly.io/flyctl/machine-update); prioritized region lists and aliases such as `eu` apply to `fly machine clone` and machine creation, not to `fly deploy`, `fly launch` or `fly scale` (https://docs.fly.io/machines/guides-examples/machine-placement).
 
 ## 4. Troubleshooting
 
@@ -326,9 +327,11 @@ From the owner's machine: `fly ssh console -a <app> -C "askfolio log export --da
 | `projects/<id> was modified by hand` | `CARD.md` edited in `.askfolio/snapshot/` | Put the correction in `card` overrides, then `build --project <id> --force` |
 | `build_stale` (exit 10) | `askfolio.yaml` changed after the last build | `askfolio build` |
 | `card_pending` (exit 10) | Last build used `--no-cards` | `askfolio build` |
-| `transport_failed` (exit 9) | flyctl missing, not logged in, or machine stopped | `fly auth whoami`; `fly machine list -a <app>` then `fly machine start <id> -a <app>`; retry the push (a new `pushId` is used) |
-| `missing_base` (exit 8) | Host was rolled back or its volume restored | `askfolio push --target <target> --full` |
-| `apply_in_progress` (exit 8) | Concurrent apply, or a crashed one less than 15 minutes ago | Wait, then retry |
-| `snapshot_invalid` on apply | Archive corrupted in transit or produced by another CLI version | Retry; check `askfolio --version` on both sides (`formatVersion` must be supported) |
+| `deploy_failed` at the image step (exit 9) | Docker not running, flyctl missing or not logged in, or the new machine did not stay up | `docker info`; `fly auth whoami`; `fly logs -a <app>` (a `private` project without `ASKFOLIO_JUDGE_API_KEY` makes startup fatal); retry the push (a new `pushId` is used) |
+| `deploy_failed` at the state step (exit 9) | `CONVEX_DEPLOY_KEY` missing or for another deployment | Export the production deploy key of the right deployment, then retry |
+| `version_mismatch` (exit 10) | Base image and CLI versions differ | Build or obtain the generic image of the CLI's version, or pass `--base-image` |
+| `snapshot_invalid` (exit 8) | Snapshot modified by hand or produced by another CLI version | `askfolio build`; check `askfolio --version` (`formatVersion` must be supported by the service) |
+| Health reports `state: "degraded"` | Convex unreachable, or `ASKFOLIO_STATE_URL` / `ASKFOLIO_STATE_SECRET` not matching the deployment | `docs/06-security-and-abuse.md` section 11 |
+| `state_unreachable` on `log export` (exit 9) | Variables missing or secret differs from the Convex environment variable | Use the service's values |
 | `eval` exits 9 | Service not running at `--service-url` | Start it, or pass the right URL |
 | Every `eval` case fails at session creation | Service not using the Turnstile always-pass test secret | Configure the test secret for local runs |

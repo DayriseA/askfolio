@@ -1,6 +1,6 @@
 # D13 — Separate open-source project; the portfolio consumes the widget
 
-- **Status:** accepted
+- **Status:** accepted (image contents amended by D20)
 - **Date:** 2026-10-20
 
 ## Context

@@ -1,6 +1,6 @@
 # D14 — Judge fixed on the Decisions API in V1, no fallback
 
-- **Status:** accepted
+- **Status:** accepted (snapshot loading amended by D20)
 - **Date:** 2026-10-20
 
 ## Context

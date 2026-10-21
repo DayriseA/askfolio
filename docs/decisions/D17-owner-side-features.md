@@ -1,6 +1,6 @@
 # D17 — Owner-side features in V1
 
-- **Status:** accepted
+- **Status:** accepted (question log storage and `log export` amended by D22)
 - **Date:** 2026-10-20
 
 ## Context

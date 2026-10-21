@@ -1,6 +1,6 @@
 # 04 — Snapshot and manifest
 
-This document defines what the CLI reads (`askfolio.yaml`, `PROFILE.md`, git repositories), what it writes (`lock.json`, the snapshot), how files are filtered and scanned, how cards and the index are generated, and how the host applies a new snapshot. Names, layouts and tiers come from `docs/02-architecture.md` (sections 5, 6 and 10), which wins on any conflict. Commands are specified in `docs/07-maintainer-cli.md`. Zod schemas for every type below live once in `packages/shared`.
+This document defines what the CLI reads (`askfolio.yaml`, `PROFILE.md`, git repositories), what it writes (`lock.json`, the snapshot), how files are filtered and scanned, how cards and the index are generated, and how the snapshot is packaged into the owner image that the host runs. Names, layouts and tiers come from `docs/02-architecture.md` (sections 5, 6 and 10), which wins on any conflict. Commands are specified in `docs/07-maintainer-cli.md`. Zod schemas for every type below live once in `packages/shared`.
 
 Sizes: KiB = 1,024 bytes, MiB = 1,048,576 bytes. Times are UTC ISO 8601 with a `Z` suffix. Hashes are lowercase hex SHA-256.
 
@@ -39,7 +39,7 @@ projects:                                # order is preserved in index.md
     exclude: ["docs/internal/**"]      # default []
     hints:                               # optional, given to the card prompt
       languages: [TypeScript]
-      stack: [Node.js, Vercel AI SDK, SQLite]
+      stack: [Node.js, Vercel AI SDK, Convex]
     card:                                # optional owner overrides, authoritative
       role: Sole author and maintainer
       context: Open-source side project, 2026
@@ -226,7 +226,7 @@ Decision (this document): `meta.json` exposes the repository URL only for `publi
 
 ### 3.3 What makes a snapshot invalid
 
-The service and `snapshot apply` reject a snapshot when any of these holds:
+The CLI (at the end of `build`, and again in `push` before packaging) and the service (at startup) reject a snapshot when any of these holds:
 
 1. `manifest.json` missing, unparsable, failing the schema, or `formatVersion` not in the supported set (V1: `{1}`).
 2. A top-level entry other than `manifest.json`, `index.md`, `profile/`, `projects/`; or `profile/` containing anything but `PROFILE.md`.
@@ -235,11 +235,11 @@ The service and `snapshot apply` reject a snapshot when any of these holds:
 5. A project without a non-empty `CARD.md` or a valid `meta.json`; `meta.json` disagreeing with the manifest on `id`, `title`, `tier`, `commit` or `cardPromptVersion`.
 6. `files/` present for a `summary-only` project, or absent for `public` or `private` (it may be empty).
 7. Recomputed `dirHash` differs from the manifest.
-8. Any entry that is not a regular file or a directory: symlink, device, FIFO, socket. (A link count above 1 is expected, because `apply` hard-links unchanged files.)
+8. Any entry that is not a regular file or a directory: symlink, device, FIFO, socket.
 9. A file larger than `limits.maxFileBytes`, a project above `limits.maxProjectBytes` or `maxProjectFiles`.
 10. A path segment that is not valid UTF-8, contains a control character, `\`, or is longer than 255 bytes; a path longer than 1,024 bytes; two paths in a project that differ only by case.
 
-In addition, the service (not `snapshot apply`) refuses to load a snapshot that contains a `private` project when `ASKFOLIO_JUDGE_API_KEY` is not configured (`docs/02-architecture.md` section 5.3).
+In addition, the service (not the CLI, which does not know the service's configuration) refuses to load a snapshot that contains a `private` project when `ASKFOLIO_JUDGE_API_KEY` is not configured: startup is fatal (`docs/02-architecture.md` section 5.3).
 
 ## 4. File filter pipeline
 
@@ -412,7 +412,7 @@ An H1 with the title, then the line `> Card generated with the public prompt \`c
 ```markdown
 # Projects of Jane Doe
 
-- **Askfolio** (`project:askfolio`, public). Self-hostable AI agent for portfolio websites. Stack: TypeScript, Node.js, SQLite. Card: `projects/askfolio/CARD.md`
+- **Askfolio** (`project:askfolio`, public). Self-hostable AI agent for portfolio websites. Stack: TypeScript, Node.js, Convex. Card: `projects/askfolio/CARD.md`
 - **SaaS billing engine** (`project:billing-engine`, private). Usage-based billing service. Stack: Go, PostgreSQL. Card: `projects/billing-engine/CARD.md`
 ```
 
@@ -444,59 +444,58 @@ City or region only, remote preference, languages spoken, availability. Contact:
 
 A repository that must stay secret is not declared at all.
 
-## 9. Snapshot store and `apply`
+## 9. Owner image
 
-### 9.1 Incoming push layout
+The snapshot reaches the host inside an owner image (D20). The build stays incremental per project (sections 4.3 and 6.6); the image always carries the whole snapshot, in one layer.
 
-`push` writes into `<ASKFOLIO_DATA_DIR>/snapshots/incoming/<pushId>/`, with `pushId` = `<YYYYMMDDTHHMMSSZ>-<8 hex>`:
+### 9.1 Packaging
+
+`push` works in `.askfolio/outgoing/<pushId>/`, with `pushId` = `<YYYYMMDDTHHMMSSZ>-<8 hex>`:
 
 ```
-incoming/<pushId>/
-  bundle.tar.gz                 manifest.json, index.md, profile/PROFILE.md
-  project-<id>.tar.gz           projects/<id>/** for each changed project
-  push.json                     uploaded last; its presence marks the push complete
+outgoing/<pushId>/
+  snapshot.tar                  the whole validated snapshot (section 3.3), paths relative to its root
+  Dockerfile                    generated, three instructions (below)
+  push.json                     what was packaged, for the owner's records; not part of the image
+```
+
+```dockerfile
+FROM <base image>
+ADD snapshot.tar /snapshot/
+LABEL io.askfolio.snapshot-version="<version>" io.askfolio.push-id="<pushId>"
 ```
 
 ```ts
 interface PushDescriptor {
   formatVersion: 1; pushId: string; createdAt: string; cliVersion: string;
-  manifestSha256: string;
-  archives: { name: string; kind: "bundle" | "project"; projectId?: string; sha256: string; bytes: number }[];
+  snapshotVersion: string;            // manifest builtAt as YYYYMMDDTHHMMSSZ
+  manifestSha256: string; tarSha256: string; tarBytes: number;
+  baseImage: string;                  // reference of the generic image used in FROM
 }
 ```
 
-### 9.2 Algorithm
+Rules:
 
-`askfolio snapshot apply [--data-dir <dir>] [--push <pushId>] [--keep <n>]`:
+1. Before packaging, `push` validates `.askfolio/snapshot/` against every rule of section 3.3 and checks every project directory against its `dirHash` in `lock.json`.
+2. `snapshot.tar` contains only regular files and directories, POSIX paths, sorted by byte order, mtime 0, uid and gid 0, files mode `0444`, directories `0555`. The same snapshot always yields a byte-identical archive. Decision (this document): the modes and ownership are set in the archive, not on the owner's file system, so the result is the same on Windows, macOS and Linux; Docker's `ADD` of a local tar archive extracts it with the modes and ownership recorded in the archive (to be checked against the Docker documentation at implementation time; if it does not hold, a `COPY --chown=0:0 --chmod=…` of an extracted tree is the fallback).
+3. The build context is the `outgoing/<pushId>/` directory and nothing else: never the workspace, so `.askfolio/cache/` (clones of private repositories), `lock.json`, `askfolio.yaml`, reports and anything `summary-only` cannot enter the image. The `summary-only` rule holds by construction: their files never enter `.askfolio/snapshot/` (section 4).
+4. `<base image>` is the generic Askfolio service image (`deploy/Dockerfile`), which contains no owner content. Its version must equal the CLI's version (`docs/07-maintainer-cli.md` section 2.6), because `push` deploys the Convex functions of that same version.
+5. The snapshot version is the manifest's `builtAt` written as `YYYYMMDDTHHMMSSZ`; the service reports it in `GET /v1/health` and records it in the question log. Decision (this document).
+6. The owner image is pushed only to the private registry of the owner's Fly app (`fly deploy --local-only`, `docs/07-maintainer-cli.md` section 2.6), tagged with `pushId`. It is never pushed to a public registry.
 
-1. Take an exclusive lock by creating `snapshots/.apply.lock` with `O_EXCL` (contains pid and start time). If it exists and its pid is alive, exit 8 with `apply_in_progress`; a lock older than 15 minutes with a dead pid is removed.
-2. Select the push: `--push`, otherwise the newest directory in `incoming/` that has `push.json`. Older complete pushes are deleted with a warning; directories without `push.json` older than 24 h are deleted.
-3. Validate the push: `push.json` schema; every listed archive exists with the declared size and SHA-256; no unlisted file.
-4. Validate each archive while streaming it, without writing outside a temporary directory: only regular files and directories; reject symlinks, hard links, devices and FIFOs; reject absolute paths, `..` segments, `\`, NUL and control characters; a project archive may only contain `projects/<projectId>/**`; the bundle only `manifest.json`, `index.md`, `profile/PROFILE.md`; at most 20,000 entries and 256 MiB uncompressed per archive.
-5. Create `versions/<new>.tmp/`, where `<new>` is the current UTC time as `YYYYMMDDTHHMMSSZ` (suffix `-1`, `-2` on collision).
-6. Extract the bundle there. Parse `manifest.json` and check `formatVersion` is supported.
-7. For each manifest project: if a project archive was shipped, extract it into `projects/<id>/`; otherwise take `projects/<id>/` from the version named in `current`, recreating directories and hard-linking every file (`link()`; copy on `EXDEV` or `EPERM`). If the project does not exist there, or its recomputed tree hash differs from the incoming `dirHash`, fail with `missing_base` (the CLI then suggests `push --full`).
-8. Projects present in `current` but absent from the manifest are simply not carried over.
-9. Set permissions: files `0444`, directories `0555`.
-10. Validate the whole tree against every rule of section 3.3.
-11. `fsync` every new file and every directory of the new tree, rename `versions/<new>.tmp/` to `versions/<new>/`, `fsync` `versions/`.
-12. Write `snapshots/current.tmp-<8 hex>` containing `<new>\n`, `fsync` it, `rename()` it over `snapshots/current`, `fsync` `snapshots/`. This is the atomic switch; the service notices it and swaps (in-flight requests finish on their version).
-13. Delete `incoming/<pushId>/`. Prune `versions/` to the newest `N` directories by name, where `N` = `--keep`, else `ASKFOLIO_SNAPSHOT_KEEP_VERSIONS`, default 2, minimum 2; never delete the version in `current`, and never delete a version that stopped being current less than 10 minutes ago (it may still serve in-flight requests); such a version is pruned by a later `apply`. Remove leftover `*.tmp` directories.
-14. Release the lock. Print a result line; with `--json`: `{"ok":true,"version":"20261020T151200Z","projects":{"shipped":["askfolio"],"reused":["billing-engine"],"removed":[]}}`.
+### 9.2 Loading and rollback
 
-On any failure before step 12, `versions/<new>.tmp/` is deleted, the push directory is moved to `incoming/failed/<pushId>/` (cleared by the next successful apply), `current` is untouched and the command exits 8 with `{"ok":false,"error":{"code":"…","message":"…"}}`.
+The service reads `ASKFOLIO_SNAPSHOT_DIR` once at startup and validates it against section 3.3 before serving (`docs/05-agent-runtime.md` section 10). There is no versions directory, no pointer and no swap: a running process serves one snapshot for its whole life. Rollback is redeploying an earlier owner image from the app's registry (`docs/07-maintainer-cli.md` section 3.8); nothing on the host needs repair.
 
-### 9.3 Rollback
-
-`askfolio snapshot rollback <version>` takes the same lock, validates `versions/<version>/` against section 3.3, and performs step 12 with that name. Pruning is not run. After a rollback, the owner's push record no longer matches the host; the next `push` is accepted only for projects whose base still matches, otherwise `apply` fails with `missing_base` and `push --full` resolves it. Manual recovery without the CLI: write the version name into `current` with the same tmp-then-rename sequence.
+The local target (`push --target local:<dir>`) skips the image: it validates the snapshot, empties `<dir>`, copies the snapshot into it, and prints a reminder to restart the service. Docker compose mounts `<dir>` read-only at `/snapshot` in the generic image (`docs/10-configuration-reference.md` section 6).
 
 ## 10. Path safety in the service
 
-The scope view (architecture section 6) maps virtual paths to real paths under `<ASKFOLIO_DATA_DIR>/snapshots/versions/<version>/`. Every tool call path goes through one resolver:
+The scope view (architecture section 6) maps virtual paths to real paths under `ASKFOLIO_SNAPSHOT_DIR` (default `/snapshot`, read-only in the owner image). Every tool call path goes through one resolver:
 
 1. Reject input that is longer than 512 bytes (`docs/05-agent-runtime.md` section 3.1), contains NUL, `\` or control characters, or is absolute on the host. Normalise with POSIX rules relative to `/` of the view; reject if a `..` would climb above `/`.
 2. Check the normalised virtual path against the scope's allowed roots (for `project:<id>`: `profile/PROFILE.md`, `projects/<id>/CARD.md`, `projects/<id>/files/`). Comparison is segment-wise, never a string prefix: `projects/app` must not admit `projects/app-secret` (CVE-2025-53110).
-3. Join to the version root and canonicalise with `realpath`. Check that the real path equals the allowed real root or starts with it followed by `/` (CVE-2025-53109: check the resolved path, not the requested one).
+3. Join to the snapshot root and canonicalise with `realpath`. Check that the real path equals the allowed real root or starts with it followed by `/` (CVE-2025-53109: check the resolved path, not the requested one).
 4. `lstat` every component; refuse any symlink even though the build never produces one. Open files with `O_RDONLY | O_NOFOLLOW`.
 5. Paths are case-sensitive on the Linux host. The build already drops case-insensitive collisions, so a snapshot behaves identically on case-insensitive owner machines; the resolver never folds case.
 6. Errors return the tool errors `outside_scope` or `not_found` defined in `docs/05-agent-runtime.md` section 3.1, never the real path.

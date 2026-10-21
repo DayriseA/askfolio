@@ -9,7 +9,7 @@ Choices this document makes are marked **Decision (this document):**.
 - Base URL: the owner's service origin, for example `https://askfolio-jane.fly.dev`. Every path is under `/v1`.
 - JSON bodies are UTF-8. Responses that are not streams carry `Content-Type: application/json; charset=utf-8`, `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`.
 - Times are ISO 8601 UTC strings (`2026-10-20T15:12:00Z`) unless a field says "seconds since epoch".
-- Text received from the visitor is normalised before any check: Unicode NFC, C0/C1 control characters removed except `\n` and `\t`, leading and trailing whitespace trimmed. Character limits count Unicode code points after normalisation.
+- Text received from the visitor is normalised before any check: lone surrogates replaced with U+FFFD (`String.prototype.toWellFormed()`), Unicode NFC, C0/C1 control characters removed except `\n` and `\t`, leading and trailing whitespace trimmed. Character limits count Unicode code points after normalisation.
 - Client IP, used for per-IP counters, is read from `Fly-Client-IP` when present (header name configurable with `ASKFOLIO_CLIENT_IP_HEADER`), otherwise from the socket. `X-Forwarded-For` is never trusted. IPv6 addresses are aggregated to their /64. IPs are hashed with a daily salt before storage (owned by `docs/06-security-and-abuse.md`).
 - Unknown path: `404 not_found`. Known path, wrong method: `405 invalid_request` with an `Allow` header.
 
@@ -30,17 +30,17 @@ type ErrorBody = { error: { code: ErrorCode; message: string } };
 | Code | HTTP | Raised by | Meaning | `Retry-After` |
 |---|---|---|---|---|
 | `invalid_request` | 400 (405 for wrong method) | all POST | Body does not match the schema, missing field, empty message, unknown `conversationId` format, scope differs from the conversation's scope, text below minimum length. | no |
-| `invalid_scope` | 400 | chat | Scope fails the grammar or names a project absent from the current `manifest.json`. | no |
+| `invalid_scope` | 400 | chat | Scope fails the grammar or names a project absent from the loaded `manifest.json`. | no |
 | `turnstile_failed` | 403 | sessions | Turnstile token missing, invalid, expired, already used, or hostname/action mismatch. | no |
 | `origin_not_allowed` | 403 | all POST, preflight | `Origin` header absent or not in `ASKFOLIO_ALLOWED_ORIGINS`. | no |
 | `unauthorized` | 401 | chat, job-offer | Bearer token missing, malformed, bad signature, expired, or session revoked or purged. | no |
-| `not_found` | 404 | chat, any unknown path | `conversationId` well formed but unknown to this session (expired or purged). | no |
+| `not_found` | 404 | chat, any unknown path | `conversationId` well formed but unknown to this session (expired or purged), or unknown to the state store in use after a switch to or from degraded mode (`docs/05-agent-runtime.md` section 8.5). | no |
 | `conversation_limit` | 409 | chat | The conversation already holds `ASKFOLIO_MAX_TURNS_PER_CONVERSATION` turns. | no |
 | `payload_too_large` | 413 | all POST | Body, message, pasted text or PDF exceeds its limit. | no |
 | `unsupported_media_type` | 415 | all POST | Wrong `Content-Type`, or uploaded file is not a PDF (declared MIME or `%PDF-` signature). | no |
 | `document_unreadable` | 422 | job-offer | PDF is encrypted, corrupt, over the page limit, timed out or ran out of memory in extraction, or yields fewer than `ASKFOLIO_JOB_OFFER_MIN_CHARS` characters (typically a scanned image). | no |
 | `rate_limited` | 429 | sessions, chat, job-offer | A per-session, per-IP or concurrency quota is reached. | yes, seconds |
-| `budget_exhausted` | 503 | sessions, chat, job-offer | The daily budget is spent. | yes, seconds until 00:00 UTC |
+| `budget_exhausted` | 503 | sessions, chat, job-offer | The daily budget is spent, or, in degraded mode, the degraded budget. | yes, seconds until 00:00 UTC |
 | `service_unavailable` | 503 | all | No valid snapshot loaded, Turnstile or LLM provider unreachable, judge unreachable (fail closed), turn timeout, shutdown in progress. | optional |
 | `internal_error` | 500 | all | Unexpected failure. Logged with a request id; no detail in the body. | no |
 
@@ -50,7 +50,9 @@ Errors detected before a stream opens are plain HTTP responses with `ErrorBody`.
 
 ### 2.1 Order of checks
 
-Every POST is checked in this order, and the first failure is returned: origin → `Content-Type` → body size (rejected while reading, before parsing) → bearer token → body schema → scope → conversation lookup and turn limit → quotas (session, IP, concurrency) → daily budget → (job-offer only) PDF extraction → stream opens. A request rejected at any step consumes no quota and no budget.
+Every POST is checked in this order, and the first failure is returned: origin → `Content-Type` → body size (rejected while reading, before parsing) → bearer token (format, MAC, expiry) → body schema → scope → concurrency (in process) → admission in the state store: session not revoked, conversation lookup and turn limit, quotas (session, IP), daily budget → (job-offer only) PDF extraction → stream opens. A request rejected at any step consumes no quota and no budget.
+
+**Decision (this document):** the admission steps run as one atomic state store mutation (`docs/05-agent-runtime.md` section 8.2), which checks them in the order above and increments the counters only when all pass. The session record is therefore checked after the body and the scope; a revoked session still yields `401 unauthorized`.
 
 ## 3. CORS and origin allowlist
 
@@ -119,16 +121,17 @@ mac     = base64url(HMAC-SHA256(key = ASKFOLIO_SESSION_SECRET, data = "af1." + p
 | Claim | Type | Meaning |
 |---|---|---|
 | `v` | `1` | Token format version. |
-| `sid` | string | Session id: 16 random bytes, base64url. Primary key of the session row in SQLite. |
+| `sid` | string | Session id: 16 random bytes, base64url. Key of the session record in the state store. |
 | `iat` | integer | Issued at, seconds since epoch. |
 | `exp` | integer | `iat + ASKFOLIO_SESSION_TTL_SECONDS`. Fixed, not sliding. |
 
 Rules:
 
-- The token is opaque to clients. It carries no IP, no origin and no quota; those live in the session row (created at, expires at, IP hash, counters, revoked flag).
-- Verification: split on `.`, reject anything other than three parts or longer than 256 characters, recompute the MAC and compare in constant time, check `v`, check `exp > now`, then load the row by `sid` and reject if absent or revoked. Any failure is `401 unauthorized` with the same message, so failures are indistinguishable.
+- The token is opaque to clients. It carries no IP, no origin and no quota; those live in the session record of the state store (created at, expires at, IP hash, counters, revoked flag).
+- Verification: split on `.`, reject anything other than three parts or longer than 256 characters, recompute the MAC and compare in constant time, check `v`, check `exp > now`; then, during admission, reject if the session record is revoked. Any failure is `401 unauthorized` with the same message, so failures are indistinguishable.
+- **Decision (this document):** a token that passes the MAC and expiry checks but whose `sid` has no record in the state store in use gets a record created on first use (created and expiry times from `iat` and `exp`, IP hash of the current request, counters at zero). This keeps sessions working across a switch to or from degraded mode (`docs/05-agent-runtime.md` section 8.5); only a MAC made with `ASKFOLIO_SESSION_SECRET` can name a session, so no unissued session can be created this way.
 - `ASKFOLIO_SESSION_SECRET` must be at least 32 characters (`docs/10-configuration-reference.md`); the service refuses to start otherwise. Rotating it invalidates every session; widgets recover by creating a new one.
-- Rows are purged after `exp`, together with their conversations.
+- Session records are purged 24 hours after `exp`; their conversations are deleted once the session has expired, or earlier after 24 hours without activity (`docs/05-agent-runtime.md` section 8.4).
 - Client storage: in memory only (a private field of the widget instance). Never `localStorage`, `sessionStorage` or cookies. A page reload starts a new session. The token is sent as `Authorization: Bearer <token>`.
 
 ### 4.3 Turnstile verification
@@ -144,14 +147,14 @@ Development uses Cloudflare's documented test keys: site key `1x0000000000000000
 
 ## 5. Conversation model
 
-Conversations are stored server side, keyed by `conversationId`, owned by one session and one scope (`docs/02-architecture.md` section 3.2). The client sends only the new message.
+Conversations are stored server side, in the state store, keyed by `conversationId`, owned by one session and one scope (`docs/02-architecture.md` section 3.2). They survive service restarts and deploys. The client sends only the new message.
 
 - The first `POST /v1/chat` omits `conversationId`. The service generates one and returns it in the `done` event of that turn.
 - A conversation has a fixed scope, set by its first turn. A later request whose `scope` differs from it is `400 invalid_request`; the widget starts a new conversation when the scope changes.
 - A turn is one visitor message plus the answer delivered to the visitor. The service stores the normalised message and the delivered text (the validated answer, or the fixed refusal). Tool calls and tool results are not kept between turns; the agent re-reads what it needs (details in `docs/05-agent-runtime.md`).
 - A turn is saved only when its `message` event was fully sent. A turn that ends in `error` or with a dropped connection is not saved, and the conversation is unchanged. `done.conversationId` is present only when the turn was saved, so a failed first turn creates no conversation.
 - A conversation holds at most `ASKFOLIO_MAX_TURNS_PER_CONVERSATION` turns; the next request gets `409 conversation_limit`.
-- Conversations are deleted with their session (at token expiry). They are working state, separate from the question log.
+- Conversations are deleted by the hourly retention once their session has expired, or after 24 hours without activity (`docs/05-agent-runtime.md` section 8.4). They are working state, separate from the question log.
 - Job-offer analyses are single-shot and never part of a conversation.
 
 ## 6. `POST /v1/chat`
@@ -427,16 +430,17 @@ data: {"turnId":"t_am9iT2ZmZXJUdXJuMDA0","status":"ok"}
 
 ## 9. `GET /v1/health`
 
-Purpose: let the widget decide whether to show itself, and give operators a liveness check. Public: no auth, no origin check, `Access-Control-Allow-Origin: *`, `Cache-Control: no-store`. Served from memory (no database write, no LLM call). Always `200` while the process can answer; availability is in the body.
+Purpose: let the widget decide whether to show itself, and give operators a liveness check. Public: no auth, no origin check, `Access-Control-Allow-Origin: *`, `Cache-Control: no-store`. Served from memory (no state store call, no LLM call): the budget state is the last one the service saw, refreshed by every admission and end-of-turn mutation. Always `200` while the process can answer; availability is in the body.
 
 ```ts
 type HealthResponse = {
   version: string;                              // @askfolio/service package version
   snapshot: null | {                            // null: no valid snapshot loaded
-    version: string;                            // version name in `current`, e.g. 20261020T151200Z
+    version: string;                            // manifest builtAt as YYYYMMDDTHHMMSSZ, e.g. 20261020T151200Z
     formatVersion: number;
   };
   budget: "ok" | "exhausted";                   // state only, never amounts
+  state: "ok" | "degraded";                     // degraded: answering from the in-memory state store
   turnstileSiteKey: string;                     // ASKFOLIO_TURNSTILE_SITE_KEY
 };
 ```
@@ -446,11 +450,12 @@ type HealthResponse = {
   "version": "1.0.0",
   "snapshot": { "version": "20261020T151200Z", "formatVersion": 1 },
   "budget": "ok",
+  "state": "ok",
   "turnstileSiteKey": "0x4AAAAAAAxxxxxxxxxxxxxx"
 }
 ```
 
-The service is available to visitors when `snapshot` is not `null` and `budget` is `"ok"`. An exhausted budget lasts until the next 00:00 UTC. Health returns the Turnstile site key so that the integrator configures only `service-url` (`docs/02-architecture.md` section 3.2), and it reports the budget state, never amounts spent.
+The service is available to visitors when `snapshot` is not `null` and `budget` is `"ok"`. An exhausted budget lasts until the next 00:00 UTC. `state` does not affect availability: `"degraded"` means the remote state store is unreachable and the service answers from memory under the degraded budget (`docs/05-agent-runtime.md` section 8.5); `"ok"` also covers a development service configured without a remote store. Clients other than monitoring ignore it. **Decision (this document):** `state` is a required field added to the V1 contract. Health returns the Turnstile site key so that the integrator configures only `service-url` (`docs/02-architecture.md` section 3.2), and it reports the budget state, never amounts spent.
 
 ## 10. Limits
 

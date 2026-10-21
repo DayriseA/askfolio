@@ -71,7 +71,7 @@ The event list is the one fixed in `02-architecture.md` section 3.1. `askfolio:s
 
 ## 5. Lifecycle
 
-1. **Connect.** Read attributes, attach the shadow root, call `GET /v1/health` with a 5 s timeout. Nothing is visible until it resolves, to avoid flicker. Result mapping (response shape in `03-api-contract.md` section 9): network failure, timeout, non-200 or `snapshot: null` → `unavailable`; `budget: "exhausted"` → `budget-exhausted`; otherwise `idle`. The health result (including `turnstileSiteKey`) is kept in memory.
+1. **Connect.** Read attributes, attach the shadow root, call `GET /v1/health` with a 5 s timeout. Nothing is visible until it resolves, to avoid flicker. Result mapping (response shape in `03-api-contract.md` section 9): network failure, timeout, non-200 or `snapshot: null` → `unavailable`; `budget: "exhausted"` → `budget-exhausted`; otherwise `idle`. The `state` field (state store degraded or not) is ignored: degraded mode changes nothing the widget shows. The health result (including `turnstileSiteKey`) is kept in memory.
 2. **First open.** Load the Turnstile script, render the challenge (section 6), send the token to `POST /v1/sessions`. While this runs the input is usable but Send is disabled and shows `session.pending`. On `turnstile_failed`, show `session.failed` with a retry button that resets the challenge.
 3. **Session token.** Kept in a private field only. Never written to storage, cookies or the DOM. A page reload starts over.
 4. **Turns.** Each send is one `POST /v1/chat` (or `/v1/job-offer`) read as a stream. One turn at a time: Send is disabled while a turn is in flight.
@@ -272,7 +272,7 @@ Buttons start `hidden` so a page without the service never shows them. Language 
 
 ## 15. Development recipe
 
-1. Start the service with `docker compose up` from `deploy/`, using the bind-mounted `./data` store and a snapshot pushed with `askfolio push --target local:./data`. Use Turnstile test keys: `ASKFOLIO_TURNSTILE_SITE_KEY=1x00000000000000000000AA`, `ASKFOLIO_TURNSTILE_SECRET=1x0000000000000000000000000000000AA`. Set `ASKFOLIO_ALLOWED_ORIGINS=http://localhost:5173`. The service listens on `http://localhost:8787` (`ASKFOLIO_PORT`).
+1. Push a snapshot with `askfolio push --target local:./snapshot` (the directory that `deploy/docker-compose.yml` mounts read-only at `/snapshot`), then start the service with `docker compose up` from `deploy/`, or restart it after a new push. Without `ASKFOLIO_STATE_URL`, the development service keeps its state in memory. Use Turnstile test keys: `ASKFOLIO_TURNSTILE_SITE_KEY=1x00000000000000000000AA`, `ASKFOLIO_TURNSTILE_SECRET=1x0000000000000000000000000000000AA`. Set `ASKFOLIO_ALLOWED_ORIGINS=http://localhost:5173`. The service listens on `http://localhost:8787` (`ASKFOLIO_PORT`).
 2. Run `pnpm --filter @askfolio/widget dev` to rebuild `dist/askfolio-chat.js` on change.
 3. Run `pnpm --filter ./examples/portfolio-demo dev`, a static page served on `http://localhost:5173` that loads the local widget build, has buttons for each scope and a job-offer button, and logs every `askfolio:*` event to the console.
 4. To test degraded states: stop the service (`unavailable`), set `ASKFOLIO_DAILY_BUDGET_USD` to a tiny value such as `0.0001` and ask one question (`budget-exhausted`), lower `ASKFOLIO_SESSION_MAX_MESSAGES` (`limited`), or use the always-fail test keys `2x00000000000000000000AB` / `2x0000000000000000000000000000000AA` (`session.failed`).

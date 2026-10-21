@@ -1,6 +1,6 @@
 # D7 — Abuse limits are necessary but generous
 
-- **Status:** accepted
+- **Status:** accepted (counter storage amended by D22)
 - **Date:** 2026-10-19
 
 ## Context

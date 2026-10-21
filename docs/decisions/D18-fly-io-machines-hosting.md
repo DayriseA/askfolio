@@ -1,6 +1,6 @@
 # D18 — Hosting on Fly.io Machines
 
-- **Status:** accepted
+- **Status:** accepted (volume and machine placement amended by D21; state storage amended by D22)
 - **Date:** 2026-10-20
 
 ## Context

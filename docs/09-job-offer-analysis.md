@@ -181,7 +181,7 @@ Fixed texts, inserted by the service. `fr` when `language` is `fr`, `en` for eve
 | PDF bytes | Memory of the HTTP handler and of the child process only. Released when extraction returns; the child exits. Never on disk. |
 | Extracted or pasted text | Memory of the request only, sent to the LLM provider during the analysis. Released when the stream ends. Never in the conversation store, never in logs (the HTTP logger does not log job-offer bodies). |
 | Report | Sent to the widget, not stored. |
-| Question log entry | A `question_log` row with `kind = 'job_offer'` and `question` always NULL: no text and no hash of it, only the non-content operational fields every question-log entry has (`docs/05-agent-runtime.md` section 8). |
+| Question log entry | A `question_log` row with `kind = 'job_offer'` and `question` always null: no text and no hash of it, only the non-content operational fields every question-log entry has (`docs/05-agent-runtime.md` section 8). |
 
 ## 8. Widget rendering
 

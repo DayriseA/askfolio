@@ -1,6 +1,6 @@
 # D3 — Snapshot built by a maintainer command, incremental per project
 
-- **Status:** accepted
+- **Status:** accepted (transport, `snapshot apply` and rollback superseded by D20)
 - **Date:** 2026-10-19
 
 ## Context
