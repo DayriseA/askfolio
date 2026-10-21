@@ -1,0 +1,10 @@
+{
+  // Typecheck project for the tests: they read the specification in docs/ with Node built-ins,
+  // which the browser-safe sources under src/ must not see.
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "types": ["node"]
+  },
+  "include": ["."]
+}

@@ -1,0 +1,113 @@
+// API request and response schemas (docs/03-api-contract.md §1.1, §4, §6, §7, §9).
+//
+// Request bodies are strict objects: an unknown field is a schema failure, hence
+// `400 invalid_request` (S56). Responses and SSE payloads accept unknown fields, so a newer
+// service does not break an older client.
+import { z } from "zod";
+import { SESSION_TOKEN_MAX_CHARS, TURNSTILE_TOKEN_MAX_CHARS } from "./limits.js";
+import { ScopeSchema } from "./scope.js";
+
+/** 128 random bits, base64url without padding, prefixed with `c_`. */
+export const ConversationIdSchema = z.string().regex(/^c_[A-Za-z0-9_-]{22}$/, {
+  message: "must match ^c_[A-Za-z0-9_-]{22}$",
+});
+export type ConversationId = z.infer<typeof ConversationIdSchema>;
+
+/** 128 random bits, base64url without padding, prefixed with `t_`. */
+export const TurnIdSchema = z.string().regex(/^t_[A-Za-z0-9_-]{22}$/, {
+  message: "must match ^t_[A-Za-z0-9_-]{22}$",
+});
+export type TurnId = z.infer<typeof TurnIdSchema>;
+
+// §4.1 POST /v1/sessions
+
+export const CreateSessionRequestSchema = z.strictObject({
+  turnstileToken: z.string().min(1).max(TURNSTILE_TOKEN_MAX_CHARS),
+});
+export type CreateSessionRequest = z.infer<typeof CreateSessionRequestSchema>;
+
+const count = z.number().int().nonnegative();
+
+/** The limits a session works with, sent with the session token. */
+export const SessionLimitsSchema = z.object({
+  messagesPerSession: count, // ASKFOLIO_SESSION_MAX_MESSAGES
+  jobOffersPerSession: count, // ASKFOLIO_RATE_JOB_OFFER_PER_SESSION
+  maxMessageChars: count, // ASKFOLIO_MAX_MESSAGE_CHARS
+  maxTurnsPerConversation: count, // ASKFOLIO_MAX_TURNS_PER_CONVERSATION
+  jobOfferMaxPdfBytes: count, // ASKFOLIO_PDF_MAX_BYTES
+  jobOfferMaxPdfPages: count, // ASKFOLIO_PDF_MAX_PAGES
+  jobOfferMaxTextChars: count, // ASKFOLIO_JOB_OFFER_MAX_CHARS
+  jobOfferMinTextChars: count, // ASKFOLIO_JOB_OFFER_MIN_CHARS
+});
+export type SessionLimits = z.infer<typeof SessionLimitsSchema>;
+
+export const CreateSessionResponseSchema = z.object({
+  token: z.string().min(1).max(SESSION_TOKEN_MAX_CHARS),
+  expiresAt: z.iso.datetime(),
+  limits: SessionLimitsSchema,
+});
+export type CreateSessionResponse = z.infer<typeof CreateSessionResponseSchema>;
+
+// §4.2 Session token: "af1." base64url(JSON payload) "." base64url(HMAC-SHA256)
+
+export const SESSION_TOKEN_PREFIX = "af1.";
+export const SESSION_TOKEN_VERSION = 1;
+
+export const SessionTokenPayloadSchema = z
+  .strictObject({
+    v: z.literal(SESSION_TOKEN_VERSION),
+    sid: z.string().regex(/^[A-Za-z0-9_-]{22}$/, { message: "must be 16 bytes in base64url" }),
+    iat: z.number().int().nonnegative(),
+    exp: z.number().int().nonnegative(),
+  })
+  .refine((payload) => payload.exp > payload.iat, { message: "exp must be after iat" });
+export type SessionTokenPayload = z.infer<typeof SessionTokenPayloadSchema>;
+
+// §6 POST /v1/chat
+
+/**
+ * `message` is checked against `ASKFOLIO_MAX_MESSAGE_CHARS` and for emptiness after
+ * `normaliseVisitorText`, by the caller. A failure whose only issue path is `scope` is
+ * `400 invalid_scope`, any other failure `400 invalid_request` (docs/03 §2).
+ */
+export const ChatRequestSchema = z.strictObject({
+  conversationId: ConversationIdSchema.optional(),
+  scope: ScopeSchema,
+  message: z.string(),
+});
+export type ChatRequest = z.infer<typeof ChatRequestSchema>;
+
+// §7 POST /v1/job-offer, pasted text form
+
+/** `text` is checked against the job-offer limits after `normaliseOfferText`, by the caller. */
+export const JobOfferTextRequestSchema = z.strictObject({
+  text: z.string(),
+});
+export type JobOfferTextRequest = z.infer<typeof JobOfferTextRequestSchema>;
+
+// §9 GET /v1/health
+
+export const BudgetStateSchema = z.enum(["ok", "exhausted"]);
+export type BudgetState = z.infer<typeof BudgetStateSchema>;
+
+export const StateStoreStateSchema = z.enum(["ok", "degraded"]);
+export type StateStoreState = z.infer<typeof StateStoreStateSchema>;
+
+/** Snapshot version name: the manifest's `builtAt` written as `YYYYMMDDTHHMMSSZ`. */
+export const SnapshotVersionNameSchema = z.string().regex(/^\d{8}T\d{6}Z$/, {
+  message: "must be YYYYMMDDTHHMMSSZ",
+});
+
+export const HealthResponseSchema = z.object({
+  version: z.string().min(1),
+  snapshot: z
+    .object({
+      version: SnapshotVersionNameSchema,
+      formatVersion: z.number().int().positive(),
+    })
+    .nullable(),
+  budget: BudgetStateSchema,
+  state: StateStoreStateSchema,
+  turnstileSiteKey: z.string().min(1),
+});
+export type HealthResponse = z.infer<typeof HealthResponseSchema>;

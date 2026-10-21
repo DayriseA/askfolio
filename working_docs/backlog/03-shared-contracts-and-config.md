@@ -1,5 +1,5 @@
 # 03 — Shared contracts and configuration schema
-**Status:** todo
+**Status:** done
 **Depends on:** 02, 02a
 **Human required:** no
 **Size:** L
@@ -71,3 +71,30 @@ pnpm lint && pnpm typecheck && pnpm test && pnpm build
 - Keep the root entry free of `node:` imports so the widget can import it; Node-only helpers go to `@askfolio/shared/node` in 04.
 - If the session runs out, split `config.ts` and its tests into `03a`.
 ## Execution notes
+
+### What was done
+- `packages/shared/src/`: `scope.ts`, `tier.ts`, `errors.ts`, `api.ts`, `sse.ts`, `job-offer.ts`, `text.ts`, `versions.ts`, `limits.ts`, `config.ts`, `convex-env.ts`, `index.ts`, plus the internal `env-rules.ts` that holds the single-value rules (numbers, booleans, enums, URLs, origins, secrets, `RedactedString`) shared by `config.ts` and `convex-env.ts`; `ASKFOLIO_STATE_SECRET` has one rule (`stateSecretRule`) used by both schemas.
+- `zod` 4.6.7 added to `@askfolio/shared` (`^4.6.7`, exact in the lockfile); it is the only runtime dependency.
+- Tests moved to `packages/shared/test/` with their own `tsconfig.json` (`types: ["node"]`, since they read `docs/` with `node:fs`); `src/` keeps `types: []`. The package `typecheck` script checks both projects. `test/docs.ts` extracts sections, tables and fenced blocks from the documents, so the contract tests read `docs/03`, `docs/09` and `docs/10` directly.
+- `limits.ts`: `LIMIT_SPECS` (default, range, int or decimal) for every numeric variable of `docs/10` and `LIMIT_DEFAULTS`; a test compares both with the Type and Default columns. S27 constants: `TURN_RESERVATION_USD`, `TURNSTILE_SITEVERIFY_TIMEOUT_MS`, `LLM_FIRST_CHUNK_TIMEOUT_MS`, `LLM_CHUNK_TIMEOUT_MS`, `SSE_KEEPALIVE_INTERVAL_MS`, `CLIENT_STREAM_STALL_MS`, the retention values of `docs/05` §8.4, and the contract bounds used by the schemas (Turnstile token 2048, session token 256, sources 50, provider options 4096 bytes).
+- `config.ts`: `serviceEnvSchema`, `cliEnvSchema` (one rule per variable, keyed by name), `parseServiceConfig`, `parseCliConfig` (typed per command), `defaultProviderOptions`, `KNOWN_VARIABLES`, `CONFIG_DEFAULTS`, `DEVELOPMENT_DEFAULTS`, the Turnstile test keys. Results are deep-frozen `{ ok, config | errors, warnings }`; errors are `{ variable, rule }`, sorted by name, never the value. Numeric fields use camel-case keys derived from the variable name (`ASKFOLIO_MAX_MESSAGE_CHARS` → `maxMessageChars`); `stateStore` is `{ kind: "convex", url, secret }` or `{ kind: "memory" }`; the development session secret is 32 random bytes from `globalThis.crypto` with `sessionSecretGenerated: true` and a warning; `turnstileTestSecret` tells task 15 to skip the hostname and action checks (S11).
+- `sse.ts`: `SseParser` (`push(string | Uint8Array)`, `end()`) follows the WHATWG event-stream algorithm, decodes bytes with a streaming `TextDecoder`; `decodeSseEvent` validates name, JSON and payload; `encodeSseEvent` plus `SSE_OPEN_COMMENT` and `SSE_KEEPALIVE_COMMENT`.
+- `docs/03-api-contract.md` §8.4: the job-offer transcript's `turnId` had 20 characters after `t_` instead of 22 (verified error, caught by acceptance criterion 3); fixed to a 22-character id.
+
+### Decisions and feedback items
+- S10 default applied: production refuses Turnstile test keys (site key and secret); the `docs/03` §4.3 wording stays for task 14, as the answer says.
+- S13 default applied: each CLI command reads only its variables (`build`, `eval`: `ASKFOLIO_LLM_*` and `ASKFOLIO_CARD_MODEL`; `log export`: state URL and secret, required; `push`: optional `ASKFOLIO_PUBLIC_URL`; `init`, `project`: nothing); production rules apply to the service only. S04 default applied: `eval` also reads `ASKFOLIO_ALLOWED_ORIGINS` (optional).
+- S26: `ProjectRefSchema` kept as specified. S27 default applied: named constants, no new variable. S29: `defaultProviderOptions` is shared for the CLI. S41 default applied: the constants mirror the prompt files' front matter; the equality tests come with the files (tasks 10, 18, 19, 21).
+- S56 added (default applied): request bodies and the token payload are strict objects; responses and SSE payloads accept unknown fields.
+- S57 added (default applied): empty values are unset except `ASKFOLIO_CLIENT_IP_HEADER`; plain decimal number syntax; an invalid `ASKFOLIO_ENV` applies the production rules; the full Cloudflare test-key list; the default-prices warning condition.
+- Schema names carry a `Schema` suffix (`EvidenceSchema`, `JobOfferReportSchema`, `ProgressEventSchema`…) and the inferred types the bare names, as for `ScopeSchema`/`Scope`; shapes are those of `docs/03` §8.2 and `docs/09` §5.
+- `ChatRequestSchema.scope` is `ScopeSchema`: a parse failure whose only issue path is `scope` maps to `invalid_scope` (task 20).
+- `renderReportText` format: optional truncation note, `Summary`, `Requirements` (must before nice, one line per requirement with importance and match, evidence lines, public file paths), `Gaps`, `Questions for the candidate`; empty sections omitted, disclaimer excluded, English headings.
+
+### Verification
+- `pnpm --filter @askfolio/shared test`: 9 files, 136 tests passed. `pnpm --filter @askfolio/shared build`: ok. `node -e "import('@askfolio/shared')…"` from `packages/service`: `true`.
+- Baseline `pnpm lint && pnpm typecheck && pnpm test && pnpm build`: all pass (biome 53 files, dependency check passed; shared 136 tests, service, cli and widget 1 each).
+
+### Follow-ups
+- Task 06: check that the Convex bundler accepts `zod` 4.6.7 and the root entry when `convex/lib/env.ts` imports `parseConvexEnv`.
+- Task 14: print `formatConfigError` lines and the warnings; check the judge key against the snapshot.

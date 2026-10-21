@@ -1,0 +1,141 @@
+// Limit defaults: the single source of every number in docs/10-configuration-reference.md, and
+// the named constants for the fixed values that have no environment variable (S27). Every
+// ceiling used by a package comes from here (AGENTS.md rule 11).
+
+/** Range and default of one numeric `ASKFOLIO_*` variable (docs/10, "Type" and "Default"). */
+export type LimitSpec = {
+  readonly default: number;
+  readonly min: number;
+  /** Inclusive upper bound; `Number.MAX_SAFE_INTEGER` when the table gives only a lower bound. */
+  readonly max: number;
+  /** `true` for `int`, `false` for `decimal`. */
+  readonly integer: boolean;
+};
+
+const UNBOUNDED = Number.MAX_SAFE_INTEGER;
+
+function int(defaultValue: number, min: number, max: number = UNBOUNDED): LimitSpec {
+  return Object.freeze({ default: defaultValue, min, max, integer: true });
+}
+
+function decimal(defaultValue: number, min: number, max: number = UNBOUNDED): LimitSpec {
+  return Object.freeze({ default: defaultValue, min, max, integer: false });
+}
+
+/** Every numeric variable of docs/10 with its default and range. */
+export const LIMIT_SPECS = Object.freeze({
+  // §1 Both components
+  ASKFOLIO_LLM_TIMEOUT_MS: int(45_000, 1000),
+  ASKFOLIO_LLM_MAX_RETRIES: int(2, 0, 5),
+  // §2.1 HTTP, sessions, bot check
+  ASKFOLIO_PORT: int(8787, 1, 65_535),
+  ASKFOLIO_MAX_JSON_BODY_BYTES: int(65_536, 1024),
+  ASKFOLIO_SESSION_TTL_SECONDS: int(7200, 300, 86_400),
+  // §2.2 Agent model and cost
+  ASKFOLIO_LLM_PRICE_INPUT_PER_MTOK: decimal(1.0, 0),
+  ASKFOLIO_LLM_PRICE_CACHE_READ_PER_MTOK: decimal(0.1, 0),
+  ASKFOLIO_LLM_PRICE_CACHE_WRITE_PER_MTOK: decimal(1.25, 0),
+  ASKFOLIO_LLM_PRICE_OUTPUT_PER_MTOK: decimal(5.0, 0),
+  ASKFOLIO_TURN_TIMEOUT_MS: int(120_000, 10_000),
+  ASKFOLIO_DAILY_BUDGET_USD: decimal(2.0, 0),
+  // §2.3 Judge
+  ASKFOLIO_JUDGE_THRESHOLD: decimal(0.4, 0, 1),
+  ASKFOLIO_JUDGE_MAX_REWRITES: int(2, 0, 3),
+  ASKFOLIO_JUDGE_TIMEOUT_MS: int(10_000, 1000),
+  ASKFOLIO_JUDGE_PRICE_INPUT_PER_MTOK: decimal(0.1, 0),
+  // §2.4 Tool loop and tools
+  ASKFOLIO_MAX_TOOL_STEPS: int(8, 1, 20),
+  ASKFOLIO_MAX_OUTPUT_TOKENS: int(1500, 64, 8192),
+  ASKFOLIO_MAX_TOOL_CALLS_PER_STEP: int(6, 1, 20),
+  ASKFOLIO_TOOL_RESULT_MAX_BYTES_PER_TURN: int(131_072, 8192),
+  ASKFOLIO_TOOL_READ_MAX_LINES: int(400, 20, 2000),
+  ASKFOLIO_TOOL_SEARCH_MAX_MATCHES: int(50, 1, 500),
+  ASKFOLIO_TOOL_SEARCH_TIMEOUT_MS: int(3000, 100, 30_000),
+  ASKFOLIO_TOOL_LIST_MAX_ENTRIES: int(200, 10, 2000),
+  // §2.5 Quotas and conversations
+  ASKFOLIO_MAX_MESSAGE_CHARS: int(4000, 100, 20_000),
+  ASKFOLIO_MAX_TURNS_PER_CONVERSATION: int(40, 1, 200),
+  ASKFOLIO_CONVERSATION_CONTEXT_CHARS: int(24_000, 2000),
+  ASKFOLIO_SESSION_MAX_MESSAGES: int(120, 1),
+  ASKFOLIO_RATE_SESSION_PER_HOUR: int(60, 1),
+  ASKFOLIO_RATE_IP_PER_HOUR: int(120, 1),
+  ASKFOLIO_RATE_IP_PER_DAY: int(400, 1),
+  ASKFOLIO_RATE_SESSIONS_PER_IP_PER_HOUR: int(20, 1),
+  ASKFOLIO_RATE_JOB_OFFER_PER_SESSION: int(5, 0),
+  ASKFOLIO_RATE_JOB_OFFER_IP_PER_DAY: int(20, 0),
+  ASKFOLIO_MAX_OFF_TOPIC_PER_SESSION: int(10, 1),
+  ASKFOLIO_MAX_CONCURRENT_STREAMS: int(8, 1),
+  ASKFOLIO_MAX_STREAMS_PER_SESSION: int(1, 1),
+  // §2.6 Job offers and PDFs
+  ASKFOLIO_JOB_OFFER_MAX_CHARS: int(30_000, 1000),
+  ASKFOLIO_JOB_OFFER_MIN_CHARS: int(200, 1),
+  ASKFOLIO_JOB_OFFER_MAX_BODY_BYTES: int(131_072, 1024),
+  ASKFOLIO_JOB_OFFER_MAX_REQUIREMENTS: int(15, 1, 15),
+  ASKFOLIO_JOB_OFFER_MAX_STEPS: int(12, 1, 20),
+  ASKFOLIO_JOB_OFFER_TIMEOUT_MS: int(150_000, 10_000),
+  ASKFOLIO_PDF_MAX_BYTES: int(5_242_880, 1024),
+  ASKFOLIO_PDF_MAX_PAGES: int(20, 1, 200),
+  ASKFOLIO_PDF_MAX_CHARS: int(30_000, 1000),
+  ASKFOLIO_PDF_TIMEOUT_MS: int(10_000, 1000),
+  ASKFOLIO_PDF_MAX_MEMORY_MB: int(128, 32, 512),
+  ASKFOLIO_PDF_CONCURRENCY: int(1, 1),
+  // §2.7 State store
+  ASKFOLIO_STATE_TIMEOUT_MS: int(3000, 200, 30_000),
+  ASKFOLIO_STATE_RETRY_MS: int(30_000, 1000),
+  ASKFOLIO_STATE_DEGRADED_BUDGET_FRACTION: decimal(0.25, 0, 1),
+  // §4 Convex deployment environment
+  ASKFOLIO_LOG_RETENTION_DAYS: int(30, 1, 365),
+} satisfies Record<`ASKFOLIO_${string}`, LimitSpec>);
+
+export type LimitName = keyof typeof LIMIT_SPECS;
+
+/** The default of every numeric variable, keyed by variable name. */
+export const LIMIT_DEFAULTS: { readonly [N in LimitName]: number } = Object.freeze(
+  Object.fromEntries(Object.entries(LIMIT_SPECS).map(([name, spec]) => [name, spec.default])) as {
+    [N in LimitName]: number;
+  },
+);
+
+// Fixed values without an environment variable (S27). Named here so no package hard-codes them.
+
+/** Budget reserved per agent turn in flight in the process, in USD (docs/05 §9.2). */
+export const TURN_RESERVATION_USD = 0.05;
+/** Timeout of one Turnstile Siteverify call (docs/03 §4.3). */
+export const TURNSTILE_SITEVERIFY_TIMEOUT_MS = 5000;
+/** AI SDK `timeout.firstChunkMs`: wait for the first streamed chunk of a step (docs/05 §2.4). */
+export const LLM_FIRST_CHUNK_TIMEOUT_MS = 20_000;
+/** AI SDK `timeout.chunkMs`: wait between two streamed chunks (docs/05 §2.4). */
+export const LLM_CHUNK_TIMEOUT_MS = 15_000;
+/** Interval of the `: keepalive` SSE comment (docs/03 §8.1). */
+export const SSE_KEEPALIVE_INTERVAL_MS = 15_000;
+/** A client treats a stream silent for this long, keepalives included, as dropped (docs/03 §11). */
+export const CLIENT_STREAM_STALL_MS = 45_000;
+
+const HOUR_MS = 3_600_000;
+const DAY_MS = 24 * HOUR_MS;
+
+// Retention (docs/05 §8.4), applied by the Convex cron and by MemoryStateStore.
+
+/** Conversations idle for longer than this are deleted. */
+export const CONVERSATION_IDLE_RETENTION_MS = 24 * HOUR_MS;
+/** Session records are purged this long after their expiry. */
+export const SESSION_RETENTION_AFTER_EXPIRY_MS = 24 * HOUR_MS;
+/** Rate counters (except `life`) whose window started longer ago than this are deleted. */
+export const RATE_COUNTER_RETENTION_MS = 2 * DAY_MS;
+/** Spend ledger and daily spend rows older than this many days are deleted. */
+export const SPEND_LEDGER_RETENTION_DAYS = 400;
+/** Documents deleted per retention mutation before it reschedules itself. */
+export const RETENTION_BATCH_SIZE = 500;
+/** Rows returned per `question_log.exportPage` call. */
+export const QUESTION_LOG_EXPORT_PAGE_SIZE = 500;
+
+// Fixed bounds of the API contract (docs/03).
+
+/** Maximum length of a Turnstile token in `POST /v1/sessions` (docs/03 §4.1, §4.3). */
+export const TURNSTILE_TOKEN_MAX_CHARS = 2048;
+/** Maximum length of a session token; longer bearer values are rejected (docs/03 §4.2). */
+export const SESSION_TOKEN_MAX_CHARS = 256;
+/** Maximum number of entries of a `sources` event (docs/03 §8.2). */
+export const SOURCES_MAX_FILES = 50;
+/** Maximum size of `ASKFOLIO_LLM_PROVIDER_OPTIONS`, in UTF-8 bytes (docs/10 §7). */
+export const LLM_PROVIDER_OPTIONS_MAX_BYTES = 4096;

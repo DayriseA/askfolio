@@ -2,7 +2,7 @@
 
 Everything found while planning that the documentation does not answer, contradicts, or leaves to the implementer. Each item names the documents, the question, and the default the backlog applies if nobody answers. Items whose "Blocks autonomy" line says yes must be answered by the human in task 02. To answer, write after `Answer:`; an answer overrides the default, and the agent executing the affected task records which one it applied.
 
-Counts: 48 items; 47 answered, S55 open (its default applies until answered); 1 blocked autonomy until answered (S01, answered in task 02); 12 are contradictions between or within documents (S06, S07, S10, S11, S14, S17, S20, S21, S34, S43, S45, S49); the rest are gaps or unnamed choices. The ids are stable references cited by the task files, not a continuous sequence.
+Counts: 50 items; 47 answered, S55, S56 and S57 open (their defaults apply until answered); 1 blocked autonomy until answered (S01, answered in task 02); 12 are contradictions between or within documents (S06, S07, S10, S11, S14, S17, S20, S21, S34, S43, S45, S49); the rest are gaps or unnamed choices. The ids are stable references cited by the task files, not a continuous sequence.
 
 ## Execution environment and platform
 
@@ -160,6 +160,20 @@ Counts: 48 items; 47 answered, S55 open (its default applies until answered); 1 
 - Default if unanswered: verify against installed types; implement missing behaviour in application code (timers, sequential tool execution) and record it in the task's execution notes.
 - Blocks autonomy: no. Affects tasks: 10, 18, 19, 21.
 - Answer: default accepted
+
+### S56 — Unknown fields in request bodies
+- Docs: `docs/03` §2 (`invalid_request`: "Body does not match the schema"), §4.1, §6, §7 (request types without a rule for extra fields).
+- Question: is a request body with a field the contract does not define rejected, or are extra fields ignored?
+- Default if unanswered: request bodies (`CreateSessionRequest`, `ChatRequest`, `JobOfferTextRequest`) and the session token payload are strict objects, so an unknown field is `400 invalid_request`; responses and SSE payloads accept unknown fields, so a newer service does not break an older client. Applied in task 03 (`@askfolio/shared` `api.ts`).
+- Blocks autonomy: no. Affects tasks: 03, 15, 20, 21, 22.
+- Answer:
+
+### S57 — Details of environment value parsing
+- Docs: `docs/10` §5-§7 ("numbers use coercion from strings", an empty `ASKFOLIO_STATE_URL` or `ASKFOLIO_SESSION_SECRET` means unset, `ASKFOLIO_CLIENT_IP_HEADER` "empty means the socket address", "Turnstile test keys are rejected in production", the default-prices warning of `docs/05` §9.1).
+- Question: is an empty value unset for every variable? Which number spellings are accepted? Which rules apply when `ASKFOLIO_ENV` itself is invalid? Which keys count as Turnstile test keys? When does the default-prices warning fire?
+- Default if unanswered: an empty value is unset for every variable except `ASKFOLIO_CLIENT_IP_HEADER`, where it selects the socket address; numbers are plain decimal strings (`int`: optional sign and digits; `decimal`: digits with an optional fraction), so `1e3`, `0x10`, surrounding spaces and `Infinity` are errors; an invalid `ASKFOLIO_ENV` is reported and the production rules apply to the rest; secret lengths count code points; the Turnstile test keys are every site key and secret Cloudflare documents (`1x…AA`, `2x…AB`, `1x…BB`, `2x…BB`, `3x…FF` site keys; `1x…AA`, `2x…AA`, `3x…AA` secrets); the default-prices warning fires when the base URL host is not `openrouter.ai` and at least one `ASKFOLIO_LLM_PRICE_*` variable is unset, naming those variables. Applied in task 03 (`config.ts`, `env-rules.ts`).
+- Blocks autonomy: no. Affects tasks: 03, 07, 14.
+- Answer:
 
 ## Service
 
