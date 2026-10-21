@@ -102,6 +102,19 @@ describe("JSON examples", () => {
 });
 
 describe("request schemas", () => {
+  test("chat scope: a missing or non-string scope is invalid_type, a bad grammar is custom", () => {
+    const issues = (body: unknown) => {
+      const result = ChatRequestSchema.safeParse(body);
+      return result.success ? [] : result.error.issues.map((i) => [i.code, i.path.join(".")]);
+    };
+    expect(issues({ message: "x" })).toEqual([["invalid_type", "scope"]]);
+    expect(issues({ scope: 42, message: "x" })).toEqual([["invalid_type", "scope"]]);
+    expect(issues({ scope: null, message: "x" })).toEqual([["invalid_type", "scope"]]);
+    expect(issues({ scope: "project:A", message: "x" })).toEqual([["custom", "scope"]]);
+    expect(issues({ scope: "Project:a", message: "x" })).toEqual([["custom", "scope"]]);
+    expect(issues({ scope: "all", message: "x" })).toEqual([]);
+  });
+
   test("reject unknown fields and enforce bounds", () => {
     const scope = "project:askfolio";
     expect(ChatRequestSchema.safeParse({ scope, message: "x", extra: 1 }).success).toBe(false);

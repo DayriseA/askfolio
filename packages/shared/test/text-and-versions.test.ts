@@ -13,7 +13,7 @@ import {
 
 describe("normaliseVisitorText (docs/03 §1)", () => {
   test("NFC", () => {
-    expect(normaliseVisitorText("Café")).toBe("Café");
+    expect(normaliseVisitorText("Cafe\u0301")).toBe("Café");
   });
 
   test("removes C0 and C1 controls except LF and tab", () => {
@@ -22,8 +22,8 @@ describe("normaliseVisitorText (docs/03 §1)", () => {
   });
 
   test("replaces lone surrogates, keeps pairs", () => {
-    expect(normaliseVisitorText("a\uD800b\uDC00c")).toBe("a�b�c");
-    expect(normaliseVisitorText("😀")).toBe("😀");
+    expect(normaliseVisitorText("a\uD800b\uDC00c")).toBe("a\uFFFDb\uFFFDc");
+    expect(normaliseVisitorText("\u{1F600}")).toBe("\u{1F600}");
   });
 
   test("trims, keeps inner spacing", () => {
@@ -33,18 +33,18 @@ describe("normaliseVisitorText (docs/03 §1)", () => {
 
 describe("normaliseOfferText (docs/09 §1)", () => {
   test("adds zero-width removal, space collapse and newline collapse", () => {
-    expect(normaliseOfferText("Node​.js‌ ‍⁠﻿dev")).toBe("Node.js dev");
-    expect(normaliseOfferText("a    b  c\td")).toBe("a b c\td");
+    expect(normaliseOfferText("Node\u200B.js\u200C \u200D\u2060\uFEFFdev")).toBe("Node.js dev");
+    expect(normaliseOfferText("a    b\u00A0\u00A0c\td")).toBe("a b c\td");
     expect(normaliseOfferText("a\n\n\n\n\nb\n\nc\nd")).toBe("a\n\nb\n\nc\nd");
     expect(normaliseOfferText("x\r\n\r\n\r\ny")).toBe("x\n\ny");
-    expect(normaliseOfferText("  Café\u0000  ")).toBe("Café");
+    expect(normaliseOfferText("  Cafe\u0301\u0000  ")).toBe("Café");
   });
 });
 
 test("codePointLength counts code points", () => {
   expect(codePointLength("")).toBe(0);
   expect(codePointLength("abc")).toBe(3);
-  expect(codePointLength("😀a")).toBe(2);
+  expect(codePointLength("\u{1F600}a")).toBe(2);
   expect(codePointLength("é")).toBe(1);
 });
 

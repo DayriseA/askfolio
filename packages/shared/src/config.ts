@@ -184,7 +184,7 @@ export const cliEnvSchema = z.object({
   ASKFOLIO_PUBLIC_URL: urlRule(),
 });
 
-/** Every Askfolio variable name; any other `ASKFOLIO_*` name is a warning. */
+/** Every Askfolio variable name, whichever component reads it. */
 export const KNOWN_VARIABLES: readonly string[] = Object.freeze(
   [
     ...new Set([
@@ -199,6 +199,7 @@ export const KNOWN_VARIABLES: readonly string[] = Object.freeze(
 
 export type ConfigWarningCode =
   | "unknown_variable"
+  | "other_component_variable"
   | "turnstile_test_keys"
   | "generated_session_secret"
   | "memory_state_store"
@@ -267,15 +268,45 @@ export type ServiceConfig = { readonly [N in ServiceLimitName as ConfigKey<N>]: 
   readonly stateStore: StateStoreConfig;
 };
 
-function unknownVariableWarnings(env: EnvInput): ConfigWarning[] {
-  const unknown = Object.keys(env)
-    .filter((name) => name.startsWith("ASKFOLIO_") && !KNOWN_VARIABLES.includes(name))
-    .sort();
-  return unknown.map((name) => ({
-    code: "unknown_variable",
-    variables: [name],
-    message: `${name} is not an Askfolio variable and is ignored`,
-  }));
+type Component = "service" | "cli" | "convex";
+
+const COMPONENT_VARIABLES: { readonly [C in Component]: readonly string[] } = {
+  service: Object.keys(serviceEnvSchema.shape),
+  cli: Object.keys(cliEnvSchema.shape),
+  convex: Object.keys(convexEnvSchema.shape),
+};
+
+const COMPONENT_LABELS: { readonly [C in Component]: string } = {
+  service: "the service",
+  cli: "the CLI",
+  convex: "the Convex deployment",
+};
+
+/**
+ * One warning per `ASKFOLIO_*` name that `reader` does not read (docs/10 §7): a name another
+ * component reads is `other_component_variable`, any other name `unknown_variable` (a typo).
+ */
+function variableWarnings(env: EnvInput, reader: "service" | "cli"): ConfigWarning[] {
+  const others = (["service", "cli", "convex"] as const).filter((c) => c !== reader);
+  return Object.keys(env)
+    .filter((name) => name.startsWith("ASKFOLIO_") && !COMPONENT_VARIABLES[reader].includes(name))
+    .sort()
+    .map((name): ConfigWarning => {
+      const readers = others.filter((c) => COMPONENT_VARIABLES[c].includes(name));
+      if (readers.length === 0) {
+        return {
+          code: "unknown_variable",
+          variables: [name],
+          message: `${name} is not an Askfolio variable and is ignored`,
+        };
+      }
+      const by = readers.map((c) => COMPONENT_LABELS[c]).join(" and ");
+      return {
+        code: "other_component_variable",
+        variables: [name],
+        message: `${name} is read by ${by}, not ${COMPONENT_LABELS[reader]}, and is ignored here`,
+      };
+    });
 }
 
 function required<T>(value: T | undefined): T {
@@ -324,7 +355,7 @@ function isUnset(env: EnvInput, name: string): boolean {
  * with conveniences and reports each one as a warning.
  */
 export function parseServiceConfig(env: EnvInput): ConfigResult<ServiceConfig> {
-  const warnings = unknownVariableWarnings(env);
+  const warnings = variableWarnings(env, "service");
   const { values: v, errors } = readVariables(serviceEnvSchema.shape, env, {
     keepEmpty: ["ASKFOLIO_CLIENT_IP_HEADER"],
   });
@@ -503,7 +534,7 @@ export function parseCliConfig<C extends CliCommand>(
   env: EnvInput,
   command: C,
 ): ConfigResult<CliConfig<C>> {
-  const warnings = unknownVariableWarnings(env);
+  const warnings = variableWarnings(env, "cli");
   const shape = Object.fromEntries(
     cliVariables(command).map((name) => [name, cliEnvSchema.shape[name]]),
   ) as Partial<typeof cliEnvSchema.shape>;

@@ -116,6 +116,28 @@ describe("parseServiceConfig: development", () => {
     expect(unknown.map((w) => w.variables)).toEqual([["ASKFOLIO_UNKNOWN_TEST"]]);
   });
 
+  test("names read by the CLI or the Convex deployment get their own warning", () => {
+    const result = parseServiceConfig({
+      ...DEVELOPMENT,
+      ASKFOLIO_CARD_MODEL: "strong/model",
+      ASKFOLIO_LOG_RETENTION_DAYS: "30",
+      ASKFOLIO_PUBLIC_URL: "https://askfolio-jane.fly.dev",
+    });
+    expect(result.ok).toBe(true);
+    const other = result.warnings.filter((w) => w.code === "other_component_variable");
+    expect(other.map((w) => w.message)).toEqual([
+      "ASKFOLIO_CARD_MODEL is read by the CLI, not the service, and is ignored here",
+      "ASKFOLIO_LOG_RETENTION_DAYS is read by the Convex deployment, not the service, and is ignored here",
+      "ASKFOLIO_PUBLIC_URL is read by the CLI, not the service, and is ignored here",
+    ]);
+    expect(result.warnings.map((w) => w.code)).not.toContain("unknown_variable");
+  });
+
+  test("names the service reads produce no such warning", () => {
+    const result = parseServiceConfig({ ...PRODUCTION, ASKFOLIO_PORT: "8080" });
+    expect(result.warnings).toEqual([]);
+  });
+
   test("development accepts http URLs and a Convex state store with its secret", () => {
     const config = ok(
       parseServiceConfig({
@@ -464,10 +486,25 @@ describe("parseCliConfig (S13)", () => {
       "init",
     );
     expect(result.ok).toBe(true);
-    expect(result.warnings.map((w) => w.variables)).toEqual([["ASKFOLIO_UNKNOWN_TEST"]]);
+    expect(result.warnings.map((w) => [w.code, ...w.variables])).toEqual([
+      ["other_component_variable", "ASKFOLIO_PORT"],
+      ["unknown_variable", "ASKFOLIO_UNKNOWN_TEST"],
+    ]);
     expect(
       cliErrors({ ASKFOLIO_LLM_API_KEY: "x", ASKFOLIO_LLM_TIMEOUT_MS: "bad" }, "build"),
     ).toEqual(["ASKFOLIO_LLM_TIMEOUT_MS"]);
+  });
+
+  test("service-only and Convex-only names get their own warning in the CLI", () => {
+    const result = parseCliConfig(
+      { ASKFOLIO_PORT: "8787", ASKFOLIO_LOG_RETENTION_DAYS: "30" },
+      "push",
+    );
+    expect(result.ok).toBe(true);
+    expect(result.warnings.map((w) => w.message)).toEqual([
+      "ASKFOLIO_LOG_RETENTION_DAYS is read by the Convex deployment, not the CLI, and is ignored here",
+      "ASKFOLIO_PORT is read by the service, not the CLI, and is ignored here",
+    ]);
   });
 
   test("secrets stay redacted", () => {

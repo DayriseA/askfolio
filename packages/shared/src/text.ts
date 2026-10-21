@@ -6,14 +6,14 @@ const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[
 /** C0 controls, DEL and C1 controls (`\p{Cc}`), except line feed and tab. */
 const CONTROL_EXCEPT_LF_TAB = /(?![\n\t])\p{Cc}/gu;
 /** Zero-width space, non-joiner, joiner, word joiner and byte order mark. */
-const ZERO_WIDTH = /​|‌|‍|⁠|﻿/g;
+const ZERO_WIDTH = /\u200B|\u200C|\u200D|\u2060|\uFEFF/g;
 /** Runs of two or more space characters (tab excluded: it is kept as is). */
-const SPACE_RUN = /[    -   　]{2,}/g;
+const SPACE_RUN = /[ \u00A0\u1680\u2000-\u200A\u202F\u205F\u3000]{2,}/g;
 const NEWLINE_RUN = /\n{3,}/g;
 
 /** Same result as `String.prototype.toWellFormed()` (ES2024): lone surrogates become U+FFFD. */
 function toWellFormed(text: string): string {
-  return text.replace(LONE_SURROGATE, "�");
+  return text.replace(LONE_SURROGATE, "\uFFFD");
 }
 
 /**

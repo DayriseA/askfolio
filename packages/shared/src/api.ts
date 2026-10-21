@@ -67,12 +67,14 @@ export type SessionTokenPayload = z.infer<typeof SessionTokenPayloadSchema>;
 
 /**
  * `message` is checked against `ASKFOLIO_MAX_MESSAGE_CHARS` and for emptiness after
- * `normaliseVisitorText`, by the caller. A failure whose only issue path is `scope` is
- * `400 invalid_scope`, any other failure `400 invalid_request` (docs/03 §2).
+ * `normaliseVisitorText`, by the caller. A missing or non-string `scope` is an `invalid_type`
+ * issue, hence `400 invalid_request` like any other schema failure; a string that fails the scope
+ * grammar is a `custom` issue at path `scope`, hence `400 invalid_scope` when it is the only
+ * issue (docs/03 §2).
  */
 export const ChatRequestSchema = z.strictObject({
   conversationId: ConversationIdSchema.optional(),
-  scope: ScopeSchema,
+  scope: z.string().pipe(ScopeSchema),
   message: z.string(),
 });
 export type ChatRequest = z.infer<typeof ChatRequestSchema>;

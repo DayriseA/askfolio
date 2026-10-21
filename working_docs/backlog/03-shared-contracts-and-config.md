@@ -95,6 +95,9 @@ pnpm lint && pnpm typecheck && pnpm test && pnpm build
 - `pnpm --filter @askfolio/shared test`: 9 files, 136 tests passed. `pnpm --filter @askfolio/shared build`: ok. `node -e "import('@askfolio/shared')…"` from `packages/service`: `true`.
 - Baseline `pnpm lint && pnpm typecheck && pnpm test && pnpm build`: all pass (biome 53 files, dependency check passed; shared 136 tests, service, cli and widget 1 each).
 
+### Review
+The independent review approved with five findings, all accepted by the supervisor and fixed in one extra commit: (1) `ChatRequestSchema.scope` is `z.string().pipe(ScopeSchema)`, so a missing or non-string scope is an `invalid_type` issue (`invalid_request`) and only a grammar failure is a `custom` issue at `scope` (`invalid_scope`), with tests; (2) each parser warns about every `ASKFOLIO_*` name outside its own schema: `other_component_variable` naming the component that reads it (CLI, service, Convex deployment), `unknown_variable` otherwise, with tests; (3) `text.ts` and the text and SSE tests use Unicode escapes instead of invisible characters; (4) `SseParser.end()` resets the BOM and decoder state so a parser can be reused, with a test; (5) `docs/10` and `AGENTS.md` name the real exports (`serviceEnvSchema`, `cliEnvSchema`, `parseServiceConfig`, `parseCliConfig`, `convexEnvSchema`, `parseConvexEnv`), wording only. Baseline re-run: all pass, shared 141 tests.
+
 ### Follow-ups
 - Task 06: check that the Convex bundler accepts `zod` 4.6.7 and the root entry when `convex/lib/env.ts` imports `parseConvexEnv`.
 - Task 14: print `formatConfigError` lines and the warnings; check the judge key against the snapshot.

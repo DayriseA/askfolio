@@ -140,13 +140,19 @@ export class SseParser {
     return this.#consume(text);
   }
 
-  /** Ends the stream: flushes the decoder; an event without its blank line is discarded. */
+  /**
+   * Ends the stream: flushes the decoder; an event without its blank line is discarded. The
+   * parser is then ready for a new stream.
+   */
   end(): RawSseEvent[] {
     const events = this.#decoder === undefined ? [] : this.#consume(this.#decode(undefined, false));
     this.#buffer = "";
     this.#pendingCr = false;
     this.#eventName = "";
     this.#data = [];
+    // The parser can read a new stream after end(), with its own BOM and decoder state.
+    this.#started = false;
+    this.#decoder = undefined;
     return events;
   }
 

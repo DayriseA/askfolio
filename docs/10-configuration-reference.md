@@ -1,6 +1,6 @@
 # 10 — Configuration reference
 
-Askfolio is configured with environment variables only (`02-architecture.md` section 12). The schema lives once in `packages/shared` (`configSchema`, Zod) and is read by the service at startup and by the CLI per command; the variables set in the Convex deployment have their own schema (section 4). This document lists every `ASKFOLIO_*` variable; the "Owner" column names the document that specifies the behaviour. A document that introduces a new variable must add it here.
+Askfolio is configured with environment variables only (`02-architecture.md` section 12). The Zod schemas live once in `packages/shared`: `serviceEnvSchema`, parsed by `parseServiceConfig` when the service starts, and `cliEnvSchema`, parsed by `parseCliConfig` for each CLI command; the variables set in the Convex deployment have their own schema, `convexEnvSchema`, parsed by `parseConvexEnv` (section 4). This document lists every `ASKFOLIO_*` variable; the "Owner" column names the document that specifies the behaviour. A document that introduces a new variable must add it here.
 
 Conventions: durations in milliseconds unless the name says otherwise; sizes in bytes; money in USD; booleans are `true` or `false`; lists are comma-separated without spaces. "Prod" in the Required column means required when `ASKFOLIO_ENV=production`.
 

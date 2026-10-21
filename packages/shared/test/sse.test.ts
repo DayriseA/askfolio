@@ -63,6 +63,22 @@ describe("SseParser", () => {
     }
   });
 
+  test("a parser is reusable after end(), BOM stripping included", () => {
+    const parser = new SseParser();
+    const bom = Uint8Array.of(0xef, 0xbb, 0xbf);
+    const frame = new TextEncoder().encode('event: delta\ndata: {"text":"a"}\n\n');
+    const stream = new Uint8Array([...bom, ...frame]);
+    const expected = [{ event: "delta", data: '{"text":"a"}' }];
+    for (let run = 0; run < 2; run += 1) {
+      // A trailing partial event and a split BOM must not leak into the next stream.
+      expect(parser.push(stream.slice(0, 2))).toEqual([]);
+      expect(parser.push(stream.slice(2))).toEqual(expected);
+      expect(parser.push("event: delta\ndata: {")).toEqual([]);
+      expect(parser.end()).toEqual([]);
+    }
+    expect(parser.push(stream)).toEqual(expected);
+  });
+
   test("byte by byte", () => {
     const stream = streams[0] ?? "";
     const bytes = new TextEncoder().encode(stream);
@@ -72,7 +88,7 @@ describe("SseParser", () => {
 
   test("comments, id, retry, multi-line data, BOM, unterminated event", () => {
     const stream =
-      '﻿: open\n\nid: 1\nretry: 10\nevent: delta\ndata:{"text":\ndata: "a"}\n\n' +
+      '\uFEFF: open\n\nid: 1\nretry: 10\nevent: delta\ndata:{"text":\ndata: "a"}\n\n' +
       ": keepalive\n\nevent: done\n\ndata\n\nevent: delta\ndata: {}";
     expect(parseAll([stream])).toEqual([
       { event: "delta", data: '{"text":\n"a"}' },
