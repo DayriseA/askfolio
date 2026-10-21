@@ -1138,7 +1138,25 @@ async function checkConvexDeployment(kind) {
       timeoutMs: CONVEX_TIMEOUT_MS,
     });
     if (!info.ok) fail(`R8/${kind}-deployment`, `${result.url}: ${info.reason}`);
-    else if (info.status !== 200) fail(`R8/${kind}-deployment`, convexError(info));
+    else if (info.status === 403 && kind === "prod") {
+      // The production key is least-privilege (deploy, env:view, env:write): deployment_info
+      // needs a permission it does not have. The same facts are proven otherwise: the URL
+      // answers and accepts the key with admin scope (list_environment_variables), and the
+      // key's `prod:` prefix names this deployment (R8/prod-deploy-key).
+      const probe = await getJson(`${result.url}/api/v1/list_environment_variables`, {
+        headers,
+        timeoutMs: CONVEX_TIMEOUT_MS,
+      });
+      if (!probe.ok) fail(`R8/${kind}-deployment`, `${result.url}: ${probe.reason}`);
+      else if (probe.status !== 200) fail(`R8/${kind}-deployment`, convexError(probe));
+      else if (typeof probe.json?.environmentVariables !== "object")
+        fail(`R8/${kind}-deployment`, "unexpected list_environment_variables response");
+      else
+        pass(
+          `R8/${kind}-deployment`,
+          "answers, least-privilege prod key accepted (deployment_info needs a permission this key lacks; checked through list_environment_variables), deployment named by the prod: key (region: confirm in the dashboard)",
+        );
+    } else if (info.status !== 200) fail(`R8/${kind}-deployment`, convexError(info));
     else if (info.json?.kind !== "cloud")
       fail(
         `R8/${kind}-deployment`,

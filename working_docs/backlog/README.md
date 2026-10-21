@@ -51,7 +51,7 @@ Task 02 provides every resource except the production ones: the R3 production pa
 | Id | Title | Depends on | Human required | Size | Status |
 |---|---|---|---|---|---|
 | 01 | [Monorepo scaffolding](01-monorepo-scaffolding.md) | none | no | M | done |
-| 02 | [Readiness and autonomy](02-readiness-and-autonomy.md) | 01 | yes | M | blocked |
+| 02 | [Readiness and autonomy](02-readiness-and-autonomy.md) | 01 | yes | M | done |
 | 02a | [Development container](02a-dev-container.md) | 01 | no | S | done |
 | 03 | [Shared contracts and configuration schema](03-shared-contracts-and-config.md) | 02, 02a | no | L | todo |
 | 04 | [Shared snapshot schemas and validator](04-shared-snapshot-schemas-and-validator.md) | 03 | no | M | todo |

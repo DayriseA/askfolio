@@ -358,8 +358,8 @@ A deployment's region is fixed at creation (moving means an export and an import
 
 1. Sign up at https://dashboard.convex.dev (GitHub, Google or email). Stay on the Free plan. In your account settings, enable two-factor authentication: whoever controls the account can read and change everything in the deployments (`docs/06` §7.1).
 2. Create the project: "Create Project", name `askfolio`, region **EU West (Ireland)** (`aws-eu-west-1`). If the dialog shows no region choice, set the team's default region to EU West in the team settings first, then create the project. If the project was created in another region, delete it and create it again.
-3. Production deployment: in the project, open the deployment selector at the top and choose **Production** (create it if the dashboard offers to). Open its **Settings**: check that the region is EU West (Ireland); copy the **Deployment URL**, the `https://<name>.convex.cloud` one (not the `.convex.site` URL, which serves HTTP actions that Askfolio does not use); generate a **production deploy key** and copy it (shown once).
-4. Development deployment: choose **Development** in the selector (your personal development deployment; create it if offered). In its **Settings**: check the region again; copy its Deployment URL; generate a **development deploy key** and copy it.
+3. Production deployment: in the project, open the deployment selector at the top and choose **Production** (create it if the dashboard offers to). Open its **Settings**: check that the region is EU West (Ireland); copy the **Deployment URL**, the `https://<name>.convex.cloud` one (not the `.convex.site` URL, which serves HTTP actions that Askfolio does not use); generate a **production deploy key** and copy it (shown once). Name the key `askfolio-prod`, no expiration, and give it only `deployment:deploy`, `deployment:env:view` and `deployment:env:write` (least privilege: it cannot read or delete production data).
+4. Development deployment: choose **Development** in the selector (your personal development deployment; create it if offered). In its **Settings**: check the region again; copy its Deployment URL; generate a **development deploy key** and copy it. Name it `askfolio-dev-agents`, no expiration, **Select all** permissions (the development deployment holds test data only; agents may need to read data, run internal functions and read logs while diagnosing).
 5. Generate two different state secrets (at least 32 characters each), one per deployment, in Git Bash; each run prints one 64-character value:
 
    ```bash
@@ -390,9 +390,9 @@ A deployment's region is fixed at creation (moving means an export and an import
 
 **How it is verified** (read-only GET calls to the deployment API, `Authorization: Convex <deploy key>`, https://docs.convex.dev/deployment-platform-api, a Beta API checked 2026-10-21; nothing is deployed or changed):
 
-- `R8/prod-url`, `R8/dev-url`: exactly `https://<name>.convex.cloud` (no path, not `.convex.site`).
+- `R8/prod-url`, `R8/dev-url`: exactly `https://<name>[.<region>].convex.cloud`, for example `https://<name>.eu-west-1.convex.cloud` (no path, no trailing slash, not `.convex.site`).
 - `R8/prod-deploy-key`, `R8/dev-deploy-key`: a `prod:` (respectively `dev:`) deploy key whose deployment name equals the one in the URL.
-- `R8/prod-deployment`, `R8/dev-deployment`: `GET <url>/api/v1/deployment_info` answers `200` with `kind: "cloud"` and `deploymentType` `prod` (respectively `dev`): the URL answers, the key is accepted with admin access, and the key and URL are of the right deployment.
+- `R8/prod-deployment`, `R8/dev-deployment`: `GET <url>/api/v1/deployment_info` answers `200` with `kind: "cloud"` and `deploymentType` `prod` (respectively `dev`): the URL answers, the key is accepted with admin access, and the key and URL are of the right deployment. The least-privilege production key gets `403` from `deployment_info`; the script then proves the same facts with `list_environment_variables` (URL answers, key accepted) and the `prod:` key prefix (deployment).
 - `R8/prod-state-secret`, `R8/dev-state-secret`: the local secret has at least 32 characters, and `GET <url>/api/v1/list_environment_variables` shows `ASKFOLIO_STATE_SECRET` equal to it (compared in memory, never printed), and `ASKFOLIO_LOG_RETENTION_DAYS`, when set, an integer from 1 to 365.
 - `R8/separation`: the two deployments and the two secrets differ.
 - `R8/local-env`: `.env` leaves `ASKFOLIO_STATE_URL` empty (or names the development deployment with its secret), never the production one.
