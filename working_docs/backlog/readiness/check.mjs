@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Readiness check of backlog task 02 (working_docs/backlog/02-readiness-and-autonomy.md).
+// Readiness check of backlog tasks 02 (working_docs/backlog/02-readiness-and-autonomy.md) and
+// 19a (working_docs/backlog/19a-production-readiness.md).
 //
 // Verifies that every external resource R1-R7 of working_docs/backlog/README.md is present and
 // works, with minimal live calls (fractions of a cent). Zero dependencies, Node 26, global fetch.
@@ -8,7 +9,10 @@
 // (at most its first 4 characters, then "…"), and exits 1 when any check fails.
 //
 // Usage: node working_docs/backlog/readiness/check.mjs [group ...]
-// Groups: tools, env, R1, R2, R3, R4, R5, R6, hygiene. No argument runs every group.
+// Default groups (task 02): tools, env, R1, R2, R3, R4, R5, hygiene. No argument runs exactly
+// these; R3 is then the local part only (test keys in .env, Siteverify with the test secret).
+// Opt-in group (task 19a): prod, the production checks R3/prod-site-key, R3/siteverify-prod and
+// R6/allowed-origins. It runs only when named, for example `check.mjs R4 prod`.
 // Live paid calls happen only in R1 (LLM endpoint) and R2 (Decisions API).
 
 import { spawnSync } from "node:child_process";
@@ -52,7 +56,11 @@ const PDF_MAX_PAGES = 20;
 const FLY_VOLUME_NAME = "askfolio_data"; // deploy/fly.toml.example [[mounts]] source
 const FLY_REGION = "cdg";
 
-const GROUPS = ["tools", "env", "R1", "R2", "R3", "R4", "R5", "R6", "hygiene"];
+// Run without arguments (task 02). The production resources (R3 production part and R6) are
+// provided in task 19a, so their checks live in the opt-in group `prod`, run only when named.
+const DEFAULT_GROUPS = ["tools", "env", "R1", "R2", "R3", "R4", "R5", "hygiene"];
+const OPT_IN_GROUPS = ["prod"];
+const GROUPS = [...DEFAULT_GROUPS, ...OPT_IN_GROUPS];
 
 // ---------------------------------------------------------------------------------------------
 // Output
@@ -694,6 +702,7 @@ async function siteverify(secret) {
   });
 }
 
+/** Group `R3` (task 02): the local part, documented test keys used by development and eval. */
 async function checkTurnstile() {
   const siteKey = env[".env"]?.vars.get("ASKFOLIO_TURNSTILE_SITE_KEY");
   const secret = env[".env"]?.vars.get("ASKFOLIO_TURNSTILE_SECRET");
@@ -719,7 +728,15 @@ async function checkTurnstile() {
       "R3/siteverify-test",
       `expected success true, got HTTP ${test.status} ${oneLine(test.text)}`,
     );
+}
 
+/** Group `prod` (task 19a): R3 production keys, then R6 production allowed origins. */
+async function checkProduction() {
+  await checkTurnstileProduction();
+  checkOrigins();
+}
+
+async function checkTurnstileProduction() {
   const prodSiteKey = get(".env.backlog", "BACKLOG_PROD_TURNSTILE_SITE_KEY");
   if (!prodSiteKey)
     fail("R3/prod-site-key", missing(".env.backlog", "BACKLOG_PROD_TURNSTILE_SITE_KEY"));
@@ -1189,11 +1206,16 @@ async function main() {
   const requested = process.argv.slice(2);
   const unknown = requested.filter((group) => !GROUPS.includes(group));
   if (unknown.length > 0) {
-    console.error(`Unknown group(s): ${unknown.join(", ")}. Groups: ${GROUPS.join(", ")}`);
+    const hint = unknown.includes("R6")
+      ? " R6 and the R3 production checks are in the opt-in group prod (task 19a)."
+      : "";
+    console.error(
+      `Unknown group(s): ${unknown.join(", ")}. Default groups: ${DEFAULT_GROUPS.join(", ")}; opt-in groups: ${OPT_IN_GROUPS.join(", ")}.${hint}`,
+    );
     process.exitCode = 2;
     return;
   }
-  const selected = new Set(requested.length > 0 ? requested : GROUPS);
+  const selected = new Set(requested.length > 0 ? requested : DEFAULT_GROUPS);
 
   for (const fileName of Object.keys(env)) env[fileName] = loadEnvFile(fileName);
   for (const file of Object.values(env)) {
@@ -1203,7 +1225,10 @@ async function main() {
   }
 
   console.log(
-    `Askfolio readiness check (task 02), repository ${ROOT}, Node ${process.version}, ${process.platform}`,
+    `Askfolio readiness check (tasks 02 and 19a), repository ${ROOT}, Node ${process.version}, ${process.platform}`,
+  );
+  console.log(
+    `Groups: ${GROUPS.filter((group) => selected.has(group)).join(", ")}${selected.has("prod") ? "" : " (production group prod not selected: task 19a)"}`,
   );
   const steps = [
     ["tools", checkTools],
@@ -1213,7 +1238,7 @@ async function main() {
     ["R3", checkTurnstile],
     ["R4", checkFly],
     ["R5", checkWorkspace],
-    ["R6", checkOrigins],
+    ["prod", checkProduction],
     ["hygiene", checkHygiene],
   ];
   for (const [group, step] of steps) {

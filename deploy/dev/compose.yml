@@ -1,0 +1,49 @@
+# Askfolio development container (task 02a). Use it through `node scripts/container.mjs`, which
+# sets BACKLOG_DEV_PNPM_VERSION and BACKLOG_DEV_IMAGE_TAG, builds the image when needed, and sets
+# COMPOSE_PROJECT_NAME to askfolio-dev-<hash of the repository path>, so that each clone or
+# worktree has its own volumes (no fixed `name:` here for that reason).
+# Not the local service stack: that is deploy/docker-compose.yml.
+
+services:
+  dev:
+    build:
+      context: .
+      args:
+        PNPM_VERSION: ${BACKLOG_DEV_PNPM_VERSION:-}
+    image: askfolio-dev:${BACKLOG_DEV_IMAGE_TAG:-latest}
+    init: true
+    working_dir: /workspace
+    environment:
+      # pnpm store inside the root node_modules volume: same file system as the installed
+      # packages, so pnpm hard-links instead of copying, and it survives between runs.
+      pnpm_config_store_dir: /workspace/node_modules/.pnpm-store
+    # Container-internal temporary directory (os.tmpdir()): every test that needs POSIX file
+    # semantics works there, never on the bind mount below.
+    tmpfs:
+      - /tmp:exec,mode=1777,size=1g
+    volumes:
+      # The repository, as on the host (LF line endings through .gitattributes).
+      - ../..:/workspace
+      # Linux node_modules (and the pnpm store, see environment) on named volumes: they hide the
+      # host's own node_modules (Windows native binaries) from the container, never write to it,
+      # and avoid slow I/O on the bind mount. One volume per workspace project of
+      # pnpm-workspace.yaml: adding a workspace project means adding its volume here and its
+      # mount point in the Dockerfile; scripts/container.mjs refuses to run until both exist.
+      - node_modules_root:/workspace/node_modules
+      - node_modules_shared:/workspace/packages/shared/node_modules
+      - node_modules_service:/workspace/packages/service/node_modules
+      - node_modules_cli:/workspace/packages/cli/node_modules
+      - node_modules_widget:/workspace/packages/widget/node_modules
+      - node_modules_portfolio_demo:/workspace/examples/portfolio-demo/node_modules
+    # Published only with `node scripts/container.mjs --ports ...` (service, demo dev server).
+    ports:
+      - "8787:8787"
+      - "5173:5173"
+
+volumes:
+  node_modules_root:
+  node_modules_shared:
+  node_modules_service:
+  node_modules_cli:
+  node_modules_widget:
+  node_modules_portfolio_demo:

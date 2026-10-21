@@ -1,6 +1,6 @@
 # Askfolio V1 implementation backlog
 
-Sequential backlog that turns the specification in `docs/` into the V1 implementation defined by the checklist of `docs/11-roadmap.md`. It is written for autonomous AI coding agents executing one task per working session, mostly without a human present. Task 02 is the last task that needs a human by design.
+Sequential backlog that turns the specification in `docs/` into the V1 implementation defined by the checklist of `docs/11-roadmap.md`. It is written for autonomous AI coding agents executing one task per working session, mostly without a human present. Two tasks need a human by design: 02 (readiness: accounts, keys, tools, owner content) and 19a (production readiness: production allowed origins and Turnstile keys, right before the Fly deployment of task 20). Tasks 03 to 19 and 20 to 22 run without a human.
 
 Sources of truth, in order: `docs/02-architecture.md`, the owning document of the area (`docs/02-architecture.md` §13), the decision records in `docs/decisions/`, `AGENTS.md`. This backlog never overrides them; when a task file and a document disagree, the document wins and the task file is fixed.
 
@@ -27,19 +27,22 @@ Sources of truth, in order: `docs/02-architecture.md`, the owning document of th
 - `working_docs/` is temporary work material (plans, notes, this backlog); `docs/` is the persistent specification. Nothing in `working_docs/` is a contract.
 - Never commit secrets or local material: `.env`, `.env.backlog`, `deploy/fly.toml`, `data/`, `examples/portfolio-demo/assets/`, the owner's workspace. `git status --porcelain` is checked before every commit.
 - Automated tests never call a real LLM provider, the Decisions API or Cloudflare (`AGENTS.md`). Live calls happen only in the "Verification" commands that say so, with the resources of task 02.
-- Shell: commands are written for bash, run from the repository root, in the execution environment decided in task 02 (`00-spec-feedback.md` S01). Load local configuration with `set -a; . ./.env; . ./.env.backlog; set +a` when a command needs it.
+- Shell: commands are written for bash and run from the repository root inside the development container (S01, `AGENTS.md` "Development environment", task 02a): `node scripts/container.mjs <command>`, with `-c '<script>'` or a script on stdin for compound commands and Verification blocks. Run on the host instead (the container has no docker, no flyctl, no owner credentials and no Windows paths): git; `node working_docs/backlog/readiness/check.mjs` (02, 19a); every `docker`, `docker compose` and `fly`/`flyctl` command (20-22); every command that uses `$BACKLOG_OWNER_WORKSPACE` or the owner's git credentials (09, 10, 17, 20, 21, 22); the S02 Windows CLI checks. Host-side CLI runs need their own `pnpm install --frozen-lockfile && pnpm build` on the host first (the host has separate `node_modules`). Load configuration with `set -a; . ./.env; . ./.env.backlog; set +a` where the command runs. POSIX-dependent tests use `os.tmpdir()`, never the repository.
 
-## External resources (provided in task 02)
+## External resources (provided in tasks 02 and 19a)
 
-| Id | Resource | Lives in | First used by |
-|---|---|---|---|
-| R1 | LLM key for the OpenAI-compatible endpoint (`ASKFOLIO_LLM_*`) | `.env` | 09 |
-| R2 | OpenAI key for the Decisions API (`ASKFOLIO_JUDGE_API_KEY`) | `.env` | 15 |
-| R3 | Cloudflare Turnstile production site key and secret | `.env.backlog` | 20 |
-| R4 | Fly.io account, `flyctl` logged in, app and volume in `cdg` | flyctl login state, `.env.backlog` | 20 |
-| R5 | Owner workspace: `askfolio.yaml`, `profile/PROFILE.md`, 2-3 real repositories of different tiers, sample job offers | outside the repository, path in `.env.backlog` | 09 |
-| R6 | Production allowed origins | `.env.backlog` | 20 |
-| R7 | Local tools: Node 26, pnpm, git, Docker with compose, ripgrep, flyctl, optional gitleaks and trufflehog | the machine | 01 |
+Task 02 provides every resource except the production ones: the R3 production part and R6 depend on the portfolio's domain and are provided in task 19a, right before task 20, the first task that uses them. Task 19a also re-checks R4. The checklist is `readiness/checklist.md` (its "Part 19a" for task 19a), and `readiness/check.mjs` verifies the resources (default groups for task 02, opt-in group `prod` for task 19a).
+
+| Id | Resource | Lives in | Provided in | First used by |
+|---|---|---|---|---|
+| R1 | LLM key for the OpenAI-compatible endpoint (`ASKFOLIO_LLM_*`) | `.env` | 02 | 09 |
+| R2 | OpenAI key for the Decisions API (`ASKFOLIO_JUDGE_API_KEY`) | `.env` | 02 | 15 |
+| R3 | Cloudflare Turnstile: documented test keys (local part) | `.env` | 02 | 12 |
+| R3 | Cloudflare Turnstile production site key and secret (production part) | `.env.backlog` | 19a | 20 |
+| R4 | Fly.io account, `flyctl` logged in, app and volume in `cdg` | flyctl login state, `.env.backlog` | 02 (re-checked in 19a) | 20 |
+| R5 | Owner workspace: `askfolio.yaml`, `profile/PROFILE.md`, 2-3 real repositories of different tiers, sample job offers | outside the repository, path in `.env.backlog` | 02 | 09 |
+| R6 | Production allowed origins | `.env.backlog` | 19a | 20 |
+| R7 | Local tools: Node 26, pnpm, git, Docker with compose, ripgrep, flyctl, optional gitleaks and trufflehog | the machine | 01 (checked in 02) | 01 |
 
 ## Sequence
 
@@ -47,7 +50,8 @@ Sources of truth, in order: `docs/02-architecture.md`, the owning document of th
 |---|---|---|---|---|---|
 | 01 | [Monorepo scaffolding](01-monorepo-scaffolding.md) | none | no | M | done |
 | 02 | [Readiness and autonomy](02-readiness-and-autonomy.md) | 01 | yes | M | blocked |
-| 03 | [Shared contracts and configuration schema](03-shared-contracts-and-config.md) | 02 | no | L | todo |
+| 02a | [Development container](02a-dev-container.md) | 01 | no | S | done |
+| 03 | [Shared contracts and configuration schema](03-shared-contracts-and-config.md) | 02, 02a | no | L | todo |
 | 04 | [Shared snapshot schemas and validator](04-shared-snapshot-schemas-and-validator.md) | 03 | no | M | todo |
 | 05 | [CLI foundation, init and project commands](05-cli-foundation-and-project-commands.md) | 04 | no | L | todo |
 | 06 | [CLI files stage: fetch and filter pipeline](06-cli-files-stage.md) | 05 | no | L | todo |
@@ -64,7 +68,8 @@ Sources of truth, in order: `docs/02-architecture.md`, the owning document of th
 | 17 | [Job-offer analysis and PDF worker](17-job-offer-analysis.md) | 16 | no | L | todo |
 | 18 | [Widget core: element, session, chat stream](18-widget-core-chat.md) | 16 | no | L | todo |
 | 19 | [Widget job-offer view, accessibility, demo page](19-widget-job-offer-a11y-demo.md) | 17, 18 | no | M | todo |
-| 20 | [Docker image, compose, log export, Fly deployment](20-deploy-docker-fly.md) | 19 | no | L | todo |
+| 19a | [Production readiness](19a-production-readiness.md) | 19 | yes | S | todo |
+| 20 | [Docker image, compose, log export, Fly deployment](20-deploy-docker-fly.md) | 19a | no | L | todo |
 | 21 | [Eval command and built-in cases](21-eval-command.md) | 20 | no | M | todo |
 | 22 | [End-to-end local run and acceptance checklist](22-e2e-acceptance.md) | 21 | no | M | todo |
 

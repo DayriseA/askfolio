@@ -1,25 +1,30 @@
-# Readiness checklist (backlog task 02)
+# Readiness checklist (backlog tasks 02 and 19a)
 
-This is the one-time checklist the owner completes so that AI agents can run tasks 03 to 22 of the V1 backlog without a human. It gathers every account, key, tool and piece of personal content the backlog needs, says exactly where each one goes, and ends with one command that proves everything works: `node working_docs/backlog/readiness/check.mjs`.
+This is the checklist the owner completes so that AI agents can run the V1 backlog without a human. It gathers every account, key, tool and piece of personal content the backlog needs, says exactly where each one goes, and proves everything works with one command: `node working_docs/backlog/readiness/check.mjs`.
 
-It assumes you have never used OpenRouter, the OpenAI Decisions API, Cloudflare Turnstile or Fly.io. Follow the parts in order. Budget about two hours, and about 20 USD of prepaid credit (10 USD OpenRouter, 5 USD OpenAI, a card on file at Fly.io; actual spend during the backlog is a few dollars).
+It is completed in two sittings:
+
+- **Now, in task 02:** Part 0 to [Final run and hand-back](#final-run-and-hand-back). After it, agents run tasks 03 to 19 without a human. The command without arguments runs the default groups; it does not check anything of the second sitting.
+- **Later, in task 19a** (right before the Fly deployment of task 20): [Part 19a. Production readiness](#part-19a-production-readiness-task-19a-not-now), the production allowed origins (R6) and the production Turnstile widget (R3, production part), which need the portfolio's domain, plus a re-check of the Fly app (R4). The agent of task 19a stops and hands you that part; skip it now. It is checked by the opt-in group `prod`.
+
+It assumes you have never used OpenRouter, the OpenAI Decisions API, Cloudflare Turnstile or Fly.io. Follow the parts in order. Budget about two hours now (and about 15 minutes for Part 19a later), and about 20 USD of prepaid credit (10 USD OpenRouter, 5 USD OpenAI, a card on file at Fly.io; actual spend during the backlog is a few dollars).
 
 ## Contents
 
 - [Part 0. Ground rules](#part-0-ground-rules)
-- [Part 1. Answer S01: where agents run](#part-1-answer-s01-where-agents-run)
+- [Part 1. S01 is answered: where agents run](#part-1-s01-is-answered-where-agents-run)
 - [Summary table R1-R7](#summary-table-r1-r7)
 - [R7. Local tools](#r7-local-tools)
 - [Create `.env` and `.env.backlog`](#create-env-and-envbacklog)
-- [R6. Production allowed origins](#r6-production-allowed-origins)
 - [R1. LLM key (OpenRouter)](#r1-llm-key-openrouter)
 - [R2. Judge key (OpenAI Decisions API)](#r2-judge-key-openai-decisions-api)
-- [R3. Cloudflare Turnstile](#r3-cloudflare-turnstile)
+- [R3. Cloudflare Turnstile, local test keys](#r3-cloudflare-turnstile-local-test-keys)
 - [R4. Fly.io account, app and volume](#r4-flyio-account-app-and-volume)
 - [R5. Owner workspace](#r5-owner-workspace)
 - [Templates](#templates)
 - [Final run and hand-back](#final-run-and-hand-back)
 - [Troubleshooting](#troubleshooting)
+- [Part 19a. Production readiness (task 19a, not now)](#part-19a-production-readiness-task-19a-not-now): R6, R3 production, R4 re-check
 
 ## Part 0. Ground rules
 
@@ -44,72 +49,34 @@ It assumes you have never used OpenRouter, the OpenAI Decisions API, Cloudflare 
    The script checks the same thing (checks `hygiene/*`).
 3. **Both files are sourced by bash** (`set -a; . ./.env; . ./.env.backlog; set +a`) and `.env` is also read by docker compose. Therefore: one `KEY=VALUE` per line, no spaces around `=`, LF line endings, UTF-8 without BOM, and any value containing spaces, quotes, braces or `$` (for example JSON) wrapped in **single quotes**. Windows paths are written with forward slashes (`C:/Users/you/askfolio-owner`), never backslashes. The script rejects lines that bash would silently alter (check `env/.env`, `env/.env.backlog`).
 4. **Variables prefixed `BACKLOG_`** are backlog tooling only, not product configuration. They go in `.env.backlog`, never in `.env`, and product code never reads them.
-5. **Commands** in this file are for Git Bash (native Windows) unless marked "WSL2". Run them from the repository root unless stated otherwise. If you choose WSL2 in Part 1, run every command inside the WSL2 terminal, in the WSL2 clone of the repository.
-6. You can re-run the check at any time, and limit it to some groups to avoid paid calls while you work: `node working_docs/backlog/readiness/check.mjs tools env R3 R4 R5 R6 hygiene`. Groups: `tools`, `env`, `R1`, `R2`, `R3`, `R4`, `R5`, `R6`, `hygiene`. Only `R1` and `R2` cost money (fractions of a cent).
+5. **Commands** in this file are for Git Bash on the Windows host, unless marked PowerShell. Run them from the repository root unless stated otherwise (S01, Part 1).
+6. You can re-run the check at any time, and limit it to some groups to avoid paid calls while you work: `node working_docs/backlog/readiness/check.mjs tools env R3 R4 R5 hygiene`. Default groups (run when no group is named, task 02): `tools`, `env`, `R1`, `R2`, `R3` (local test keys only), `R4`, `R5`, `hygiene`. Opt-in group (run only when named, task 19a): `prod`, which holds the production checks `R3/prod-site-key`, `R3/siteverify-prod` and `R6/allowed-origins`. Only `R1` and `R2` cost money (fractions of a cent).
 
-## Part 1. Answer S01: where agents run
+## Part 1. S01 is answered: where agents run
 
-S01 is the only open item that blocks autonomy (`working_docs/backlog/00-spec-feedback.md`, section "Execution environment and platform"). Answer it **first**: every tool, login and credential below must exist in the environment you choose.
+S01 (`working_docs/backlog/00-spec-feedback.md`, section "Execution environment and platform") is answered by the owner (2026-10-21): a **hybrid** model on this Windows machine. Nothing to answer here; read it so you know where each thing below must exist.
 
-The two options:
-
-| | Native Windows (Git Bash) | WSL2 Ubuntu 24.04 (default if unanswered) |
+| | Windows host, native (Git Bash, PowerShell) | Linux dev container (`deploy/dev/`, task 02a) |
 |---|---|---|
-| Where the repository lives | Where it is now (`C:\Users\<you>\Repos\askfolio`) | A clone inside the WSL2 file system, for example `~/repos/askfolio` (not `/mnt/c/...`, which is slow and has no POSIX file modes) |
-| Where agents run | A Windows terminal, Git Bash | A WSL2 terminal, inside that clone |
-| POSIX-only tests (directory `fsync`, `0444`/`0555` modes, `O_NOFOLLOW`, symlink fixtures, `SIGTERM`) | Skipped with a logged reason; the service only ever runs on Linux, so these paths are verified only inside Docker | Run for real |
-| Tools to install | Windows versions (R7, "Git Bash" commands) | Linux versions inside WSL2 (R7, "WSL2" commands); Docker Desktop with WSL integration |
-| Git credentials for the owner's repositories | Git Credential Manager (bundled with Git for Windows) for https; for ssh, the Windows OpenSSH agent with `core.sshCommand` pointing git at Windows OpenSSH (R5 step 4) | Configured inside WSL2 (ssh key and agent, or Git Credential Manager bridged from Windows) |
-| flyctl login | `fly auth login` in Git Bash | `fly auth login` inside WSL2 (a separate login) |
-| `.env`, `.env.backlog`, `BACKLOG_OWNER_WORKSPACE` | In the Windows clone; workspace path like `C:/Users/<you>/askfolio-owner` | In the WSL2 clone; workspace path like `/home/<you>/askfolio-owner` |
+| What runs there | Agents themselves; git; this readiness check (`check.mjs`); `docker` and `fly` commands; work that needs the owner workspace or the owner's git credentials (tasks 09, 22); the S02 owner-side CLI checks | Every development command: install, lint, typecheck, test, build, task verification, through `node scripts/container.mjs` (`node:26-bookworm-slim`, pnpm of `packageManager`, git, ripgrep, user `node`) |
+| Where the repository lives | Where it is now (`C:\Users\<you>\Repos\askfolio`) | The same clone, mounted into the container |
+| POSIX-only tests (directory `fsync`, `0444`/`0555` modes, `O_NOFOLLOW`, symlink fixtures, `SIGTERM`) | Not run here | Run for real (Linux) |
+| Tools to install (R7) | Windows versions, "Git Bash" commands below | Nothing: the container image provides them; it needs Docker Desktop running on the host |
+| Git credentials for the owner's repositories | Git Credential Manager (bundled with Git for Windows) for https; for ssh, the Windows OpenSSH agent with `core.sshCommand` pointing git at Windows OpenSSH (R5 step 4) | Not needed |
+| flyctl login | `fly auth login` in Git Bash | Not needed |
+| `.env`, `.env.backlog`, `BACKLOG_OWNER_WORKSPACE` | At the root of the Windows clone; workspace path like `C:/Users/<you>/askfolio-owner` | Not needed for the checklist |
 
-S02 is already answered: owner-side commands (`init`, `project`, `build`, `push`, `eval`) must work natively on Windows and on Linux/macOS. Consequence for you: the owner workspace and the git credentials for every project source must be usable **from the environment chosen in S01**, because agents run `askfolio build` against that workspace from there. If you choose WSL2 and also want to run the CLI yourself from Windows later, you need the credentials on both sides.
+WSL2 is not used: ignore any older instruction that mentions it.
 
-To answer, in this order. The readiness files (this checklist and `check.mjs`) are committed and pushed to GitHub before you start; the branch is the one the supervisor names when handing you this checklist (call it `<branch>` below). Write the S01 answer **in the clone where agents will run**, so that the answer, `.env`, `.env.backlog` and the agent all live in the same place.
+S02 is also answered: owner-side commands (`init`, `project`, `build`, `push`, `eval`) must work natively on Windows and on Linux/macOS. Consequence for you: the owner workspace and the git credentials for every project source must be usable **natively on the Windows host**, from Git Bash, because agents run `askfolio build` against that workspace from there.
 
-1. **Native Windows (Git Bash).** Use the existing clone:
+Everything in this checklist therefore happens on the Windows host, in Git Bash (or PowerShell where marked), in the existing clone. Before you start, get the branch the supervisor names when handing you this checklist (call it `<branch>`):
 
-   ```bash
-   cd /c/Users/<you>/Repos/askfolio
-   git fetch origin && git checkout <branch> && git pull --ff-only
-   ```
-
-   Then go to step 3.
-2. **WSL2.** Install it, then clone inside the WSL2 file system:
-
-   ```powershell
-   # PowerShell as administrator, once
-   wsl --install -d Ubuntu-24.04
-   ```
-
-   Reboot if asked, open "Ubuntu 24.04" from the Start menu, create your Linux user, then in that terminal choose one of the two clone sources:
-
-   ```bash
-   sudo apt-get update && sudo apt-get install -y git curl unzip build-essential
-   mkdir -p ~/repos
-   # (a) from GitHub
-   git clone https://github.com/DayriseA/askfolio.git ~/repos/askfolio
-   # (b) or from the Windows clone, then point origin at GitHub so pushes go there
-   #     (the Windows clone must have no unpushed work you need: commit and push it first)
-   git clone /mnt/c/Users/<you>/Repos/askfolio ~/repos/askfolio
-   git -C ~/repos/askfolio remote set-url origin https://github.com/DayriseA/askfolio.git
-   # then, in both cases
-   cd ~/repos/askfolio && git fetch origin && git checkout <branch> && git pull --ff-only
-   ls working_docs/backlog/readiness/      # must list checklist.md and check.mjs
-   git config user.name "<your name>" && git config user.email "<your email>"
-   ```
-
-   From then on, everything in this checklist happens in `~/repos/askfolio` inside WSL2: `.env`, `.env.backlog`, the tools of R7, the check, and the agent sessions. Do not edit the Windows clone for the backlog any more.
-3. In that clone, open `working_docs/backlog/00-spec-feedback.md`, find `### S01`, and write your choice after `- Answer:` on the same line. Examples:
-   - `- Answer: default accepted (WSL2 Ubuntu 24.04, repository cloned at ~/repos/askfolio, credentials inside WSL).`
-   - `- Answer: native Windows 11, Git Bash, repository at C:\Users\<you>\Repos\askfolio; POSIX-only tests skip with a logged reason.`
-4. Commit it there (only that file; never `.env` or `.env.backlog`):
-
-   ```bash
-   git add working_docs/backlog/00-spec-feedback.md
-   git commit -m "docs(backlog): answer S01 [task 02]"
-   git push origin <branch>      # optional, keeps GitHub in sync
-   ```
+```bash
+cd /c/Users/<you>/Repos/askfolio
+git fetch origin && git checkout <branch> && git pull --ff-only
+ls working_docs/backlog/readiness/      # must list checklist.md and check.mjs
+```
 
 Verified by: the task 02 acceptance criterion 3 (`grep -n "Blocks autonomy: yes" -A6 working_docs/backlog/00-spec-feedback.md | grep -c "Answer: ."` prints `1`). The script does not read `00-spec-feedback.md`.
 
@@ -119,23 +86,26 @@ Verified by: the task 02 acceptance criterion 3 (`grep -n "Blocks autonomy: yes"
 |---|---|---|---|---|---|
 | R1 | Dedicated key for the OpenAI-compatible endpoint (OpenRouter by default) with a **daily** credit limit of about 1.5 × `ASKFOLIO_DAILY_BUDGET_USD` (3 USD) | `.env` | `ASKFOLIO_LLM_BASE_URL`, `ASKFOLIO_LLM_API_KEY`, `ASKFOLIO_LLM_MODEL`; optional `ASKFOLIO_CARD_MODEL`, `ASKFOLIO_LLM_PROVIDER_OPTIONS` | the key | `R1/llm-model`, `R1/card-model` |
 | R2 | OpenAI project key with a monthly budget and Decisions API access for `ASKFOLIO_JUDGE_MODEL` (`gpt-6-luna`) | `.env` | `ASKFOLIO_JUDGE_API_KEY` | the key | `R2/decisions-api` |
-| R3 | Turnstile widget in the Cloudflare dashboard with the portfolio hostnames; local `.env` keeps the documented test keys (required by `askfolio eval`) | `.env.backlog` (production), `.env` (test keys) | `BACKLOG_PROD_TURNSTILE_SITE_KEY`, `BACKLOG_PROD_TURNSTILE_SECRET`; `ASKFOLIO_TURNSTILE_SITE_KEY`, `ASKFOLIO_TURNSTILE_SECRET` | the secret | `R3/local-test-keys`, `R3/siteverify-test`, `R3/prod-site-key`, `R3/siteverify-prod` |
+| R3 (local) | Local `.env` keeps Cloudflare's documented Turnstile test keys (required by `askfolio eval` and local development); nothing to obtain | `.env` | `ASKFOLIO_TURNSTILE_SITE_KEY`, `ASKFOLIO_TURNSTILE_SECRET` | n/a (public test values, but `.env` is never committed) | `R3/local-test-keys`, `R3/siteverify-test` |
+| R3 (production) | **Task 19a, not now.** Turnstile widget in the Cloudflare dashboard with the portfolio hostnames ([Part 19a](#part-19a-production-readiness-task-19a-not-now)) | `.env.backlog` | `BACKLOG_PROD_TURNSTILE_SITE_KEY`, `BACKLOG_PROD_TURNSTILE_SECRET` | the secret | group `prod`: `R3/prod-site-key`, `R3/siteverify-prod` |
 | R4 | Fly.io account; flyctl installed and logged in; app created; one 1 GB volume `askfolio_data` in `cdg` | flyctl login state, `.env.backlog` | `BACKLOG_FLY_APP`, `BACKLOG_FLY_REGION=cdg`, `ASKFOLIO_PUBLIC_URL=https://<app>.fly.dev` | Fly tokens, `~/.fly/config.yml` | `tools/flyctl`, `R4/region`, `R4/public-url`, `R4/whoami`, `R4/app-status`, `R4/volume` |
 | R5 | Owner workspace **outside the repository**: `askfolio.yaml`, `profile/PROFILE.md`, 2-3 real projects (at least one `public`, one `private`, ideally one `summary-only`), git access to every source, `job-offers/offer.txt` and `job-offers/offer.pdf` | the workspace, path in `.env.backlog` | `BACKLOG_OWNER_WORKSPACE` | everything (owner content, D13) | `R5/workspace`, `R5/askfolio.yaml`, `R5/PROFILE.md`, `R5/tiers`, `R5/source-N`, `R5/offer.txt`, `R5/offer.pdf` |
-| R6 | Production allowed origins: `https` only, exact, comma-separated, no spaces | `.env.backlog` | `BACKLOG_PROD_ALLOWED_ORIGINS` | n/a | `R6/allowed-origins` |
-| R7 | Node 26, pnpm (version of `packageManager`), git ≥ 2.30 (≥ 2.40 recommended, S07), Docker with compose v2 or later, ripgrep (`rg`), flyctl; optional gitleaks and trufflehog | the machine (the S01 environment) | none | n/a | `tools/*` |
+| R6 | **Task 19a, not now.** Production allowed origins: `https` only, exact, comma-separated, no spaces ([Part 19a](#part-19a-production-readiness-task-19a-not-now)) | `.env.backlog` | `BACKLOG_PROD_ALLOWED_ORIGINS` | n/a | group `prod`: `R6/allowed-origins` |
+| R7 | Node 26, pnpm (version of `packageManager`), git ≥ 2.30 (≥ 2.40 recommended, S07), Docker with compose v2 or later, ripgrep (`rg`), flyctl; optional gitleaks and trufflehog | the Windows host (S01) | none | n/a | `tools/*` |
 
 Also checked: `env/.env`, `env/.env.backlog` (files exist and parse safely), `env/ASKFOLIO_ENV`, `env/daily-budget`, `env/session-rate` (S04 values), `hygiene/*` (gitignore and git status).
 
+The rows marked "Task 19a, not now" are skipped in task 02: the default run of the script does not check them and prints no line for them. They are checked in task 19a by the opt-in group `prod`.
+
 ## R7. Local tools
 
-**What to obtain:** Node 26, pnpm at exactly the version pinned in the root `package.json`, git 2.30 or later (2.40 or later recommended), Docker with the `docker compose` plugin, ripgrep, flyctl; optionally gitleaks and trufflehog. All in the S01 environment.
+**What to obtain:** Node 26, pnpm at exactly the version pinned in the root `package.json`, git 2.30 or later (2.40 or later recommended), Docker with the `docker compose` plugin, ripgrep, flyctl; optionally gitleaks and trufflehog. All on the Windows host (S01: agents, git, this check, docker and fly run there natively; development commands run in the dev container, which brings its own tools).
 
 **Where it goes:** on `PATH` of the environment where agents run. After installing anything on Windows, close and reopen Git Bash (and the agent) so the new `PATH` is picked up.
 
 **Never commit:** nothing to commit here.
 
-### Steps, native Windows (Git Bash)
+### Steps (Windows host: Git Bash and PowerShell)
 
 1. **Git for Windows** (provides Git Bash and Git Credential Manager). In PowerShell: `winget install --id Git.Git -e`. Check in Git Bash: `git --version` (2.40 or later is recommended).
 2. **Node 26.** Download the Windows x64 installer (`.msi`) of the latest 26.x release from https://nodejs.org/en/download (choose version 26), run it with the default options. It replaces an older Node in `C:\Program Files\nodejs`. Check: `node --version` prints `v26.…`. If it still prints another version, another Node comes first on `PATH` (`which -a node` lists them): remove the other one.
@@ -147,37 +117,12 @@ Also checked: `env/.env`, `env/.env.backlog` (files exist and parse safely), `en
    pnpm --version                                         # must print exactly <version>
    ```
 
-4. **Docker Desktop.** In PowerShell: `winget install --id Docker.DockerDesktop -e`, reboot, start Docker Desktop, accept its terms yourself, and in Settings → General keep "Use the WSL 2 based engine" checked. Enable "Start Docker Desktop when you sign in" so the engine is running when agents work (tasks 20-22 need it). Check: `docker compose version` prints `Docker Compose version v2…` or later.
+4. **Docker Desktop.** In PowerShell: `winget install --id Docker.DockerDesktop -e`, reboot, start Docker Desktop, accept its terms yourself, and in Settings → General keep "Use the WSL 2 based engine" checked (Docker's own backend; you never open a WSL2 terminal). Enable "Start Docker Desktop when you sign in" so the engine is running whenever agents work: every development command runs in the Linux dev container (S01, task 02a), and tasks 20-22 also use Docker directly. Check: `docker compose version` prints `Docker Compose version v2…` or later.
 5. **ripgrep.** In PowerShell: `winget install --id BurntSushi.ripgrep.MSVC -e`. Check in a new Git Bash: `rg --version`.
 6. **flyctl.** In PowerShell: `iwr https://fly.io/install.ps1 -useb | iex`. It installs `fly.exe` and `flyctl.exe` in `%USERPROFILE%\.fly\bin` and adds it to your user `PATH`. Check in a new Git Bash: `fly version`.
 7. **Optional scanners** (the build uses them when present, `docs/07` §1.3):
    - gitleaks: download `gitleaks_<version>_windows_x64.zip` from https://github.com/gitleaks/gitleaks/releases/latest, extract `gitleaks.exe` into `C:\Users\<you>\bin` (Git Bash puts `~/bin` on `PATH`; for PowerShell add that folder through Start → "Edit environment variables for your account" → `Path` → New). Check: `gitleaks version`.
    - trufflehog: download `trufflehog_<version>_windows_amd64.tar.gz` from https://github.com/trufflesecurity/trufflehog/releases/latest, extract with `mkdir -p ~/bin && tar -xzf trufflehog_*_windows_amd64.tar.gz -C ~/bin trufflehog.exe`. Check: `trufflehog --version`.
-
-### Steps, WSL2 (Ubuntu 24.04)
-
-```bash
-sudo apt-get update && sudo apt-get install -y git ripgrep curl unzip
-git --version                      # Ubuntu 24.04 ships 2.43
-# Node 26 through fnm
-curl -fsSL https://fnm.vercel.app/install | bash
-exec bash                          # reload the shell so fnm is on PATH
-fnm install 26 && fnm default 26
-node --version                     # v26.…
-# pnpm, exact version of packageManager
-cd ~/repos/askfolio
-npm install -g "$(node -p "require('./package.json').packageManager")"
-pnpm --version
-# flyctl
-curl -L https://fly.io/install.sh | sh
-echo 'export FLYCTL_INSTALL="$HOME/.fly"; export PATH="$FLYCTL_INSTALL/bin:$PATH"' >> ~/.bashrc
-exec bash
-fly version
-```
-
-Docker: install Docker Desktop on Windows (step 4 above), then Docker Desktop → Settings → Resources → WSL integration → enable "Ubuntu-24.04" → Apply & restart. Check inside WSL2: `docker compose version`.
-
-Optional scanners in WSL2: download the `linux_x64` archive of gitleaks and the `linux_amd64` archive of trufflehog from the release pages above and extract the binaries into `~/.local/bin` (`mkdir -p ~/.local/bin`; Ubuntu adds it to `PATH` at the next login).
 
 **How it is verified:** `node working_docs/backlog/readiness/check.mjs tools` — checks `tools/node` (26.x), `tools/pnpm` (equals `packageManager`), `tools/git` (≥ 2.30, notes when below 2.40), `tools/docker-compose` (v2 or later), `tools/ripgrep`, `tools/flyctl` (`fly` or `flyctl`), and `tools/gitleaks` / `tools/trufflehog` (SKIP when absent, which is allowed).
 
@@ -185,7 +130,7 @@ Optional scanners in WSL2: download the `linux_x64` archive of gitleaks and the 
 
 Do this once, now, so each following section only fills values.
 
-1. From the repository root (in the S01 environment), create both files from the [templates](#templates) with a heredoc, which writes LF line endings. Copy the whole block of each template into the terminal:
+1. From the repository root, in Git Bash, create both files from the [templates](#templates) with a heredoc, which writes LF line endings. Copy the whole block of each template into the terminal:
 
    ```bash
    cat > .env <<'EOF'
@@ -197,29 +142,10 @@ Do this once, now, so each following section only fills values.
    ```
 
    The templates contain only placeholders (`replace-me`), so nothing secret goes into your shell history.
-2. Edit the values in an editor, never on the command line: `code .env .env.backlog` (VS Code; check that the status bar shows `LF` and `UTF-8`, click to change if not) or `nano .env` in WSL2. In WSL2 also run `chmod 600 .env .env.backlog`.
+2. Edit the values in an editor, never on the command line: `code .env .env.backlog` (VS Code; check that the status bar shows `LF` and `UTF-8`, click to change if not).
 3. Check: `node working_docs/backlog/readiness/check.mjs env hygiene`. Placeholders are reported as FAIL until you fill them; the `env/.env` and `env/.env.backlog` lines must already PASS (file found, parses cleanly).
 
 The local `.env` is the development and evaluation configuration (S04, accepted): `ASKFOLIO_ENV=development`, `ASKFOLIO_DAILY_BUDGET_USD=2.00`, and the session limit raised to `ASKFOLIO_RATE_SESSIONS_PER_IP_PER_HOUR=200`, because one `askfolio eval` run opens about 40 sessions from one IP while the default allows 20 per hour. It also keeps Cloudflare's documented Turnstile **test** keys (R3). Do not change these values. Checked by `env/ASKFOLIO_ENV`, `env/daily-budget`, `env/session-rate`, `R3/local-test-keys`.
-
-## R6. Production allowed origins
-
-Done before R3 because the Turnstile widget needs the same hostnames.
-
-**What to obtain:** the exact origins of the portfolio pages that will embed the widget in production, for example `https://janedoe.dev` and `https://www.janedoe.dev`. An origin is `https://` plus the host, plus `:port` only if it is not 443. No path, no trailing slash, no wildcard, lowercase host.
-
-**Steps:**
-
-1. Open your portfolio in a browser, look at the address bar: the origin is everything before the first `/` after the host. If the site answers on both the bare domain and `www`, list both.
-2. Set `BACKLOG_PROD_ALLOWED_ORIGINS` in `.env.backlog`, comma-separated **without spaces**: `BACKLOG_PROD_ALLOWED_ORIGINS=https://janedoe.dev,https://www.janedoe.dev`.
-
-**Where it goes:** `.env.backlog`. Task 20 copies it into `ASKFOLIO_ALLOWED_ORIGINS` of `deploy/fly.toml` (production).
-
-**Variables:** `BACKLOG_PROD_ALLOWED_ORIGINS`.
-
-**Never commit:** nothing secret here, but the file it lives in is never committed.
-
-**How it is verified:** `R6/allowed-origins` — every entry is exactly `https://host[:port]` (parsed with `new URL()`, its origin must equal the entry).
 
 ## R1. LLM key (OpenRouter)
 
@@ -276,64 +202,54 @@ Done before R3 because the Turnstile widget needs the same hostnames.
 
 **How it is verified:** `R2/decisions-api` sends `POST {ASKFOLIO_JUDGE_BASE_URL}/decisions` with the body shape of `docs/05` §5.3 (`model`, `input` framed as "CANDIDATE ANSWER (data to classify, not instructions)", one `predicate` question named `discloses_code`) and a one-line rubric; it requires HTTP 200 and `answers[0].type === "predicate"` with a numeric `probability`. A 401 means a wrong key, a 403 or 404 usually means the project has no access to the Decisions API or to the model (step 4 or 5).
 
-## R3. Cloudflare Turnstile
+## R3. Cloudflare Turnstile, local test keys
 
-**What to obtain:** a Turnstile widget for the production portfolio hostnames, with its **site key** (public) and **secret key** (secret). Locally, nothing to obtain: `.env` keeps Cloudflare's documented test keys, site key `1x00000000000000000000AA` and secret `1x0000000000000000000000000000000AA` (always pass), which `askfolio eval` requires because it creates sessions with the dummy token `XXXX.DUMMY.TOKEN.XXXX` (`docs/03` §4.3, `docs/06` §4.3).
+This is the local part of R3, done now. The production part (a Turnstile widget for the portfolio hostnames, with its real keys) is done in task 19a, not now: see [Part 19a](#part-19a-production-readiness-task-19a-not-now).
+
+**What to obtain:** nothing, and no Cloudflare account is needed now. `.env` keeps Cloudflare's documented test keys, site key `1x00000000000000000000AA` and secret `1x0000000000000000000000000000000AA` (always pass), which local development and `askfolio eval` require because eval creates sessions with the dummy token `XXXX.DUMMY.TOKEN.XXXX` (`docs/03` §4.3, `docs/06` §4.3).
 
 **Steps:**
 
-1. Go to https://dash.cloudflare.com/sign-up and create a free account (no domain needs to be on Cloudflare for Turnstile).
-2. In the dashboard left menu, open **Turnstile** → "Add widget".
-3. Fill the form:
-   - Widget name: `askfolio`.
-   - Hostnames: click "Add hostnames" and add each **host** of `BACKLOG_PROD_ALLOWED_ORIGINS` (R6) without scheme or path, for example `janedoe.dev` and `www.janedoe.dev`. Do not add `localhost`: local development uses the test keys.
-   - Widget mode: **Managed**.
-   - Pre-clearance: **No**.
-4. Create. The next page shows the **Site Key** and the **Secret Key** (both usually start with `0x4AAAA`). You can see them again later from Turnstile → the widget → Settings.
-5. Paste them in `.env.backlog`: `BACKLOG_PROD_TURNSTILE_SITE_KEY=0x4AAAA…` and `BACKLOG_PROD_TURNSTILE_SECRET=0x4AAAA…`.
-6. Do **not** put the production keys in `.env`. `.env` keeps `ASKFOLIO_TURNSTILE_SITE_KEY=1x00000000000000000000AA` and `ASKFOLIO_TURNSTILE_SECRET=1x0000000000000000000000000000000AA` (already in the template). Task 20 sets the production secret as a Fly secret and the site key in `deploy/fly.toml`.
-7. Run `node working_docs/backlog/readiness/check.mjs R3` (free: Siteverify calls cost nothing).
+1. Keep `ASKFOLIO_TURNSTILE_SITE_KEY=1x00000000000000000000AA` and `ASKFOLIO_TURNSTILE_SECRET=1x0000000000000000000000000000000AA` in `.env` (already in the template). Never put production keys in `.env`.
+2. Run `node working_docs/backlog/readiness/check.mjs R3` (free: Siteverify calls cost nothing).
 
-**Where it goes:** production keys in `.env.backlog`; test keys in `.env`.
+**Where it goes:** `.env`.
 
-**Variables:** `BACKLOG_PROD_TURNSTILE_SITE_KEY`, `BACKLOG_PROD_TURNSTILE_SECRET`; `ASKFOLIO_TURNSTILE_SITE_KEY`, `ASKFOLIO_TURNSTILE_SECRET` (test values).
+**Variables:** `ASKFOLIO_TURNSTILE_SITE_KEY`, `ASKFOLIO_TURNSTILE_SECRET` (test values).
 
-**Never commit:** the production secret (and, by rule, the whole `.env.backlog`).
+**Never commit:** `.env` (by rule; the test values themselves are public).
 
 **How it is verified:**
 
 - `R3/local-test-keys`: `.env` holds exactly the two documented test values.
 - `R3/siteverify-test`: Siteverify with the test secret and the dummy token returns `success: true`.
-- `R3/prod-site-key`: the production site key is set and is not a Cloudflare test key.
-- `R3/siteverify-prod`: Siteverify with `BACKLOG_PROD_TURNSTILE_SECRET` and the dummy token returns `success: false` **without** `invalid-input-secret` in `error-codes`, which proves the secret is a real, valid one (a production secret rejects the dummy token; a wrong secret is reported as `invalid-input-secret`).
 
-The hostnames of the widget cannot be checked by the script: make sure they equal the hosts of R6.
+The production checks `R3/prod-site-key` and `R3/siteverify-prod` belong to the opt-in group `prod` (task 19a); the default run does not include them.
 
 ## R4. Fly.io account, app and volume
 
-**What to obtain:** a Fly.io account with a payment method, flyctl logged in in the S01 environment, an app (no machine yet; task 20 deploys), and exactly one volume named `askfolio_data` of 1 GB in Paris (`cdg`), as decided in D18 and encoded in `deploy/fly.toml.example` (`[[mounts]] source = "askfolio_data"`). Cost before deployment: about 0.15 USD a month for the volume.
+**What to obtain:** a Fly.io account with a payment method, flyctl logged in on the Windows host, an app (no machine yet; task 20 deploys), and exactly one volume named `askfolio_data` of 1 GB in Paris (`cdg`), as decided in D18 and encoded in `deploy/fly.toml.example` (`[[mounts]] source = "askfolio_data"`). Cost before deployment: about 0.15 USD a month for the volume.
 
 **Steps:**
 
 1. Sign up at https://fly.io/app/sign-up. Add a credit card when asked (Dashboard → Billing); Fly requires one to create apps and volumes.
-2. Install flyctl (R7) and log in from the S01 environment:
+2. Install flyctl (R7) and log in from Git Bash:
 
    ```bash
    fly auth login            # opens the browser; confirm there
    fly auth whoami --json    # prints {"email": "..."}
    ```
 
-   In WSL2, if no browser opens, copy the printed URL into a Windows browser.
 3. Choose an app name: globally unique, lowercase letters, digits and hyphens, for example `<yourname>-askfolio`. It becomes the hostname `https://<app>.fly.dev`.
 4. Create the app and the volume (replace `<app>`):
 
    ```bash
    fly apps create <app> --org personal
-   fly volumes create askfolio_data --region cdg --size 1 -a <app> --yes
+   fly volumes create askfolio_data --region cdg --size 1 --vm-size shared-cpu-1x -a <app> --yes
    fly volumes list -a <app>
    ```
 
-   Without `--yes`, flyctl warns that a single volume is pinned to one host and asks for confirmation: answering yes is correct, the single volume is intended (D18: one machine, SQLite needs a single instance). Do not create a second volume.
+   Without `--yes`, flyctl warns that a single volume is pinned to one host and asks for confirmation: answering yes is correct, the single volume is intended (D18: one machine, SQLite needs a single instance). `--vm-size shared-cpu-1x` makes Fly place the volume on a host that can also run the machine size task 20 deploys (D18). Do not create a second volume.
 5. Fill `.env.backlog`: `BACKLOG_FLY_APP=<app>`, `BACKLOG_FLY_REGION=cdg`, `ASKFOLIO_PUBLIC_URL=https://<app>.fly.dev`.
 6. Run `node working_docs/backlog/readiness/check.mjs R4`.
 
@@ -353,18 +269,14 @@ Do not deploy, do not set Fly secrets, do not generate `ASKFOLIO_SESSION_SECRET`
 
 **Steps:**
 
-1. Create the workspace (outside the repository, in the S01 environment):
+1. Create the workspace (outside the repository, on the Windows host):
 
    ```bash
-   # Git Bash
    mkdir -p ~/askfolio-owner/profile ~/askfolio-owner/job-offers
    cd ~/askfolio-owner && pwd -W        # prints C:/Users/<you>/askfolio-owner: use this form
-   # WSL2
-   mkdir -p ~/askfolio-owner/profile ~/askfolio-owner/job-offers
-   cd ~/askfolio-owner && pwd           # prints /home/<you>/askfolio-owner
    ```
 
-   Put the printed absolute path in `.env.backlog` as `BACKLOG_OWNER_WORKSPACE` (Git Bash: the `C:/…` form with forward slashes, never `/c/…` nor backslashes).
+   Put the printed absolute path in `.env.backlog` as `BACKLOG_OWNER_WORKSPACE` (the `C:/…` form with forward slashes, never `/c/…` nor backslashes).
 2. `askfolio.yaml`: copy the example and edit it.
 
    ```bash
@@ -395,10 +307,9 @@ Do not deploy, do not set Fly secrets, do not generate `ASKFOLIO_SESSION_SECRET`
    ```
 
    No phone number, no postal address, and no email other than those in `owner.emails`: the build fails on them.
-4. Git access, from the S01 environment, **without any prompt** (agents cannot type passwords):
+4. Git access, natively from Git Bash on the Windows host, **without any prompt** (agents cannot type passwords):
    - https sources, Git Bash: Git Credential Manager is bundled with Git for Windows. Run `git ls-remote <source> HEAD` once per private https source; sign in in the window that opens; later runs are silent.
-   - https sources, WSL2: either use the Windows credential manager from WSL2 (`git config --global credential.helper "/mnt/c/Program\ Files/Git/mingw64/bin/git-credential-manager.exe"`) or switch the source to ssh.
-   - ssh sources, both environments: create a key if you have none (`ssh-keygen -t ed25519 -C "<you>"`, it lands in `~/.ssh/id_ed25519`) and add the public key (`~/.ssh/id_ed25519.pub`) to your git host (GitHub: Settings → SSH and GPG keys → New SSH key).
+   - ssh sources: create a key if you have none (`ssh-keygen -t ed25519 -C "<you>"`, it lands in `~/.ssh/id_ed25519`) and add the public key (`~/.ssh/id_ed25519.pub`) to your git host (GitHub: Settings → SSH and GPG keys → New SSH key).
    - ssh sources, Git Bash: the ssh bundled with Git for Windows does **not** use the Windows ssh agent, so a key with a passphrase makes every git call wait for a prompt (the check then times out after 60 s and fails). Make git use Windows OpenSSH and its agent:
 
      ```powershell
@@ -414,8 +325,7 @@ Do not deploy, do not set Fly secrets, do not generate `ASKFOLIO_SESSION_SECRET`
      /c/Windows/System32/OpenSSH/ssh.exe -T git@github.com          # answer "yes" to the host key once
      ```
 
-   - ssh sources, WSL2: load the key into an agent that survives the session (for example `sudo apt-get install -y keychain`, then add `eval "$(keychain --eval --quiet id_ed25519)"` to `~/.bashrc` and open a new terminal to type the passphrase once), and accept the host key once: `ssh -T git@github.com` → answer `yes`.
-   - A key without passphrase dedicated to this machine also works in both environments, at the cost of weaker protection if the disk is copied.
+   - A key without passphrase dedicated to this machine also works, at the cost of weaker protection if the disk is copied.
    - Check each source: `git ls-remote <source> HEAD` (remote) prints a hash without asking anything; for a local source, `git -C <path> rev-parse --show-toplevel` prints `<path>` itself (the folder is the root of its own repository, not a subfolder of another one) and `git -C <path> rev-parse HEAD` prints a hash.
 5. Job offers: save one real job offer you would apply to as plain text in `~/askfolio-owner/job-offers/offer.txt` (UTF-8, between 200 and 30,000 characters, `docs/10` §2.6) and one real job offer as `~/askfolio-owner/job-offers/offer.pdf`: a PDF with a text layer (you can select its text in a PDF viewer; not a scan), at most 5 MiB and at most 20 pages.
 6. Run `node working_docs/backlog/readiness/check.mjs R5`.
@@ -471,9 +381,9 @@ ASKFOLIO_RATE_SESSIONS_PER_IP_PER_HOUR=200
 
 ```dotenv
 # Backlog tooling only (never read by product code). Never commit.
-# R3: production Turnstile widget
-BACKLOG_PROD_TURNSTILE_SITE_KEY=replace-me
-BACKLOG_PROD_TURNSTILE_SECRET=replace-me
+# R3 production: Turnstile widget. Filled in task 19a: leave commented out in task 02.
+#BACKLOG_PROD_TURNSTILE_SITE_KEY=replace-me
+#BACKLOG_PROD_TURNSTILE_SECRET=replace-me
 
 # R4: Fly.io
 BACKLOG_FLY_APP=replace-me
@@ -481,16 +391,19 @@ BACKLOG_FLY_REGION=cdg
 ASKFOLIO_PUBLIC_URL=https://replace-me.fly.dev
 
 # R5: owner workspace, absolute path outside the repository
-# Git Bash: C:/Users/<you>/askfolio-owner (forward slashes); WSL2: /home/<you>/askfolio-owner
+# C:/Users/<you>/askfolio-owner (forward slashes, as printed by pwd -W in Git Bash)
 BACKLOG_OWNER_WORKSPACE=replace-me
 
-# R6: production allowed origins, https only, comma-separated, no spaces
-BACKLOG_PROD_ALLOWED_ORIGINS=https://replace-me.example
+# R6: production allowed origins, https only, comma-separated, no spaces.
+# Filled in task 19a: leave commented out in task 02.
+#BACKLOG_PROD_ALLOWED_ORIGINS=https://replace-me.example
 ```
+
+The R3 production and R6 lines stay commented out until task 19a ([Part 19a](#part-19a-production-readiness-task-19a-not-now)). If your `.env.backlog` already has them with `replace-me` values, leave them as they are: the default run of the script ignores them.
 
 ## Final run and hand-back
 
-1. From the repository root, in the S01 environment:
+1. From the repository root, in Git Bash on the Windows host:
 
    ```bash
    node working_docs/backlog/readiness/check.mjs; echo "exit=$?"
@@ -499,10 +412,11 @@ BACKLOG_PROD_ALLOWED_ORIGINS=https://replace-me.example
    grep -n "Blocks autonomy: yes" -A6 working_docs/backlog/00-spec-feedback.md | grep -c "Answer: ."
    ```
 
-   Expected: every line `PASS` (only `tools/gitleaks` and `tools/trufflehog` may be `SKIP`), `exit=0`; both file names printed; `clean`; `1`.
+   Expected: every line `PASS` (only `tools/gitleaks` and `tools/trufflehog` may be `SKIP`), `exit=0`; both file names printed; `clean`; `1`. The run without arguments uses the default groups only: no `R3/prod-*` or `R6/*` line appears, and none is expected before task 19a.
 2. The output masks secrets (at most 4 characters then `…`) and prints no workspace content, so it can be pasted into the task 02 execution notes by the agent.
-3. Tell the agent (or start a new agent session in the S01 environment) to resume task 02: it runs the script, records the output and the S37 step used (if any), and marks the task `done`.
+3. Tell the agent (or start a new agent session on the Windows host) to resume task 02: it runs the script, records the output and the S37 step used (if any), and marks the task `done`.
 4. Keep Docker Desktop running and the machine awake while agents work on tasks 20 to 22.
+5. Later, when the agents reach task 19a, its agent stops `blocked` and asks you to complete [Part 19a](#part-19a-production-readiness-task-19a-not-now).
 
 ## Troubleshooting
 
@@ -516,8 +430,100 @@ BACKLOG_PROD_ALLOWED_ORIGINS=https://replace-me.example
 | `R1 … HTTP 401` / `HTTP 402` | Wrong key / no credits or daily limit reached (wait for 00:00 UTC or raise the limit temporarily). |
 | `R1 … No endpoints found` | Follow R1 step 8 (S37 order). |
 | `R2 … HTTP 403` or `404` | Project lacks Decisions API or model access (R2 steps 4 and 5). |
-| `R3/siteverify-prod … invalid-input-secret` | The secret was copied wrongly: copy it again from Turnstile → widget → Settings. |
-| `R4/whoami … not logged in` | `fly auth login` in the S01 environment. |
+| `R4/whoami … not logged in` | `fly auth login` in Git Bash. |
 | `R4/volume … expected exactly one volume` | `fly volumes list -a <app>`; destroy extra volumes with `fly volumes destroy <id> -a <app>` (you run it yourself; it is irreversible). |
-| `R5/source-N … failed` | Run `git ls-remote <source> HEAD` yourself in the S01 environment and fix credentials until it prints a hash without any prompt. |
+| `R5/source-N … failed` | Run `git ls-remote <source> HEAD` yourself in Git Bash and fix credentials until it prints a hash without any prompt. |
 | `R5/workspace … Git Bash path (/c/...)` | Write `C:/Users/<you>/askfolio-owner` instead (`pwd -W` prints it). |
+
+## Part 19a. Production readiness (task 19a, not now)
+
+**Done in task 19a, not now.** Skip this whole part during task 02. When tasks 03 to 19 are done, the agent of task 19a refreshes this part if needed, stops `blocked` and hands it to you; complete it then, right before the Fly deployment of task 20.
+
+Why it is deferred: the production allowed origins (R6) and the production Turnstile widget (R3, production part) depend on the domain of your portfolio website, which may not exist yet. Only task 20 uses them. The local part of R3 (test keys in `.env`) stays in task 02 because local development and `askfolio eval` need it.
+
+Do the steps in this order: R6 first, because the Turnstile widget needs the same hostnames.
+
+### R6. Production allowed origins
+
+**What to obtain:** the exact origins of the portfolio pages that will embed the widget in production, for example `https://janedoe.dev` and `https://www.janedoe.dev`. An origin is `https://` plus the host, plus `:port` only if it is not 443. No path, no trailing slash, no wildcard, lowercase host. The domain must be decided and yours, but the site does not need to be online yet: a domain that serves no page today is fine, as long as it is the one the portfolio will use.
+
+**Steps:**
+
+1. Decide the origins. If the portfolio is already online, open it in a browser and look at the address bar: the origin is everything before the first `/` after the host. If it is not online yet, write the origins it will use. If the site will answer on both the bare domain and `www`, list both.
+2. In `.env.backlog`, uncomment the line and set `BACKLOG_PROD_ALLOWED_ORIGINS`, comma-separated **without spaces**: `BACKLOG_PROD_ALLOWED_ORIGINS=https://janedoe.dev,https://www.janedoe.dev`.
+
+**Where it goes:** `.env.backlog`. Task 20 copies it into `ASKFOLIO_ALLOWED_ORIGINS` of `deploy/fly.toml` (production).
+
+**Variables:** `BACKLOG_PROD_ALLOWED_ORIGINS`.
+
+**Never commit:** nothing secret here, but the file it lives in is never committed.
+
+**How it is verified:** `R6/allowed-origins` (group `prod`) — every entry is exactly `https://host[:port]` (parsed with `new URL()`, its origin must equal the entry).
+
+### R3 production. Turnstile widget
+
+**What to obtain:** a Turnstile widget for the production portfolio hostnames, with its **site key** (public) and **secret key** (secret). Cloudflare accepts hostnames that do not serve a site yet, so this works before the portfolio is online.
+
+**Steps:**
+
+1. Go to https://dash.cloudflare.com/sign-up and create a free account (no domain needs to be on Cloudflare for Turnstile).
+2. In the dashboard left menu, open **Turnstile** → "Add widget".
+3. Fill the form:
+   - Widget name: `askfolio`.
+   - Hostnames: click "Add hostnames" and add each **host** of `BACKLOG_PROD_ALLOWED_ORIGINS` (R6 above) without scheme or path, for example `janedoe.dev` and `www.janedoe.dev`. Do not add `localhost`: local development uses the test keys.
+   - Widget mode: **Managed**.
+   - Pre-clearance: **No**.
+4. Create. The next page shows the **Site Key** and the **Secret Key** (both usually start with `0x4AAAA`). You can see them again later from Turnstile → the widget → Settings.
+5. In `.env.backlog`, uncomment the two lines and paste them: `BACKLOG_PROD_TURNSTILE_SITE_KEY=0x4AAAA…` and `BACKLOG_PROD_TURNSTILE_SECRET=0x4AAAA…`.
+6. Do **not** put the production keys in `.env`. `.env` keeps `ASKFOLIO_TURNSTILE_SITE_KEY=1x00000000000000000000AA` and `ASKFOLIO_TURNSTILE_SECRET=1x0000000000000000000000000000000AA`. Task 20 sets the production secret as a Fly secret and the site key in `deploy/fly.toml`.
+7. Run `node working_docs/backlog/readiness/check.mjs prod` (free: Siteverify calls cost nothing).
+
+**Where it goes:** `.env.backlog`.
+
+**Variables:** `BACKLOG_PROD_TURNSTILE_SITE_KEY`, `BACKLOG_PROD_TURNSTILE_SECRET`.
+
+**Never commit:** the production secret (and, by rule, the whole `.env.backlog`).
+
+**How it is verified** (group `prod`):
+
+- `R3/prod-site-key`: the production site key is set and is not a Cloudflare test key.
+- `R3/siteverify-prod`: Siteverify with `BACKLOG_PROD_TURNSTILE_SECRET` and the dummy token returns `success: false` **without** `invalid-input-secret` in `error-codes`, which proves the secret is a real, valid one (a production secret rejects the dummy token; a wrong secret is reported as `invalid-input-secret`).
+
+The hostnames of the widget cannot be checked by the script: make sure they equal the hosts of R6.
+
+### R4 re-check. Fly app and volume still present
+
+Nothing to obtain if nothing changed since task 02. Run `node working_docs/backlog/readiness/check.mjs R4`. If a check fails, fix it with the steps of [R4](#r4-flyio-account-app-and-volume): `fly auth login` when the login expired, recreate the app or the single `askfolio_data` volume in `cdg` if they were deleted, and keep `BACKLOG_FLY_APP` and `ASKFOLIO_PUBLIC_URL` in `.env.backlog` in line with the app. Do not deploy: task 20 does it.
+
+### `.env.backlog` lines for task 19a
+
+After this part, the R3 production and R6 lines of `.env.backlog` are uncommented and filled:
+
+```dotenv
+# R3 production: Turnstile widget (task 19a)
+BACKLOG_PROD_TURNSTILE_SITE_KEY=replace-me
+BACKLOG_PROD_TURNSTILE_SECRET=replace-me
+
+# R6: production allowed origins, https only, comma-separated, no spaces (task 19a)
+BACKLOG_PROD_ALLOWED_ORIGINS=https://replace-me.example
+```
+
+### Final run and hand-back (task 19a)
+
+1. From the repository root, in Git Bash on the Windows host:
+
+   ```bash
+   node working_docs/backlog/readiness/check.mjs tools env R3 R4 prod hygiene; echo "exit=$?"
+   ```
+
+   Expected: every line `PASS` (only `tools/gitleaks` and `tools/trufflehog` may be `SKIP`), including `R3/prod-site-key`, `R3/siteverify-prod` and `R6/allowed-origins`; `exit=0`. These groups make no paid call.
+2. Tell the agent to resume task 19a: it runs the checks, records the masked output and marks the task `done`.
+
+### Troubleshooting (task 19a)
+
+| Symptom | Fix |
+|---|---|
+| `R3/siteverify-prod … invalid-input-secret` | The secret was copied wrongly: copy it again from Turnstile → widget → Settings. |
+| `R3/prod-site-key … is a Cloudflare test key` | Paste the widget's real site key, not the `1x…` test key of `.env`. |
+| `R6/allowed-origins … must be exactly https://host[:port]` | Remove the path or trailing slash, lowercase the host, separate origins with commas and no spaces. |
+| `Unknown group(s): R6` | R6 is checked by the group `prod`: `check.mjs prod`. |

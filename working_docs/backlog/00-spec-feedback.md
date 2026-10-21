@@ -2,7 +2,7 @@
 
 Everything found while planning that the documentation does not answer, contradicts, or leaves to the implementer. Each item names the documents, the question, and the default the backlog applies if nobody answers. Items whose "Blocks autonomy" line says yes must be answered by the human in task 02. To answer, write after `Answer:`; an answer overrides the default, and the agent executing the affected task records which one it applied.
 
-Counts: 51 items; 50 answered (S01 open); 1 blocks autonomy (S01); 15 are contradictions between or within documents (S06, S07, S10, S11, S12, S14, S15, S16, S17, S20, S21, S34, S43, S45, S49); the rest are gaps or unnamed choices.
+Counts: 51 items; 51 answered; 1 blocked autonomy until answered (S01, answered in task 02); 15 are contradictions between or within documents (S06, S07, S10, S11, S12, S14, S15, S16, S17, S20, S21, S34, S43, S45, S49); the rest are gaps or unnamed choices.
 
 ## Execution environment and platform
 
@@ -11,7 +11,7 @@ Counts: 51 items; 50 answered (S01 open); 1 blocks autonomy (S01); 15 are contra
 - Question: do agents run natively on Windows (Git Bash) or inside WSL2/Linux? Where must the owner's git credentials (ssh agent, credential helper) be available?
 - Default if unanswered: WSL2 (Ubuntu 24.04) with the repository accessible from WSL, Node 26, pnpm, git, Docker Desktop WSL integration, `rg`, flyctl and the owner's git credentials configured inside WSL. POSIX-only tests run there; tests skip with a logged reason only where an OS refuses an operation.
 - Blocks autonomy: yes. Affects tasks: 02, every task's verification.
-- Answer:
+- Answer: (owner, 2026-10-21) hybrid. Agents run on the Windows host and execute every development command (install, lint, typecheck, test, build, verification) in the Linux dev container of `deploy/dev/` (node:26-bookworm-slim, pnpm of `packageManager`, git, ripgrep, user `node`) via `node scripts/container.mjs` (task 02a). The host runs what the container cannot: git, the readiness check script (02, 19a), every docker, docker compose and fly command (20-22), every command using `$BACKLOG_OWNER_WORKSPACE` or the owner's git credentials (09, 10, 17, 20, 21, 22) and the S02 Windows CLI checks; host-side CLI runs need their own `pnpm install --frozen-lockfile && pnpm build` on the host first. The service runs on Linux only. The WSL2 default is not applied. The repository now lives on a Windows 11 machine.
 
 ### S02 — Must the owner CLI support Windows?
 - Docs: `docs/07` §1.3 (prerequisites list no OS), §2.6 (`push --target local:` runs `apply` in-process on the owner machine), `docs/04` §9.2 (fsync of directories, `0444`/`0555`, hard links, atomic rename), §4.2 stage 3 (case collisions "owners on macOS and Windows").

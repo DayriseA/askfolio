@@ -1,6 +1,6 @@
 # 03 — Shared contracts and configuration schema
 **Status:** todo
-**Depends on:** 02
+**Depends on:** 02, 02a
 **Human required:** no
 **Size:** L
 ## Goal
