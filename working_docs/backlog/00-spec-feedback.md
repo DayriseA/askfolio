@@ -2,7 +2,7 @@
 
 Everything found while planning that the documentation does not answer, contradicts, or leaves to the implementer. Each item names the documents, the question, and the default the backlog applies if nobody answers. Items whose "Blocks autonomy" line says yes must be answered by the human in task 02. To answer, write after `Answer:`; an answer overrides the default, and the agent executing the affected task records which one it applied.
 
-Counts: 50 items; 47 answered, S55, S56 and S57 open (their defaults apply until answered); 1 blocked autonomy until answered (S01, answered in task 02); 12 are contradictions between or within documents (S06, S07, S10, S11, S14, S17, S20, S21, S34, S43, S45, S49); the rest are gaps or unnamed choices. The ids are stable references cited by the task files, not a continuous sequence.
+Counts: 51 items; 47 answered, S55, S56, S57 and S58 open (their defaults apply until answered); 1 blocked autonomy until answered (S01, answered in task 02); 12 are contradictions between or within documents (S06, S07, S10, S11, S14, S17, S20, S21, S34, S43, S45, S49); the rest are gaps or unnamed choices. The ids are stable references cited by the task files, not a continuous sequence.
 
 ## Execution environment and platform
 
@@ -173,6 +173,13 @@ Counts: 50 items; 47 answered, S55, S56 and S57 open (their defaults apply until
 - Question: is an empty value unset for every variable? Which number spellings are accepted? Which rules apply when `ASKFOLIO_ENV` itself is invalid? Which keys count as Turnstile test keys? When does the default-prices warning fire?
 - Default if unanswered: an empty value is unset for every variable except `ASKFOLIO_CLIENT_IP_HEADER`, where it selects the socket address; numbers are plain decimal strings (`int`: optional sign and digits; `decimal`: digits with an optional fraction), so `1e3`, `0x10`, surrounding spaces and `Infinity` are errors; an invalid `ASKFOLIO_ENV` is reported and the production rules apply to the rest; secret lengths count code points; the Turnstile test keys are every site key and secret Cloudflare documents (`1x…AA`, `2x…AB`, `1x…BB`, `2x…BB`, `3x…FF` site keys; `1x…AA`, `2x…AA`, `3x…AA` secrets); the default-prices warning fires when the base URL host is not `openrouter.ai` and at least one `ASKFOLIO_LLM_PRICE_*` variable is unset, naming those variables. Applied in task 03 (`config.ts`, `env-rules.ts`).
 - Blocks autonomy: no. Affects tasks: 03, 07, 14.
+- Answer:
+
+### S58 — Snapshot entries the rules of §3.3 do not name
+- Docs: `docs/04` §3.3 (rules 2, 4 and 9), `docs/02` §5.2 (a project directory holds `CARD.md`, `meta.json` and `files/`).
+- Question: is an entry of `projects/<id>/` other than `CARD.md`, `meta.json` and `files/` invalid, and under which rule? Is an entry of `projects/` that is not a directory invalid? Does rule 9's "a file larger than `limits.maxFileBytes`" cover every file of the snapshot or only `files/`? Is a missing `projects/` valid when the manifest lists no project?
+- Default if unanswered: any other entry of a project directory is rejected under rule 2 (layout, as for `profile/`); a non-directory entry of `projects/` is rejected under rule 4; rule 9's file limit applies to every regular file of the snapshot (cards, profile, index and metadata included), the project totals to `files/` only; a missing `projects/` is valid with zero projects (the fixture and the build always create it). Applied in task 04 (`validate-snapshot.ts`).
+- Blocks autonomy: no. Affects tasks: 04, 11, 12, 14.
 - Answer:
 
 ## Service

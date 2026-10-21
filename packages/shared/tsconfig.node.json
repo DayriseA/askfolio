@@ -1,0 +1,9 @@
+{
+  // Typecheck project of the Node-only `@askfolio/shared/node` subpath: Node types allowed.
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "types": ["node"]
+  },
+  "include": ["src/node"]
+}

@@ -1,10 +1,13 @@
 {
-  // Build project: emits `src` (without tests) to `dist`.
+  // Build project: emits `src` (the root entry and the `./node` subpath, without tests) to
+  // `dist`. Node types are visible to the whole build; the root entry's freedom from Node
+  // built-ins is enforced by tsconfig.json (`types: []`) and test/package.test.ts.
   "extends": "./tsconfig.json",
   "compilerOptions": {
     "noEmit": false,
     "rootDir": "src",
-    "outDir": "dist"
+    "outDir": "dist",
+    "types": ["node"]
   },
   "include": ["src"],
   "exclude": ["src/**/*.test.ts"]

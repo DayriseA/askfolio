@@ -6,6 +6,7 @@
 import { z } from "zod";
 import { SESSION_TOKEN_MAX_CHARS, TURNSTILE_TOKEN_MAX_CHARS } from "./limits.js";
 import { ScopeSchema } from "./scope.js";
+import { SnapshotVersionNameSchema } from "./snapshot.js";
 
 /** 128 random bits, base64url without padding, prefixed with `c_`. */
 export const ConversationIdSchema = z.string().regex(/^c_[A-Za-z0-9_-]{22}$/, {
@@ -94,11 +95,6 @@ export type BudgetState = z.infer<typeof BudgetStateSchema>;
 
 export const StateStoreStateSchema = z.enum(["ok", "degraded"]);
 export type StateStoreState = z.infer<typeof StateStoreStateSchema>;
-
-/** Snapshot version name: the manifest's `builtAt` written as `YYYYMMDDTHHMMSSZ`. */
-export const SnapshotVersionNameSchema = z.string().regex(/^\d{8}T\d{6}Z$/, {
-  message: "must be YYYYMMDDTHHMMSSZ",
-});
 
 export const HealthResponseSchema = z.object({
   version: z.string().min(1),
