@@ -131,6 +131,108 @@ describe("MemoryStateStore: exportForReplay", () => {
   });
 });
 
+describe("MemoryStateStore: pendingReplay and markReplayed (chunked replay)", () => {
+  const msgLife = `session:${sessionId(1)}:msg`;
+  const lifeOf = (counters: { key: string; window: string; count: number }[]) =>
+    counters.find((counter) => counter.key === msgLife && counter.window === "life")?.count;
+
+  async function recorded() {
+    const store = new MemoryStateStore({
+      seed: { now: T0, counters: [], revokedSessions: [sessionId(5), sessionId(6)] },
+    });
+    await store.admitTurn(admitInput({ now: T0 }));
+    const rows = [spendRow(T0 + 1, 0.25), spendRow(T0 + 2, 0.125), spendRow(T0 + 3, 0.5)];
+    await store.recordSpend({ now: T0 + 3, rows });
+    return { store, rows };
+  }
+
+  test("before any mark, what is pending is the export", async () => {
+    const { store } = await recorded();
+    expect(store.pendingReplay()).toEqual(store.exportForReplay());
+  });
+
+  test("a marked chunk leaves the pending part; the export and the day total stay whole", async () => {
+    const { store, rows } = await recorded();
+    const exported = store.exportForReplay();
+    const counter = exported.counters.find((c) => c.key === msgLife && c.window === "life");
+    store.markReplayed({
+      spend: rows.slice(0, 2),
+      counters: counter === undefined ? [] : [counter],
+      revokedSessions: [sessionId(5)],
+    });
+    const pending = store.pendingReplay();
+    expect(pending.spend).toEqual([rows[2]]);
+    expect(lifeOf(pending.counters)).toBeUndefined();
+    expect(pending.counters).toHaveLength(exported.counters.length - 1);
+    expect(pending.revokedSessions).toEqual([sessionId(6)]);
+    expect(store.exportForReplay()).toEqual(exported);
+    expect((await store.budgetState(utcDayOf(T0))).totalUsd).toBe(0.875);
+  });
+
+  test("a counter raised after its chunk committed is pending again, with its new value", async () => {
+    const { store } = await recorded();
+    store.markReplayed(store.pendingReplay());
+    expect(store.pendingReplay()).toEqual({ spend: [], counters: [], revokedSessions: [] });
+    await store.admitTurn(admitInput({ now: T0 + 10 }));
+    expect(lifeOf(store.pendingReplay().counters)).toBe(2);
+    // A chunk carrying an older value does not lower what was marked.
+    store.markReplayed({
+      spend: [],
+      counters: [{ key: msgLife, window: "life", windowStart: 0, count: 1 }],
+      revokedSessions: [],
+    });
+    expect(lifeOf(store.pendingReplay().counters)).toBe(2);
+  });
+
+  test("rows written after a mark stay pending; a row never sent is never marked", async () => {
+    const { store, rows } = await recorded();
+    store.markReplayed({ spend: rows.slice(0, 1), counters: [], revokedSessions: [] });
+    await store.recordSpend({ now: T0 + 4, rows: [spendRow(T0 + 4, 1)] });
+    // A chunk row with no equal pending row marks nothing.
+    store.markReplayed({
+      spend: [spendRow(T0 + 9, 9)],
+      counters: [],
+      revokedSessions: [],
+    });
+    expect(store.pendingReplay().spend).toEqual([rows[1], rows[2], spendRow(T0 + 4, 1)]);
+  });
+
+  test("of two equal rows, one chunk row marks one", async () => {
+    const store = new MemoryStateStore();
+    const row = spendRow(T0, 0.25);
+    await store.recordSpend({ now: T0, rows: [row, row] });
+    store.markReplayed({ spend: [row], counters: [], revokedSessions: [] });
+    expect(store.pendingReplay().spend).toEqual([row]);
+  });
+
+  test("retention drops the marks of deleted documents", async () => {
+    const store = new MemoryStateStore();
+    const hourly = { key: `ip:${ipHash(1)}:msg`, window: "hour" as const, windowStart: T0_HOUR };
+    await store.replayDegraded({
+      now: T0,
+      spend: [],
+      counters: [{ ...hourly, count: 4 }],
+      revokedSessions: [sessionId(2)],
+    });
+    store.markReplayed(store.pendingReplay());
+    store.runRetention(T0 + 3 * DAY);
+    expect(store.inspect().rate_counters).toEqual([]);
+    expect(store.inspect().sessions).toEqual([]);
+    // The same documents written again are new: pending again.
+    await store.replayDegraded({
+      now: T0 + 3 * DAY,
+      spend: [],
+      counters: [{ ...hourly, count: 1 }],
+      revokedSessions: [sessionId(2)],
+    });
+    expect(store.pendingReplay()).toEqual({
+      spend: [],
+      counters: [{ ...hourly, count: 1 }],
+      revokedSessions: [sessionId(2)],
+    });
+  });
+});
+
 describe("MemoryStateStore: retention", () => {
   test("runRetention reports what it deleted per table", async () => {
     const store = new MemoryStateStore();

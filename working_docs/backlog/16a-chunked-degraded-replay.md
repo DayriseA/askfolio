@@ -1,5 +1,5 @@
 # 16a — Chunked replay of degraded mode
-**Status:** todo
+**Status:** done
 **Depends on:** 16
 **Human required:** no
 **Size:** S
@@ -37,3 +37,23 @@ node scripts/container.mjs -c 'pnpm lint && pnpm typecheck && pnpm test'
 - Keep the single-call path when everything fits one chunk: it is the common case.
 - Never send a chunk built from memory content written after the gate closed.
 ## Execution notes
+- `@askfolio/shared` `limits.ts`: the Convex per-mutation limits the replay stays under (`CONVEX_MAX_ARRAY_ELEMENTS` 8192, `CONVEX_MAX_DOCUMENTS_WRITTEN` 8192, `CONVEX_MAX_INDEX_RANGES_READ` 4096), the ceilings of one replay call (`REPLAY_CHUNK_MAX_ELEMENTS` 2000 per array, `REPLAY_CHUNK_MAX_WRITES` 4000, `REPLAY_CHUNK_MAX_READS` 2048) and the worst-case cost of each element of `spend.replayDegraded` (`REPLAY_COSTS`).
+- `@askfolio/state` `MemoryStateStore`: `pendingReplay()` (ledger rows not marked, counters above the count a committed chunk carried, revocations not carried) and `markReplayed(chunk)`; ledger rows and day totals stay in memory (the degraded budget and `exportForReplay` are unchanged); each chunk row marks the first equal pending row, so a row is never marked unsent; retention drops the marks of deleted documents. The `StateStore` interface is unchanged.
+- `packages/service/src/state/recovery.ts`: `replayChunks` cuts what is pending into chunks, ledger rows first, each within the ceilings (one empty chunk when nothing is pending, so the common case stays one call). The chunks are built once when the gate closes; each committed chunk is marked replayed and its `BudgetState` fed to the remote mirror; the switch back happens only after the last chunk, with no memory turn in flight and nothing pending, otherwise `busy` and `state_recovery_deferred`. `state_recovery_failed` carries `committedChunks` and `chunks`. `degraded.ts`: comments only.
+- No Convex function or validator changed (backward compatibility of `docs/05` §8.3 holds trivially); `docs/05` §8.2 (row of `replayDegraded`) and §8.5 ("Recovery" decision) describe the chunked replay.
+- Tests: `test/state/degraded-replay-chunks.test.ts` (15) with convex-test enforcing the Convex limits (`transactionLimits`: 8192 documents written, 4096 index ranges); the harness gained `failNth`, the arguments of every call and per-call deployments (`shardOperations`, used by the 20 000-row case only, because convex-test scans every document on each indexed read: 163 s on one deployment, 10 s sharded; the limits are per mutation either way). `@askfolio/state`: `test/convex/replay-cost.test.ts` (6: a full worst-case chunk of each kind and a mixed one under limits equal to the ceilings, the single unbounded call refused), `memory.test.ts` (6 for `pendingReplay`/`markReplayed`). `makeConvex` takes `transactionLimits`.
+- Mutation check (by hand, not committed): without `markReplayed` at least 20 tests of the recovery and chunk files fail (recovery never completes); without the post-replay pending check the lease test fails.
+
+### Decisions and feedback items
+- Added S78, sub-questions (a) to (f), default applied: the limits and margins (index ranges bounded too, since a counter costs up to five), the cost model, the memory marks, content written during the replay (`busy` instead of switching back), the partial-failure log and mirror, no Convex change. S77 (g) points to S78. S77 (f) and S60 relied on.
+
+### Deviations
+- Beyond the scope text, the post-replay check also closes a window of task 16: a lease finished on memory after `release` during the replay lands on memory (pinned calls skip the gate), and its rows were dropped with the memory store; now the probe returns `busy` and the next probe replays them.
+- The chunk ceilings also bound index ranges read (`REPLAY_CHUNK_MAX_READS`), which the task did not name (S78 (a)).
+
+### Verification
+- Container: `pnpm --filter @askfolio/service test state` 13 files, 169 tests; `pnpm build` passes; `pnpm lint && pnpm typecheck && pnpm test` pass (shared 270, state 271, cli 495, service 291, widget 1). No live check (the Verification has none). No control bytes in the changed documents.
+- Acceptance criteria: 1 (2000 rows one call, 2001 two, 20 000 rows and 9000 counters in 33 calls, each within the ceilings and under the enforced limits, the same content in one call refused), 2 (five fault kinds at chunk 3 of 4; the next probe sends exactly chunks 3 and 4; totals equal), 3 (commit then timeout at chunk 3: total = memory + that chunk's spend, counters equal, revocations once), 4 (calls held between chunks run on Convex after success; a memory lease finished between chunks is replayed at the next probe), 5 (task 16 tests unchanged and passing).
+
+### Follow-ups
+- None.

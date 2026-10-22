@@ -104,6 +104,12 @@ function fail(operation: StateOperation): never {
   throw new StateFunctionError(operation, "handler_error", "Error");
 }
 
+/** Whether two ledger rows have the same value in every field (rows are flat records). */
+function sameSpendRow(a: SpendRow, b: SpendRow): boolean {
+  const keys = Object.keys(a) as (keyof SpendRow)[];
+  return keys.length === Object.keys(b).length && keys.every((key) => a[key] === b[key]);
+}
+
 /** Runs `body` synchronously: its result, or a `StateFunctionError`, as a settled promise. */
 function atomically<T>(operation: StateOperation, body: () => T): Promise<T> {
   try {
@@ -127,6 +133,11 @@ export class MemoryStateStore implements StateStore {
   readonly #dailySpend = new Map<string, DailySpendDoc>();
   readonly #questionLog = new Map<string, QuestionLogDoc>();
   #nextQuestionLogId = 1;
+  // What committed replay chunks carried (`markReplayed`): ledger rows, the highest count of each
+  // counter, revoked sessions.
+  readonly #replayedRows = new WeakSet<SpendLedgerDoc>();
+  readonly #replayedCounts = new Map<string, number>();
+  readonly #replayedRevocations = new Set<string>();
   readonly #logRetentionDays: number;
   readonly #clock: () => number;
   #timer: ReturnType<typeof setInterval> | null = null;
@@ -341,6 +352,54 @@ export class MemoryStateStore implements StateStore {
     };
   }
 
+  // Chunked replay (task 16a): a chunk that committed in Convex is marked replayed, so the next
+  // replay resumes after it instead of starting again.
+
+  /**
+   * What remains to replay, in the order of `exportForReplay`: the ledger rows no committed chunk
+   * carried, the counters whose count is above the count a committed chunk carried (or that none
+   * carried), the revocations no committed chunk carried.
+   */
+  pendingReplay(): ReplayExport {
+    const recorded = this.exportForReplay();
+    return {
+      spend: this.#ledger.filter((row) => !this.#replayedRows.has(row)).map((row) => ({ ...row })),
+      counters: recorded.counters.filter((counter) => {
+        const replayed = this.#replayedCounts.get(
+          counterIdentity(counter.key, counter.window, counter.windowStart),
+        );
+        return replayed === undefined || counter.count > replayed;
+      }),
+      revokedSessions: recorded.revokedSessions.filter(
+        (sessionId) => !this.#replayedRevocations.has(sessionId),
+      ),
+    };
+  }
+
+  /**
+   * Marks `chunk`, a part of `pendingReplay` that committed in Convex, as replayed. Each of its
+   * ledger rows marks the first pending row equal to it, in ledger order; a row with no equal
+   * pending row marks nothing, so it is never dropped unsent (at worst it is sent twice). The
+   * day totals stay as they are: they are the memory spend of the degraded budget.
+   */
+  markReplayed(chunk: ReplayExport): void {
+    let next = 0;
+    for (const row of this.#ledger) {
+      const sent = chunk.spend[next];
+      if (sent === undefined) break;
+      if (!this.#replayedRows.has(row) && sameSpendRow(row, sent)) {
+        this.#replayedRows.add(row);
+        next += 1;
+      }
+    }
+    for (const counter of chunk.counters) {
+      const identity = counterIdentity(counter.key, counter.window, counter.windowStart);
+      const replayed = this.#replayedCounts.get(identity);
+      this.#replayedCounts.set(identity, Math.max(replayed ?? counter.count, counter.count));
+    }
+    for (const sessionId of chunk.revokedSessions) this.#replayedRevocations.add(sessionId);
+  }
+
   // Retention (docs/05 §8.4)
 
   /** Applies the six retention rules at `now`; returns the documents deleted per table. */
@@ -407,6 +466,13 @@ export class MemoryStateStore implements StateStore {
     deleted.spend_ledger = this.#ledger.length - kept.length;
     this.#ledger = kept;
     remove(this.#dailySpend, "daily_spend", (row) => dailySpendExpired(row.day, cutoffs));
+    // Replay marks of deleted documents go with them (a deleted ledger row leaves the WeakSet).
+    for (const identity of this.#replayedCounts.keys()) {
+      if (!this.#counters.has(identity)) this.#replayedCounts.delete(identity);
+    }
+    for (const sessionId of this.#replayedRevocations) {
+      if (!this.#sessions.has(sessionId)) this.#replayedRevocations.delete(sessionId);
+    }
     return deleted;
   }
 

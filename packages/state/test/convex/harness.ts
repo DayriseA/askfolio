@@ -3,7 +3,11 @@
 // run against an in-memory backend, loaded with `import.meta.glob` (convex-test finds the root
 // through `_generated/`). No test calls a real deployment. The conformance harness of task 05
 // runs the suite through `ConvexStateStore` whose caller is the convex-test instance.
-import { RedactedString } from "@askfolio/shared";
+import {
+  CONVEX_MAX_DOCUMENTS_WRITTEN,
+  CONVEX_MAX_INDEX_RANGES_READ,
+  RedactedString,
+} from "@askfolio/shared";
 import { type TestConvex as ConvexTestInstance, convexTest } from "convex-test";
 import { vi } from "vitest";
 import { internal } from "../../convex/_generated/api.js";
@@ -25,10 +29,30 @@ export const SECRET = "test-state-secret-0123456789-abcdefghijk";
 
 export type TestConvex = ConvexTestInstance<typeof schema>;
 
+/**
+ * The per-mutation limits of Convex as convex-test enforces them (`transactionLimits`), the
+ * documents written lowered to `CONVEX_MAX_DOCUMENTS_WRITTEN`; index ranges stay at convex-test's
+ * 4096 (`CONVEX_MAX_INDEX_RANGES_READ`).
+ */
+export const CONVEX_TRANSACTION_LIMITS = Object.freeze({
+  documentsWritten: CONVEX_MAX_DOCUMENTS_WRITTEN,
+  databaseQueries: CONVEX_MAX_INDEX_RANGES_READ,
+});
+
+export type MakeConvexOptions = {
+  /** Enforce the per-mutation limits of Convex (`CONVEX_TRANSACTION_LIMITS`, or the given ones). */
+  transactionLimits?: true | { documentsWritten?: number; databaseQueries?: number };
+};
+
 /** A fresh in-memory deployment whose environment holds `SECRET`. */
-export function makeConvex(): TestConvex {
+export function makeConvex(options: MakeConvexOptions = {}): TestConvex {
   vi.stubEnv("ASKFOLIO_STATE_SECRET", SECRET);
-  return convexTest(schema, modules);
+  if (options.transactionLimits === undefined) return convexTest(schema, modules);
+  const transactionLimits =
+    options.transactionLimits === true
+      ? { ...CONVEX_TRANSACTION_LIMITS }
+      : { ...CONVEX_TRANSACTION_LIMITS, ...options.transactionLimits };
+  return convexTest({ schema, modules, transactionLimits }) as TestConvex;
 }
 
 /** The convex-test instance as the two-method caller of `ConvexStateStore`. */

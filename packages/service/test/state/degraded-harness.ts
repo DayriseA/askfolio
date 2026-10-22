@@ -2,7 +2,10 @@
 // deployment of `@askfolio/state`, wrapped in a fault-injecting caller (connection error, HTTP 503,
 // timeout, a refusal by the deployment, `state_unauthorized` from the real guard, a validator error
 // from the real validators, a handler error, a mutation that commits and then times out), a fake
-// UTC clock and a manual scheduler for the recovery probe. No test reaches a real deployment.
+// UTC clock and a manual scheduler for the recovery probe. Task 16a adds a fault at the n-th call
+// of an operation, the per-mutation limits of Convex enforced by convex-test, the arguments of
+// every call, and per-call deployments (shards) for large replays. No test reaches a real
+// deployment.
 import { RedactedString, type ServiceConfig } from "@askfolio/shared";
 import {
   ConvexStateStore,
@@ -12,6 +15,7 @@ import {
   TransportFailure,
 } from "@askfolio/state";
 import {
+  type MakeConvexOptions,
   makeConvex,
   readTables,
   SECRET,
@@ -68,18 +72,37 @@ function deferred(): Deferred {
   return { promise, release };
 }
 
+export type FaultyNetworkOptions = MakeConvexOptions & {
+  /**
+   * Operations whose every call runs on a fresh deployment of its own (`shards`). convex-test
+   * scans every document on each indexed read, so replaying tens of thousands of documents into
+   * one deployment takes minutes; the per-mutation limits apply to each call either way.
+   */
+  shardOperations?: readonly StateFunctionOperation[];
+};
+
 /** The convex-test caller with faults injected per call. */
 export class FaultyNetwork {
   readonly t: TestConvex;
+  /** The deployments of the calls of `shardOperations`, one per call, in call order. */
+  readonly shards: TestConvex[] = [];
+  readonly #convexOptions: MakeConvexOptions;
+  readonly #shardOperations: ReadonlySet<string>;
   readonly caller: StateCaller;
   /** Operations of every call, in order, faults included. */
   readonly calls: string[] = [];
+  /** The arguments of every call, in the order of `calls`. */
+  readonly args: Record<string, unknown>[] = [];
   #down: Fault | null = null;
   readonly #once = new Map<string, Fault[]>();
   readonly #held = new Map<string, Deferred[]>();
+  readonly #nth = new Map<string, { countdown: number; fault: Fault }>();
 
-  constructor() {
-    this.t = makeConvex();
+  constructor(options: FaultyNetworkOptions = {}) {
+    const { shardOperations = [], ...convex } = options;
+    this.#convexOptions = convex;
+    this.#shardOperations = new Set(shardOperations);
+    this.t = makeConvex(convex);
     const inner = testCaller(this.t);
     type Call = (reference: never, args: never) => Promise<never>;
     const call =
@@ -87,10 +110,12 @@ export class FaultyNetwork {
       async (reference: never, args: never): Promise<never> => {
         const operation = operationOf(reference) ?? "unknown";
         this.calls.push(operation);
+        this.args.push(args as Record<string, unknown>);
         const held = this.#held.get(operation)?.shift();
         if (held !== undefined) await held.promise;
-        const fault = this.#once.get(operation)?.shift() ?? this.#down;
-        const run = inner[kind] as Call;
+        const fault = this.#nthFault(operation) ?? this.#once.get(operation)?.shift() ?? this.#down;
+        const shard = this.#shardOperations.has(operation) ? this.#newShard() : null;
+        const run = (shard === null ? inner : testCaller(shard))[kind] as Call;
         const withArgs = (extra: Record<string, unknown>) =>
           run(reference, { ...(args as Record<string, unknown>), ...extra } as never);
         switch (fault) {
@@ -132,6 +157,26 @@ export class FaultyNetwork {
     const queue = this.#once.get(operation) ?? [];
     queue.push(fault);
     this.#once.set(operation, queue);
+  }
+
+  /** The `n`-th call of `operation` from now (1 for the next one) fails with `fault`. */
+  failNth(operation: StateFunctionOperation, n: number, fault: Fault): void {
+    this.#nth.set(operation, { countdown: n, fault });
+  }
+
+  #newShard(): TestConvex {
+    const shard = makeConvex(this.#convexOptions);
+    this.shards.push(shard);
+    return shard;
+  }
+
+  #nthFault(operation: string): Fault | undefined {
+    const nth = this.#nth.get(operation);
+    if (nth === undefined) return undefined;
+    nth.countdown -= 1;
+    if (nth.countdown > 0) return undefined;
+    this.#nth.delete(operation);
+    return nth.fault;
   }
 
   /** The next call of `operation` waits until the returned function is called. */
@@ -184,9 +229,9 @@ export type DegradedSetup = {
 /** A service state over `ConvexStateStore` and the faulty network, selected as Convex. */
 export function degradedSetup(
   env: Record<string, string> = {},
-  options: { clock?: FakeClock } = {},
+  options: { clock?: FakeClock; convex?: FaultyNetworkOptions } = {},
 ): DegradedSetup {
-  const net = new FaultyNetwork();
+  const net = new FaultyNetwork(options.convex);
   const store = new ConvexStateStore({ caller: net.caller, secret: new RedactedString(SECRET) });
   const clock = options.clock ?? fakeClock();
   const log = new LogCapture();

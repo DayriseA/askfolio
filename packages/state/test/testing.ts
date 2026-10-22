@@ -17,4 +17,12 @@ export {
   spendRow,
   T0,
 } from "./conformance/harness.js";
-export { makeConvex, readTables, SECRET, type TestConvex, testCaller } from "./convex/harness.js";
+export {
+  CONVEX_TRANSACTION_LIMITS,
+  type MakeConvexOptions,
+  makeConvex,
+  readTables,
+  SECRET,
+  type TestConvex,
+  testCaller,
+} from "./convex/harness.js";
