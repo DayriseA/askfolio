@@ -10,6 +10,7 @@
 // Edits are text splices computed from the node ranges of the parsed document: everything outside
 // the edited entry stays byte-for-byte as the owner wrote it, comments and alignment included. Each
 // edit is re-parsed and checked before it is written.
+import { createHash } from "node:crypto";
 import { readFile, stat } from "node:fs/promises";
 import {
   type AskfolioConfig,
@@ -258,12 +259,23 @@ export async function loadConfig(
   paths: WorkspacePaths,
   options: CheckOptions,
 ): Promise<LoadedConfig> {
-  const text = await readFile(paths.config, "utf8");
-  const result = parseConfigText(text);
+  return (await loadConfigWithDigest(paths, options)).loaded;
+}
+
+/**
+ * `loadConfig`, plus the SHA-256 of the exact bytes it parsed: `lock.json` `configSha256`, which
+ * `push` compares with the file (docs/04 §2).
+ */
+export async function loadConfigWithDigest(
+  paths: WorkspacePaths,
+  options: CheckOptions,
+): Promise<{ readonly loaded: LoadedConfig; readonly sha256: string }> {
+  const bytes = await readFile(paths.config);
+  const result = parseConfigText(bytes.toString("utf8"));
   if (!result.ok) throw configError(result.issues);
   const issues = await checkConfig(result.loaded, paths.root, options);
   if (issues.length > 0) throw configError(issues);
-  return result.loaded;
+  return { loaded: result.loaded, sha256: createHash("sha256").update(bytes).digest("hex") };
 }
 
 // Edits.

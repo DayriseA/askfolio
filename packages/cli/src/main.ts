@@ -3,7 +3,9 @@
 // failure to its exit code (errors.ts). `run` never throws and never exits the process: it returns
 // the exit code, so tests run the CLI in-process with an injected context.
 import { parseArgs } from "node:util";
-import type { CliCommand } from "@askfolio/shared";
+import type { CliCommand, CliConfig } from "@askfolio/shared";
+import type { BuildServices } from "./build/orchestrate.js";
+import { build } from "./commands/build.js";
 import { init } from "./commands/init.js";
 import { projectAdd } from "./commands/project-add.js";
 import { projectRemove } from "./commands/project-remove.js";
@@ -27,6 +29,9 @@ const OPTIONS = {
   ref: { type: "string" },
   title: { type: "string" },
   all: { type: "boolean" },
+  project: { type: "string", multiple: true },
+  force: { type: "boolean" },
+  "no-cards": { type: "boolean" },
 } as const;
 
 type OptionName = keyof typeof OPTIONS;
@@ -50,8 +55,12 @@ type CommandSpec = {
     values: Values,
     positionals: readonly string[],
     output: Output,
+    command: { readonly config: CliConfig; readonly services: RunServices },
   ) => Promise<void>;
 };
+
+/** Services a programmatic caller (tests) injects; a process run uses the defaults. */
+export type RunServices = BuildServices;
 
 function requireOption(values: Values, name: "source" | "tier", command: string): string {
   const value = values[name];
@@ -76,6 +85,27 @@ const COMMANDS: readonly CommandSpec[] = [
           ownerEmails: values["owner-email"] ?? [],
         },
         output,
+      ),
+  },
+  {
+    name: "build",
+    configCommand: "build",
+    options: ["project", "force", "no-cards"],
+    positionals: [],
+    required: 0,
+    usage: "askfolio build [--project <id>]... [--force] [--no-cards]",
+    run: (context, values, _positionals, output, command) =>
+      build(
+        context,
+        command.config as CliConfig<"build">,
+        {
+          workspace: values.workspace,
+          projects: values.project ?? [],
+          force: values.force === true,
+          noCards: values["no-cards"] === true,
+        },
+        output,
+        command.services,
       ),
   },
   {
@@ -164,7 +194,11 @@ function findCommand(positionals: readonly string[]): { spec: CommandSpec; rest:
 }
 
 /** Runs `askfolio <argv>`; returns the exit code. */
-export async function run(argv: readonly string[], context: CliContext): Promise<ExitCode> {
+export async function run(
+  argv: readonly string[],
+  context: CliContext,
+  services: RunServices = {},
+): Promise<ExitCode> {
   const output = new Output({
     json: wantsJson(argv),
     verbose: argv.includes("--verbose"),
@@ -221,12 +255,12 @@ export async function run(argv: readonly string[], context: CliContext): Promise
 
     const config = loadCliConfig(context.env, spec.configCommand, output);
     if (config.logLevel === "debug") output.enableDebug();
-    await spec.run(context, values, rest, output);
+    await spec.run(context, values, rest, output, { config, services });
     output.finish();
     return 0;
   } catch (error) {
     if (error instanceof CliError) {
-      output.fail(error.code, error.message);
+      output.fail(error.code, error.message, error.result);
       return error.exitCode;
     }
     output.debug((error as Error)?.stack ?? String(error));
