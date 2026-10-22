@@ -14,7 +14,7 @@ import {
   UDF_FAILED_STATUS,
 } from "./convex-errors.js";
 import { operationOf, type StateCaller } from "./convex-functions.js";
-import { errorClassOf, StateFunctionError } from "./errors.js";
+import { errorClassOf } from "./errors.js";
 
 export type HttpCallerOptions = {
   /** The deployment URL, `https://<deployment>.convex.cloud` (`ASKFOLIO_STATE_URL`). */
@@ -103,7 +103,8 @@ export function createHttpCaller(options: HttpCallerOptions): StateCaller {
     args: Record<string, unknown>,
   ): Promise<unknown> {
     const operation = operationOf(reference);
-    if (operation === null) throw new StateFunctionError("ping", "invalid_argument", "TypeError");
+    // A reference outside `stateFunctions` is a programming error, not a state store failure.
+    if (operation === null) throw new TypeError("unknown state function");
     const outcome: HttpOutcome = { requested: false, functionFailed: false };
     try {
       const client = new ConvexHttpClient(options.url, {
