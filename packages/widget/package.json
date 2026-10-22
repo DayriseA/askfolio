@@ -12,12 +12,13 @@
     ".": "./dist/askfolio-chat.js"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p test/tsconfig.json",
     "test": "vitest run",
-    "build": "vite build",
+    "build": "vite build && node scripts/check-size.mjs",
     "dev": "vite build --watch"
   },
   "dependencies": {
-    "@askfolio/shared": "workspace:*"
+    "@askfolio/shared": "workspace:*",
+    "marked": "^18.1.1"
   }
 }

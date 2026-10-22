@@ -1,22 +1,8 @@
 // The complete error enum of the API (docs/03-api-contract.md §2, docs/02-architecture.md §12).
 import { z } from "zod";
+import { ERROR_CODES } from "./error-codes.js";
 
-export const ERROR_CODES = [
-  "invalid_request",
-  "invalid_scope",
-  "turnstile_failed",
-  "origin_not_allowed",
-  "unauthorized",
-  "not_found",
-  "conversation_limit",
-  "payload_too_large",
-  "unsupported_media_type",
-  "document_unreadable",
-  "rate_limited",
-  "budget_exhausted",
-  "service_unavailable",
-  "internal_error",
-] as const;
+export { ERROR_CODES } from "./error-codes.js";
 
 export const ErrorCodeSchema = z.enum(ERROR_CODES);
 

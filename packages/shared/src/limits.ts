@@ -153,6 +153,33 @@ export const SSE_ABORT_FLUSH_MS = 1000;
 /** A client treats a stream silent for this long, keepalives included, as dropped (docs/03 §11). */
 export const CLIENT_STREAM_STALL_MS = 45_000;
 
+// Widget timings (docs/08-widget.md): fixed, without a variable (the widget reads no environment).
+
+/** The widget abandons a `GET /v1/health` request after this long (docs/03 §11, docs/08 §5). */
+export const CLIENT_HEALTH_TIMEOUT_MS = 5000;
+/** `open()` calls health again when the last result is older than this (docs/08 §5). */
+export const WIDGET_HEALTH_MAX_AGE_MS = 300_000;
+/** A request without a response after this long shows the `status.waking` label (docs/08 §7). */
+export const WIDGET_WAKING_DELAY_MS = 1000;
+/** Sources listed under an answer before the `sources.more` control (docs/08 §10). */
+export const WIDGET_SOURCES_VISIBLE = 5;
+/** `limited` lasts this long when a `429` carries no usable `Retry-After` (S84 (c)). */
+export const WIDGET_RETRY_AFTER_FALLBACK_SECONDS = 60;
+/** The Turnstile script must load within this time, or the widget shows `session.failed`. */
+export const WIDGET_TURNSTILE_LOAD_TIMEOUT_MS = 10_000;
+/** A streaming answer is re-rendered at most once per this interval (and per animation frame). */
+export const WIDGET_STREAM_RENDER_INTERVAL_MS = 100;
+// Markdown given to the parser (S84 (j)): past any bound, the answer is shown as plain text, so a
+// pathological answer can neither overflow the parser's stack nor take quadratic time.
+/** Longest answer parsed as markdown, in UTF-16 code units. */
+export const WIDGET_MARKDOWN_MAX_CHARS = 50_000;
+/** Longest run of one marker character (`>`, `*`, `_`, `[`, `]`, backtick, `~`, `<`). */
+export const WIDGET_MARKDOWN_MAX_RUN = 32;
+/** Most inline delimiters (`*`, `_`, `[`, `]`, backtick, `~`, `<`) outside fenced code blocks. */
+export const WIDGET_MARKDOWN_MAX_DELIMITERS = 1000;
+/** Most nesting markers (`>`, or `-`, `*`, `+` followed by a space) at the start of one line. */
+export const WIDGET_MARKDOWN_MAX_LINE_DEPTH = 16;
+
 const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
 

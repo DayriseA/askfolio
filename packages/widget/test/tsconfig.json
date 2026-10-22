@@ -1,0 +1,13 @@
+{
+  // Typecheck project for the tests: DOM types for the widget under test, Node types for the
+  // tests that read the specification in docs/ and run the build.
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "noEmit": true,
+    "types": ["node"]
+  },
+  "include": ["."]
+}
