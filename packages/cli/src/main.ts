@@ -10,6 +10,7 @@ import { init } from "./commands/init.js";
 import { projectAdd } from "./commands/project-add.js";
 import { projectRemove } from "./commands/project-remove.js";
 import { projectUpdate } from "./commands/project-update.js";
+import { type PushServices, push } from "./commands/push.js";
 import { type CliContext, loadCliConfig } from "./environment.js";
 import { CliError, type ExitCode, usageError } from "./errors.js";
 import { Output } from "./output.js";
@@ -32,6 +33,10 @@ const OPTIONS = {
   project: { type: "string", multiple: true },
   force: { type: "boolean" },
   "no-cards": { type: "boolean" },
+  target: { type: "string" },
+  "dry-run": { type: "boolean" },
+  "base-image": { type: "string" },
+  "fly-config": { type: "string" },
 } as const;
 
 type OptionName = keyof typeof OPTIONS;
@@ -60,7 +65,7 @@ type CommandSpec = {
 };
 
 /** Services a programmatic caller (tests) injects; a process run uses the defaults. */
-export type RunServices = BuildServices;
+export type RunServices = BuildServices & PushServices;
 
 function requireOption(values: Values, name: "source" | "tier", command: string): string {
   const value = values[name];
@@ -103,6 +108,30 @@ const COMMANDS: readonly CommandSpec[] = [
           projects: values.project ?? [],
           force: values.force === true,
           noCards: values["no-cards"] === true,
+        },
+        output,
+        command.services,
+      ),
+  },
+  {
+    name: "push",
+    configCommand: "push",
+    options: ["target", "dry-run", "force", "base-image", "fly-config"],
+    positionals: [],
+    required: 0,
+    usage:
+      "askfolio push --target (local:<dir> | fly:<app>) [--dry-run] [--force] [--base-image <ref>] [--fly-config <path>]\n  (fly: needs Docker, flyctl logged in and CONVEX_DEPLOY_KEY for the Convex CLI)",
+    run: (context, values, _positionals, output, command) =>
+      push(
+        context,
+        command.config as CliConfig<"push">,
+        {
+          workspace: values.workspace,
+          target: values.target,
+          dryRun: values["dry-run"] === true,
+          force: values.force === true,
+          baseImage: values["base-image"],
+          flyConfig: values["fly-config"],
         },
         output,
         command.services,

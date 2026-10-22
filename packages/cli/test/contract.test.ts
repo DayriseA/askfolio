@@ -53,4 +53,19 @@ describe("contract", () => {
       expect(text, path).not.toMatch(/shell:\s*true/);
     }
   });
+
+  test("CONVEX_DEPLOY_KEY is never read: it appears only in help and error texts (task 12)", () => {
+    const uses: string[] = [];
+    for (const path of sources(srcDir)) {
+      const name = relative(srcDir, path).replace(/\\/g, "/");
+      for (const line of readFileSync(path, "utf8").split("\n")) {
+        if (!line.includes("CONVEX_DEPLOY_KEY") || line.trimStart().startsWith("//")) continue;
+        // A read would name it as a property or a key: env.CONVEX_DEPLOY_KEY, ["CONVEX_DEPLOY_KEY"].
+        expect(line, name).not.toMatch(/\.CONVEX_DEPLOY_KEY|["'`]CONVEX_DEPLOY_KEY["'`]/);
+        uses.push(name);
+      }
+    }
+    // The push usage line (main.ts) and the state functions error (push/target-fly.ts).
+    expect(uses.sort()).toEqual(["main.ts", "push/target-fly.ts"]);
+  });
 });
