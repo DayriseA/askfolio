@@ -21,6 +21,7 @@ export type ScanFinding = {
   readonly target: string;
   /** POSIX path relative to the project root (files, `CARD.md`), or to the workspace. */
   readonly path: string;
+  /** 1-based; 0 when a scanner reported no line. */
   readonly line: number;
   /** Every rule that matched this text on this line: built-in, then gitleaks, then trufflehog. */
   readonly rules: readonly string[];

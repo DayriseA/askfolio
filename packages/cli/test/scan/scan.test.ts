@@ -269,6 +269,24 @@ describe("allowlist", () => {
     ]);
   });
 
+  test("a card entry never accepts a finding in a root file named CARD.md", async () => {
+    const card = entry("*", { path: "CARD.md", rule: "builtin:email" });
+    const root = await treeOf({ "CARD.md": `Mail ${FAKE.email}\n` });
+    const project = await scan({ target: "demo", root, files: ["CARD.md"], kind: "project" }, [
+      card,
+    ]);
+    expect(project.findings.map((finding) => [finding.path, finding.rules])).toEqual([
+      ["CARD.md", ["builtin:email"]],
+    ]);
+    expect(project.allowed).toEqual([]);
+    expect(project.warnings).toEqual([]);
+    const generated = await scan({ target: "demo", root, files: ["CARD.md"], kind: "card" }, [
+      card,
+    ]);
+    expect(generated.findings).toEqual([]);
+    expect(generated.allowed.map((finding) => finding.entry)).toEqual([1]);
+  });
+
   test("an injection-phrase warning can be accepted too", async () => {
     const result = await scan(
       input,

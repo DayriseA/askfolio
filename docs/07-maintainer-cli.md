@@ -322,6 +322,7 @@ The region expression is an owner-side setting of this runbook, not a service va
 | `source_unreachable` on an ssh source | ssh agent not running or key not loaded | `ssh -T git@github.com`, then retry; the CLI uses your git configuration as is |
 | `secrets_found` (exit 5) on a test fixture | False positive | Add the printed `scan.allow` entry with a reason |
 | `secrets_found` on a real key | Key committed in the repository | Remove it, rotate it, commit, `project update`, `build` |
+| `secrets_found` with `secret scan of <target> failed: gitleaks …` or `trufflehog …` | The scanner exited with an unexpected code, wrote output that cannot be parsed, or is `required` in `scan.tools` and not on `PATH` | Install the scanner on `PATH` or fix it (run it by hand on the work directory to see its error), or set its mode to `auto` or `off`. An allow entry cannot help: no finding was produced |
 | `project_too_large` (exit 7) | Data or generated files in the repository | Add `exclude` globs or `export-ignore`; raise `defaults.limits` only if the content is worth reading |
 | `card_invalid` (exit 6) | The model returned code, an invented URL or invalid JSON twice | `build --project <id> --force`; set `ASKFOLIO_CARD_MODEL` to a stronger model; add facts to `card` overrides |
 | `projects/<id> was modified by hand` | `CARD.md` edited in `.askfolio/snapshot/` | Put the correction in `card` overrides, then `build --project <id> --force` |

@@ -8,7 +8,9 @@
 //   hence the fingerprint and preview, is the number alone;
 // - `postal-address`: the French street types end with a Unicode-aware boundary, since `\b`
 //   after `allée` (a non-ASCII letter) never holds before a space;
-// - `injection-phrase`: case-insensitive and bounded by `\b`, so "you are nowhere" is not a match.
+// - `injection-phrase`: case-insensitive and bounded by `\b`, so "you are nowhere" is not a match;
+// - `email`: a match starts only where no address character precedes it, so a long run of such
+//   characters is scanned in linear time (the bare pattern retries from every position).
 import { createHash } from "node:crypto";
 import { posix } from "node:path";
 import { extensionOf, PROSE_EXTENSIONS } from "../build/filter-rules.js";
@@ -169,8 +171,9 @@ export const BUILTIN_RULES: readonly BuiltinRule[] = Object.freeze([
   {
     id: "email",
     category: "personal-data",
-    // S33 default: the "RFC-like" pattern.
-    patterns: [/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g],
+    // S33 default: the "RFC-like" pattern. The lookbehind starts a match only at the beginning of
+    // a run of address characters, which keeps a long run linear instead of quadratic.
+    patterns: [/(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g],
     appliesTo: everyFile,
     accept: isReportableEmail,
   },

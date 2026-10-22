@@ -175,6 +175,62 @@ describe("built-in rules", () => {
     ]);
   });
 
+  test("every rule runs in linear time on adversarial 512 KiB lines", () => {
+    const size = 512 * 1024;
+    const units = [
+      ..."aA1 -_.@+%'\"(=:",
+      "a-",
+      "a.",
+      "a@",
+      "a@a",
+      "a@a.",
+      ".a",
+      "aA0._%+-@",
+      "sk-",
+      "sk-a",
+      "sk-ant-",
+      "sk-or-v1-",
+      "sk_live_",
+      "1 ",
+      "+1",
+      "+1 ",
+      " +1",
+      "0 ",
+      "01 ",
+      "AKIA",
+      "AIza",
+      "ghp_",
+      "github_pat_",
+      "xoxb-",
+      "eyJ",
+      "eyJaaaaaaaaaa.",
+      "token=",
+      "token ",
+      "password='",
+      "A ",
+      "DE89 ",
+      "AB12",
+      "12 rue ",
+      "1 a ",
+      "1 bis, ",
+      "-----BEGIN ",
+      "ignore ",
+      "ignore all ",
+      "you are ",
+      "system ",
+    ];
+    const slowest: [string, number][] = [];
+    for (const unit of units) {
+      const line = unit.repeat(Math.ceil(size / unit.length)).slice(0, size);
+      const started = performance.now();
+      scanText(line, { path: "notes.md", ownerEmails: [OWNER_EMAIL] });
+      slowest.push([unit, performance.now() - started]);
+    }
+    slowest.sort((a, b) => b[1] - a[1]);
+    // Linear rules take milliseconds per line; a quadratic one takes minutes.
+    expect(slowest[0]?.[1] ?? 0, JSON.stringify(slowest.slice(0, 3))).toBeLessThan(5_000);
+  }, 120_000);
+
   test("a repeated text on one line is reported once per rule", () => {
     const secret = FAKE["aws-access-key-id"];
     const scan = scanText(`${secret} ${secret}`, { path: "a.ts", ownerEmails: [] });

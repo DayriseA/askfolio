@@ -7,11 +7,13 @@
 // report that does not parse or does not agree with the exit code.
 //
 // A finding's fingerprint is computed like a built-in one: the matched span is re-read from the
-// file at the reported lines and columns (1-based byte columns, end inclusive, S67) and hashed in
-// memory. The redacted `Match` (the secret replaced with `REDACTED`) must fit the span read; when
-// it does not but fits the span one byte to the left, that span is used (gitleaks releases differ
-// on the start column of lines after the first); otherwise the finding cannot be located and the
-// scan fails.
+// file at the reported lines and columns and hashed in memory (S67). Columns are 1-based byte
+// columns, end inclusive, exact on line 1; on every later line gitleaks reports both one byte too
+// far right (it counts from the preceding newline; checked with gitleaks 8.30.1): the start column
+// is corrected when the match starts after line 1, the end column when it ends after line 1. The
+// redacted `Match` (the secret replaced with `REDACTED`; entirely `REDACTED` for rules without a
+// secret group) must fit the span; when the corrected span does not, the other combinations are
+// tried, and a finding that fits none cannot be located and fails the scan.
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { EnvInput } from "@askfolio/shared";
@@ -153,17 +155,26 @@ function span(
   return Buffer.concat(parts.flatMap((part, i) => (i === 0 ? [part] : [LF, part])));
 }
 
-/** Column shifts tried (start, end), in order: as documented, then one byte to the left. */
-const SINGLE_LINE_SHIFTS = [
-  [0, 0],
-  [1, 1],
-] as const;
-const MULTI_LINE_SHIFTS = [
-  [0, 0],
-  [1, 0],
-  [0, 1],
-  [1, 1],
-] as const;
+/**
+ * Column corrections (start, end) to try, in order: gitleaks' own convention first (one byte on
+ * lines after the first), then the other combinations, for a release that reports otherwise.
+ */
+export function columnShifts(finding: GitleaksFinding): (readonly [number, number])[] {
+  const expected = [finding.startLine > 1 ? 1 : 0, finding.endLine > 1 ? 1 : 0] as const;
+  const all: (readonly [number, number])[] =
+    finding.startLine === finding.endLine
+      ? [
+          [0, 0],
+          [1, 1],
+        ]
+      : [
+          [0, 0],
+          [1, 0],
+          [0, 1],
+          [1, 1],
+        ];
+  return [expected, ...all.filter(([start, end]) => start !== expected[0] || end !== expected[1])];
+}
 
 /** `true` when `text` is what the redacted `match` describes. */
 function fitsMatch(text: string, match: string): boolean {
@@ -174,8 +185,7 @@ function fitsMatch(text: string, match: string): boolean {
 
 /** The matched text of a finding, re-read from the file's lines; `null` when it cannot be found. */
 export function locateMatch(lines: readonly Buffer[], finding: GitleaksFinding): string | null {
-  const shifts = finding.startLine === finding.endLine ? SINGLE_LINE_SHIFTS : MULTI_LINE_SHIFTS;
-  for (const [startShift, endShift] of shifts) {
+  for (const [startShift, endShift] of columnShifts(finding)) {
     const bytes = span(lines, finding, startShift, endShift);
     if (bytes === null) continue;
     const text = bytes.toString("utf8");

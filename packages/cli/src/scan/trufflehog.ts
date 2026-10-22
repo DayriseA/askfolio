@@ -27,6 +27,7 @@ export function trufflehogArgs(dir: string): string[] {
 export type TrufflehogResult = {
   readonly detector: string;
   readonly file: string;
+  /** 1-based; 0 when trufflehog did not report one. */
   readonly line: number;
   readonly raw: string;
 };
@@ -51,12 +52,17 @@ function parseResult(line: string): TrufflehogResult | null {
   const { file, line: lineNumber } = filesystem;
   if (typeof DetectorName !== "string" || DetectorName.trim() === "") return null;
   if (typeof file !== "string" || file === "") return null;
-  if (typeof lineNumber !== "number" || !Number.isInteger(lineNumber) || lineNumber < 1) {
+  // Lines are 1-based (checked with trufflehog's image); 0 or no line means trufflehog could not
+  // tell, and the finding is reported at line 0 rather than dropping the whole output.
+  if (
+    lineNumber !== undefined &&
+    (typeof lineNumber !== "number" || !Number.isInteger(lineNumber) || lineNumber < 0)
+  ) {
     return null;
   }
   const raw = typeof Raw === "string" && Raw !== "" ? Raw : RawV2;
   if (typeof raw !== "string" || raw === "") return null;
-  return { detector: DetectorName.trim().replace(/\s+/g, "-"), file, line: lineNumber, raw };
+  return { detector: DetectorName.trim().replace(/\s+/g, "-"), file, line: lineNumber ?? 0, raw };
 }
 
 /** Parses the JSON lines of stdout; `null` when a non-empty line is not a result. */

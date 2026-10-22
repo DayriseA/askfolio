@@ -67,7 +67,7 @@ pnpm lint && pnpm typecheck && pnpm test && pnpm build
 
 ### Decisions and feedback items
 - S33 default applied (email pattern; findings are the owner's allowlist work). S51 default applied (cards under the project id with path `CARD.md`; `index.md` findings cannot be allowlisted and print no suggestion).
-- Added S67 with its defaults applied and recorded in docs/04 §5.2-5.4: scanner errors and a missing `required` scanner are `secrets_found` (exit 5); gitleaks span re-read (1-based byte columns, end inclusive, one-byte-left fallback, else error); pattern refinements (`phone` lookbehind, Unicode boundary after `allée`, `injection-phrase` case-insensitive with ``); file classes; padded columns and one suggested entry per finding and rule (the §5.4 example now shows both entries and a padded rule column); JSON shape and file names (`<id>.card.secrets.json`, `index.md.secrets.json`); unused-entry scoping.
+- Added S67 with its defaults applied and recorded in docs/04 §5.2-5.4: scanner errors and a missing `required` scanner are `secrets_found` (exit 5); gitleaks span re-read (1-based byte columns, end inclusive, one-byte-left fallback, else error); pattern refinements (`phone` lookbehind, Unicode boundary after `allée`, `injection-phrase` case-insensitive with `\b`); file classes; padded columns and one suggested entry per finding and rule (the §5.4 example now shows both entries and a padded rule column); JSON shape and file names (`<id>.card.secrets.json`, `index.md.secrets.json`); unused-entry scoping.
 - S02: the scan tests (77/77) and the whole CLI suite (229/229) pass natively on Windows (host, after `pnpm install --frozen-lockfile && pnpm build`), including the default runner with stand-in `.exe` files and an empty `PATH`.
 
 ### Deviations
@@ -75,7 +75,18 @@ pnpm lint && pnpm typecheck && pnpm test && pnpm build
 - Deliverables: `external.ts` was added beside the listed files for what gitleaks and trufflehog share.
 
 ### Verification
-- Container: `pnpm --filter @askfolio/cli test scan` 4 files, 77 tests passed; `which gitleaks trufflehog` finds neither (auto mode skips them). Baseline lint (biome, dependency check), typecheck, test (shared 270, state 259, cli 229, service 1, widget 1) and build: all pass.
+- Container: `pnpm --filter @askfolio/cli test scan` 4 files, 77 tests passed (81 after the review); `which gitleaks trufflehog` finds neither (auto mode skips them). Baseline lint (biome, dependency check), typecheck, test (shared 270, state 259, cli 229, service 1, widget 1) and build: all pass.
 
 ### Follow-ups
 - Task 10 uses `scanText(json, { path: "CARD.md", ownerEmails })` in the card validation. Task 11 calls `scanTarget` then `reportScan` per project (`kind: "project"`, `root` = `work/<id>/files`, `files` = `report.kept`), for `PROFILE.md` (`PROFILE_TARGET`, workspace root, `config.profile`), each card (`kind: "card"`) and `index.md` (`INDEX_TARGET`), maps findings and thrown `secrets_found` to exit 5, and prints the warnings.
+
+### Review
+The independent review approved with fixes (two major, two minor, two nits); every finding was accepted and fixed in one extra commit.
+1. Major: the gitleaks column convention was wrong after line 1. Checked with the official image (`ghcr.io/gitleaks/gitleaks`, 8.30.1, synthetic secrets in a temporary directory): columns are exact on line 1 and one byte too far right, start and end alike, on every later line (last line without a newline, UTF-8, context matches, multi-line); `Match` is entirely `REDACTED` for rules without a secret group, so it cannot pick a span. The start is now corrected when the match starts after line 1 and the end when it ends after line 1, the other combinations only as fallback. A test reproduces the real report line by line (`AWS_AT` is 14..33); a real report of the image fed through `scanTarget` gives the built-in fingerprint for all 6 findings. docs/04 §5.2 and S67 corrected.
+2. Major: the `email` pattern was quadratic (243 s on a 512 KiB line of letters); it starts with the lookbehind `(?<![A-Za-z0-9._%+-])` now. A timing test runs every rule on 50 adversarial 512 KiB lines (slowest about 0.1 s, bound 5 s). docs/04 §5.3, S67.
+3. Minor: raw backspace bytes in docs/04, S67 and this file are literal `\b`; no control byte remains in the changed docs.
+4. Minor: docs/07 §4 has a row for `secrets_found` from a scanner error or a missing `required` scanner (install or fix the scanner; an allow entry cannot help).
+5. Nit: allow entries are keyed on the kind of scan: a `CARD.md` entry applies to the card scan only and cannot accept a finding in a root file named `CARD.md` (test). docs/04 §5.4, S67.
+6. Nit: trufflehog filesystem lines checked with the official image (`--no-verification`): 1-based and exact; line 0 or no line is now kept at line 0 instead of failing the output (test). S67.
+
+After the fixes: container baseline lint, typecheck, test (shared 270, state 259, cli 233, service 1, widget 1) and build pass; Windows host scan tests 81/81.

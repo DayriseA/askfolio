@@ -30,9 +30,12 @@ import {
 } from "./fixture.js";
 
 const AWS = FAKE["aws-access-key-id"];
-/** Line 3 of `src/aws.ts`: the key spans byte columns 13 to 32 (1-based, end inclusive). */
+/**
+ * Line 3 of `src/aws.ts` as gitleaks 8.30.1 reports it: the key spans 1-based byte columns 13 to 32,
+ * reported one byte to the right (14 to 33) because the line is not the first.
+ */
 const AWS_FILE = `// config\n\nconst id = "${AWS}"; // gitleaks:allow\n`;
-const AWS_AT = { line: 3, startColumn: 13, endColumn: 12 + AWS.length };
+const AWS_AT = { line: 3, startColumn: 14, endColumn: 13 + AWS.length };
 
 type Tools = NonNullable<NonNullable<AskfolioConfigInput["scan"]>["tools"]>;
 
@@ -229,7 +232,8 @@ describe("exit codes and modes (criteria 5 and 9)", () => {
     for (const plan of [
       { code: 183, stdout: "not json\n" },
       { code: 183, stdout: `${line}{"level":"info","msg":"finished"}\n` },
-      { code: 183, stdout: `${trufflehogLine("src/aws.ts", 0, "AWS", AWS)}\n` },
+      { code: 183, stdout: `${trufflehogLine("src/aws.ts", -1, "AWS", AWS)}\n` },
+      { code: 183, stdout: `${trufflehogLine("src/aws.ts", 1.5, "AWS", AWS)}\n` },
       { code: 183, stdout: `${trufflehogLine("src/aws.ts", 3, "AWS", "")}\n` },
       { code: 183, stdout: "" },
       { code: 0, stdout: line },
@@ -238,6 +242,19 @@ describe("exit codes and modes (criteria 5 and 9)", () => {
       expect(error.code, plan.stdout).toBe("secrets_found");
     }
     expect(parseTrufflehogOutput("\n\r\n")).toEqual([]);
+  });
+
+  test("trufflehog: a result without a line is reported at line 0", async () => {
+    const root = await projectTree();
+    const stdout = `${trufflehogLine("src/aws.ts", 0, "AWS", AWS)}\n`;
+    const result = await run(root, fakeRunner({ trufflehog: { code: 183, stdout } }).runner, {
+      gitleaks: "off",
+      trufflehog: "auto",
+    });
+    expect(result.findings.map((finding) => [finding.line, finding.rules])).toEqual([
+      [0, ["trufflehog:AWS"]],
+      [3, ["builtin:aws-access-key-id"]],
+    ]);
   });
 
   test("required with a missing binary fails; auto skips silently; off never runs", async () => {
@@ -325,42 +342,94 @@ describe("fingerprints of external findings (criterion 8)", () => {
     expect(result.allowed.map((finding) => finding.entry)).toEqual([1, 2]);
   });
 
-  test("a match with context, a start column one byte late, and a multi-line match", async () => {
+  test("the columns gitleaks 8.30.1 reports: exact on line 1, one byte right after it", async () => {
+    // Every finding below reproduces a report of the official image (ghcr.io/gitleaks/gitleaks,
+    // v8.30.1) on the same layout with synthetic secrets: lines, columns and Match as reported.
+    const token = FAKE["github-token"];
     const value = "abcdefghijklmnopqrst";
     const block = [FAKE["private-key"], "MIIEfakefakefake", "-----END RSA PRIVATE KEY-----"];
     const root = await treeOf({
-      "a.py": `x = 1\napi_key = "${value}"\n`,
-      "key.txt": `${block.join("\n")}\n`,
+      "a.ts": `const id = "${AWS}";\n\nconst id = "${AWS}";\nx ${token} y\n`,
+      "b.ts": `éé ${token}`,
+      "g.py": `x = 1\napi_key = "${value}"\n`,
+      "k1.txt": `${block.join("\n")}\n`,
+      "k3.txt": `a\nb\n${block.join("\n")}\n`,
     });
-    const match = `api_key = "REDACTED"`;
-    const length = Buffer.byteLength(`api_key = "${value}"`);
+    const blockEnd = (block[2]?.length ?? 0) + 1;
     const report = JSON.stringify([
-      // One byte late, as some releases report lines after the first.
+      gitleaksFinding("a.ts", "github-pat", { line: 4, startColumn: 4, endColumn: 43 }),
+      gitleaksFinding("a.ts", "aws-access-token", { line: 1, startColumn: 13, endColumn: 32 }),
+      gitleaksFinding("a.ts", "aws-access-token", { line: 3, startColumn: 14, endColumn: 33 }),
+      gitleaksFinding("b.ts", "github-pat", { line: 1, startColumn: 6, endColumn: 45 }),
       gitleaksFinding(
-        "a.py",
+        "g.py",
         "generic-api-key",
-        { line: 2, startColumn: 2, endColumn: length + 1 },
-        match,
+        { line: 2, startColumn: 2, endColumn: 33 },
+        'api_key = "REDACTED"',
       ),
+      gitleaksFinding("k1.txt", "private-key", {
+        line: 1,
+        endLine: 3,
+        startColumn: 1,
+        endColumn: blockEnd,
+      }),
+      gitleaksFinding("k3.txt", "private-key", {
+        line: 3,
+        endLine: 5,
+        startColumn: 2,
+        endColumn: blockEnd,
+      }),
+    ]);
+    const result = await run(
+      root,
+      fakeRunner({ gitleaks: { code: 99, report } }).runner,
+      { gitleaks: "auto", trufflehog: "off" },
+      ["a.ts", "b.ts", "g.py", "k1.txt", "k3.txt"],
+    );
+    const external = result.findings.filter((finding) =>
+      finding.rules.some((rule) => rule.startsWith("gitleaks:")),
+    );
+    const summary = external.map((finding) => [
+      finding.path,
+      finding.line,
+      finding.rules,
+      finding.fingerprint,
+    ]);
+    expect(summary).toEqual([
+      ["a.ts", 1, ["builtin:aws-access-key-id", "gitleaks:aws-access-token"], fingerprintOf(AWS)],
+      ["a.ts", 3, ["builtin:aws-access-key-id", "gitleaks:aws-access-token"], fingerprintOf(AWS)],
+      ["a.ts", 4, ["builtin:github-token", "gitleaks:github-pat"], fingerprintOf(token)],
+      ["b.ts", 1, ["builtin:github-token", "gitleaks:github-pat"], fingerprintOf(token)],
+      [
+        "g.py",
+        2,
+        ["builtin:generic-secret-assignment", "gitleaks:generic-api-key"],
+        fingerprintOf(`api_key = "${value}"`),
+      ],
+      ["k1.txt", 1, ["gitleaks:private-key"], fingerprintOf(block.join("\n"))],
+      ["k3.txt", 3, ["gitleaks:private-key"], fingerprintOf(block.join("\n"))],
+    ]);
+  });
+
+  test("a release reporting 1-based columns on every line is still located", async () => {
+    const value = "abcdefghijklmnopqrst";
+    const root = await treeOf({ "g.py": `x = 1\napi_key = "${value}"\n` });
+    const report = JSON.stringify([
       gitleaksFinding(
-        "key.txt",
-        "private-key",
-        { line: 1, endLine: 3, startColumn: 1, endColumn: block[2]?.length ?? 0 },
-        `${block[0]}\nREDACTED\n${block[2]}`,
+        "g.py",
+        "generic-api-key",
+        { line: 2, startColumn: 1, endColumn: 32 },
+        'api_key = "REDACTED"',
       ),
     ]);
     const result = await run(
       root,
       fakeRunner({ gitleaks: { code: 99, report } }).runner,
       { gitleaks: "auto", trufflehog: "off" },
-      ["a.py", "key.txt"],
+      ["g.py"],
     );
-    const external = result.findings.filter((finding) =>
-      finding.rules.some((rule) => rule.startsWith("gitleaks:")),
-    );
-    expect(external.map((finding) => [finding.path, finding.line, finding.fingerprint])).toEqual([
-      ["a.py", 2, fingerprintOf(`api_key = "${value}"`)],
-      ["key.txt", 1, fingerprintOf(block.join("\n"))],
+    expect(result.findings.map((finding) => finding.rules)).toEqual([
+      ["builtin:generic-secret-assignment", "gitleaks:generic-api-key"],
     ]);
   });
 
