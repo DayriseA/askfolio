@@ -2,7 +2,7 @@
 
 Everything found while planning that the documentation does not answer, contradicts, or leaves to the implementer. Each item names the documents, the question, and the default the backlog applies if nobody answers. Items whose "Blocks autonomy" line says yes must be answered by the human in task 02. To answer, write after `Answer:`; an answer overrides the default, and the agent executing the affected task records which one it applied.
 
-Counts: 54 items; 47 answered, S55, S56, S57, S58, S59, S60 and S61 open (their defaults apply until answered); 1 blocked autonomy until answered (S01, answered in task 02); 12 are contradictions between or within documents (S06, S07, S10, S11, S14, S17, S20, S21, S34, S43, S45, S49); the rest are gaps or unnamed choices. The ids are stable references cited by the task files, not a continuous sequence.
+Counts: 58 items; 47 answered, S55, S56, S57, S58, S59, S60, S61, S62, S63, S64 and S65 open (their defaults apply until answered); 1 blocked autonomy until answered (S01, answered in task 02); 12 are contradictions between or within documents (S06, S07, S10, S11, S14, S17, S20, S21, S34, S43, S45, S49); the rest are gaps or unnamed choices. The ids are stable references cited by the task files, not a continuous sequence.
 
 ## Execution environment and platform
 
@@ -109,6 +109,34 @@ Counts: 54 items; 47 answered, S55, S56, S57, S58, S59, S60 and S61 open (their 
 - Default if unanswered: follow `docs/07`: resolve and pin only (a shallow fetch to read `committedAt` is allowed).
 - Blocks autonomy: no. Affects tasks: 07.
 - Answer: default accepted
+
+### S62 — `lock.json` entries written before any build
+- Docs: `docs/04` §2 (`LockProject`: `filesKey`, `cardKey`, `cardPromptVersion`, `cardModel` are strings, `configSha256` is "hash of askfolio.yaml at the last build"; "written … by `project add|update|remove`"), `docs/07` §2.6 (`push` preconditions), task 07 ("build fields `null`/empty").
+- Question: what do the fields the build computes hold when `project add` or `project update` writes an entry before any build, and does a moved pin keep the build fields of the previous one?
+- Default if unanswered: a new entry has `filesHash`, `dirHash` and `builtAt` null, `cardPending` false, `cardPromptVersion` the card prompt of its tier, `cardModel` `"unbuilt"`, and `filesKey`, `cardKey` 64 zeros (`UNBUILT_HASH`), which no computed SHA-256 equals, so the first build runs both stages; a new `lock.json` has `configSha256` 64 zeros and `profileSha256` null, and `project` commands keep the `configSha256` and `profileSha256` of an existing lock, so `push` reports `build_stale` until the next build; `project update` keeps the build fields of the entry it moves (they describe the directory the last build produced, and the build compares its new keys with them, so an unchanged `filesHash` keeps the card); `project add` of an id with a leftover lock entry starts a new one; `cliVersion` is the version of the CLI that wrote the file. Requirement for task 12: after `project update` without a ref change, `configSha256` still matches and the directories still match their `dirHash`, so `push` could ship the previous build; `push` therefore compares each project's `commit` in `manifest.json` with its pin in `lock.json` and refuses with `build_stale` (exit 10) when they differ, and task 12 adds this precondition to `docs/07` §2.6. An invalid `lock.json` exits 3 (`invalid_config`) and names the issue; deleting it re-pins every project. Applied in task 07 (`packages/cli/src/lock-file.ts`).
+- Blocks autonomy: no. Affects tasks: 07, 11, 12.
+- Answer:
+
+### S63 — `init` and project command details
+- Docs: `docs/07` §2.1 (`--owner-name`, `--owner-email` optional; four output lines), §2.2-2.4 (outputs, exit codes), `docs/04` §1.1 (a local source is a "local path to a git repository"), §1.2 (`owner.name` non-empty).
+- Question: what does `init` write without `--owner-name`, and what does it print when some files exist? Relative to what is a local source resolved, and must it be the top of a work tree? Which revisions may a local `ref` name? What do the commands write with `--json`? How are command-line values reported, which have no position in `askfolio.yaml`?
+- Default if unanswered: `init` writes `name: Your Name` without `--owner-name`, `--owner-email` is repeatable (default `emails: []`), the profile template is headed `# <owner name>`, the profile path of an existing valid `askfolio.yaml` is the one created when missing, `--workspace` is created when absent, and each existing item is printed as `· <item> exists` instead of its `✔ created` line (the `Next:` line always); a relative local source is resolved against the workspace root (as `profile`), must be the top level of a git work tree (not a subdirectory, not a bare repository) and is written to `askfolio.yaml` and `lock.json` exactly as given; a local `ref` that is neither a branch nor a tag may be any revision git resolves (`origin/main`), recorded with its full ref name; JSON results: `init` `{ workspace, created, gitignoreUpdated }`, `project add` `{ project: { id, title, tier, ref, commit, committedAt, resolvedRef } }`, `project update` `{ projects: [{ id, ref, status: "moved"|"unchanged"|"pinned"|"failed", from, to, commits, error? }] }`, `project remove` `{ removed, deleted }`, `--version` `{ version }`, `--help` `{ usage }`; a `ref`, id, tier or source given on the command line fails with its §1.3 message and no position (exit 3), a duplicate id with the position of the existing entry; `project update` resolves a new `--ref` before writing it to `askfolio.yaml`, so a ref that does not resolve changes nothing; with `--all`, a failing project does not stop the others, the pins that moved are written, and the exit code is the first failure's; `(N commits)` is printed only when the old pin is an ancestor of the new one (for remote sources the cache is deepened with `--shallow-since` the old commit's date to count), else omitted; an unknown id for `project update` exits 3 like `project remove`; a human-mode failure prints its message lines on stderr, then `✖ <code>`. Applied in task 07.
+- Blocks autonomy: no. Affects tasks: 07, 08, 11.
+- Answer:
+
+### S64 — `project remove` of a project named by `scan.allow`
+- Docs: `docs/07` §2.4 ("Removes the entry from `askfolio.yaml` and `lock.json`"), `docs/04` §1.3 (`scan.allow[].target` unknown is invalid).
+- Question: removing a project that a `scan.allow` entry targets leaves `askfolio.yaml` invalid; does the command remove the allow entries too?
+- Default if unanswered: no: the command refuses with exit 3 and `askfolio.yaml:<line>:<col>: invalid allow entry #<n>: target "<id>" is the project being removed; remove the entry first`, one line per entry, and changes nothing; the owner removes the entries (and their reasons) deliberately. Applied in task 07.
+- Blocks autonomy: no. Affects tasks: 07.
+- Answer:
+
+### S65 — CLI environment errors and glob compilation
+- Docs: `docs/07` §1.2 (no row for an invalid environment variable), §2.8 (`log export`: "2 if a variable is missing"), `docs/10` §7 (the service exits 1), `docs/04` §1.3 ("Glob fails to compile", picomatch semantics).
+- Question: which exit code does an invalid `ASKFOLIO_*` variable give for the CLI, and when does a picomatch glob "fail to compile"?
+- Default if unanswered: every CLI command validates its variables through `parseCliConfig` and exits 2 (`invalid_request`) with one line per invalid variable, name and rule only, as `log export`; `ASKFOLIO_LOG_LEVEL=debug` turns the `--verbose` debug lines on; warnings (unknown or other-component variables) go to stderr. Globs compile with picomatch and `{ dot: true, nocase: false, strictBrackets: true }`, so an unbalanced bracket, brace or parenthesis is `invalid glob`; the filter of task 08 uses the same options (`packages/cli/src/globs.ts`). Applied in task 07.
+- Blocks autonomy: no. Affects tasks: 07, 08, 13.
+- Answer:
 
 ## Shared package and tooling
 
