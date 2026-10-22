@@ -1,6 +1,9 @@
 // `search_files` over ripgrep (docs/05 §3.3, docs/06 T13 and §13; task 17 acceptance criterion
 // 2). `rg` must be on PATH: these tests fail with a clear message when it is missing.
 import type { ChildProcess, SpawnOptions } from "node:child_process";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { SearchFilesOutputSchema, TOOL_ERROR_MESSAGES } from "@askfolio/shared";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ripgrepArgs } from "../../src/tools/search-files.js";
@@ -8,11 +11,13 @@ import { call, contextOf, errorOf, requireRipgrep, useToolSnapshot } from "./hel
 
 type Spawned = { command: string; args: string[]; options: SpawnOptions; child: ChildProcess };
 const spawned: Spawned[] = [];
+/** When set, the next spawns run this program instead of `rg` (a fake or a missing ripgrep). */
+let commandOverride: string | null = null;
 
 vi.mock("node:child_process", async (importOriginal) => {
   const actual = await importOriginal<typeof import("node:child_process")>();
   const spawn = (command: string, args: string[], options: SpawnOptions) => {
-    const child = actual.spawn(command, args, options);
+    const child = actual.spawn(commandOverride ?? command, args, options);
     spawned.push({ command, args, options, child });
     return child;
   };
@@ -24,6 +29,7 @@ const snapshot = useToolSnapshot();
 beforeAll(() => requireRipgrep());
 beforeEach(() => {
   spawned.length = 0;
+  commandOverride = null;
 });
 
 type Found = {
@@ -66,6 +72,8 @@ describe("search_files", () => {
     expect(command).toBe("rg");
     expect(options.shell).toBe(false);
     expect(options.cwd).toBe(snapshot().dir);
+    // No environment reaches ripgrep: no secret, and no variable read outside the config module.
+    expect(options.env).toEqual({});
     expect(args).toEqual([
       "--json",
       "--no-config",
@@ -152,6 +160,12 @@ describe("search_files", () => {
       { query: "x", glob: "a b" },
       { query: "x", glob: "x".repeat(101) },
       { query: "x", glob: "" },
+      { query: "x", glob: "*.{ts" },
+      { query: "x", glob: "{a,{b,c}}" },
+      { query: "x", glob: "{[}]" },
+      { query: "x", glob: "src/[a-z" },
+      { query: "x", glob: "[]" },
+      { query: "x", glob: "[!" },
       { query: "" },
       { query: "a\nb" },
       { query: "a\rb" },
@@ -289,7 +303,7 @@ describe("search_files", () => {
   });
 
   it("answers search_timeout, and logs it, when ripgrep cannot run", async () => {
-    vi.stubEnv("PATH", "/nonexistent");
+    commandOverride = "/nonexistent/rg";
     const warnings: unknown[] = [];
     const context = contextOf(snapshot(), "all");
     const output = await call("search_files", { query: "x" }, {
@@ -301,5 +315,35 @@ describe("search_files", () => {
     });
     expect(warnings).toHaveLength(1);
     expect(warnings[0]).toMatchObject({ event: "tool_search_failed", errorCode: "ENOENT" });
+  });
+
+  it("answers search_timeout, and logs the signal only, when ripgrep is killed by another signal", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "askfolio-fake-rg-"));
+    try {
+      const fake = join(dir, "rg");
+      await writeFile(fake, "#!/bin/sh\nkill -KILL $$\n", { mode: 0o755 });
+      commandOverride = fake;
+      const warnings: unknown[] = [];
+      const context = contextOf(snapshot(), "all");
+      const output = await call("search_files", { query: "x" }, {
+        ...context,
+        logger: { warn: (fields: unknown) => warnings.push(fields) },
+      } as typeof context);
+      expect(output).toEqual({
+        error: { code: "search_timeout", message: TOOL_ERROR_MESSAGES.search_failed },
+      });
+      expect(lastSpawn().child.signalCode).toBe("SIGKILL");
+      expect(warnings).toEqual([{ event: "tool_search_failed", signal: "SIGKILL" }]);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("accepts brackets ripgrep accepts, literal or balanced", async () => {
+    for (const glob of ["}", "a]", "[]]", "[!]]", "[{]", "{a,b}}", "*.{ts,js}", "x[a-z]"]) {
+      spawned.length = 0;
+      expect(errorOf(await search({ query: "x", glob })), glob).toBeNull();
+      expect(spawned, glob).toHaveLength(1);
+    }
   });
 });

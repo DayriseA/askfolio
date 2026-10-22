@@ -77,3 +77,6 @@ pnpm lint && pnpm typecheck && pnpm test && pnpm build
 
 ### Follow-ups
 - Task 18: call `trace.startStep()` in `prepareStep`, pass `toolsContext: agentToolsContext(context)`, read `trace.budgetExhausted` to force the answer.
+
+### Review
+The independent review approved with fixes; findings 1 to 4 are accepted and fixed, finding 5 belongs to task 18. (1) A ripgrep killed by a signal the service did not send (out of memory, a crash) is now `search_timeout`, logged as `tool_search_failed` with the signal name only; a test runs a fake `rg` that kills itself. (2) ripgrep is spawned with `env: {}` (no secret reaches it; `rg` is found on the default search path; `--no-config` kept); a test asserts the empty environment, recorded in S79 (e). (3) The glob schema refuses unclosed `[` or `{` and nested `{` as `invalid_input` before spawning (`hasBalancedGlobBrackets`, one linear pass, matching what ripgrep 13 accepts), with cases in `search-files.test.ts` and the shared contract test. (4) `read_file` reads at most the manifest's `limits.maxFileBytes`, with a test on a file grown after validation (S79 (f)). The missing-ripgrep test now runs a nonexistent program instead of changing `PATH`. Baseline re-run in the container after the fixes: lint, typecheck, test (shared 276, state 273, cli 495, service 374, widget 1) and build pass.

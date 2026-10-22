@@ -168,6 +168,18 @@ describe("read_file", () => {
     expect(output.content).toBe("1| a�b\n2| �(");
   });
 
+  it("reads at most limits.maxFileBytes of a file changed after validation", async () => {
+    const version = await toolSnapshot();
+    const limit = version.manifest.limits.maxFileBytes;
+    await writeFile(join(version.dir, "projects/app/files/notes.txt"), "a\n".repeat(limit));
+    const output = (await call(
+      "read_file",
+      { path: "projects/app/files/notes.txt", limit: 1 },
+      contextOf(version, "all"),
+    )) as Window;
+    expect(output.totalLines).toBe(limit / 2);
+  });
+
   it("answers not_found, never a throw, for a file it cannot open", async () => {
     const version = await toolSnapshot();
     const path = join(version.dir, "projects/app/files/notes.txt");

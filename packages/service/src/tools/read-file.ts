@@ -4,7 +4,7 @@
 // Lines are cut at 500 characters (suffix `…`, counted in `truncatedLines`), and the window stops
 // before `content` passes 32 KiB. Directories are `not_a_file`. Files are UTF-8 text by
 // construction; invalid sequences become U+FFFD. The file is opened read only without following a
-// symbolic link (`READ_FLAGS`).
+// symbolic link (`READ_FLAGS`), and at most `limits.maxFileBytes` of the manifest are read.
 import { open } from "node:fs/promises";
 import {
   READ_FILE_DEFAULT_LIMIT,
@@ -55,8 +55,19 @@ export async function readFile(
   const handle = await open(resolved.real, READ_FLAGS);
   let bytes: Buffer;
   try {
-    if (!(await handle.stat()).isFile()) return { output: notAFile() };
-    bytes = await handle.readFile();
+    const stats = await handle.stat();
+    if (!stats.isFile()) return { output: notAFile() };
+    // Bounded by the snapshot's own file limit, so a file changed after validation cannot cost
+    // more memory than a valid one (S79 (f)).
+    const cap = Math.min(stats.size, view.version.manifest.limits.maxFileBytes);
+    bytes = Buffer.alloc(cap);
+    let filled = 0;
+    while (filled < cap) {
+      const { bytesRead } = await handle.read(bytes, filled, cap - filled, filled);
+      if (bytesRead === 0) break;
+      filled += bytesRead;
+    }
+    bytes = bytes.subarray(0, filled);
   } finally {
     await handle.close();
   }

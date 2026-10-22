@@ -79,6 +79,8 @@ type RunResult = {
   readonly matches: RawMatch[];
   readonly stopped: StopReason | null;
   readonly exitCode: number | null;
+  /** The signal that ended the process, when the service did not stop it. */
+  readonly signal: NodeJS.Signals | null;
   readonly sawSummary: boolean;
   readonly spawnError: string | null;
 };
@@ -116,6 +118,9 @@ function runRipgrep(args: string[], cwd: string, options: SearchOptions): Promis
       cwd,
       shell: false,
       stdio: ["ignore", "pipe", "pipe"],
+      // No environment: no secret reaches the child, and `--no-config` already ignores
+      // `RIPGREP_CONFIG_PATH`. Without `PATH`, `rg` is found on the default search path.
+      env: {},
       windowsHide: true,
     });
     const stop = (reason: StopReason) => {
@@ -163,11 +168,11 @@ function runRipgrep(args: string[], cwd: string, options: SearchOptions): Promis
     child.on("error", (error: NodeJS.ErrnoException) => {
       spawnError = typeof error.code === "string" ? error.code : error.name;
     });
-    child.on("close", (code) => {
+    child.on("close", (code, signal) => {
       clearTimeout(timer);
       options.signal?.removeEventListener("abort", onAbort);
       if (stopped === null) handleLine(pending + decoder.end());
-      resolve({ matches, stopped, exitCode: code, sawSummary, spawnError });
+      resolve({ matches, stopped, exitCode: code, signal, sawSummary, spawnError });
     });
     if (options.signal?.aborted === true) stop("abort");
   });
@@ -205,6 +210,15 @@ export async function searchFiles(
   if (roots.length === 0) return { output: { matches: [], truncated: false } };
 
   const run = await runRipgrep(ripgrepArgs(input, roots), view.version.dir, options);
+  // Killed by a signal the service did not send (out of memory, a crash): the results are not
+  // trustworthy, whatever was read.
+  if (run.stopped === null && run.signal !== null) {
+    options.logger?.warn(
+      { event: "tool_search_failed", signal: run.signal },
+      "search_files: ripgrep was killed",
+    );
+    return { output: toolError("search_timeout", TOOL_ERROR_MESSAGES.search_failed) };
+  }
   if (run.stopped === null && run.matches.length === 0) {
     if (run.spawnError !== null || (run.exitCode === 2 && !run.sawSummary)) {
       if (run.spawnError === null && input.regex === true) {

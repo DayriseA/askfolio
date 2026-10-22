@@ -92,6 +92,32 @@ export type ListFilesInput = z.infer<typeof ListFilesInputSchema>;
 /** Characters a glob may use (docs/05 §3.3). */
 export const SEARCH_GLOB_PATTERN = /^[A-Za-z0-9_.*?{},/!\-[\]]+$/;
 
+/**
+ * `true` when ripgrep's glob parser accepts the brackets of `glob` (S79): every `[` closes (a `]`
+ * right after `[` or `[!` is a member), every `{` closes and none nests; `{` and `}` are literal in
+ * a class, and a `}` or `]` that closes nothing is literal. One pass, linear.
+ */
+export function hasBalancedGlobBrackets(glob: string): boolean {
+  let inAlternates = false;
+  for (let i = 0; i < glob.length; i += 1) {
+    const char = glob[i];
+    if (char === "[") {
+      let j = i + 1;
+      if (glob[j] === "!") j += 1;
+      if (glob[j] === "]") j += 1;
+      while (j < glob.length && glob[j] !== "]") j += 1;
+      if (j >= glob.length) return false;
+      i = j;
+    } else if (char === "{") {
+      if (inAlternates) return false;
+      inAlternates = true;
+    } else if (char === "}") {
+      inAlternates = false;
+    }
+  }
+  return !inAlternates;
+}
+
 export const SearchFilesInputSchema = z.object({
   query: z
     .string()
@@ -118,6 +144,7 @@ export const SearchFilesInputSchema = z.object({
     .regex(SEARCH_GLOB_PATTERN)
     .refine((glob) => !glob.includes(".."), 'must not contain ".."')
     .refine((glob) => !glob.replace(/^!/, "").startsWith("/"), "must be a relative pattern")
+    .refine(hasBalancedGlobBrackets, "must close every [ and {, without nested {")
     .describe(
       'File name filter, for example "*.ts" or "!**/test/**". Letters, digits and _ . * ? { } , / ! - [ ] only.',
     )
