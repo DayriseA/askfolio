@@ -45,6 +45,9 @@ export const SNAPSHOT_LIMIT_DEFAULTS = Object.freeze({
   maxProjectFiles: 5000,
 });
 
+/** Most direct dependencies listed in `meta.json` `stack.dependencies` (docs/04 §3.1). */
+export const MAX_STACK_DEPENDENCIES = 40;
+
 /** Fixed paths of the snapshot layout (docs/02 §5.2, docs/04 §3.1). */
 export const PROFILE_PATH = "profile/PROFILE.md";
 export const INDEX_PATH = "index.md";
@@ -366,7 +369,7 @@ export const ProjectMetaSchema = z
             version: NonEmptySchema.nullable(),
           }),
         )
-        .max(40),
+        .max(MAX_STACK_DEPENDENCIES),
     }),
     stats: z.strictObject({ fileCount: CountSchema, lines: CountSchema, bytes: CountSchema }),
     links: z.array(LinkSchema),

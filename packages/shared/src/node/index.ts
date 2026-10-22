@@ -4,3 +4,4 @@
 export * from "./fixture.js";
 export * from "./tree-hash.js";
 export * from "./validate-snapshot.js";
+export * from "./walk.js";

@@ -18,6 +18,8 @@ export type WorkspacePaths = {
   readonly lockFile: string;
   readonly busy: string;
   readonly cacheDir: string;
+  readonly workDir: string;
+  readonly reportsDir: string;
   readonly snapshotDir: string;
 };
 
@@ -30,6 +32,8 @@ export function workspacePaths(root: string): WorkspacePaths {
     lockFile: join(stateDir, "lock.json"),
     busy: join(stateDir, ".busy"),
     cacheDir: join(stateDir, "cache"),
+    workDir: join(stateDir, "work"),
+    reportsDir: join(stateDir, "reports"),
     snapshotDir: join(stateDir, "snapshot"),
   };
 }
