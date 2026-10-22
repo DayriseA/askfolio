@@ -126,8 +126,19 @@ export type ResilientFetch = {
   stop(): void;
 };
 
+/**
+ * The dedicated agent: HTTP/1.1 only. Decision (S80 (n)): undici negotiates HTTP/2 by default,
+ * and closing an agent right after a completed HTTP/2 call can make an internal stream emit
+ * `ClientDestroyedError` with no listener, which crashes the process (task 19 review); the
+ * providers and the Decisions API serve HTTP/1.1, so the dedicated agent never opens HTTP/2.
+ */
 function defaultAgent(): Dispatcher {
-  return new Agent({ keepAliveTimeout: FETCH_KEEP_ALIVE_TIMEOUT_MS });
+  return new Agent({ keepAliveTimeout: FETCH_KEEP_ALIVE_TIMEOUT_MS, allowH2: false });
+}
+
+/** Closes a replaced or stopped agent gracefully; a close that fails destroys it, silently. */
+function retireAgent(agent: Dispatcher): void {
+  void agent.close().catch(() => agent.destroy().catch(() => undefined));
 }
 
 function defaultEvery(ms: number, tick: () => void): () => void {
@@ -154,7 +165,7 @@ export function createResilientFetch(options: ResilientFetchOptions = {}): Resil
     const old = agent;
     agent = createAgent();
     agentsCreated += 1;
-    void old.close().catch(() => undefined);
+    retireAgent(old);
     options.logger?.info({ event: "fetch_agent_renewed", reason }, "outbound connections renewed");
   };
 
@@ -199,7 +210,7 @@ export function createResilientFetch(options: ResilientFetchOptions = {}): Resil
       if (stopped) return;
       stopped = true;
       stopTimer();
-      void agent.close().catch(() => undefined);
+      retireAgent(agent);
     },
   };
 }

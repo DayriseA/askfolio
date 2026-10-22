@@ -263,3 +263,53 @@ describe("the wall-clock gap detector", () => {
     spy.mockRestore();
   });
 });
+
+describe("stop (task 19 review)", () => {
+  async function stopRightAfter(createAgent?: () => Dispatcher, h2 = false) {
+    const errors: unknown[] = [];
+    const record = (error: unknown) => errors.push(error);
+    process.on("uncaughtException", record);
+    process.on("unhandledRejection", record);
+    const { createServer: createHttpServer } = await import("node:http");
+    const { createServer: createH2Server } = await import("node:http2");
+    const server = h2
+      ? createH2Server((_, response) => response.end('{"ok":true}'))
+      : createHttpServer((_, response) => response.end('{"ok":true}'));
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", () => resolve()));
+    const { port } = server.address() as AddressInfo;
+    try {
+      for (let i = 0; i < 5; i += 1) {
+        const fetch = createResilientFetch({
+          every: () => () => undefined,
+          fetch: loopbackFetch,
+          ...(createAgent === undefined ? {} : { createAgent }),
+        });
+        const response = await fetch.fetch(`http://127.0.0.1:${port}/decisions`, {
+          method: "POST",
+          body: "{}",
+        });
+        expect(await response.text()).toBe('{"ok":true}');
+        fetch.stop();
+        fetch.stop();
+      }
+      await new Promise((resolve) => setTimeout(resolve, 200));
+    } finally {
+      process.off("uncaughtException", record);
+      process.off("unhandledRejection", record);
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+    return errors;
+  }
+
+  it("tolerates stop() right after a completed request, with the default agent", async () => {
+    expect(await stopRightAfter()).toEqual([]);
+  });
+
+  it("tolerates stop() right after a completed HTTP/2 request", async () => {
+    const { Agent } = await import("undici");
+    // h2c through the top-level option: undici 8.12 does not pass `h2Options.useH2c` to its connector.
+    const options = { allowH2: true, useH2c: true } as ConstructorParameters<typeof Agent>[0];
+    const h2Agent = () => new Agent(options);
+    expect(await stopRightAfter(h2Agent, true)).toEqual([]);
+  });
+});
