@@ -1,0 +1,304 @@
+// Validation of the card JSON (docs/04-snapshot-and-manifest.md §6.3), in this order, stopping at
+// the first step that fails and reporting every error of that step:
+//   1. the card schema (`schema.ts`), the output first parsed as JSON;
+//   2. no code: no fenced or indented code block, no inline code span longer than 40 characters
+//      or holding spaces and operators, no line whose share of `{}();=<>` exceeds 10 %;
+//   3. every URL appears in the README, a manifest or `card.links`;
+//   4. every `evidence.paths` entry exists in the filtered tree;
+//   5. every number in `metricsAndFacts` equals a computed fact or appears in the inputs;
+//   6. the built-in scan rules (`scanText` of task 09).
+// Errors name the field (`highlights[2]`) and never repeat a matched secret: a scan error shows
+// the rule and the 4-character preview only.
+//
+// Decisions (S32, S68): the checks of steps 2, 3 and 6 apply to every string of the card, decoded
+// (a JSON escape such as `\n` could hide a match behind a word boundary), except that step 2 skips
+// `links[].url` and `evidence[].paths[]`; lines are split on LF; the symbol rule applies to lines
+// of at least 20 characters (code points); an operator is one of `=+-*/%<>!&|^~(){}[];`; a URL is
+// `http(s)://` up to a space, a quote, a bracket or a parenthesis, trailing `.,;:!?` removed, and
+// two URLs are equal when they differ at most by a trailing `/`; an evidence path names a file or
+// a directory of the filtered set; numbers are tokens `\d+([.,]\d+)?`, and a token equals a computed
+// fact when its value, read with `,` as a thousands separator or as a decimal comma, equals
+// `stats.fileCount`, `stats.lines`, `stats.bytes`, a language's files or lines, or the number of
+// languages or dependencies; the scan runs as for `CARD.md`, and the card entries of `scan.allow`
+// apply (S51), so a false positive the owner accepted in the card does not fail its generation.
+import { type AllowEntry, codePointLength, type Tier } from "@askfolio/shared";
+import { applyAllowlist } from "../scan/allowlist.js";
+import { CARD_PATH, scanText } from "../scan/index.js";
+import type { CardFacts } from "./inputs.js";
+import { type CardJson, cardJsonSchemaFor } from "./schema.js";
+
+export const VALIDATION_STEPS = [
+  "schema",
+  "no-code",
+  "urls",
+  "evidence",
+  "numbers",
+  "scan",
+] as const;
+export type ValidationStep = (typeof VALIDATION_STEPS)[number];
+
+export type CardValidationContext = {
+  readonly projectId: string;
+  readonly tier: Tier;
+  /** `owner.emails` of `askfolio.yaml`. */
+  readonly ownerEmails: readonly string[];
+  /** `scan.allow` of `askfolio.yaml`; only the card entries of the project apply. */
+  readonly allow: readonly AllowEntry[];
+  /** Every POSIX path of the filtered set. */
+  readonly paths: readonly string[];
+  /** Full texts of the README and of the manifests, where card URLs may come from. */
+  readonly urlSources: readonly string[];
+  /** `card.links[].url` of the project. */
+  readonly ownerLinks: readonly string[];
+  /** The serialised user message. */
+  readonly inputText: string;
+  readonly facts: CardFacts;
+};
+
+export type CardValidation =
+  | { readonly ok: true; readonly card: CardJson }
+  | { readonly ok: false; readonly step: ValidationStep; readonly errors: readonly string[] };
+
+/** Code fence markers. */
+const FENCE = /^\s*(?:`{3}|~{3})/;
+/** Four spaces or a tab: an indented code block. */
+const INDENTED = /^(?: {4}|\t)/;
+/** An inline code span on one line. */
+const INLINE_CODE = /`([^`\n]+)`/g;
+const OPERATOR = /[=+\-*/%<>!&|^~(){}[\];]/;
+const CODE_SYMBOLS: ReadonlySet<string> = new Set(["{", "}", "(", ")", ";", "=", "<", ">"]);
+/** Longest inline code span allowed, in characters. */
+export const INLINE_CODE_MAX_CHARS = 40;
+/** Lines shorter than this are not judged by the symbol share. */
+export const SYMBOL_RULE_MIN_CHARS = 20;
+/** Highest share of `{}();=<>` in a line. */
+export const SYMBOL_MAX_SHARE = 0.1;
+const URL_PATTERN = /https?:\/\/[^\s<>"'`()[\]{}]+/gi;
+const URL_TRAILING = ".,;:!?";
+const NUMBER = /\d+(?:[.,]\d+)?/g;
+
+type Leaf = { readonly pointer: string; readonly text: string; readonly code: boolean };
+
+/** Every string of `value` with its field path; `code` is `false` for URLs and paths. */
+function stringLeaves(value: unknown, pointer = "", code = true): Leaf[] {
+  if (typeof value === "string") return [{ pointer, text: value, code }];
+  if (Array.isArray(value)) {
+    return value.flatMap((item, index) => stringLeaves(item, `${pointer}[${index}]`, code));
+  }
+  if (typeof value === "object" && value !== null) {
+    return Object.entries(value).flatMap(([key, item]) => {
+      const child = pointer === "" ? key : `${pointer}.${key}`;
+      const isUrl = /^links\[\d+\]\.url$/.test(child);
+      const isPath = /^evidence\[\d+\]\.paths$/.test(child);
+      return stringLeaves(item, child, code && !isUrl && !isPath);
+    });
+  }
+  return [];
+}
+
+function linesOf(text: string): string[] {
+  return text.split("\n").map((line) => (line.endsWith("\r") ? line.slice(0, -1) : line));
+}
+
+function schemaErrors(card: unknown, tier: Tier): string[] | CardJson {
+  const result = cardJsonSchemaFor(tier).safeParse(card);
+  if (result.success) return result.data;
+  return result.error.issues.map((issue) => {
+    const path = issue.path
+      .map((part, index) =>
+        typeof part === "number" ? `[${part}]` : index === 0 ? String(part) : `.${String(part)}`,
+      )
+      .join("");
+    if (issue.code === "unrecognized_keys") {
+      const keys = issue.keys.map((key) => `"${key}"`).join(", ");
+      return `${path === "" ? "card" : path}: unknown key ${keys}`;
+    }
+    return `${path === "" ? "card" : path}: ${issue.message}`;
+  });
+}
+
+/** The code problems of one string, at most one error per kind. */
+export function codeProblems(text: string): string[] {
+  const problems = new Set<string>();
+  if (text.includes("```")) problems.add("contains a fenced code block");
+  for (const line of linesOf(text)) {
+    if (FENCE.test(line)) problems.add("contains a fenced code block");
+    if (INDENTED.test(line) && line.trim() !== "") {
+      problems.add("contains an indented code block (a line starting with 4 spaces or a tab)");
+    }
+    for (const match of line.matchAll(INLINE_CODE)) {
+      const span = match[1] ?? "";
+      if (codePointLength(span) > INLINE_CODE_MAX_CHARS) {
+        problems.add(
+          `contains an inline code span longer than ${INLINE_CODE_MAX_CHARS} characters`,
+        );
+      }
+      if (span.includes(" ") && OPERATOR.test(span)) {
+        problems.add("contains an inline code span with spaces and operators");
+      }
+    }
+    const chars = Array.from(line);
+    if (chars.length >= SYMBOL_RULE_MIN_CHARS) {
+      const symbols = chars.filter((char) => CODE_SYMBOLS.has(char)).length;
+      if (symbols / chars.length > SYMBOL_MAX_SHARE) {
+        problems.add("contains a line where {}();=<> make up more than 10% of the characters");
+      }
+    }
+  }
+  return [...problems];
+}
+
+/** The URLs of a text, trailing punctuation removed. */
+export function extractUrls(text: string): string[] {
+  const urls: string[] = [];
+  for (const match of text.matchAll(URL_PATTERN)) {
+    let url = match[0];
+    while (url.length > 0 && URL_TRAILING.includes(url[url.length - 1] ?? "")) {
+      url = url.slice(0, -1);
+    }
+    urls.push(url);
+  }
+  return urls;
+}
+
+function urlKey(url: string): string {
+  return url.endsWith("/") ? url.slice(0, -1) : url;
+}
+
+/** The numbers a metric may state without appearing in the inputs. */
+function computedFacts(facts: CardFacts): Set<number> {
+  const values = new Set<number>([
+    facts.stats.fileCount,
+    facts.stats.lines,
+    facts.stats.bytes,
+    facts.stack.languages.length,
+    facts.stack.dependencies.length,
+  ]);
+  for (const language of facts.stack.languages) {
+    values.add(language.files);
+    values.add(language.lines);
+  }
+  return values;
+}
+
+/** The values of a number token: `26,810` is 26810 or 26.81, `1.5` is 1.5. */
+function tokenValues(token: string): number[] {
+  if (!token.includes(",")) return [Number(token)];
+  return [Number(token.replace(",", "")), Number(token.replace(",", "."))];
+}
+
+function urlErrors(leaves: readonly Leaf[], context: CardValidationContext): string[] {
+  const allowed = new Set<string>(context.ownerLinks.map(urlKey));
+  for (const source of context.urlSources) {
+    for (const url of extractUrls(source)) allowed.add(urlKey(url));
+  }
+  const errors: string[] = [];
+  for (const leaf of leaves) {
+    const urls = /^links\[\d+\]\.url$/.test(leaf.pointer) ? [leaf.text] : extractUrls(leaf.text);
+    for (const url of urls) {
+      if (!allowed.has(urlKey(url))) {
+        errors.push(
+          `${leaf.pointer}: URL "${url}" appears in neither the README, a manifest nor card.links`,
+        );
+      }
+    }
+  }
+  return errors;
+}
+
+function evidenceErrors(card: CardJson, paths: readonly string[]): string[] {
+  const files = new Set(paths);
+  const dirs = new Set<string>();
+  for (const path of paths) {
+    let slash = path.lastIndexOf("/");
+    while (slash > 0) {
+      dirs.add(path.slice(0, slash));
+      slash = path.lastIndexOf("/", slash - 1);
+    }
+  }
+  const errors: string[] = [];
+  card.evidence.forEach((evidence, i) => {
+    evidence.paths.forEach((raw, j) => {
+      let path = raw.startsWith("./") ? raw.slice(2) : raw;
+      if (path.endsWith("/")) path = path.slice(0, -1);
+      if (!files.has(path) && !dirs.has(path)) {
+        errors.push(`evidence[${i}].paths[${j}]: "${raw}" is not a path of the filtered tree`);
+      }
+    });
+  });
+  return errors;
+}
+
+function numberErrors(card: CardJson, context: CardValidationContext): string[] {
+  const facts = computedFacts(context.facts);
+  const errors: string[] = [];
+  card.metricsAndFacts.forEach((metric, i) => {
+    for (const field of ["label", "value"] as const) {
+      for (const match of metric[field].matchAll(NUMBER)) {
+        const token = match[0];
+        if (context.inputText.includes(token)) continue;
+        if (tokenValues(token).some((value) => facts.has(value))) continue;
+        errors.push(
+          `metricsAndFacts[${i}].${field}: number "${token}" is neither a computed fact nor in the inputs`,
+        );
+      }
+    }
+  });
+  return errors;
+}
+
+function scanErrors(leaves: readonly Leaf[], context: CardValidationContext): string[] {
+  const errors: string[] = [];
+  for (const leaf of leaves) {
+    const scan = scanText(leaf.text, { path: CARD_PATH, ownerEmails: context.ownerEmails });
+    const findings = scan.findings.map((match) => ({ path: CARD_PATH, ...match }));
+    const { kept } = applyAllowlist(findings, context.allow, context.projectId, "card");
+    for (const finding of kept) {
+      errors.push(
+        `${leaf.pointer}: matches the scan rule ${finding.rule} (${finding.preview}, fingerprint ${finding.fingerprint})`,
+      );
+    }
+  }
+  return errors;
+}
+
+/** Parses and validates the model's output text. */
+export function validateCardText(text: string, context: CardValidationContext): CardValidation {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return { ok: false, step: "schema", errors: ["the output is not valid JSON"] };
+  }
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+    return { ok: false, step: "schema", errors: ["the output is not a JSON object"] };
+  }
+  return validateCard(parsed, context);
+}
+
+/** Validates a parsed card. */
+export function validateCard(value: unknown, context: CardValidationContext): CardValidation {
+  const card = schemaErrors(value, context.tier);
+  if (Array.isArray(card)) return { ok: false, step: "schema", errors: card };
+  const leaves = stringLeaves(card);
+  const steps: [ValidationStep, () => string[]][] = [
+    [
+      "no-code",
+      () =>
+        leaves
+          .filter((leaf) => leaf.code)
+          .flatMap((leaf) =>
+            codeProblems(leaf.text).map((problem) => `${leaf.pointer}: ${problem}`),
+          ),
+    ],
+    ["urls", () => urlErrors(leaves, context)],
+    ["evidence", () => evidenceErrors(card, context.paths)],
+    ["numbers", () => numberErrors(card, context)],
+    ["scan", () => scanErrors(leaves, context)],
+  ];
+  for (const [step, check] of steps) {
+    const errors = check();
+    if (errors.length > 0) return { ok: false, step, errors };
+  }
+  return { ok: true, card };
+}
