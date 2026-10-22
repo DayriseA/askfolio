@@ -93,3 +93,4 @@ The independent review approved with fixes (one major, three minor, one nit); ev
 5. Nit: the Verification command is now `pnpm --filter @askfolio/cli test build/filter` (2 files, 49 tests in the container).
 
 After the fixes: container baseline lint, typecheck, test (shared 270, state 259, cli 152, service 1, widget 1) and build pass; Windows host after `pnpm install --frozen-lockfile && pnpm build`: CLI tests 152/152.
+Re-review (approved, two nits fixed): a cache with `objects/info/alternates` is rebuilt before the fetch and refused after it (test asserted); the module comment now says `GIT_CONFIG_GLOBAL` needs git 2.32, with `HOME` and `XDG_CONFIG_HOME` covering 2.30 and 2.31.

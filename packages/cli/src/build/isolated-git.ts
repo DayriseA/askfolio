@@ -5,16 +5,19 @@
 // content (`archive`, `ls-tree`, `cat-file`) runs:
 //
 // - in the bare cache `.askfolio/cache/<id>.git`, whose configuration the CLI writes and checks
-//   against an allowlist (a cache holding anything else is rebuilt), with no `info/attributes`;
+//   against an allowlist (a cache holding anything else, or `objects/info/alternates`, is
+//   rebuilt), with no `info/attributes`;
 // - with an environment that drops every `GIT_*` variable of the owner, disables the system
 //   configuration and attributes (`GIT_CONFIG_NOSYSTEM`, `GIT_ATTR_NOSYSTEM`), and points the
-//   global configuration (`GIT_CONFIG_GLOBAL`, `HOME`, `XDG_CONFIG_HOME`, git 2.30 and later) at
-//   an empty file and empty directories under `.askfolio/cache/.isolated/`;
+//   global configuration at an empty file and empty directories under `.askfolio/cache/.isolated/`:
+//   `GIT_CONFIG_GLOBAL` (git 2.32 and later), and `HOME` and `XDG_CONFIG_HOME`, which also cover
+//   git 2.30 and 2.31;
 // - with `GIT_LFS_SKIP_SMUDGE=1`.
 //
 // No filter driver is then defined, so a `filter=` attribute of the tree is ignored. Only the
 // fetch into the cache uses the owner's configuration (credential helper, ssh, `url.insteadOf`):
 // a fetch transfers objects and converts no content.
+import { existsSync } from "node:fs";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { EnvInput } from "@askfolio/shared";
@@ -80,13 +83,14 @@ function unexpected(keys: readonly string[] | null): string[] | null {
 /**
  * Before the fetch: a cache whose configuration holds keys outside the allowlist (created with
  * an owner template, edited by hand) is deleted; a missing cache is created under the controlled
- * environment. `info/attributes` is removed.
+ * environment. A cache with `objects/info/alternates` (objects borrowed from another repository)
+ * is rebuilt too. `info/attributes` is removed.
  */
 export async function prepareCleanCache(cache: string, git: IsolatedGit): Promise<void> {
   const exists = await runGit(["-C", cache, "rev-parse", "--is-bare-repository"], git.options);
   if (exists.code === 0) {
     const extra = unexpected(await cacheKeys(cache, git));
-    if (extra !== null || exists.stdout.trim() !== "true") {
+    if (extra !== null || exists.stdout.trim() !== "true" || hasAlternates(cache)) {
       git.options.output.debug(
         `rebuilding ${cache}: unexpected configuration ${extra?.join(", ")}`,
       );
@@ -100,10 +104,19 @@ export async function prepareCleanCache(cache: string, git: IsolatedGit): Promis
   await rm(join(cache, "info", "attributes"), { force: true });
 }
 
-/** After the fetch, before any content read: the cache holds only the allowed configuration. */
+/** `true` when the cache borrows objects from another repository. */
+function hasAlternates(cache: string): boolean {
+  return existsSync(join(cache, "objects", "info", "alternates"));
+}
+
+/**
+ * After the fetch, before any content read: the cache holds only the allowed configuration and
+ * no `objects/info/alternates`.
+ */
 export async function checkCleanCache(cache: string, git: IsolatedGit): Promise<void> {
   await rm(join(cache, "info", "attributes"), { force: true });
-  const extra = unexpected(await cacheKeys(cache, git));
+  const keys = unexpected(await cacheKeys(cache, git));
+  const extra = hasAlternates(cache) ? [...(keys ?? []), "objects/info/alternates"] : keys;
   if (extra !== null) {
     throw new CliError(
       "internal_error",

@@ -1,6 +1,7 @@
 // The files stage (docs/04 §4, task 08 acceptance criteria 1-7, 9 and 10) over fixture
 // repositories built by the tests: one example of every stage's target, then focused fixtures.
 import { execFileSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
 import { sha256File, treeHashOf, walk } from "@askfolio/shared/node";
@@ -593,6 +594,11 @@ describe("owner filter drivers never run (review finding 1)", () => {
         join(cache, "info", "attributes"),
         "*.secret filter=crypt\nb.glob export-ignore\n",
       );
+      // Objects borrowed from another repository are pollution too.
+      await writeFile(
+        join(cache, "objects", "info", "alternates"),
+        `${join(repo.path, ".git", "objects")}\n`,
+      );
       const config = configWith(repo.path);
       const project = config.projects[0];
       if (project === undefined) throw new Error("no project");
@@ -613,6 +619,8 @@ describe("owner filter drivers never run (review finding 1)", () => {
       const cacheConfig = await readFile(join(cache, "config"), "utf8");
       expect(cacheConfig).not.toContain("smudge");
       expect(cacheConfig).not.toContain("[filter");
+      expect(existsSync(join(cache, "objects", "info", "alternates"))).toBe(false);
+      expect(existsSync(join(cache, "info", "attributes"))).toBe(false);
     });
   }
 });
