@@ -62,6 +62,17 @@ describe("project add", () => {
     expect(text).toContain("    ref: v2.3.0\n    tier: public\n");
   });
 
+  test("`[]` alone on its line leaves no blank line", () => {
+    const entry =
+      '  - id: demo\n    title: "Demo: a project"\n    source: git@github.com:jane/demo.git\n    tier: public\n';
+    const head = "version: 1\nowner: { name: Jane, emails: [] }\nprojects:\n";
+    expect(appendProjectText(parsed(`${head}  []\nscan: {}\n`), demo)).toBe(
+      `${head}${entry}scan: {}\n`,
+    );
+    expect(appendProjectText(parsed(`${head}  []`), demo)).toBe(`${head}${entry}`);
+    expect(appendProjectText(parsed(`${head}  []  \n`), demo)).toBe(`${head}${entry}`);
+  });
+
   test("turns `projects: []` into a block sequence", () => {
     const before =
       "version: 1\nowner:\n  name: Jane\n  emails: []\nprofile: profile/PROFILE.md\nprojects: []\n";

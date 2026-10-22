@@ -56,7 +56,8 @@ export async function projectRemove(
     );
     await writeFileAtomic(paths.config, text, output);
 
-    if (lock !== null && id in lock.projects) {
+    const pinned = lock !== null && id in lock.projects;
+    if (lock !== null && pinned) {
       const projects = Object.fromEntries(
         Object.entries(lock.projects).filter(([key]) => key !== id),
       );
@@ -80,7 +81,9 @@ export async function projectRemove(
       }
     }
 
-    output.line(`✔ removed ${id} from ${CONFIG_FILE} and ${STATE_DIR}/lock.json`);
+    output.line(
+      `✔ removed ${id} from ${CONFIG_FILE}${pinned ? ` and ${STATE_DIR}/lock.json` : ""}`,
+    );
     for (const label of deleted) output.line(`  deleted ${label}`);
     output.line("Run askfolio build, then askfolio push, to remove it from the deployed snapshot.");
     output.setResult({ removed: id, deleted });

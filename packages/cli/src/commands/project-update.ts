@@ -78,6 +78,7 @@ export async function projectUpdate(
 
     const results: UpdateResult[] = [];
     let firstFailure: CliError | null = null;
+    let lockChanged = false;
     for (const project of selected) {
       const ref = options.ref ?? project.ref ?? config.defaults.ref;
       const previous = lock.projects[project.id];
@@ -97,6 +98,7 @@ export async function projectUpdate(
           continue;
         }
         lock.projects[project.id] = next;
+        lockChanged = true;
         if (previous === undefined) {
           results.push({
             id: project.id,
@@ -146,6 +148,7 @@ export async function projectUpdate(
     }
 
     let order = config.projects.map((project) => project.id);
+    let refWritten = false;
     if (options.ref !== undefined && options.id !== undefined) {
       const id = options.id;
       const ref = options.ref;
@@ -161,9 +164,11 @@ export async function projectUpdate(
         await writeFileAtomic(paths.config, text, output);
         order = edited.config.projects.map((project) => project.id);
         output.line(`  ${id}: ref set to ${ref} in askfolio.yaml`);
+        refWritten = true;
       }
     }
-    await writeLockFile(paths, lock, order, output);
+    // Nothing moved: lock.json (and its cliVersion) stays as it is.
+    if (lockChanged || refWritten) await writeLockFile(paths, lock, order, output);
 
     if (firstFailure !== null) {
       const failed = results.filter((result) => result.status === "failed");

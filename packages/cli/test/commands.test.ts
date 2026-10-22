@@ -393,6 +393,22 @@ describe("askfolio project update (docs/07 §2.3)", () => {
     );
   });
 
+  test("lock.json is not rewritten when no pin moves", async () => {
+    const ws = await workspace();
+    const repo = await fixtureRepo();
+    await cli(["project", "add", "demo", "--source", repo, "--tier", "public"], { cwd: ws });
+    const lockPath = join(ws, ".askfolio", "lock.json");
+    const older = (await read(lockPath)).replace('"cliVersion": "0.1.0"', '"cliVersion": "0.0.9"');
+    await writeFile(lockPath, older);
+    const result = await cli(["project", "update", "--all"], { cwd: ws });
+    expect(result.code, result.stderr).toBe(0);
+    expect(await read(lockPath)).toBe(older);
+    const same = await cli(["project", "update", "demo", "--ref", "main"], { cwd: ws });
+    expect(same.code, same.stderr).toBe(0);
+    expect(await read(lockPath)).not.toBe(older);
+    expect((await lockOf(ws)).cliVersion).toBe(cliVersion());
+  });
+
   test("usage and unknown ids", async () => {
     const ws = await workspace();
     expect((await cli(["project", "update"], { cwd: ws })).code).toBe(2);
@@ -433,6 +449,24 @@ describe("askfolio project remove (docs/07 §2.4)", () => {
 
     expect((await cli(["project", "remove", "b"], { cwd: ws })).code).toBe(0);
     expect(parseYaml(await read(config)).projects).toEqual([]);
+  });
+
+  test("names lock.json only when it had an entry", async () => {
+    const ws = await workspace();
+    const repo = await fixtureRepo();
+    await cli(["project", "add", "a", "--source", repo, "--tier", "public"], { cwd: ws });
+    await cli(["project", "add", "b", "--source", repo, "--tier", "public"], { cwd: ws });
+    const pinned = await cli(["project", "remove", "a"], { cwd: ws });
+    expect(pinned.stdout.split("\n")[0]).toBe(
+      "✔ removed a from askfolio.yaml and .askfolio/lock.json",
+    );
+    const lockPath = join(ws, ".askfolio", "lock.json");
+    const lock = JSON.parse(await read(lockPath)) as { projects: Record<string, unknown> };
+    lock.projects = {};
+    await writeFile(lockPath, JSON.stringify(lock));
+    const unpinned = await cli(["project", "remove", "b"], { cwd: ws });
+    expect(unpinned.code, unpinned.stderr).toBe(0);
+    expect(unpinned.stdout.split("\n")[0]).toBe("✔ removed b from askfolio.yaml");
   });
 
   test("refuses while a scan.allow entry targets the project", async () => {
@@ -520,6 +554,7 @@ describe("global flags, JSON mode and exit codes (docs/07 §1.1, §1.2)", () => 
     const help = await cli(["project", "add", "--help"], { cwd: ws });
     expect(help.code).toBe(0);
     expect(help.stdout).toContain("askfolio project add <id> --source <url|path>");
+    expect(help.stdout).toContain("a relative --source path resolves against the workspace root");
     const env = await testEnv({ ASKFOLIO_LOG_LEVEL: "loud" });
     const invalid = await cli(["project", "update", "--all"], { cwd: ws, env });
     expect(invalid.code).toBe(2);

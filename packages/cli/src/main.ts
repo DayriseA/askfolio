@@ -85,7 +85,7 @@ const COMMANDS: readonly CommandSpec[] = [
     positionals: ["<id>"],
     required: 1,
     usage:
-      "askfolio project add <id> --source <url|path> --tier <public|private|summary-only> [--ref <ref>] [--title <title>]",
+      "askfolio project add <id> --source <url|path> --tier <public|private|summary-only> [--ref <ref>] [--title <title>]\n  (a relative --source path resolves against the workspace root)",
     run: (context, values, positionals, output) =>
       projectAdd(
         context,

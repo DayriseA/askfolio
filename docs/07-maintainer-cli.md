@@ -86,7 +86,7 @@ Added to askfolio.yaml as tier private. Run askfolio build to build it.
 askfolio project update (<id> | --all) [--ref <ref>]
 ```
 
-Fetches and re-resolves the ref, moving the pin in `lock.json` to its latest commit. With `--ref`, also rewrites `ref` in `askfolio.yaml` first (only with a single `<id>`). Does not build. Prints old and new commits; `unchanged` when the pin does not move. Exit 0 or 4.
+Fetches and re-resolves the ref, moving the pin in `lock.json` to its latest commit. With `--ref` (only with a single `<id>`), also rewrites `ref` in `askfolio.yaml`, once the new ref resolves; a ref that does not resolve changes nothing. Does not build. Prints old and new commits; `unchanged` when the pin does not move. Exit 0 or 4.
 
 ```
 ✔ askfolio: main a1b2c3d4e5 → 9e8d7c6b5a (12 commits)

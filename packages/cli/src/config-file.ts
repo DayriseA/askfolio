@@ -381,10 +381,16 @@ export function appendProjectText(parsed: ParsedConfig, project: NewProject): st
     const restOfLine = text.slice(end, insertAt);
     let from = start;
     while (from > 0 && (text[from - 1] === " " || text[from - 1] === "\t")) from -= 1;
-    const to = restOfLine.trim() === "" ? end + restOfLine.search(/\r?\n|$/) : end;
+    let to = restOfLine.trim() === "" ? end + restOfLine.search(/\r?\n|$/) : end;
+    // `[]` alone on its line, under `projects:`: the whole line goes, leaving no blank line.
+    if (restOfLine.trim() === "" && from === lineStart(text, start) && from > 0) to = insertAt;
     return applySplices(text, [
       { start: from, end: to, text: "" },
-      { start: insertAt, end: insertAt, text: lead + projectLines(project, "  ", newline) },
+      {
+        start: insertAt,
+        end: insertAt,
+        text: (to === insertAt ? "" : lead) + projectLines(project, "  ", newline),
+      },
     ]);
   }
   const last = seq.items.at(-1);

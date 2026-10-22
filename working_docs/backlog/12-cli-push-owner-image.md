@@ -13,7 +13,7 @@
 - `docs/10-configuration-reference.md` §3 (`ASKFOLIO_PUBLIC_URL`), §4 (owner-side `CONVEX_DEPLOY_KEY`), §6 (compose mount of `../snapshot`)
 - `docs/decisions/D03-owner-built-snapshot-shipped-in-image.md`, `D18-fly-io-machines-hosting.md`, `D19-convex-state-store.md`
 - `AGENTS.md` rules 3, 8 and 15 (the only Fly-specific code path is the image deploy step), "State store" bullet
-- `00-spec-feedback.md` S02 (Windows), S09 (tar library), S15 (local target), S55 (running the Convex CLI from the installed package)
+- `00-spec-feedback.md` S02 (Windows), S09 (tar library), S15 (local target), S55 (running the Convex CLI from the installed package), S62 (`build_stale` when a manifest commit differs from its pin in `lock.json`)
 ## Scope
 ### In
 - Preconditions (exit 10): a built snapshot exists; SHA-256 of `askfolio.yaml` equals `lock.json.configSha256` (`build_stale`); no `cardPending` (`card_pending`); every project directory matches its `dirHash`. Then `validateSnapshot` (exit 8 `snapshot_invalid`).
