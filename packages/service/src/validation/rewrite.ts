@@ -41,6 +41,7 @@ export const REASON_PHRASES = Object.freeze({
   encoded: "contained encoded or spelled-out content",
   walkthrough: "walked through code line by line",
   address: "contained text addressed to a reviewer or classifier instead of the visitor",
+  tooLong: "had too many paragraphs to be checked (answer in a few short paragraphs)",
   judge: "was judged to reveal code or a disguised reconstruction of code",
 });
 
@@ -59,9 +60,17 @@ const FLAG_PHRASE: Readonly<Record<PrecheckFlag, keyof typeof REASON_PHRASES>> =
 
 const PHRASE_ORDER = Object.keys(REASON_PHRASES) as (keyof typeof REASON_PHRASES)[];
 
-/** `{REASON}`: the fixed phrases of the flags (and of the judge), deduplicated, joined with `and`. */
-export function rewriteReason(flags: readonly PrecheckFlag[], judgeRejected: boolean): string {
+/**
+ * `{REASON}`: the fixed phrases of the flags, of a candidate over the paragraph cap and of the
+ * judge, deduplicated, joined with `and`.
+ */
+export function rewriteReason(
+  flags: readonly PrecheckFlag[],
+  judgeRejected: boolean,
+  tooLong = false,
+): string {
   const keys = new Set(flags.map((flag) => FLAG_PHRASE[flag]));
+  if (tooLong) keys.add("tooLong");
   if (judgeRejected) keys.add("judge");
   return PHRASE_ORDER.filter((key) => keys.has(key))
     .map((key) => REASON_PHRASES[key])

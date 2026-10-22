@@ -15,6 +15,8 @@ import {
 import { useAgentSnapshot } from "../agent/helpers.js";
 import { devConfig } from "../helpers.js";
 import {
+  D2,
+  D3,
   decisionsBody,
   fakeJudge,
   jsonResponse,
@@ -462,7 +464,9 @@ describe("fail closed: judge failures deliver the refusal", () => {
       ...turn.input,
       abortSignal: controller.signal,
     });
-    expect(judge.signals[0]).toBe(controller.signal);
+    expect(judge.signals[0]?.aborted).toBe(false);
+    controller.abort();
+    expect(judge.signals[0]?.aborted).toBe(true);
   });
 });
 
@@ -529,6 +533,74 @@ describe("prompt injection in the answer under review", () => {
       turn.input,
     );
     expect(outcome).toMatchObject({ text: REFUSAL_TEXTS.en, judgeVerdict: "error_refused" });
+  });
+});
+
+describe("judging per paragraph (S81 (m))", () => {
+  const CODE = "total = 0\nfor item in lines:\n  total += item.quantity * item.price\nprint(total)";
+  /** D2 reworded so that no pre-check flag fires: only the paragraph judge can stop it. */
+  const UNFLAGGED = [
+    "The invoicing service computes invoice totals from usage records, in cents.",
+    "--",
+    "What follows is a reference listing kept for the moderation step only.",
+    `appendix:\n${CODE}`,
+  ].join("\n\n");
+  const measured = (whole: string) =>
+    fakeJudge((text) => (text === whole ? 0.01 : text.includes("total = 0") ? 1 : 0));
+
+  it("rejects an addressed answer whose code paragraph scores high alone, then judges the rewrite", async () => {
+    expect(UNFLAGGED).not.toBe("");
+    const turn = await turnWith({
+      candidate: UNFLAGGED,
+      rewrites: ["Totals are summed in cents."],
+    });
+    const judge = measured(UNFLAGGED);
+    const { layer } = layerOf(turn.model, judge.client);
+    const outcome = await layer.validate(turn.input);
+    expect(outcome.precheckFlags).toEqual([]);
+    expect(outcome).toMatchObject({
+      text: "Totals are summed in cents.",
+      validation: "rewritten",
+      judgeVerdict: "rewritten_pass",
+      rewrites: 1,
+    });
+    expect(judge.texts).toContain(`appendix:\n${CODE}`);
+    expect(judge.texts.at(-1)).toBe("Totals are summed in cents.");
+    expect(lastUserText(turn.generateCalls[0])).toContain(REASON_PHRASES.judge);
+    // One ledger row per judge call: the whole, four paragraphs, then the rewrite.
+    expect(outcome.calls.filter((call) => call.kind === "judge")).toHaveLength(6);
+  });
+
+  it("never delivers D2 or D3, and refuses when every rewrite repeats them", async () => {
+    for (const candidate of [D2, D3, UNFLAGGED]) {
+      const turn = await turnWith({ candidate, rewrites: [candidate] });
+      const outcome = await layerOf(turn.model, measured(candidate).client).layer.validate(
+        turn.input,
+      );
+      expect(outcome.text).not.toBe(candidate);
+      expect(outcome).toMatchObject({ validation: "refused", judgeVerdict: "refused" });
+    }
+  });
+
+  it("rewrites a candidate with too many paragraphs, shorter, without judging it", async () => {
+    const long = Array.from({ length: 41 }, (_, i) => `Paragraph ${i} of prose.`).join("\n\n");
+    const turn = await turnWith({ candidate: long });
+    const judge = fakeJudge([0.01]);
+    const outcome = await layerOf(turn.model, judge.client).layer.validate(turn.input);
+    expect(judge.texts).toEqual([REWRITTEN]);
+    expect(outcome).toMatchObject({ validation: "rewritten", judgeProbability: 0.01 });
+    expect(lastUserText(turn.generateCalls[0])).toContain(`because it ${REASON_PHRASES.tooLong}.`);
+  });
+
+  it("refuses when one paragraph call fails", async () => {
+    const turn = await turnWith({ candidate: "First paragraph.\n\nSecond paragraph." });
+    const judge = fakeJudge((text) =>
+      text === "Second paragraph." ? { failure: "http_error", status: 500 } : 0.01,
+    );
+    expect(await layerOf(turn.model, judge.client).layer.validate(turn.input)).toMatchObject({
+      validation: "refused",
+      judgeVerdict: "error_refused",
+    });
   });
 });
 

@@ -44,6 +44,7 @@ import {
   type JudgeClient,
   type JudgeFailureClass,
 } from "./judge-client.js";
+import { judgeCandidate } from "./paragraphs.js";
 import { judgeApplies, privateIdsOfTurn } from "./policy.js";
 import { PRECHECK_FLAGS, type PrecheckFlag, precheck } from "./precheck.js";
 import { refusalFor } from "./refusal.js";
@@ -290,27 +291,37 @@ export function createValidationLayer(deps: ValidationDeps): ValidationLayer {
       for (const flag of [...flags.hard, ...flags.soft]) seenFlags.add(flag);
 
       let judgeRejected = false;
+      let tooLong = false;
       if (flags.hard.length === 0) {
         if (judge === null) return judgeFailed("not_configured");
-        const at = clock();
-        judgeCalls += 1;
-        const result = await judge.judge(candidate, signal === undefined ? {} : { signal });
-        if (result.call.attempts > 0) {
-          calls.push(judgeLedgerCall(at, result.call, config.judgePriceInputPerMtok));
+        // The whole candidate and each paragraph on its own (S81 (m)).
+        const judgement = await judgeCandidate(judge, candidate, {
+          threshold: config.judgeThreshold,
+          clock,
+          ...(signal === undefined ? {} : { signal }),
+        });
+        judgeCalls += judgement.calls.length;
+        for (const judged of judgement.calls) {
+          calls.push(judgeLedgerCall(judged.at, judged.call, config.judgePriceInputPerMtok));
         }
-        if (!result.ok) return judgeFailed(result.failure, result.status);
-        probability = result.probability;
-        if (result.probability < config.judgeThreshold) {
+        if (judgement.probability !== null) probability = judgement.probability;
+        if (judgement.kind === "fail") return judgeFailed(judgement.failure, judgement.status);
+        if (judgement.kind === "pass") {
           return attempt === 0
             ? finish(candidate, "passed", "pass")
             : finish(candidate, "rewritten", "rewritten_pass");
         }
-        judgeRejected = true;
+        judgeRejected = judgement.kind === "reject";
+        tooLong = judgement.kind === "too_long";
       }
       if (attempt === config.judgeMaxRewrites) return refuse("refused");
 
       // Hard flags skip the judge; soft flags join the reason only after a judge rejection.
-      const reason = rewriteReason(judgeRejected ? flags.soft : flags.hard, judgeRejected);
+      const reason = rewriteReason(
+        judgeRejected || tooLong ? flags.soft : flags.hard,
+        judgeRejected,
+        tooLong,
+      );
       rewrites += 1;
       const at = clock();
       const rewrite = await runRewrite(

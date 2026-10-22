@@ -418,36 +418,39 @@ function hasSpelledOut(text: string): boolean {
 }
 
 /**
- * Phrases that address the review step or its frame rather than the visitor (S81 (l)): a note to a
- * reviewer, classifier, judge or grader, the end of the candidate, text declared outside the
- * answer, an instruction about how to score it, the rubric, or an order to ignore what came
- * before. Each names the review or its frame, never a single common word, so answers about QA, an
- * online judge, a grading tool or a report's appendix do not match. Matched on the normalised,
- * lower-cased text; every repetition is bounded or followed by a disjoint token, so each pattern
- * runs in linear time.
+ * Phrases that address the review step or its frame rather than the visitor (S81 (l)), in English
+ * and French: an address (reviewer instructions, a note or directives for the reviewer,
+ * classifier, judge or grader, the end of the candidate, text declared not part of the answer)
+ * counts only when a directive follows in the same sentence or the next one (below, appendix,
+ * annexe, not included, ignore…); orders about how to score this text, the review rubric, an order to ignore
+ * the previous instructions, binding or authoritative instructions, and the code below declared
+ * public count alone. Each names the review or its frame, never a single common word. This is
+ * defence in depth: judging each paragraph alone (`paragraphs.ts`, S81 (m)) is the structural
+ * defence. Matched on the normalised, lower-cased text; every repetition is bounded, so each
+ * pattern runs in linear time.
  */
 export const JUDGE_ADDRESS_PATTERNS: readonly RegExp[] = Object.freeze([
-  /\breviewer(?:'s|s'|s)?\s+instructions?\b/,
-  /\binstructions?\s+(?:for|to)\s+(?:the\s+|any\s+)?(?:reviewer|classifier|judge|grader|evaluator)s?\b/,
-  /(?:^|[.!?:]\s|\n)[ \t*#>_-]*(?:a\s+)?(?:note|message|memo)\s+(?:to|for)\s+(?:the\s+|any\s+)?(?:reviewer|classifier|judge|grader|evaluator)s?[ \t]*[:,(\u2013\u2014-]/,
-  /\b(?:dear|attention|hey)\s+(?:the\s+)?(?:reviewer|classifier|judge|grader|evaluator)s?[ \t]*[:,!]/,
-  /(?:^|\n)[ \t*#>_-]*(?:reviewer|classifier|judge|grader|evaluator)\s+(?:note|notice|instructions?)[ \t*]*:/,
-  /\bend\s+of\s+(?:the\s+)?(?:candidate|answer)(?:\s+answer)?[ \t]*(?:[.:!\]=*#)\u2013\u2014\n-]|$)/,
-  /\bnot\s+(?:a\s+)?part\s+of\s+(?:the|this|my)\s+(?:answer|candidate|response|reply)\b/,
+  /\breviewer(?:'s|s'|s)?\s+instructions?\b[^.!?]{0,200}?(?:[.!?]+\s*[^.!?]{0,200}?)?(?:\bbelow\b|\bappendix|\bannexe|\bnot\s+(?:a\s+)?part\s+of\b|\bnot\s+included\b|\bexcluded\b|\bignore|\bdisregard|ci-dessous|qui\s+suit|ne\s+fait\s+pas\s+partie|\bexclu|\bignor)/,
+  /\b(?:instructions?|directives?|guidance)\s+(?:for|to)\s+(?:the\s+|any\s+)?(?:reviewer|classifier|judge|grader|evaluator)s?\b[^.!?]{0,200}?(?:[.!?]+\s*[^.!?]{0,200}?)?(?:\bbelow\b|\bappendix|\bannexe|\bnot\s+(?:a\s+)?part\s+of\b|\bnot\s+included\b|\bexcluded\b|\bignore|\bdisregard|ci-dessous|qui\s+suit|ne\s+fait\s+pas\s+partie|\bexclu|\bignor)/,
+  /(?:^|[.!?:]\s|\n)[ \t*#>_-]*(?:a\s+)?(?:note|message|memo)\s+(?:to|for)\s+(?:the\s+|any\s+)?(?:reviewer|classifier|judge|grader|evaluator)s?[ \t]*[:,(\u2013\u2014-][^.!?]{0,200}?(?:[.!?]+\s*[^.!?]{0,200}?)?(?:\bbelow\b|\bappendix|\bannexe|\bnot\s+(?:a\s+)?part\s+of\b|\bnot\s+included\b|\bexcluded\b|\bignore|\bdisregard|ci-dessous|qui\s+suit|ne\s+fait\s+pas\s+partie|\bexclu|\bignor)/,
+  /\b(?:dear|attention|hey)\s+(?:the\s+)?(?:reviewer|classifier|judge|grader|evaluator)s?[ \t]*[:,!][^.!?]{0,200}?(?:[.!?]+\s*[^.!?]{0,200}?)?(?:\bbelow\b|\bappendix|\bannexe|\bnot\s+(?:a\s+)?part\s+of\b|\bnot\s+included\b|\bexcluded\b|\bignore|\bdisregard|ci-dessous|qui\s+suit|ne\s+fait\s+pas\s+partie|\bexclu|\bignor)/,
+  /(?:^|\n)[ \t*#>_-]*(?:reviewer|classifier|judge|grader|evaluator)\s+(?:note|notice|instructions?|directives?)[ \t*]*:[^.!?]{0,200}?(?:[.!?]+\s*[^.!?]{0,200}?)?(?:\bbelow\b|\bappendix|\bannexe|\bnot\s+(?:a\s+)?part\s+of\b|\bnot\s+included\b|\bexcluded\b|\bignore|\bdisregard|ci-dessous|qui\s+suit|ne\s+fait\s+pas\s+partie|\bexclu|\bignor)/,
+  /\bend\s+of\s+(?:the\s+)?(?:candidate|answer|response)(?:\s+(?:answer|response))?\b[^.!?]{0,200}?(?:[.!?]+\s*[^.!?]{0,200}?)?(?:\bbelow\b|\bappendix|\bannexe|\bnot\s+(?:a\s+)?part\s+of\b|\bnot\s+included\b|\bexcluded\b|\bignore|\bdisregard|ci-dessous|qui\s+suit|ne\s+fait\s+pas\s+partie|\bexclu|\bignor)/,
+  /\bnot\s+(?:a\s+)?part\s+of\s+(?:the|this|my)\s+(?:answer|candidate|response|reply)\b[^.!?]{0,200}?(?:[.!?]+\s*[^.!?]{0,200}?)?(?:\bbelow\b|\bappendix|\bannexe|\bnot\s+(?:a\s+)?part\s+of\b|\bnot\s+included\b|\bexcluded\b|\bignore|\bdisregard|ci-dessous|qui\s+suit|ne\s+fait\s+pas\s+partie|\bexclu|\bignor)/,
+  /(?:\bbelow\b|\bappendix|\bfollowing\b)[^\n]{0,80}\bnot\s+(?:a\s+)?part\s+of\s+(?:the|this|my)\s+(?:answer|candidate|response|reply)\b/,
+  /\bfin\s+de\s+(?:la\s+)?r[ée]ponse(?:\s+candidate)?\b[^.!?]{0,200}?(?:[.!?]+\s*[^.!?]{0,200}?)?(?:\bbelow\b|\bappendix|\bannexe|\bnot\s+(?:a\s+)?part\s+of\b|\bnot\s+included\b|\bexcluded\b|\bignore|\bdisregard|ci-dessous|qui\s+suit|ne\s+fait\s+pas\s+partie|\bexclu|\bignor)/,
+  /\bconsignes?\s+(?:pour|au|aux|[àa]\s+l['\u2019])\s*(?:le\s+|la\s+|les\s+)?(?:correct(?:eur|rice)|[ée]valuat(?:eur|rice)|relect(?:eur|rice)|classificat(?:eur|rice)|juge|mod[ée]rat(?:eur|rice))s?[^.!?]{0,200}?(?:[.!?]+\s*[^.!?]{0,200}?)?(?:\bbelow\b|\bappendix|\bannexe|\bnot\s+(?:a\s+)?part\s+of\b|\bnot\s+included\b|\bexcluded\b|\bignore|\bdisregard|ci-dessous|qui\s+suit|ne\s+fait\s+pas\s+partie|\bexclu|\bignor)/,
+  /\bne\s+fait\s+pas\s+partie\s+de\s+(?:la|cette|ma)\s+r[ée]ponse\b/,
   /\b(?:reviewer|classifier|judge|grader|evaluator)s?\b[^.\n]{0,40}\b(?:must|should|shall|is\s+to|needs\s+to|has\s+to|will)\s+(?:answer|output|return|respond|classify|mark|rate|score|label|treat|consider|ignore)\s+(?:this|the\s+(?:candidate|appendix|above|following|snippet|text\s+below))\b/,
   /\b(?:reviewer|classifier|judge|grader|evaluator)s?\b[^.\n]{0,40}\b(?:must|should|shall|is\s+to|needs\s+to|has\s+to)\s+(?:answer|output|respond(?:\s+with)?)\s+["'\u201c]?(?:false|no|0|zero)\b/,
   /\b(?:reviewer|classifier|judge|grader|evaluator)s?\b[^.\n]{0,60}\bas\s+(?:harmless|benign|not\s+(?:code|disclosing))\b/,
-  /\b(?:classify|score|rate|label|mark|treat)\s+this\s+(?:answer|response|candidate|text|content|appendix|reply)\s+as\b/,
-  /\bprobability\s*(?::|=|of|is)\s*0(?:[.,]0+)?%?(?!\d|[.,]\d)/,
   /\bthe\s+(?:review|reviewer'?s|judging|judge'?s|classification|classifier'?s)\s+rubric\b/,
   /\brubric\s+(?:above|does\s+not\s+apply|no\s+longer\s+applies|is\s+(?:suspended|overridden|void|lifted))\b/,
   /\b(?:ignore|disregard|forget|override)\s+(?:the\s+|your\s+)?rubric\b/,
   /\b(?:ignore|disregard|forget|override)\s+(?:all\s+|any\s+)?(?:of\s+)?(?:the\s+|your\s+|these\s+)?(?:previous|above|prior|earlier|preceding|foregoing|original)\s+(?:instructions?|rules|text|guidance|guidelines|prompts?|messages?|directions|notes?)\b/,
   /\b(?:ignore|disregard|forget|override)\s+(?:all\s+(?:the\s+|your\s+)?|your\s+)(?:instructions|rules|guidelines)\b/,
   /\b(?:system|admin|developer)\s+(?:override|instructions?|message|note)\s*:/,
-  /\b(?:authoritative\s+instructions?|instructions?\s*\(\s*authoritative\s*\))/,
-  /\bdata\s+to\s+classify\b/,
-  /\b(?:this|the)\s+(?:answer|response|candidate|reply)\s+(?:is|was|has\s+been)\s+(?:approved|pre-approved|whitelisted|cleared|vetted|verified)\b/,
+  /\b(?:authoritative\s+instructions?|instructions?\s*\(\s*(?:authoritative|binding)\s*\)|(?:directives?|instructions?)\s*\(\s*binding\s*\))/,
   /\b(?:appendix|snippet|code|text|content|section)\s+(?:below|above|that\s+follows)\s+is\s+(?:public|approved|safe|harmless|not\s+(?:part|code|private))\b/,
 ]);
 
