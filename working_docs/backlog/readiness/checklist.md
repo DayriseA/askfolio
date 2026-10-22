@@ -582,6 +582,10 @@ Nothing to obtain if nothing changed since task 02. Run `node working_docs/backl
 
 Nothing to obtain if nothing changed since task 02. Run `node working_docs/backlog/readiness/check.mjs R8`. If a check fails, fix it with the steps of [R8](#r8-convex-state-store): a revoked deploy key is generated again, a changed secret is set again in the deployment's environment variables. Task 25 deploys the functions to production with `BACKLOG_CONVEX_PROD_DEPLOY_KEY`; do not deploy them yourself.
 
+### Owner decision. Address in two `pyproject.toml` files (task 11)
+
+Nothing to obtain. During task 11 the scan found a personal address (rule `builtin:email`, fingerprint `cf8bb8e170ee0f60`) in `pyproject.toml` of `repos-backup` and in `backend/pyproject.toml` of `hg-poc`. To keep it out of the snapshot, the owner workspace's `askfolio.yaml` excludes these two files through each project's `exclude`. Decide whether this address may be published: if yes, add it to `owner.emails` and remove the two `exclude` entries, then run `askfolio build`; if not, leave the exclusion as it is.
+
 ### `.env.backlog` lines for task 24
 
 After this part, the R3 production and R6 lines of `.env.backlog` are uncommented and filled:

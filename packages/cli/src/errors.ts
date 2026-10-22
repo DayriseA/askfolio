@@ -36,12 +36,22 @@ export type ExitCode = 0 | (typeof CLI_EXIT_CODES)[CliErrorCode];
 export class CliError extends Error {
   readonly code: CliErrorCode;
   readonly exitCode: ExitCode;
+  /**
+   * The command's result document when it still produced one (a `build` in which some projects
+   * failed): with `--json`, written with the `error` member added.
+   */
+  readonly result: Readonly<Record<string, unknown>> | undefined;
 
-  constructor(code: CliErrorCode, message: string, options?: { cause?: unknown }) {
+  constructor(
+    code: CliErrorCode,
+    message: string,
+    options?: { cause?: unknown; result?: Readonly<Record<string, unknown>> },
+  ) {
     super(message, options);
     this.name = "CliError";
     this.code = code;
     this.exitCode = CLI_EXIT_CODES[code];
+    this.result = options?.result;
   }
 }
 

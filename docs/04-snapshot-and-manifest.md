@@ -127,7 +127,7 @@ Globs use picomatch semantics, case-sensitive, `dot: true`, matched against POSI
 
 ## 2. `lock.json`
 
-`.askfolio/lock.json` pins what was built. It is written atomically at the end of every successful `build` and by `project add|update|remove`. `build` never moves a pin, except to create a missing one or when `ref` in `askfolio.yaml` differs from the `ref` recorded in the lock (it then re-resolves and says so).
+`.askfolio/lock.json` pins what was built. It is written atomically at the end of every `build` (a project that failed keeps its previous entry, and `configSha256` changes only when the snapshot is complete for the configuration, `docs/07-maintainer-cli.md` section 2.5) and by `project add|update|remove`. `build` never moves a pin, except to create a missing one or when the `ref` or the source in `askfolio.yaml` differs from the lock (it then re-resolves and says so).
 
 ```ts
 interface LockFile {
@@ -195,7 +195,7 @@ interface ProjectMeta {
 }
 ```
 
-Decision (this document): `meta.json` exposes the repository URL only for `public` projects; `private` and `summary-only` record `url: null` so the scope block never advertises a private repository location. Local paths are never written to the snapshot.
+Decision (this document): `meta.json` exposes the repository URL only for `public` projects; `private` and `summary-only` record `url: null` so the scope block never advertises a private repository location. Local paths are never written to the snapshot. `links` holds the owner's `card.links`, in `askfolio.yaml` order. Each manifest entry is read from the `meta.json` of the directory it describes, so after a project's build failed it keeps the `commit` of its previous directory.
 
 ### 3.2 Examples
 
@@ -414,7 +414,7 @@ Decision (this document): every text, the model's and the owner's, is written wi
 
 ### 6.5 Review workflow
 
-`build` prints a unified diff of every changed `CARD.md` against the previous snapshot, and new cards in full, then a summary (`3 cards changed, review them before askfolio push`). The owner does not edit `CARD.md` by hand (project directories are immutable, D3): corrections go into `card` overrides or `hints`, which change `cardKey` and regenerate the card. `build` refuses to reuse a project directory whose tree hash differs from `lock.json` (`projects/<id> was modified by hand; run askfolio build --project <id> --force`). Nothing reaches the host until the owner runs `askfolio push`.
+`build` prints a unified diff of every changed `CARD.md` against the previous snapshot, and new cards in full, then a summary (`3 cards changed. Review them, then run: askfolio push --target <target>`, `docs/07-maintainer-cli.md` section 2.5). The owner does not edit `CARD.md` by hand (project directories are immutable, D3): corrections go into `card` overrides or `hints`, which change `cardKey` and regenerate the card. `build` refuses to reuse a project directory, or any part of it, whose tree hash differs from `lock.json` (`projects/<id> was modified by hand; run askfolio build --project <id> --force`). Nothing reaches the host until the owner runs `askfolio push`.
 
 ### 6.6 What triggers a card rebuild
 
@@ -432,6 +432,8 @@ Decision (this document): every text, the model's and the owner's, is written wi
 ```
 
 Each line has the form ``- **<title>** (`project:<id>`, <tier>). <description> Stack: <stack>. Card: `projects/<id>/CARD.md` ``, as in the example. The tier on each line is the only place the agent learns tiers in scope `all`; the runtime appends no separate tier list (`docs/05-agent-runtime.md` section 1.2). The description is `CardJson.oneLiner`; the stack lists the first 3 languages then up to 3 frameworks.
+
+Decision (this document): the languages are those of `meta.stack.languages` and the frameworks those of `CardJson.stack.frameworks`; titles, descriptions and names are written on one line; a description that does not end with `.`, `!` or `?` gets a `.`; an empty stack is `Not documented`. Only the projects present in the snapshot are listed. A project whose card has no current record (the placeholder card of `build --no-cards`) is described as `Card pending.`.
 
 `PROFILE.md` is written by the owner, in English or in the owner's language, and copied unchanged. It is scanned like any file: emails other than `owner.emails`, phone numbers and postal addresses fail the build. Template created by `init`:
 

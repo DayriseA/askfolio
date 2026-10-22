@@ -67,10 +67,13 @@ export class Output {
     if (this.json) this.#writeJson(this.#result ?? {});
   }
 
-  /** Ends a failed run: the error shape on stdout with `--json`, else the message on stderr. */
-  fail(code: string, message: string): void {
+  /**
+   * Ends a failed run: the error shape on stdout with `--json` (merged into `result` when the
+   * command still produced its document), else the message on stderr.
+   */
+  fail(code: string, message: string, result?: Readonly<Record<string, unknown>>): void {
     if (this.json) {
-      this.#writeJson({ error: { code, message } });
+      this.#writeJson({ ...(result ?? {}), error: { code, message } });
     } else {
       for (const line of message.split("\n")) {
         this.#stderr.write(`${redactCredentials(line)}\n`);

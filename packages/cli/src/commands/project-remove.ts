@@ -1,18 +1,22 @@
 // `askfolio project remove` (docs/07-maintainer-cli.md §2.4): removes the entry from
 // `askfolio.yaml` and `lock.json`, and deletes `.askfolio/snapshot/projects/<id>/` and
-// `.askfolio/cache/<id>.git` when present. Regenerating `index.md` and `manifest.json` in the local
-// snapshot arrives with the build orchestration (task 11). An unknown id exits 3. A `scan.allow`
+// `.askfolio/cache/<id>.git` when present, then regenerates `index.md` and `manifest.json` of the
+// local snapshot from the remaining project directories, without any LLM call (nothing to do when
+// no snapshot was built). An unknown id exits 3. A `scan.allow`
 // entry that targets the project would leave `askfolio.yaml` invalid: the command refuses (exit 3)
 // and names the entries to remove first (S64).
 import { existsSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import { writeFileAtomic } from "../atomic-write.js";
+import { regenerateIndexAndManifest } from "../build/manifest.js";
+import { isoSeconds } from "../build/orchestrate.js";
 import { checkEdit, configError, issueAt, loadConfig, removeProjectText } from "../config-file.js";
 import type { CliContext } from "../environment.js";
 import { CliError } from "../errors.js";
-import { readLockFile, writeLockFile } from "../lock-file.js";
+import { emptyLockFile, readLockFile, writeLockFile } from "../lock-file.js";
 import type { Output } from "../output.js";
+import { cliVersion } from "../version.js";
 import { CONFIG_FILE, findWorkspace, STATE_DIR, withWorkspaceLock } from "../workspace.js";
 
 export type ProjectRemoveOptions = {
@@ -57,13 +61,19 @@ export async function projectRemove(
     await writeFileAtomic(paths.config, text, output);
 
     const pinned = lock !== null && id in lock.projects;
+    const remaining =
+      lock === null
+        ? emptyLockFile()
+        : {
+            ...lock,
+            projects: Object.fromEntries(
+              Object.entries(lock.projects).filter(([key]) => key !== id),
+            ),
+          };
     if (lock !== null && pinned) {
-      const projects = Object.fromEntries(
-        Object.entries(lock.projects).filter(([key]) => key !== id),
-      );
       await writeLockFile(
         paths,
-        { ...lock, projects },
+        remaining,
         edited.config.projects.map((project) => project.id),
         output,
       );
@@ -81,10 +91,24 @@ export async function projectRemove(
       }
     }
 
+    const regenerated = await regenerateIndexAndManifest(
+      paths,
+      {
+        config: edited.config,
+        lock: remaining,
+        builtAt: isoSeconds(context.now()),
+        cliVersion: cliVersion(),
+      },
+      output,
+    );
+
     output.line(
       `✔ removed ${id} from ${CONFIG_FILE}${pinned ? ` and ${STATE_DIR}/lock.json` : ""}`,
     );
     for (const label of deleted) output.line(`  deleted ${label}`);
+    if (regenerated) {
+      output.line(`  regenerated ${STATE_DIR}/snapshot/index.md and manifest.json`);
+    }
     output.line("Run askfolio build, then askfolio push, to remove it from the deployed snapshot.");
     output.setResult({ removed: id, deleted });
   });
