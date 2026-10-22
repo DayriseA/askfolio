@@ -4,9 +4,10 @@
 // the judge key exits 1; the state store is selected (`state/select.ts`) and the day's budget read
 // once, so health is right from the first request; the system prompt is loaded and the agent
 // runtime built over one explicit provider instance (docs/05 §2.1), whose `resilientFetch` is also
-// the `fetch` of the Convex caller (§2.4, §8); then the HTTP server listens on `ASKFOLIO_PORT`
-// with the timeouts of docs/06 §4.7. The configuration arrives parsed: only `main.ts` reads the
-// environment.
+// the `fetch` of the Convex caller (§2.4, §8); the judge rubric is loaded and the validation layer
+// built over the Decisions API client, when `ASKFOLIO_JUDGE_API_KEY` is set, with the same
+// `fetch` (§5, task 19, S81 (j)); then the HTTP server listens on `ASKFOLIO_PORT` with the
+// timeouts of docs/06 §4.7. The configuration arrives parsed: only `main.ts` reads the environment.
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import {
@@ -41,6 +42,14 @@ import {
   type ServiceState,
   type ServiceStateDeps,
 } from "./state/wiring.js";
+import {
+  createValidationLayer,
+  type JudgeClient,
+  type JudgeRubric,
+  judgeClientFromConfig,
+  loadJudgeRubric,
+  type ValidationLayer,
+} from "./validation/index.js";
 
 export type StartDeps = {
   /** Where the JSON log lines go (`process.stdout`). */
@@ -55,6 +64,8 @@ export type StartDeps = {
   readonly stateDeps?: ServiceStateDeps;
   /** The agent's model instead of the configured provider (tests: the AI SDK mock model). */
   readonly agentModel?: AgentLanguageModel;
+  /** The `fetch` of the judge client instead of `resilientFetch` (tests: a stubbed Decisions API). */
+  readonly judgeFetch?: typeof globalThis.fetch;
 };
 
 export type RunningService = {
@@ -67,8 +78,14 @@ export type RunningService = {
   readonly serviceState: ServiceState;
   /** The agent runtime (tool loop, prompt, LLM client) the chat and job-offer routes run. */
   readonly agent: AgentRuntime;
-  /** The `fetch` of the LLM provider and of the Convex caller. */
+  /** The `fetch` of the LLM provider, of the Convex caller and of the judge. */
   readonly resilientFetch: ResilientFetch;
+  /** The judge rubric (`rubric_version` of the question log). */
+  readonly judgeRubric: JudgeRubric;
+  /** The Decisions API client; `null` without `ASKFOLIO_JUDGE_API_KEY`. */
+  readonly judge: JudgeClient | null;
+  /** The validation layer the chat and job-offer routes run before delivering an answer. */
+  readonly validation: ValidationLayer;
   isDraining(): boolean;
   /** Stops accepting POSTs, closes the server once open requests end. */
   shutdown(reason: string): Promise<void>;
@@ -153,17 +170,40 @@ export async function startService(
     return { ok: false, exitCode: 1 };
   }
 
+  let judgeRubric: JudgeRubric;
+  try {
+    judgeRubric = await loadJudgeRubric();
+  } catch (error) {
+    logger.fatal(
+      { event: "judge_rubric_unreadable", errorClass: (error as Error).name },
+      "cannot load prompts/judge-rubric.md",
+    );
+    return { ok: false, exitCode: 1 };
+  }
+
   const resilientFetch = createResilientFetch({ logger });
   const serviceState = createServiceState(config, logger, {
     fetch: resilientFetch.fetch,
     ...deps.stateDeps,
   });
   await readStartupBudget(serviceState, logger);
+  const agentModel = deps.agentModel ?? createAgentModel(config, { fetch: resilientFetch.fetch });
   const agent = createAgentRuntime({
     config,
-    model: deps.agentModel ?? createAgentModel(config, { fetch: resilientFetch.fetch }),
+    model: agentModel,
     systemPrompt,
     onProviderExhausted: () => serviceState.budget.setProviderExhausted(),
+    logger,
+  });
+  const judge = judgeClientFromConfig(config, {
+    rubric: judgeRubric,
+    fetch: deps.judgeFetch ?? resilientFetch.fetch,
+  });
+  const validation = createValidationLayer({
+    config,
+    model: agentModel,
+    judge,
+    clock: serviceState.clock,
     logger,
   });
 
@@ -217,6 +257,9 @@ export async function startService(
       serviceState,
       agent,
       resilientFetch,
+      judgeRubric,
+      judge,
+      validation,
       isDraining: lifecycle.isDraining,
       shutdown: (reason) => {
         stopping ??= lifecycle.shutdown(reason).then(() => {

@@ -453,6 +453,15 @@ export function createAgentRuntime(deps: AgentRuntimeDeps): AgentRuntime {
           );
         }
 
+        let responseMessages: readonly ModelMessage[] = [];
+        if (!aborted && failure === undefined) {
+          try {
+            responseMessages = Object.freeze([...(await stream.responseMessages)]);
+          } catch {
+            responseMessages = [];
+          }
+        }
+
         const result: TurnResult = Object.freeze({
           finish,
           text,
@@ -462,6 +471,7 @@ export function createAgentRuntime(deps: AgentRuntimeDeps): AgentRuntime {
           calls: Object.freeze([...calls]),
           usage: sumCalls(calls),
           ...(finish === "error" && failure !== undefined ? { error: failure } : {}),
+          responseMessages,
         });
         completed = true;
         yield { type: "finish", result };

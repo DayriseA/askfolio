@@ -12,6 +12,7 @@
 //   step-finish   the usage and cost record of one model call
 //   finish        the last event: the final text, why the turn ended, steps, tool calls and calls
 import type { AgentToolName, Tier, TurnFinish } from "@askfolio/shared";
+import type { ModelMessage } from "ai";
 import type { TokenUsage } from "../state/cost.js";
 import type { ModelCallRecord } from "./cost.js";
 
@@ -49,6 +50,12 @@ export type TurnResult = {
   readonly usage: TokenUsage & { readonly costUsd: number };
   /** Set when `finish` is `error` for another reason than an empty answer. */
   readonly error?: RuntimeError;
+  /**
+   * The messages the turn's model calls produced, in order: assistant messages (tool calls, text)
+   * and tool results. The rewrite of the validation layer replays them (docs/05 §5.5, task 19);
+   * empty when the turn was aborted or failed (an empty answer keeps them).
+   */
+  readonly responseMessages: readonly ModelMessage[];
 };
 
 export type RuntimeEvent =

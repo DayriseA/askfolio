@@ -35,6 +35,9 @@ export function degradedAllowanceUsd(
   return Math.max(0, Math.min(share, budgetUsd - remote.totalUsd));
 }
 
+/** The budget that applies to a day in the current mode, and what remains of it, in USD. */
+export type BudgetHeadroom = { readonly budgetUsd: number; readonly remainingUsd: number };
+
 export type DegradedBudgetOptions = {
   clock: Clock;
   /** `ASKFOLIO_DAILY_BUDGET_USD`. */
@@ -71,6 +74,21 @@ export class DegradedBudget implements BudgetStateProvider {
     const kept = this.#remote.latest();
     if (kept !== null && kept.day > day) return 0;
     return degradedAllowanceUsd(this.#budgetUsd, this.#fraction, this.#remote.stateOf(day));
+  }
+
+  /**
+   * What remains of `day`'s budget in the current mode (observation mode, docs/05 §5.7, task 19):
+   * `ASKFOLIO_DAILY_BUDGET_USD` minus the last remote total, or, while degraded, the day's
+   * allowance minus the memory spend. A tripped kill switch or the provider-402 flag leaves 0.
+   */
+  headroomFor(day: string): BudgetHeadroom {
+    if (this.#remote.providerRefusal() !== null)
+      return { budgetUsd: this.#budgetUsd, remainingUsd: 0 };
+    const [budgetUsd, spent] = this.#isDegraded()
+      ? [this.allowanceFor(day), this.#memory.stateOf(day)]
+      : [this.#budgetUsd, this.#remote.stateOf(day)];
+    if (spent?.exhausted === true) return { budgetUsd, remainingUsd: 0 };
+    return { budgetUsd, remainingUsd: Math.max(0, budgetUsd - (spent?.totalUsd ?? 0)) };
   }
 
   /** Records a `BudgetState` returned by the degraded memory store. */

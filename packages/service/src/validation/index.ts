@@ -1,0 +1,347 @@
+// The validation layer (docs/02-architecture.md §8, docs/05-agent-runtime.md §5, docs/06 §6, D06,
+// D11, D14; AGENTS.md rules 5, 6, 7, 14), independent of HTTP. Nothing from a `private` project
+// reaches the visitor without it: the caller (chat, task 20; job offers, task 21) buffers the
+// answer whenever the policy applies, sends only `progress` events meanwhile, and delivers the
+// outcome's `text`, which is the validated candidate or the fixed refusal.
+//
+//   candidate ← final answer of the tool loop
+//   for attempt in 0..ASKFOLIO_JUDGE_MAX_REWRITES:
+//     onVerifying()                                     // progress {stage: "verifying"}
+//     flags ← precheck(candidate)
+//     if flags.hard is empty:
+//        verdict ← judge(candidate)                     // failure → refusal, stop
+//        if verdict.probability < threshold → deliver candidate, stop
+//     if attempt == max → refusal, stop
+//     candidate ← rewrite(candidate, reason(flags, verdict))
+//
+// At most 3 candidates and 3 judge calls per turn. Fail closed (rule 7): a judge error, timeout,
+// refusal, missing or unparsable verdict, a missing judge key, an abort, or a rewrite that fails
+// delivers the refusal, never a candidate that was not judged below the threshold. Judge failures
+// are logged at `warn` with the error class only; no candidate text is ever logged, even at debug
+// level: flags and probabilities only. Every judge and rewrite call returns a ledger record
+// (`kind: "judge"`, estimated; `kind: "rewrite"`), which the caller writes with the turn, so they
+// count toward the budget (rule 12).
+//
+// Decision (S81 (g), (h), (i)): see `working_docs/backlog/00-spec-feedback.md`.
+import type {
+  JudgeVerdict,
+  MessageEvent,
+  QuestionLogRow,
+  ServiceConfig,
+  Tier,
+} from "@askfolio/shared";
+import type { ModelMessage } from "ai";
+import type { ModelCallRecord } from "../agent/cost.js";
+import type { AgentRequest } from "../agent/loop.js";
+import type { AgentLanguageModel } from "../agent/provider.js";
+import type { Logger } from "../logger.js";
+import type { Clock } from "../state/clock.js";
+import { estimateJudgeCost, estimateTokens, type SpendRowInput } from "../state/cost.js";
+import type { ScopeView } from "../tools/index.js";
+import {
+  isAborted,
+  type JudgeCall,
+  type JudgeClient,
+  type JudgeFailureClass,
+} from "./judge-client.js";
+import { judgeApplies, privateIdsOfTurn } from "./policy.js";
+import { PRECHECK_FLAGS, type PrecheckFlag, precheck } from "./precheck.js";
+import { refusalFor } from "./refusal.js";
+import {
+  type RewriteConfig,
+  rewriteInstruction,
+  rewriteMessages,
+  rewriteReason,
+  runRewrite,
+} from "./rewrite.js";
+
+export {
+  createJudgeClient,
+  interpretJudgeResponse,
+  JUDGE_INPUT_PREFIX,
+  JUDGE_INPUT_SUFFIX,
+  JUDGE_QUESTION_NAME,
+  JUDGE_RUBRIC_FILE,
+  type JudgeCall,
+  type JudgeClient,
+  type JudgeFailureClass,
+  type JudgeResult,
+  type JudgeRubric,
+  judgeClientFromConfig,
+  judgeInput,
+  judgeRequestBody,
+  loadJudgeRubric,
+  neutraliseFrameDelimiters,
+} from "./judge-client.js";
+export {
+  type ObserveDeps,
+  type ObserveInput,
+  type ObserveResult,
+  observationSkip,
+  observeAnswer,
+} from "./observe.js";
+export { judgeApplies, privateIdsOfTurn } from "./policy.js";
+export {
+  HARD_FLAGS,
+  PRECHECK_FLAGS,
+  type PrecheckFlag,
+  type PrecheckResult,
+  precheck,
+} from "./precheck.js";
+export { isRefusal, REFUSAL_TEXTS, refusalFor } from "./refusal.js";
+export { REASON_PHRASES, rewriteInstruction, rewriteReason } from "./rewrite.js";
+export { SYMBOLS } from "./symbols.js";
+
+/** The `validation` field of the `message` event (docs/03 §8.2). */
+export type ValidationStatus = MessageEvent["validation"];
+
+/** The verdicts a delivered turn records (observation verdicts are set later, `observe.ts`). */
+export type TurnJudgeVerdict = Extract<
+  JudgeVerdict,
+  "not_applied" | "pass" | "rewritten_pass" | "refused" | "error_refused"
+>;
+
+/** A ledger record of a judge or rewrite call; the caller adds the request id (`spendRow`). */
+export type ValidationCall = Omit<SpendRowInput, "requestId" | "kind"> & {
+  readonly kind: "judge" | "rewrite";
+};
+
+export type ValidationOutcome = {
+  /** What the visitor receives: the candidate that passed, or the fixed refusal. */
+  readonly text: string;
+  readonly validation: ValidationStatus;
+  readonly judgeVerdict: TurnJudgeVerdict;
+  /** The last judge probability, if any judge call answered. */
+  readonly judgeProbability: number | null;
+  /** Rewrite calls made. */
+  readonly rewrites: number;
+  /** Every pre-check flag raised on any candidate of the turn, in the order of docs/05 §5.2. */
+  readonly precheckFlags: readonly PrecheckFlag[];
+  /** Judge and rewrite calls, in order, for the ledger. */
+  readonly calls: readonly ValidationCall[];
+  /** `true` when the abort signal stopped validation (a disconnect or the turn deadline). */
+  readonly aborted: boolean;
+};
+
+export type ValidationConfig = RewriteConfig &
+  Pick<ServiceConfig, "judgeThreshold" | "judgeMaxRewrites" | "judgePriceInputPerMtok">;
+
+export type ValidationDeps = {
+  readonly config: ValidationConfig;
+  /** The agent's model: rewrites go to the same model as the turn. */
+  readonly model: AgentLanguageModel;
+  /** The Decisions API client; `null` without `ASKFOLIO_JUDGE_API_KEY` (judged turns refuse). */
+  readonly judge: JudgeClient | null;
+  readonly clock?: Clock;
+  readonly logger?: Pick<Logger, "info" | "warn">;
+};
+
+export type ValidateInput = {
+  /** The turn's scope view: scope, snapshot version and manifest. */
+  readonly view: ScopeView;
+  /** The turn trace's touched projects. */
+  readonly touchedProjects: ReadonlyMap<string, Tier>;
+  /** The final answer of the tool loop. */
+  readonly candidate: string;
+  /** The visitor's message: the language of the refusal only, never sent to the judge. */
+  readonly visitorMessage: string;
+  /** The turn's request (`instructions`, messages, tools), reused by rewrites. */
+  readonly request: AgentRequest;
+  /** The tool loop's response messages (`TurnResult.responseMessages`). */
+  readonly responseMessages: readonly ModelMessage[];
+  readonly conversationId: string | null;
+  /** Disconnect and the rest of the turn deadline (S80 (l)); an abort refuses. */
+  readonly abortSignal?: AbortSignal;
+  /** Called before each pre-check and judge round: the `verifying` progress event. */
+  readonly onVerifying?: () => void | Promise<void>;
+};
+
+export type ValidationLayer = {
+  /** The rubric version of the judge (`rubric_version`), `null` without a judge. */
+  readonly rubricVersion: string | null;
+  validate(input: ValidateInput): Promise<ValidationOutcome>;
+};
+
+/** The question-log fields of an outcome (docs/05 §8.1). */
+export function questionLogFields(
+  outcome: Pick<
+    ValidationOutcome,
+    "judgeVerdict" | "judgeProbability" | "rewrites" | "precheckFlags"
+  >,
+): Pick<QuestionLogRow, "judge_verdict" | "judge_probability" | "rewrites" | "precheck_flags"> {
+  return {
+    judge_verdict: outcome.judgeVerdict,
+    judge_probability: outcome.judgeProbability,
+    rewrites: outcome.rewrites,
+    precheck_flags: outcome.precheckFlags.length === 0 ? null : outcome.precheckFlags.join(","),
+  };
+}
+
+function judgeLedgerCall(at: number, call: JudgeCall, pricePerMtok: number): ValidationCall {
+  return Object.freeze({
+    at,
+    kind: "judge",
+    model: call.model,
+    usage: Object.freeze({
+      inputTokens: estimateTokens(call.chars),
+      cacheReadTokens: 0,
+      cacheWriteTokens: 0,
+      outputTokens: 0,
+    }),
+    costUsd: estimateJudgeCost(call.chars, pricePerMtok),
+    costSource: "estimated",
+  });
+}
+
+function rewriteLedgerCall(at: number, call: ModelCallRecord): ValidationCall {
+  return Object.freeze({
+    at,
+    kind: "rewrite",
+    model: call.model,
+    usage: Object.freeze({
+      inputTokens: call.inputTokens,
+      cacheReadTokens: call.cacheReadTokens,
+      cacheWriteTokens: call.cacheWriteTokens,
+      outputTokens: call.outputTokens,
+    }),
+    costUsd: call.costUsd,
+    costSource: call.costSource,
+  });
+}
+
+export function createValidationLayer(deps: ValidationDeps): ValidationLayer {
+  const { config, model, judge } = deps;
+  const clock = deps.clock ?? Date.now;
+  const logger = deps.logger;
+
+  const validate: ValidationLayer["validate"] = async (input) => {
+    const policy = {
+      scope: input.view.scope,
+      version: input.view.version,
+      touchedProjects: input.touchedProjects,
+    };
+    if (!judgeApplies(policy)) {
+      return Object.freeze({
+        text: input.candidate,
+        validation: "not_required",
+        judgeVerdict: "not_applied",
+        judgeProbability: null,
+        rewrites: 0,
+        precheckFlags: Object.freeze([]),
+        calls: Object.freeze([]),
+        aborted: false,
+      });
+    }
+
+    const privateIds = privateIdsOfTurn(policy);
+    const signal = input.abortSignal;
+    const seenFlags = new Set<PrecheckFlag>();
+    const calls: ValidationCall[] = [];
+    let probability: number | null = null;
+    let rewrites = 0;
+    let judgeCalls = 0;
+
+    const finish = (
+      text: string,
+      validation: ValidationStatus,
+      judgeVerdict: TurnJudgeVerdict,
+      aborted = false,
+    ): ValidationOutcome => {
+      const precheckFlags = Object.freeze(PRECHECK_FLAGS.filter((flag) => seenFlags.has(flag)));
+      logger?.info(
+        {
+          event: "validation_finished",
+          validation,
+          judgeVerdict,
+          judgeProbability: probability,
+          judgeCalls,
+          rewrites,
+          precheckFlags,
+          aborted,
+        },
+        "answer validated",
+      );
+      return Object.freeze({
+        text,
+        validation,
+        judgeVerdict,
+        judgeProbability: probability,
+        rewrites,
+        precheckFlags,
+        calls: Object.freeze([...calls]),
+        aborted,
+      });
+    };
+    const refuse = (verdict: "refused" | "error_refused", aborted = false): ValidationOutcome =>
+      finish(refusalFor(input.visitorMessage), "refused", verdict, aborted);
+    const judgeFailed = (failure: JudgeFailureClass, status?: number): ValidationOutcome => {
+      logger?.warn(
+        { event: "judge_failed", errorClass: failure, ...(status === undefined ? {} : { status }) },
+        "the judge failed: the answer is replaced by the refusal",
+      );
+      return refuse("error_refused", failure === "aborted");
+    };
+
+    let candidate = input.candidate;
+    for (let attempt = 0; attempt <= config.judgeMaxRewrites; attempt += 1) {
+      if (isAborted(signal)) return judgeFailed("aborted");
+      await input.onVerifying?.();
+      const flags = precheck(candidate, input.view.version.manifest);
+      for (const flag of [...flags.hard, ...flags.soft]) seenFlags.add(flag);
+
+      let judgeRejected = false;
+      if (flags.hard.length === 0) {
+        if (judge === null) return judgeFailed("not_configured");
+        const at = clock();
+        judgeCalls += 1;
+        const result = await judge.judge(candidate, signal === undefined ? {} : { signal });
+        if (result.call.attempts > 0) {
+          calls.push(judgeLedgerCall(at, result.call, config.judgePriceInputPerMtok));
+        }
+        if (!result.ok) return judgeFailed(result.failure, result.status);
+        probability = result.probability;
+        if (result.probability < config.judgeThreshold) {
+          return attempt === 0
+            ? finish(candidate, "passed", "pass")
+            : finish(candidate, "rewritten", "rewritten_pass");
+        }
+        judgeRejected = true;
+      }
+      if (attempt === config.judgeMaxRewrites) return refuse("refused");
+
+      // Hard flags skip the judge; soft flags join the reason only after a judge rejection.
+      const reason = rewriteReason(judgeRejected ? flags.soft : flags.hard, judgeRejected);
+      rewrites += 1;
+      const at = clock();
+      const rewrite = await runRewrite(
+        { config, model },
+        {
+          request: input.request,
+          view: input.view,
+          conversationId: input.conversationId,
+          messages: rewriteMessages({
+            request: input.request,
+            responseMessages: input.responseMessages,
+            candidate,
+            instruction: rewriteInstruction(reason, privateIds),
+          }),
+          ...(signal === undefined ? {} : { abortSignal: signal }),
+        },
+      );
+      calls.push(rewriteLedgerCall(at, rewrite.call));
+      if (!rewrite.ok) {
+        if (isAborted(signal)) return judgeFailed("aborted");
+        logger?.warn(
+          { event: "validation_rewrite_failed", errorClass: rewrite.errorClass },
+          "a rewrite failed: the answer is replaced by the refusal",
+        );
+        return refuse("refused");
+      }
+      candidate = rewrite.text;
+    }
+    // Not reached: the last attempt returns above.
+    return refuse("refused");
+  };
+
+  return { rubricVersion: judge?.rubricVersion ?? null, validate };
+}

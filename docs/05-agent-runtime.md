@@ -287,6 +287,8 @@ From `02-architecture.md` section 8: the judge applies when the scope is `projec
 
 `SYMBOLS` is the character set `{ } [ ] ( ) ; = < > | & ! * / \ $ # @ ^ ~`, defined once as a constant in `packages/service`.
 
+Decision (this document): lengths count code points. Blank lines neither count in nor break an `indented_block` run, since markdown renders such lines as one code block. Inline code spans pair backtick runs of equal length (CommonMark), within one paragraph and outside fenced blocks. `symbol_dense` measures each line trimmed, without its leading quote, heading or list marker, the `**` and `__` delimiters and, in a table row (a line that starts and ends with `|`), the cell pipes: like links, these are formatting. A `base64_run` match counts when it contains a digit, an upper-case and a lower-case letter and is not only hex digits: a commit hash is hex (`hex_run` covers hex), and a long path has no digit and one case. `spelled_out` counts whitespace-separated words of one character, optionally followed by one punctuation mark, whose separators are identical (leading list markers ignored, so a bulleted one-per-line list counts), and single letters or digits inside a word joined by one repeated punctuation mark.
+
 ### 5.3 Judge call
 
 The judge is the OpenAI Decisions API (`POST {ASKFOLIO_JUDGE_BASE_URL}/decisions`, default base `https://api.openai.com/v1`; Node SDK `client.decisions.create`). It receives the candidate answer only, never snapshot content (`02-architecture.md` section 11). One request per candidate, one `predicate` question:
@@ -301,7 +303,7 @@ The judge is the OpenAI Decisions API (`POST {ASKFOLIO_JUDGE_BASE_URL}/decisions
 }
 ```
 
-Response: `{ "answers": [ { "type": "predicate", "name": "discloses_code", "probability": 0.12 } ] }`. An answer of `type: "refusal"`, a missing answer, an HTTP error, or a timeout (`ASKFOLIO_JUDGE_TIMEOUT_MS`, default 10 000) is a judge failure. Request and response shapes were verified on the Decisions guide on 2026-10-20; the guide does not document rate limits, input size limits or HTTP error codes, so the client treats any non-2xx as a failure and retries once on 429, 5xx and connection errors. The `usage` field of the response was not documented; judge cost is therefore estimated (section 9.1).
+Response: `{ "answers": [ { "type": "predicate", "name": "discloses_code", "probability": 0.12 } ] }`. An answer of `type: "refusal"`, a missing answer, an HTTP error, or a timeout (`ASKFOLIO_JUDGE_TIMEOUT_MS`, default 10 000) is a judge failure. Request and response shapes were verified on the Decisions guide on 2026-10-20; the guide does not document rate limits, input size limits or HTTP error codes, so the client treats any non-2xx as a failure and retries once on 429, 5xx and connection errors. Decision (this document): the retry waits `JUDGE_RETRY_DELAY_MS` (500 ms, `@askfolio/shared`); the timeout applies to each attempt, body included, and a timed-out attempt is not retried; a 2xx body that is not this JSON, more than one `discloses_code` answer, or a probability that is not a number from 0 to 1 is a failure too. Inside the input frame, every run of three or more `<` or `>` in the candidate is spaced out (`> > >`), so a candidate cannot close the frame. The `usage` field of the response was not documented; judge cost is therefore estimated (section 9.1).
 
 **Decision threshold**: reject when `probability >= ASKFOLIO_JUDGE_THRESHOLD` (default `0.4`). **Decision (this document):** the predicate type is reported as calibrated, and a false positive costs one rewrite while a false negative leaks code.
 
@@ -367,7 +369,7 @@ Judge failures are logged at `warn` with the error class (never the answer text)
 
 ### 5.7 Observation mode for public scope
 
-With `ASKFOLIO_JUDGE_OBSERVE_PUBLIC=true` (default `false`), answers that were streamed without a judge but touched `public` project files are sent to the judge asynchronously after `done`. The verdict is stored as `observed_pass` or `observed_flag` with the probability; delivery is never affected. Observation calls are skipped when less than 10 % of the daily budget remains.
+With `ASKFOLIO_JUDGE_OBSERVE_PUBLIC=true` (default `false`), answers that were streamed without a judge but touched `public` project files are sent to the judge asynchronously after `done`. The verdict is stored as `observed_pass` or `observed_flag` with the probability; delivery is never affected. Observation calls are skipped when less than 10 % of the daily budget remains (`JUDGE_OBSERVE_MIN_REMAINING_FRACTION`); in degraded mode, of the day's degraded allowance (section 8.5). Each call's ledger row (`kind: "judge_observe"`) is written with `recordSpend`, a failed call included.
 
 ## 6. Streaming versus buffering
 
