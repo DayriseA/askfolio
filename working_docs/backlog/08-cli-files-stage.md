@@ -1,5 +1,5 @@
 # 08 — CLI files stage: fetch and filter pipeline
-**Status:** todo
+**Status:** done
 **Depends on:** 07
 **Human required:** no
 **Size:** L
@@ -61,3 +61,25 @@ pnpm lint && pnpm typecheck && pnpm test && pnpm build
 - Case-collision detection compares `toLowerCase()` of full POSIX paths in archive order.
 - Split hint: if the session runs out, move stack detection (S30) into `06a`.
 ## Execution notes
+
+### What was done
+- `packages/cli/src/build/`: `fetch.ts` (`fetchProject`: git source → shallow fetch of the pinned commit into `.askfolio/cache/<id>.git`, skipped when present; local source → the repository at the pinned commit, `ref_not_found` if absent); `archive.ts` (stage 1: `git archive --format=tar` streamed into `tar-stream`, entry paths checked, exclusive `O_EXCL`/`O_NOFOLLOW` writes under the work directory, `git ls-tree` and `cat-file` helpers); `filter-rules.ts` (every docs/04 §4.2 list and threshold, `FILTER_RULES_VERSION = 1`, drop reasons, language table); `encoding.ts` (stages 10-11: BOM detection before the NUL test, streamed strict decoding, LF normalisation, line and size analysis); `generated.ts` (stage 12, gitattributes matcher of S07); `notebook.ts` (stage 14); `stack.ts` (`meta.stack`, S30); `files-key.ts` (`computeFilesKey`); `filter.ts` (`runFilesStage` orchestration, report, stage 16 `project_too_large`, `filterCountLines`/`printFilterCounts` for task 11's `--verbose`).
+- Stages 1-6 (and stage 9 when certain) are decided while the archive streams, so `.env`, `node_modules`, links and large binaries are never written; stages 7-15 read the written files; the work directory is checked to hold exactly the kept regular files before `filesHash` (shared `treeHash`).
+- Reuse: `git.ts` gained `spawnGit`, `fetchPinnedCommit`, `hasCommit` (the fetch of `resolveRemote` is shared); `workspace.ts` gained `workDir`, `reportsDir`; `@askfolio/shared/node` now exports its walker; `MAX_STACK_DEPENDENCIES` (40) is a shared constant used by `ProjectMetaSchema`. Globs use `globs.ts` (S65 options).
+- Dependencies: `tar-stream` 3.2.1 (S09), `smol-toml` 1.9.0 (TOML manifests and locks, S66), dev `@types/tar-stream` 3.1.4.
+- Tests: `test/build/filter.test.ts` (golden fixture with one target per stage, criteria 1-7, 9, 10, remote and local sources, fetch errors) and `test/build/filter-units.test.ts` (name rules, path escapes, encoding, gitattributes semantics, notebooks, stack parsers, seeded property test of `filesKey`, archive streaming). Fixture repositories are built through the git index under `os.tmpdir()`, so links, gitlinks, case collisions and NTFS-invalid names exist on every platform without being created on disk.
+
+### Decisions and feedback items
+- S06 default applied (UTF-16 BOM before the stage-10 test), recorded in docs/04 §4.2 stage 10. S07 default applied with one refinement: the `.gitattributes` blobs are read from the commit's tree (`ls-tree`, `cat-file`, git 2.30), so an `export-ignore`d one still counts; recorded in docs/04 §4.2 stage 12 and S66. S09 default (`tar-stream`), S30 default (versions for npm, Python, Rust, Go), S65 glob options, S02 answer (Windows checks below).
+- Added S66 with its defaults applied: reason names and report shape, stage 1 path rules (escape → exit 4; snapshot- or Windows-invalid names → `invalid-path` on every platform), `git archive` with `core.autocrlf=false`, `core.eol=lf`, `core.protectNTFS=false`, `GIT_LFS_SKIP_SMUDGE=1`, case rules, lone CR, directory case collisions, notebooks judged rewritten by stage 12, dependency groups and ecosystems, `project_too_large` output. The reasons, report and stage 1, 3, 6, 10, 11, 12, 14 decisions are written in docs/04 §4.
+- Rule 8: the stage runs for every tier and writes only under `work/<id>/`, `cache/`, `reports/`; nothing reaches the snapshot (task 11 moves `public`/`private` files only).
+
+### Deviations
+- The split hint names `06a`; nothing was split. The Verification command `pnpm --filter @askfolio/cli test -- build/filter` runs every CLI test file (the filter after `--` does not reach vitest); `vitest run test/build` runs the two filter files (44 tests).
+
+### Verification
+- Container: Verification command 8 files, 147 tests passed, 0 skipped. Baseline: lint (biome, dependency check), typecheck, test (shared 270, state 259, cli 147, service 1, widget 1), build: all pass.
+- S02 Windows-native (host, after `pnpm install --frozen-lockfile && pnpm build`, git 2.53 for Windows, global `core.autocrlf=true`): `pnpm --filter @askfolio/cli` tests 147/147 on win32 (two Windows-only defects found and fixed: git for Windows refused to archive trees with NTFS-invalid names, and `O_TRUNC` without `O_CREAT` is refused; now `core.protectNTFS=false` and unlink plus exclusive create). The files stage over this repository's commit `e364e2b`, from Git Bash and PowerShell, local source and `file://` remote: 236 kept, 2 dropped, `filesHash` `32b05387…` identical to the Linux container's; an unknown pinned commit gives `ref_not_found`. Temporary workspaces only; the owner workspace was not used.
+
+### Follow-ups
+- Task 09 scans `work/<id>/files/` (all tiers) and can read `report.kept`; task 11 calls `runFilesStage` when `filesKey` changed, prints `printFilterCounts` with `--verbose`, writes `filesKey`/`filesHash` to the lock, and moves only `public`/`private` files into the snapshot.
