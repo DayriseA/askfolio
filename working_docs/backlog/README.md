@@ -70,7 +70,7 @@ Task 02 provides every resource except the production ones: the R3 production pa
 | 16a | [Chunked replay of degraded mode](16a-chunked-degraded-replay.md) | 16 | no | S | done |
 | 17 | [Agent tools over the scope view](17-agent-tools-scope-view.md) | 14, 16a | no | M | done |
 | 18 | [Agent runtime: prompt, LLM client, tool loop](18-agent-runtime-loop.md) | 17 | no | M | done |
-| 19 | [Validation layer: pre-check, judge, rewrite loop](19-validation-layer.md) | 18 | no | M | todo |
+| 19 | [Validation layer: pre-check, judge, rewrite loop](19-validation-layer.md) | 18 | no | M | done |
 | 20 | [Chat endpoint and SSE protocol](20-chat-endpoint-sse.md) | 16, 19 | no | L | todo |
 | 21 | [Job-offer analysis and PDF worker](21-job-offer-analysis.md) | 20 | no | L | todo |
 | 22 | [Widget core: element, session, chat stream](22-widget-core-chat.md) | 20 | no | L | todo |

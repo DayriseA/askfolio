@@ -486,3 +486,30 @@ describe("abort, failures and retries", () => {
     expect(() => turn[Symbol.asyncIterator]()).toThrow(/once/);
   });
 });
+
+describe("response messages (task 19)", () => {
+  it("returns the assistant tool calls, the tool results and the final text, in order", async () => {
+    const { model } = scriptedModel([{ toolCalls: [READ_PROFILE] }, { text: "Done." }]);
+    const runtime = await runtimeOf(model);
+    const { result } = await drain(runtime.runTurn(turnInput(snapshot(), "profile")));
+    expect(result.responseMessages.map((message) => message.role)).toEqual([
+      "assistant",
+      "tool",
+      "assistant",
+    ]);
+    expect(result.responseMessages[0]?.content).toMatchObject([
+      { type: "tool-call", toolName: "read_file" },
+    ]);
+    expect(JSON.stringify(result.responseMessages[1]?.content)).toContain("profile/PROFILE.md");
+    expect(result.responseMessages[2]?.content).toMatchObject([{ type: "text", text: "Done." }]);
+    expect(Object.isFrozen(result.responseMessages)).toBe(true);
+  });
+
+  it("are empty when the turn failed", async () => {
+    const { model } = scriptedModel([{ text: "Partial answer", error: new Error("stream reset") }]);
+    const runtime = await runtimeOf(model);
+    const { result } = await drain(runtime.runTurn(turnInput(snapshot(), "profile")));
+    expect(result.finish).toBe("error");
+    expect(result.responseMessages).toEqual([]);
+  });
+});

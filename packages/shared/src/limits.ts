@@ -124,6 +124,23 @@ export const FETCH_RESUME_GAP_MS = 30_000;
  * already processing the request, which is never resent.
  */
 export const FETCH_RETRY_WINDOW_MS = 2000;
+/**
+ * Wait before the one retry of a judge call answered with HTTP 429 or 5xx, or failed by a
+ * connection error (docs/05 §5.3, S81 (c)).
+ */
+export const JUDGE_RETRY_DELAY_MS = 500;
+/**
+ * Observation-mode judge calls are skipped when less than this share of the day's budget remains
+ * (docs/05 §5.7, §9.3); in degraded mode, of the degraded allowance (S81 (k)).
+ */
+export const JUDGE_OBSERVE_MIN_REMAINING_FRACTION = 0.1;
+/**
+ * Paragraphs of one candidate judged on their own, besides the whole candidate (docs/05 §5.3,
+ * S81 (m)); a candidate with more fails without a judge call and is rewritten shorter or refused.
+ */
+export const JUDGE_MAX_PARAGRAPHS = 40;
+/** Judge calls of one candidate in flight at once (the whole and its paragraphs, S81 (m)). */
+export const JUDGE_PARAGRAPH_CONCURRENCY = 4;
 /** Interval of the `: keepalive` SSE comment (docs/03 §8.1). */
 export const SSE_KEEPALIVE_INTERVAL_MS = 15_000;
 /** A client treats a stream silent for this long, keepalives included, as dropped (docs/03 §11). */

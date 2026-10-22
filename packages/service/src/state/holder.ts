@@ -48,7 +48,7 @@ import type { BudgetMirror } from "./budget-mirror.js";
 import { type Clock, utcDay } from "./clock.js";
 import { CounterCache } from "./counter-cache.js";
 import { type StoreKind, type StoreSide, StoreSwitch, switchesToDegraded } from "./degraded.js";
-import { DegradedBudget } from "./degraded-budget.js";
+import { type BudgetHeadroom, DegradedBudget } from "./degraded-budget.js";
 import { type ProbeOutcome, type ProbeScheduler, Recovery } from "./recovery.js";
 
 export type { StoreKind } from "./degraded.js";
@@ -170,6 +170,15 @@ export class StateHolder {
   /** The degraded allowance of `day`, in USD (diagnostics and tests). */
   degradedAllowanceFor(day: string): number {
     return this.#budget.allowanceFor(day);
+  }
+
+  /**
+   * The budget of the current UTC day in the current mode and what remains of it (the remote
+   * mirror, or the degraded budget while degraded): observation mode skips its judge calls below
+   * 10 % (docs/05 §5.7, task 19).
+   */
+  budgetHeadroom(): BudgetHeadroom {
+    return this.#budget.headroomFor(utcDay(this.#clock()));
   }
 
   /** The counter cache (tests and diagnostics). */
