@@ -1,0 +1,728 @@
+// The widget controller (docs/08-widget.md §3, §5, §7): health-driven lifecycle, states, session,
+// turns and notices. One instance per connection of the element; `destroy` (disconnect, or a
+// `service-url` change) aborts every request and timer.
+//
+// Rule 1 (the portfolio never depends on the service): nothing here throws into the host page,
+// blocks it, or loops requests. Health is called once at connect and again only on the visitor's
+// `open()`; every other request answers a visitor action (Send, Retry), and the only automatic
+// resend is the single one of docs/08 §5 after a `401` or a `404 not_found`.
+import {
+  codePointLength,
+  type DoneEvent,
+  isScope,
+  type MessageEvent,
+  normaliseVisitorText,
+  type ProgressEvent,
+  type Scope,
+  WIDGET_HEALTH_MAX_AGE_MS,
+  WIDGET_RETRY_AFTER_FALLBACK_SECONDS,
+  WIDGET_WAKING_DELAY_MS,
+} from "@askfolio/shared";
+import { logWarning, type WidgetAttributes } from "./attributes.js";
+import {
+  type AssistantView,
+  Copy,
+  type Label,
+  LauncherView,
+  type Notice,
+  PanelView,
+} from "./chat-view.js";
+import { emit, type WidgetErrorCode } from "./events.js";
+import { checkHealth, type HealthResult } from "./health.js";
+import { Session } from "./session.js";
+import {
+  type AskfolioState,
+  type AskfolioView,
+  blocksInput,
+  isBusy,
+  type OpenOptions,
+} from "./state.js";
+import { type Failure, postJson, readStream } from "./stream.js";
+import { STYLES } from "./styles.js";
+
+/** Longest delay `setTimeout` accepts. */
+const MAX_TIMEOUT_MS = 2_147_483_647;
+
+type Conversation = { scope: Scope; id: string | undefined; generation: number };
+type TurnRequest = {
+  scope: Scope;
+  message: string;
+  conversationId: string | undefined;
+  generation: number;
+};
+
+function nextUtcMidnight(now: number): number {
+  const date = new Date(now);
+  return Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate() + 1);
+}
+
+function truncateCodePoints(text: string, max: number): string {
+  return codePointLength(text) <= max ? text : Array.from(text).slice(0, max).join("");
+}
+
+/** The `waiting` or `verifying` label of a `progress` event (docs/08 §7). */
+export function progressLabel(progress: ProgressEvent): Label {
+  switch (progress.stage) {
+    case "exploring":
+      return progress.tool === "read_file" && progress.path !== undefined
+        ? { key: "status.reading", params: { path: progress.path } }
+        : { key: "status.searching" };
+    case "writing":
+      return { key: "status.writing" };
+    case "verifying":
+      return { key: "status.checking" };
+  }
+}
+
+export class Controller {
+  readonly #element: HTMLElement;
+  readonly #shadow: ShadowRoot;
+  readonly #abort = new AbortController();
+  readonly #session: Session;
+  readonly #copy: Copy;
+  #attributes: WidgetAttributes;
+  readonly #serviceUrl: string;
+  #state: AskfolioState = "unavailable";
+  #health: HealthResult | null = null;
+  #healthCheck: Promise<void> | null = null;
+  #budgetResetAt: number | null = null;
+  #hidden = false;
+  #destroyed = false;
+  #root: HTMLElement | null = null;
+  #launcher: LauncherView | null = null;
+  #panel: PanelView | null = null;
+  #view: AskfolioView = "chat";
+  #conversation: Conversation;
+  #busy = false;
+  #lastMessage = "";
+  #label: Label | null = null;
+  #errorKey: "error.generic" | "error.network" = "error.generic";
+  #sessionFailed = false;
+  #conversationLimit = false;
+  #pendingOpen: OpenOptions | null = null;
+  #limitedTimer: ReturnType<typeof setTimeout> | undefined;
+  #waking = false;
+  #sessionWatched = false;
+  #turnWatched = false;
+
+  constructor(
+    element: HTMLElement,
+    shadow: ShadowRoot,
+    serviceUrl: string,
+    attributes: WidgetAttributes,
+  ) {
+    this.#element = element;
+    this.#shadow = shadow;
+    this.#serviceUrl = serviceUrl;
+    this.#attributes = attributes;
+    this.#copy = new Copy(attributes.lang);
+    this.#session = new Session(element, serviceUrl, this.#abort.signal);
+    this.#conversation = { scope: attributes.scope, id: undefined, generation: 0 };
+  }
+
+  get state(): AskfolioState {
+    return this.#state;
+  }
+
+  /** Connect: health with its timeout; nothing is visible until it resolves. */
+  start(): void {
+    let check: Promise<void> | null = null;
+    check = (async () => {
+      const result = await checkHealth(this.#serviceUrl, this.#abort.signal);
+      if (this.#healthCheck === check) this.#healthCheck = null;
+      if (result === null || this.#destroyed) return;
+      if (this.#attributes.hideWhenUnavailable && result.state !== "idle") {
+        // Hidden at load time: nothing is rendered until the page reloads (S42).
+        this.#health = result;
+        this.#hidden = true;
+        this.#pendingOpen = null;
+        return;
+      }
+      this.#mount();
+      this.#applyHealth(result);
+      this.#render();
+    })();
+    this.#healthCheck = check;
+    void check.catch(() => undefined);
+  }
+
+  /** Disconnect: aborts every request, removes the Turnstile widget, drops the token. */
+  destroy(): void {
+    if (this.#destroyed) return;
+    this.#destroyed = true;
+    this.#abort.abort();
+    clearTimeout(this.#limitedTimer);
+    this.#session.destroy();
+    this.#panel?.dispose();
+    this.#shadow.replaceChildren();
+  }
+
+  open(options: OpenOptions): void {
+    if (this.#destroyed || this.#hidden) return;
+    this.#pendingOpen = options;
+    void this.#openWhenReady().catch(() => undefined);
+  }
+
+  close(): void {
+    const panel = this.#panel;
+    if (panel === null || !panel.visible) return;
+    panel.hide();
+    this.#render();
+    emit(this.#element, "askfolio:close", {});
+  }
+
+  updateAttributes(attributes: WidgetAttributes): void {
+    const previous = this.#attributes;
+    this.#attributes = attributes;
+    if (attributes.lang !== previous.lang) {
+      if (this.#panel !== null) this.#panel.setLang(attributes.lang);
+      else this.#copy.setLang(attributes.lang);
+    }
+    if (this.#root !== null && attributes.noLauncher !== previous.noLauncher) {
+      if (attributes.noLauncher) {
+        this.#launcher?.button.remove();
+        this.#launcher = null;
+      } else this.#createLauncher();
+    }
+    this.#panel?.setLinks(attributes.privacyUrl);
+    this.#render();
+  }
+
+  // Health and states.
+
+  #needsRecheck(now: number): boolean {
+    const health = this.#health;
+    if (health === null) return true;
+    if (health.state === "idle") return now - health.at > WIDGET_HEALTH_MAX_AGE_MS;
+    if (health.state === "budget-exhausted") {
+      return now >= (this.#budgetResetAt ?? nextUtcMidnight(health.at));
+    }
+    return true;
+  }
+
+  async #openWhenReady(): Promise<void> {
+    if (this.#healthCheck !== null) await this.#healthCheck;
+    else if (this.#needsRecheck(Date.now())) await this.#recheck();
+    if (this.#destroyed || this.#hidden || this.#root === null) return;
+    const options = this.#pendingOpen;
+    this.#pendingOpen = null;
+    if (options !== null) this.#show(options);
+  }
+
+  #recheck(): Promise<void> {
+    let check: Promise<void> | null = null;
+    check = (async () => {
+      const result = await checkHealth(this.#serviceUrl, this.#abort.signal);
+      if (this.#healthCheck === check) this.#healthCheck = null;
+      if (result !== null && !this.#destroyed) this.#applyHealth(result);
+    })();
+    this.#healthCheck = check;
+    return check;
+  }
+
+  #applyHealth(result: HealthResult): void {
+    this.#health = result;
+    this.#budgetResetAt = result.state === "budget-exhausted" ? nextUtcMidnight(result.at) : null;
+    // A turn in flight, a quota wait or a shown error keep their state; health may only end a
+    // `unavailable` or `budget-exhausted` state, or start one.
+    if (this.#busy || this.#state === "limited") return;
+    if (this.#state === "error" && result.state === "idle") return;
+    this.#setState(result.state);
+  }
+
+  #setState(next: AskfolioState): void {
+    const previous = this.#state;
+    if (next !== previous) {
+      this.#state = next;
+      emit(this.#element, "askfolio:statechange", { state: next, previous });
+    }
+    this.#render();
+  }
+
+  // DOM.
+
+  #mount(): void {
+    if (this.#root !== null) return;
+    const doc = this.#element.ownerDocument;
+    const style = doc.createElement("style");
+    style.textContent = STYLES;
+    const root = doc.createElement("div");
+    root.className = "root";
+    this.#shadow.replaceChildren(style, root);
+    this.#root = root;
+    if (!this.#attributes.noLauncher) this.#createLauncher();
+  }
+
+  #createLauncher(): void {
+    if (this.#root === null || this.#launcher !== null) return;
+    this.#launcher = new LauncherView(this.#element.ownerDocument, this.#root, this.#copy, () => {
+      if (this.#panel?.visible === true) this.close();
+      else this.open({});
+    });
+    // The panel, when it exists, stays after the launcher in the DOM order.
+    if (this.#panel !== null) this.#root.append(this.#panel.node);
+  }
+
+  #ensurePanel(): PanelView {
+    if (this.#panel !== null) return this.#panel;
+    const root = this.#root as HTMLElement;
+    const panel = new PanelView(this.#element.ownerDocument, root, this.#copy, {
+      send: () => this.#send(),
+      input: () => this.#render(),
+      close: () => this.close(),
+      newConversation: () => this.#newConversation(),
+      sessionRetry: () => void this.#createSession().catch(() => undefined),
+      suggestion: (text) => {
+        panel.setDraft(text);
+        panel.focus();
+        this.#render();
+      },
+      back: () => {
+        this.#view = "chat";
+        panel.setView("chat");
+        panel.focus();
+      },
+    });
+    panel.setScope(this.#conversation.scope);
+    panel.setLinks(this.#attributes.privacyUrl);
+    this.#panel = panel;
+    return panel;
+  }
+
+  #notice(): Notice | null {
+    const contactUrl = this.#attributes.contactUrl;
+    switch (this.#state) {
+      case "unavailable":
+        return { label: { key: "unavailable.text" }, error: false, contactUrl, action: null };
+      case "budget-exhausted":
+        return { label: { key: "budget.text" }, error: false, contactUrl, action: null };
+      case "limited":
+        return { label: { key: "limited.text" }, error: false, contactUrl, action: null };
+      case "error":
+        return {
+          label: { key: this.#errorKey },
+          error: true,
+          contactUrl: null,
+          action: { label: { key: "error.retry" }, run: () => this.#retry() },
+        };
+      case "idle":
+        return this.#conversationLimit
+          ? {
+              label: { key: "limited.conversation" },
+              error: false,
+              contactUrl: null,
+              action: {
+                label: { key: "panel.newConversation" },
+                run: () => this.#newConversation(),
+              },
+            }
+          : null;
+      default:
+        return null;
+    }
+  }
+
+  #render(): void {
+    const panel = this.#panel;
+    this.#launcher?.update(
+      this.#state === "unavailable" || this.#state === "budget-exhausted",
+      panel?.visible === true,
+    );
+    if (panel === null) return;
+    const busy = isBusy(this.#state);
+    panel.setNotice(this.#notice());
+    panel.setSessionFailed(this.#sessionFailed);
+    const waitingLabel: Label | null = this.#waking ? { key: "status.waking" } : this.#label;
+    const sessionWaking = this.#session.pending && this.#waking;
+    panel.setIndicator(
+      this.#state === "waiting" || this.#state === "verifying" || sessionWaking,
+      this.#state === "verifying" && !this.#waking ? { key: "status.checking" } : waitingLabel,
+    );
+    const count = codePointLength(normaliseVisitorText(panel.inputValue));
+    const max = this.#session.limits.maxMessageChars;
+    const inputDisabled = blocksInput(this.#state);
+    panel.setComposer({
+      inputDisabled,
+      sendDisabled:
+        busy || this.#busy || this.#session.pending || inputDisabled || count === 0 || count > max,
+      pending: this.#session.pending,
+      count,
+      max,
+    });
+  }
+
+  // Opening.
+
+  #show(options: OpenOptions): void {
+    const panel = this.#ensurePanel();
+    let scope = this.#attributes.scope;
+    if (options.scope !== undefined) {
+      if (isScope(options.scope)) scope = options.scope;
+      else logWarning("invalid scope passed to open(), using the default scope");
+    }
+    if (scope !== this.#conversation.scope) this.#changeScope(scope);
+    const hasDraft = typeof options.draft === "string" && options.draft !== "";
+    if (typeof options.draft === "string") {
+      panel.setDraft(truncateCodePoints(options.draft, this.#session.limits.maxMessageChars));
+    }
+    this.#view = options.view === "job-offer" ? "job-offer" : "chat";
+    panel.setView(this.#view);
+    const wasVisible = panel.visible;
+    panel.show();
+    this.#render();
+    panel.focus();
+    if (!wasVisible) {
+      emit(this.#element, "askfolio:open", { scope, view: this.#view, hasDraft });
+    }
+    // First open: the Turnstile challenge and the session, while the visitor types.
+    if (this.#state === "idle" && !this.#session.ready && !this.#sessionFailed) {
+      void this.#createSession().catch(() => undefined);
+    }
+  }
+
+  #changeScope(scope: Scope): void {
+    const panel = this.#ensurePanel();
+    const hadMessages = !panel.empty;
+    this.#conversation = {
+      scope,
+      id: undefined,
+      generation: this.#conversation.generation + 1,
+    };
+    this.#conversationLimit = false;
+    panel.setScope(scope);
+    if (hadMessages) {
+      panel.appendDivider({
+        key: "conversation.scopeChanged",
+        params: { scope: this.#scopeName(scope) },
+      });
+    }
+  }
+
+  #scopeName(scope: Scope): string {
+    if (scope === "profile") return this.#copy.get("scope.profile");
+    if (scope === "all") return this.#copy.get("scope.all");
+    return this.#copy.get("scope.project", { id: scope.slice("project:".length) });
+  }
+
+  #newConversation(): void {
+    if (this.#busy) return;
+    this.#conversation = {
+      scope: this.#conversation.scope,
+      id: undefined,
+      generation: this.#conversation.generation + 1,
+    };
+    this.#conversationLimit = false;
+    this.#panel?.clear();
+    if (this.#state === "error") this.#setState("idle");
+    else this.#render();
+    this.#panel?.focus();
+  }
+
+  #retry(): void {
+    const panel = this.#panel;
+    if (panel === null) return;
+    panel.setDraft(this.#lastMessage);
+    this.#setState("idle");
+    panel.focus();
+  }
+
+  // Session.
+
+  /** Waking label for the first request of each kind (docs/08 §7, S84 (e)). */
+  #watchWaking(kind: "session" | "turn", request: Promise<unknown>): void {
+    if (kind === "session" ? this.#sessionWatched : this.#turnWatched) return;
+    if (kind === "session") this.#sessionWatched = true;
+    else this.#turnWatched = true;
+    const timer = setTimeout(() => {
+      this.#waking = true;
+      this.#render();
+    }, WIDGET_WAKING_DELAY_MS);
+    void request.finally(() => {
+      clearTimeout(timer);
+      if (this.#waking) {
+        this.#waking = false;
+        if (!this.#destroyed) this.#render();
+      }
+    });
+  }
+
+  /** Creates a session; on failure shows it and resolves to `false`. */
+  async #createSession(): Promise<boolean> {
+    const siteKey = this.#health?.siteKey ?? null;
+    if (siteKey === null || this.#destroyed) return false;
+    this.#sessionFailed = false;
+    const creating = this.#session.create(siteKey, (request) =>
+      this.#watchWaking("session", request),
+    );
+    this.#render();
+    const outcome = await creating;
+    if (outcome === "aborted" || this.#destroyed) return false;
+    if (outcome.ok) {
+      this.#render();
+      return true;
+    }
+    const failure = outcome.failure;
+    if (
+      failure.kind === "turnstile" ||
+      (failure.kind === "http" && failure.code === "turnstile_failed")
+    ) {
+      this.#sessionFailed = true;
+      this.#error("turnstile_failed", failure.kind === "http" ? failure.status : undefined);
+      this.#render();
+      return false;
+    }
+    this.#applyFailure(failure);
+    return false;
+  }
+
+  // Turns.
+
+  #send(): void {
+    const panel = this.#panel;
+    if (panel === null || this.#busy || isBusy(this.#state) || blocksInput(this.#state)) return;
+    const message = normaliseVisitorText(panel.inputValue);
+    const length = codePointLength(message);
+    if (length === 0 || length > this.#session.limits.maxMessageChars) return;
+    panel.clearInput();
+    this.#conversationLimit = false;
+    this.#lastMessage = message;
+    panel.appendVisitor(message);
+    const request: TurnRequest = {
+      scope: this.#conversation.scope,
+      message,
+      conversationId: this.#conversation.id,
+      generation: this.#conversation.generation,
+    };
+    emit(this.#element, "askfolio:message", {
+      role: "visitor",
+      kind: "chat",
+      scope: request.scope,
+      length,
+      ...(request.conversationId === undefined ? {} : { conversationId: request.conversationId }),
+    });
+    this.#busy = true;
+    this.#label = null;
+    this.#setState("waiting");
+    void this.#runTurn(request, false).catch(() => this.#endTurn("error.generic"));
+  }
+
+  async #runTurn(request: TurnRequest, retried: boolean): Promise<void> {
+    if (!this.#session.ready && !(await this.#createSession())) {
+      // The session failure is shown; the message goes back to the input.
+      if (this.#destroyed) return;
+      this.#busy = false;
+      this.#panel?.setDraft(request.message);
+      if (isBusy(this.#state)) this.#setState("idle");
+      else this.#render();
+      return;
+    }
+    const body = {
+      scope: request.scope,
+      message: request.message,
+      ...(request.conversationId === undefined ? {} : { conversationId: request.conversationId }),
+    };
+    const pending = postJson(
+      `${this.#serviceUrl}/v1/chat`,
+      body,
+      this.#session.bearer(),
+      200,
+      this.#abort.signal,
+    );
+    this.#watchWaking("turn", pending);
+    const result = await pending;
+    if (result === "aborted" || this.#destroyed) return;
+    if (!result.ok) {
+      this.#turnFailure(request, retried, result.failure);
+      return;
+    }
+    await this.#readTurn(result.value, request);
+  }
+
+  #turnFailure(request: TurnRequest, retried: boolean, failure: Failure): void {
+    if (failure.kind === "http" && !retried) {
+      const expired =
+        failure.code === "unauthorized" ||
+        (failure.code === "not_found" && request.conversationId !== undefined);
+      if (expired) {
+        // docs/08 §5: one resend, without the conversation (it belongs to the old session or is
+        // gone); a 401 also needs a new session.
+        if (failure.code === "unauthorized") this.#session.discard();
+        if (request.conversationId !== undefined) this.#expireConversation(request);
+        void this.#runTurn({ ...request, conversationId: undefined }, true).catch(() =>
+          this.#endTurn("error.generic"),
+        );
+        return;
+      }
+    }
+    this.#busy = false;
+    this.#applyFailure(failure);
+    if (this.#state !== "error") this.#panel?.setDraft(request.message);
+    this.#render();
+  }
+
+  #expireConversation(request: TurnRequest): void {
+    if (request.generation !== this.#conversation.generation) return;
+    this.#conversation = { ...this.#conversation, id: undefined };
+    this.#panel?.appendDivider({ key: "conversation.expired" });
+  }
+
+  async #readTurn(response: Response, request: TurnRequest): Promise<void> {
+    const panel = this.#ensurePanel();
+    let assistant: AssistantView | null = null;
+    const bubble = (): AssistantView => {
+      assistant ??= panel.appendAssistant();
+      return assistant;
+    };
+    let text = "";
+    let message: MessageEvent | null = null;
+    let done: DoneEvent | null = null;
+    let errorCode: WidgetErrorCode | null = null;
+    const end = await readStream(
+      response,
+      (event) => {
+        switch (event.event) {
+          case "progress": {
+            const label = progressLabel(event.data);
+            if (this.#state === "streaming") {
+              bubble().setLine(label);
+            } else {
+              this.#label = label;
+              this.#setState(event.data.stage === "verifying" ? "verifying" : "waiting");
+            }
+            break;
+          }
+          case "delta":
+            text += event.data.text;
+            bubble().setLine(null);
+            bubble().stream(text);
+            this.#setState("streaming");
+            break;
+          case "message":
+            message = event.data;
+            bubble().setLine(null);
+            bubble().finish(event.data.text, event.data.validation === "not_required");
+            break;
+          case "sources":
+            bubble().setSources(event.data.files);
+            break;
+          case "error":
+            errorCode = event.data.code;
+            break;
+          case "done":
+            done = event.data;
+            break;
+          case "result":
+            // Job-offer reports are rendered by the job-offer view (task 23), never in the chat.
+            break;
+        }
+      },
+      this.#abort.signal,
+    );
+    if (end === "aborted" || this.#destroyed) return;
+    this.#busy = false;
+    this.#label = null;
+    const final = message as MessageEvent | null;
+    const last = done as DoneEvent | null;
+    if (end === "dropped") {
+      bubble().interrupted();
+      this.#errorKey = "error.network";
+      this.#error("stream_dropped");
+      this.#setState("error");
+      return;
+    }
+    if (errorCode !== null || final === null || last === null) {
+      if (final === null && (assistant as AssistantView | null)?.hasText === true) {
+        bubble().interrupted();
+      }
+      this.#endTurn("error.generic", errorCode ?? "internal_error");
+      return;
+    }
+    if (last.conversationId !== undefined && request.generation === this.#conversation.generation) {
+      this.#conversation = { ...this.#conversation, id: last.conversationId };
+    }
+    emit(this.#element, "askfolio:message", {
+      role: "assistant",
+      kind: "chat",
+      scope: request.scope,
+      length: codePointLength(final.text),
+      ...(last.conversationId === undefined ? {} : { conversationId: last.conversationId }),
+      turnId: last.turnId,
+      validation: final.validation,
+    });
+    this.#setState("idle");
+  }
+
+  /** Ends a turn in state `error` with `key`, reporting `code`. */
+  #endTurn(key: "error.generic" | "error.network", code: WidgetErrorCode = "internal_error"): void {
+    if (this.#destroyed) return;
+    this.#busy = false;
+    this.#label = null;
+    this.#errorKey = key;
+    this.#error(code);
+    this.#setState("error");
+  }
+
+  // Failures (docs/08 §7).
+
+  #error(code: WidgetErrorCode, httpStatus?: number): void {
+    emit(
+      this.#element,
+      "askfolio:error",
+      httpStatus === undefined ? { code } : { code, httpStatus },
+    );
+  }
+
+  #applyFailure(failure: Failure): void {
+    if (failure.kind === "network") {
+      this.#errorKey = "error.network";
+      this.#error("network_error");
+      this.#setState("error");
+      return;
+    }
+    this.#error(failure.code, failure.status);
+    switch (failure.code) {
+      case "rate_limited":
+        this.#enterLimited(failure.retryAfter);
+        return;
+      case "budget_exhausted": {
+        const now = Date.now();
+        this.#health = {
+          state: "budget-exhausted",
+          siteKey: this.#health?.siteKey ?? null,
+          at: now,
+        };
+        this.#budgetResetAt =
+          failure.retryAfter === null ? nextUtcMidnight(now) : now + failure.retryAfter * 1000;
+        this.#setState("budget-exhausted");
+        return;
+      }
+      case "service_unavailable":
+        this.#health = {
+          state: "unavailable",
+          siteKey: this.#health?.siteKey ?? null,
+          at: Date.now(),
+        };
+        this.#setState("unavailable");
+        return;
+      case "conversation_limit":
+        this.#conversationLimit = true;
+        this.#setState("idle");
+        return;
+      default:
+        this.#errorKey = "error.generic";
+        this.#setState("error");
+    }
+  }
+
+  #enterLimited(retryAfter: number | null): void {
+    clearTimeout(this.#limitedTimer);
+    const seconds = retryAfter ?? WIDGET_RETRY_AFTER_FALLBACK_SECONDS;
+    this.#limitedTimer = setTimeout(
+      () => {
+        if (!this.#destroyed && this.#state === "limited") this.#setState("idle");
+      },
+      Math.min(seconds * 1000, MAX_TIMEOUT_MS),
+    );
+    this.#setState("limited");
+  }
+}

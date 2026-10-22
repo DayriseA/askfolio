@@ -1,43 +1,15 @@
-// Scope grammar (docs/02-architecture.md §6):
-//   scope      = "profile" | "all" | "project:" project-id
-//   project-id = /^[a-z0-9][a-z0-9-]{0,63}$/
+// Scope schemas (docs/02-architecture.md §6). The grammar itself, without zod, is in
+// `scope-grammar.ts`, re-exported here.
 import { z } from "zod";
+import { isScope, PROJECT_ID_PATTERN, type Scope } from "./scope-grammar.js";
 
-export const PROJECT_ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/;
-
-const SCOPE_PATTERN = new RegExp(
-  `^(?:profile|all|project:${PROJECT_ID_PATTERN.source.slice(1, -1)})$`,
-);
-
-export type Scope = "profile" | "all" | `project:${string}`;
-
-export type ParsedScope = { kind: "profile" } | { kind: "all" } | { kind: "project"; id: string };
+export type { ParsedScope, Scope } from "./scope-grammar.js";
+export { formatScope, isScope, PROJECT_ID_PATTERN, parseScope } from "./scope-grammar.js";
 
 export const ProjectIdSchema = z.string().regex(PROJECT_ID_PATTERN, {
   message: "must match ^[a-z0-9][a-z0-9-]{0,63}$",
 });
 
-export const ScopeSchema = z.custom<Scope>(
-  (value) => typeof value === "string" && SCOPE_PATTERN.test(value),
-  { message: 'must be "profile", "all" or "project:<id>"' },
-);
-
-/** Parses a scope string; returns `null` when it does not match the grammar. */
-export function parseScope(value: string): ParsedScope | null {
-  if (!SCOPE_PATTERN.test(value)) return null;
-  if (value === "profile") return { kind: "profile" };
-  if (value === "all") return { kind: "all" };
-  return { kind: "project", id: value.slice("project:".length) };
-}
-
-/** Inverse of `parseScope`. */
-export function formatScope(scope: ParsedScope): Scope {
-  switch (scope.kind) {
-    case "profile":
-      return "profile";
-    case "all":
-      return "all";
-    case "project":
-      return `project:${scope.id}`;
-  }
-}
+export const ScopeSchema = z.custom<Scope>((value) => isScope(value), {
+  message: 'must be "profile", "all" or "project:<id>"',
+});

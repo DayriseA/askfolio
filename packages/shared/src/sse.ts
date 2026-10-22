@@ -1,22 +1,22 @@
-// Server-Sent Events protocol (docs/03-api-contract.md §8): event names, payload schemas, the
-// encoder used by the service and the incremental parser used by the widget and `askfolio eval`.
+// Server-Sent Events protocol (docs/03-api-contract.md §8): payload schemas and the encoder used by
+// the service. Event names, framing comments and the incremental parser are in `sse-parser.ts`
+// (no zod), re-exported here.
 import { z } from "zod";
 import { ConversationIdSchema, TurnIdSchema } from "./api.js";
 import { ErrorDetailSchema } from "./errors.js";
 import { JobOfferReportSchema } from "./job-offer.js";
 import { SOURCES_MAX_FILES } from "./limits.js";
 import { PROJECT_ID_PATTERN } from "./scope.js";
+import { type RawSseEvent, SSE_EVENT_NAMES } from "./sse-parser.js";
 import { TierSchema } from "./tier.js";
 
-export const SSE_EVENT_NAMES = [
-  "progress",
-  "delta",
-  "message",
-  "sources",
-  "result",
-  "error",
-  "done",
-] as const;
+export type { RawSseEvent } from "./sse-parser.js";
+export {
+  SSE_EVENT_NAMES,
+  SSE_KEEPALIVE_COMMENT,
+  SSE_OPEN_COMMENT,
+  SseParser,
+} from "./sse-parser.js";
 
 export const SseEventNameSchema = z.enum(SSE_EVENT_NAMES);
 export type SseEventName = z.infer<typeof SseEventNameSchema>;
@@ -101,122 +101,16 @@ export type SsePayloads = { [N in SseEventName]: z.infer<(typeof SSE_EVENT_SCHEM
 /** A decoded, validated event. */
 export type SseEvent = { [N in SseEventName]: { event: N; data: SsePayloads[N] } }[SseEventName];
 
-// §8.1 Framing
+/** Frames one event: `event: <name>
+data: <one-line JSON>
 
-/** First bytes of every stream. */
-export const SSE_OPEN_COMMENT = ": open\n\n";
-/** Written every `SSE_KEEPALIVE_INTERVAL_MS`. */
-export const SSE_KEEPALIVE_COMMENT = ": keepalive\n\n";
-
-/** Frames one event: `event: <name>\ndata: <one-line JSON>\n\n`. No `id:` and no `retry:`. */
+`. No `id:` and no `retry:`. */
 export function encodeSseEvent<N extends SseEventName>(name: N, payload: SsePayloads[N]): string {
   // JSON.stringify escapes CR and LF inside strings, so the data always fits on one line.
-  return `event: ${name}\ndata: ${JSON.stringify(payload)}\n\n`;
-}
+  return `event: ${name}
+data: ${JSON.stringify(payload)}
 
-/** An event as framed on the wire, before its data is decoded. */
-export type RawSseEvent = { event: string; data: string };
-
-type StreamingTextDecoder = { decode(input?: Uint8Array, options?: { stream?: boolean }): string };
-type TextDecoderConstructor = new (label?: string) => StreamingTextDecoder;
-
-/**
- * Incremental parser of the `text/event-stream` format (WHATWG HTML, "Parsing an event
- * stream"): accepts chunks split anywhere, including inside a UTF-8 sequence when given bytes,
- * LF, CRLF and CR line endings, and ignores comment lines (`: open`, `: keepalive`) and the
- * `id` and `retry` fields. An event without a `data` field is not dispatched.
- */
-export class SseParser {
-  #buffer = "";
-  #pendingCr = false;
-  #started = false;
-  #eventName = "";
-  #data: string[] = [];
-  #decoder: StreamingTextDecoder | undefined;
-
-  /** Feeds one chunk and returns the events it completed, in order. */
-  push(chunk: string | Uint8Array): RawSseEvent[] {
-    const text = typeof chunk === "string" ? chunk : this.#decode(chunk, true);
-    return this.#consume(text);
-  }
-
-  /**
-   * Ends the stream: flushes the decoder; an event without its blank line is discarded. The
-   * parser is then ready for a new stream.
-   */
-  end(): RawSseEvent[] {
-    const events = this.#decoder === undefined ? [] : this.#consume(this.#decode(undefined, false));
-    this.#buffer = "";
-    this.#pendingCr = false;
-    this.#eventName = "";
-    this.#data = [];
-    // The parser can read a new stream after end(), with its own BOM and decoder state.
-    this.#started = false;
-    this.#decoder = undefined;
-    return events;
-  }
-
-  #decode(bytes: Uint8Array | undefined, stream: boolean): string {
-    if (this.#decoder === undefined) {
-      const Decoder = (globalThis as unknown as { TextDecoder: TextDecoderConstructor })
-        .TextDecoder;
-      this.#decoder = new Decoder("utf-8");
-    }
-    return this.#decoder.decode(bytes, { stream });
-  }
-
-  #consume(input: string): RawSseEvent[] {
-    let text = input;
-    if (!this.#started && text.length > 0) {
-      this.#started = true;
-      if (text.charCodeAt(0) === 0xfeff) text = text.slice(1);
-    }
-    if (text.length === 0) return [];
-    if (this.#pendingCr && text.startsWith("\n")) text = text.slice(1);
-    this.#pendingCr = false;
-
-    const events: RawSseEvent[] = [];
-    let buffer = this.#buffer + text;
-    for (;;) {
-      const index = buffer.search(/[\r\n]/);
-      if (index === -1) break;
-      const line = buffer.slice(0, index);
-      if (buffer[index] === "\r") {
-        if (index + 1 === buffer.length) {
-          // A CR at the end of the chunk may be the first half of a CRLF.
-          this.#pendingCr = true;
-          buffer = "";
-        } else {
-          buffer = buffer.slice(index + (buffer[index + 1] === "\n" ? 2 : 1));
-        }
-      } else {
-        buffer = buffer.slice(index + 1);
-      }
-      const event = this.#line(line);
-      if (event !== undefined) events.push(event);
-    }
-    this.#buffer = buffer;
-    return events;
-  }
-
-  #line(line: string): RawSseEvent | undefined {
-    if (line === "") {
-      const data = this.#data;
-      const name = this.#eventName;
-      this.#data = [];
-      this.#eventName = "";
-      if (data.length === 0) return undefined;
-      return { event: name === "" ? "message" : name, data: data.join("\n") };
-    }
-    if (line.startsWith(":")) return undefined;
-    const colon = line.indexOf(":");
-    const field = colon === -1 ? line : line.slice(0, colon);
-    let value = colon === -1 ? "" : line.slice(colon + 1);
-    if (value.startsWith(" ")) value = value.slice(1);
-    if (field === "event") this.#eventName = value;
-    else if (field === "data") this.#data.push(value);
-    return undefined;
-  }
+`;
 }
 
 export type DecodedSseEvent =

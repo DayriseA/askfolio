@@ -153,6 +153,19 @@ export const SSE_ABORT_FLUSH_MS = 1000;
 /** A client treats a stream silent for this long, keepalives included, as dropped (docs/03 §11). */
 export const CLIENT_STREAM_STALL_MS = 45_000;
 
+// Widget timings (docs/08-widget.md): fixed, without a variable (the widget reads no environment).
+
+/** The widget abandons a `GET /v1/health` request after this long (docs/03 §11, docs/08 §5). */
+export const CLIENT_HEALTH_TIMEOUT_MS = 5000;
+/** `open()` calls health again when the last result is older than this (docs/08 §5). */
+export const WIDGET_HEALTH_MAX_AGE_MS = 300_000;
+/** A request without a response after this long shows the `status.waking` label (docs/08 §7). */
+export const WIDGET_WAKING_DELAY_MS = 1000;
+/** Sources listed under an answer before the `sources.more` control (docs/08 §10). */
+export const WIDGET_SOURCES_VISIBLE = 5;
+/** `limited` lasts this long when a `429` carries no usable `Retry-After` (S84 (c)). */
+export const WIDGET_RETRY_AFTER_FALLBACK_SECONDS = 60;
+
 const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
 

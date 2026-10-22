@@ -147,6 +147,7 @@ Every visible string. `{x}` are placeholders. The welcome and suggestion keys ex
 | `status.uploading` | Sending the document… | Envoi du document… |
 | `sources.title` | Sources | Sources |
 | `sources.more` | +{n} more | +{n} autres |
+| `code.copy` | Copy | Copier |
 | `message.interrupted` | The answer was interrupted. | La réponse a été interrompue. |
 | `conversation.expired` | Your previous conversation expired. A new one has started. | Votre conversation précédente a expiré. Une nouvelle a commencé. |
 | `conversation.scopeChanged` | New conversation. Topic: {scope} | Nouvelle conversation. Sujet : {scope} |
@@ -223,16 +224,16 @@ Suggested libraries (not binding): `marked` (with HTML tokens escaped) or `micro
 
 ## 13. Theming
 
-CSS custom properties, set on the element or any ancestor, inherited through the shadow boundary. Defaults follow `prefers-color-scheme`.
+CSS custom properties, set on the element or any ancestor, inherited through the shadow boundary. Defaults follow `prefers-color-scheme`. The AI disclosure is drawn like the assistant bubbles (main text on the surface colour, at least 12 px), so no theme hides it without hiding the answers too (rule 13).
 
 | Property | Default (light) | Purpose |
 |---|---|---|
 | `--askfolio-font-family` | `system-ui, sans-serif` | All text |
 | `--askfolio-font-size` | `15px` | Base size |
 | `--askfolio-color-bg` | `#ffffff` | Panel background |
-| `--askfolio-color-surface` | `#f4f4f5` | Assistant bubbles, report rows |
-| `--askfolio-color-text` | `#18181b` | Main text |
-| `--askfolio-color-muted` | `#52525b` | Disclosure, progress, sources |
+| `--askfolio-color-surface` | `#f4f4f5` | Assistant bubbles, AI disclosure, report rows |
+| `--askfolio-color-text` | `#18181b` | Main text, AI disclosure |
+| `--askfolio-color-muted` | `#52525b` | Progress, sources |
 | `--askfolio-color-border` | `#e4e4e7` | Borders, dividers |
 | `--askfolio-color-accent` | `#2563eb` | Launcher, Send, links, visitor bubbles |
 | `--askfolio-color-accent-contrast` | `#ffffff` | Text on accent |
