@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterAll } from "vitest";
 import type { CliContext } from "../src/environment.js";
-import { run } from "../src/main.js";
+import { type RunServices, run } from "../src/main.js";
 
 const roots: string[] = [];
 
@@ -90,10 +90,10 @@ export function fileUrl(path: string): string {
 
 export type CliRun = { code: number; stdout: string; stderr: string };
 
-/** Runs the CLI in-process. */
+/** Runs the CLI in-process, with the injected `services` if any. */
 export async function cli(
   argv: string[],
-  options: { cwd: string; env?: Record<string, string>; now?: Date },
+  options: { cwd: string; env?: Record<string, string>; now?: Date; services?: RunServices },
 ): Promise<CliRun> {
   let stdout = "";
   let stderr = "";
@@ -112,7 +112,7 @@ export async function cli(
     },
     now: () => options.now ?? new Date(),
   };
-  const code = await run(argv, context);
+  const code = await run(argv, context, options.services);
   return { code, stdout, stderr };
 }
 

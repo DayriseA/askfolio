@@ -1,5 +1,5 @@
 # 13 — CLI log export from the state store
-**Status:** todo
+**Status:** in-progress
 **Depends on:** 12
 **Human required:** no (uses R8, the development deployment, for the live check)
 **Size:** S

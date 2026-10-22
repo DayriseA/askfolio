@@ -8,6 +8,8 @@ export default defineConfig({
     // `fetch` throws in every test: no test may reach the network.
     setupFiles: ["./test/setup.ts"],
     unstubGlobals: true,
+    // The convex-test deployment of the log export tests stubs its environment variable.
+    unstubEnvs: true,
     // The tests spawn git; slower on Windows.
     testTimeout: 30_000,
   },
