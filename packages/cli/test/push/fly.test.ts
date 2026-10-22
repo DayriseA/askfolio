@@ -237,6 +237,20 @@ describe("push --target fly:<app>", () => {
     expect(result.code).toBe(9);
     expect(result.stdout).toContain("image deploy step failed: fly configuration");
     expect(runner.calls).toEqual([]);
+    expect(await outgoingDirs(ws)).toEqual([]);
+  });
+
+  test("--dry-run with a missing --fly-config fails before packaging", async () => {
+    const ws = await flyWorkspace();
+    const runner = new FakeRunner();
+    const result = await pushFly(ws, runner, {
+      extra: ["--json", "--dry-run", "--fly-config", "missing.toml"],
+    });
+    expect(result.code).toBe(9);
+    expect(result.stdout).toContain("image deploy step failed: fly configuration");
+    expect(result.stdout).toContain("missing.toml");
+    expect(runner.calls).toEqual([]);
+    expect(await outgoingDirs(ws)).toEqual([]);
   });
 
   test("--dry-run packages into the outgoing directory and runs no step", async () => {

@@ -471,7 +471,8 @@ The snapshot reaches the host inside an owner image (D3). The build stays increm
 
 ```
 outgoing/<pushId>/
-  snapshot.tar                  the whole validated snapshot (section 3.3), paths relative to its root
+  snapshot.tar                  the whole validated snapshot (section 3.3), paths relative to its root;
+                                deleted after a successful deploy (the owner image holds it)
   Dockerfile                    generated, three instructions (below)
   push.json                     what was packaged, for the owner's records; not part of the image
 ```

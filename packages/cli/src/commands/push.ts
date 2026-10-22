@@ -37,7 +37,13 @@ import {
   resolveStatePackage,
   type StatePackage,
 } from "../push/target-fly.js";
-import { checkLocalTarget, localTargetDir, pushLocal, snapshotSize } from "../push/target-local.js";
+import {
+  checkLocalTarget,
+  localTargetDir,
+  manifestSha256Of,
+  pushLocal,
+  snapshotSize,
+} from "../push/target-local.js";
 import { cliVersion } from "../version.js";
 import { findWorkspace, withWorkspaceLock } from "../workspace.js";
 
@@ -134,11 +140,20 @@ export async function push(
       `Target ${target.key}   ${baseImage === null ? "" : `base image ${baseImage}   `}snapshot ${snapshotVersion}`,
     );
     for (const line of planLines(plan)) output.line(line);
+    // A local target counts as pushed only while it still holds that manifest: a directory
+    // emptied by hand, or a fresh checkout whose gitignored snapshot/ is gone, is pushed again.
+    let targetIntact = true;
+    if (plan.nothingToPush && target.kind === "local") {
+      targetIntact = (await manifestSha256Of(target.dir)) === previous?.manifestSha256;
+      if (!targetIntact && !options.force) {
+        output.line(`${target.dir} no longer holds the pushed snapshot; pushing it again`);
+      }
+    }
 
     const result: PushResult = {
       target: target.key,
       dryRun: options.dryRun,
-      nothingToPush: plan.nothingToPush && !options.force,
+      nothingToPush: plan.nothingToPush && targetIntact && !options.force,
       snapshotVersion,
       baseImage,
       plan: plan.entries,
@@ -192,6 +207,13 @@ export async function push(
     const app = target.app;
     if (flyConfig === null || baseImage === null)
       throw new Error("fly target without its settings");
+    // Checked before packaging and step 1: a dry run reports it, and nothing is deployed.
+    if (!existsSync(flyConfig) || !statSync(flyConfig).isFile()) {
+      throw deployFailed(
+        "image deploy",
+        `fly configuration ${flyConfig} not found; copy deploy/fly.toml.example there (docs/07 §3.1) or pass --fly-config`,
+      );
+    }
     const packaged = await packageSnapshot({
       paths,
       pushId,
@@ -213,12 +235,6 @@ export async function push(
       return;
     }
 
-    if (!existsSync(flyConfig) || !statSync(flyConfig).isFile()) {
-      throw deployFailed(
-        "image deploy",
-        `fly configuration ${flyConfig} not found; copy deploy/fly.toml.example there (docs/07 §3.1) or pass --fly-config`,
-      );
-    }
     const step = {
       runner: services.runner ?? spawnRunner,
       env: context.env,

@@ -4,11 +4,16 @@
 // request to the service even when ASKFOLIO_PUBLIC_URL is set.
 import { existsSync } from "node:fs";
 import { appendFile, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { basename, join, sep } from "node:path";
 import { treeHash, validateSnapshot } from "@askfolio/shared/node";
 import { describe, expect, test, vi } from "vitest";
 import { Output } from "../../src/output.js";
-import { localTargetDir } from "../../src/push/target-local.js";
+import {
+  checkLocalTarget,
+  pushLocal as copySnapshot,
+  localTargetDir,
+  STAGING_PREFIX,
+} from "../../src/push/target-local.js";
 import { tempDir, testEnv } from "../helpers.js";
 import { errorCode, pushWorkspace, readLock, runCli, writeLock } from "./fixture.js";
 
@@ -140,8 +145,42 @@ describe("push --target local:<dir>", () => {
     expect(existsSync(join(target, "projects", "old-project"))).toBe(false);
     expect((await pushState(ws.root))[`local:${target}`]?.pushId).not.toBe(entry?.pushId);
     expect(fetchSpy).not.toHaveBeenCalled();
-    // No staging directory is left next to the target.
+    // No staging directory is left, inside or next to the target.
     expect((await readdir(join(target, ".."))).sort()).toEqual(["snapshot"]);
+    expect((await readdir(target)).sort()).toEqual([
+      "index.md",
+      "manifest.json",
+      "profile",
+      "projects",
+    ]);
+  });
+
+  test("a target emptied or deleted after the push is pushed again without --force", async () => {
+    const ws = await pushWorkspace();
+    const target = join(await tempDir(), "snapshot");
+    expect((await pushLocal(ws.root, target)).code).toBe(0);
+    for (const name of await readdir(target)) {
+      await rm(join(target, name), { recursive: true, force: true });
+    }
+    const emptied = await runCli(["push", "--target", `local:${target}`], { cwd: ws.root });
+    expect(emptied.code).toBe(0);
+    expect(emptied.stdout).toContain("no longer holds the pushed snapshot; pushing it again");
+    expect(emptied.stdout).not.toContain("nothing to push");
+    expect(await treeHash(target)).toBe(await treeHash(ws.paths.snapshotDir));
+
+    await rm(target, { recursive: true, force: true }); // a fresh checkout: snapshot/ is gitignored
+    const gone = await runCli(["push", "--target", `local:${target}`], { cwd: ws.root });
+    expect(gone.code).toBe(0);
+    expect(await treeHash(target)).toBe(await treeHash(ws.paths.snapshotDir));
+
+    // A manifest that differs from the pushed one (written by another workspace) is pushed over.
+    await appendFile(join(target, "manifest.json"), " ");
+    const other = await runCli(["push", "--target", `local:${target}`], { cwd: ws.root });
+    expect(other.stdout).not.toContain("nothing to push");
+    expect(await treeHash(target)).toBe(await treeHash(ws.paths.snapshotDir));
+
+    const intact = await runCli(["push", "--target", `local:${target}`], { cwd: ws.root });
+    expect(intact.stdout).toContain("nothing to push");
   });
 
   test("a directory holding an unrelated file is refused and left untouched", async () => {
@@ -222,6 +261,70 @@ describe("push --target local:<dir>", () => {
     const ws = await pushWorkspace();
     const result = await pushLocal(ws.root, await tempDir(), "--base-image", "askfolio:1");
     expect(result.code).toBe(2);
+  });
+});
+
+describe("local copy", () => {
+  test("every move stays inside the target, so a mount point (EXDEV across devices) works", async () => {
+    const ws = await pushWorkspace();
+    const target = join(await tempDir(), "mounted");
+    await mkdir(target);
+    const moves: string[] = [];
+    const { rename } = await import("node:fs/promises");
+    // Simulates a mount point: a move from outside `target` would cross devices.
+    const sameDevice = async (from: string, to: string) => {
+      moves.push(from);
+      if (!from.startsWith(join(target, sep)) || !to.startsWith(join(target, sep))) {
+        throw Object.assign(new Error("EXDEV: cross-device link not permitted"), { code: "EXDEV" });
+      }
+      await rename(from, to);
+    };
+    await copySnapshot(target, ws.paths, await treeHash(ws.paths.snapshotDir), quiet, sameDevice);
+    expect(await treeHash(target)).toBe(await treeHash(ws.paths.snapshotDir));
+    expect(basename(moves.at(-1) ?? "")).toBe("manifest.json");
+    expect(moves.every((from) => from.startsWith(join(target, STAGING_PREFIX)))).toBe(true);
+  });
+
+  test("a move failing after the old entries are removed leaves a target the next push replaces", async () => {
+    const ws = await pushWorkspace();
+    const target = join(await tempDir(), "snapshot");
+    expect((await pushLocal(ws.root, target)).code).toBe(0);
+    const { rename } = await import("node:fs/promises");
+    let calls = 0;
+    const failing = async (from: string, to: string) => {
+      calls += 1;
+      if (calls === 2) throw Object.assign(new Error("EXDEV: simulated"), { code: "EXDEV" });
+      await rename(from, to);
+    };
+    await expect(
+      copySnapshot(target, ws.paths, await treeHash(ws.paths.snapshotDir), quiet, failing),
+    ).rejects.toThrow(/simulated/);
+    // The previous manifest.json is still there (it moves last), and no staging directory is left.
+    expect(existsSync(join(target, "manifest.json"))).toBe(true);
+    expect((await readdir(target)).some((name) => name.startsWith(STAGING_PREFIX))).toBe(false);
+
+    // A crash could also leave a staging directory: tolerated, then removed by the next push.
+    await mkdir(join(target, `${STAGING_PREFIX}deadbeef`, "projects"), { recursive: true });
+    await expect(checkLocalTarget(target, ws.paths)).resolves.toBe(true);
+    const again = await runCli(["push", "--target", `local:${target}`, "--force"], {
+      cwd: ws.root,
+    });
+    expect(again.code).toBe(0);
+    expect(await treeHash(target)).toBe(await treeHash(ws.paths.snapshotDir));
+    expect((await readdir(target)).sort()).toEqual([
+      "index.md",
+      "manifest.json",
+      "profile",
+      "projects",
+    ]);
+  });
+
+  test("a directory holding only a leftover staging directory counts as empty", async () => {
+    const ws = await pushWorkspace();
+    const target = await tempDir();
+    await mkdir(join(target, `${STAGING_PREFIX}0123abcd`));
+    expect((await pushLocal(ws.root, target)).code).toBe(0);
+    expect(await treeHash(target)).toBe(await treeHash(ws.paths.snapshotDir));
   });
 });
 

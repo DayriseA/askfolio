@@ -5,20 +5,27 @@
 //
 // `<dir>` is refused (`target_not_snapshot`, exit 10) unless it does not exist, is empty or holds
 // a `manifest.json`, so a wrong path cannot wipe unrelated files; a directory overlapping the
-// workspace's `.askfolio/` is refused too. The copy is staged next to `<dir>` and checked against
-// the snapshot's tree hash, then moved in: `<dir>` itself is kept (a bind mount keeps working), its
-// previous entries other than `manifest.json` are removed, the new ones moved in, and the new
-// `manifest.json` replaces the previous one last. A push interrupted at any point leaves a
-// `manifest.json` in a directory that was a snapshot, so the next push may replace it.
-import { randomBytes } from "node:crypto";
-import { copyFile, lstat, mkdir, readdir, rm } from "node:fs/promises";
-import { basename, dirname, isAbsolute, join, posix, relative, sep, win32 } from "node:path";
+// workspace's `.askfolio/` is refused too. The copy is staged inside `<dir>`, in
+// `.askfolio-staging-<hex>` (so every move stays on one file system, even when `<dir>` is a mount
+// point), and checked against the snapshot's tree hash; then the previous entries other than
+// `manifest.json` are removed, the new ones moved in, and the new `manifest.json` replaces the
+// previous one last. `<dir>` itself is kept (a bind mount keeps working). A push interrupted at any
+// point leaves a `manifest.json` in a directory that was a snapshot, so the next push may replace
+// it; a leftover staging directory is tolerated by the check and removed by the next push.
+import { createHash, randomBytes } from "node:crypto";
+import { copyFile, lstat, mkdir, readdir, readFile, rm } from "node:fs/promises";
+import { isAbsolute, join, posix, relative, sep, win32 } from "node:path";
 import { MANIFEST_PATH } from "@askfolio/shared";
 import { treeHash, walk } from "@askfolio/shared/node";
 import { renameWithRetry } from "../atomic-write.js";
 import { CliError } from "../errors.js";
 import type { Output } from "../output.js";
 import { STATE_DIR, type WorkspacePaths } from "../workspace.js";
+
+/** Name prefix of the staging directory a push creates inside `<dir>`. */
+export const STAGING_PREFIX = ".askfolio-staging-";
+
+const isStaging = (name: string): boolean => name.startsWith(STAGING_PREFIX);
 
 /** A Git Bash (MSYS) drive path: `/c/Users/…` is `C:\Users\…` on Windows (S71). */
 const MSYS_DRIVE_PATH = /^\/([A-Za-z])(?:\/|$)/;
@@ -67,13 +74,26 @@ export async function checkLocalTarget(dir: string, paths: WorkspacePaths): Prom
     throw error;
   }
   if (!stats.isDirectory()) throw refuse(dir, "is not a directory");
-  const names = await readdir(dir);
+  const names = (await readdir(dir)).filter((name) => !isStaging(name));
   if (names.length === 0) return true;
   const manifest = await lstat(join(dir, MANIFEST_PATH)).catch(() => null);
   if (manifest === null || !manifest.isFile()) {
     throw refuse(dir, "is not empty and holds no manifest.json");
   }
   return true;
+}
+
+/** SHA-256 of `<dir>/manifest.json`, or `null` when it is missing. */
+export async function manifestSha256Of(dir: string): Promise<string | null> {
+  try {
+    return createHash("sha256")
+      .update(await readFile(join(dir, MANIFEST_PATH)))
+      .digest("hex");
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === "ENOENT" || code === "ENOTDIR") return null;
+    throw error;
+  }
 }
 
 /** Number and total size of the snapshot's regular files (the `--dry-run` summary). */
@@ -105,18 +125,20 @@ async function copyTree(from: string, to: string): Promise<void> {
   }
 }
 
-/** Replaces the content of `dir` with the snapshot, whose tree hash is `expectedTreeHash`. */
+/**
+ * Replaces the content of `dir` with the snapshot, whose tree hash is `expectedTreeHash`.
+ * `rename` is injectable so tests can make a move fail.
+ */
 export async function pushLocal(
   dir: string,
   paths: WorkspacePaths,
   expectedTreeHash: string,
   output: Output,
+  rename: (from: string, to: string) => Promise<void> = renameWithRetry,
 ): Promise<void> {
   await mkdir(dir, { recursive: true });
-  const staging = join(
-    dirname(dir),
-    `.${basename(dir)}.askfolio-${randomBytes(4).toString("hex")}`,
-  );
+  const stagingName = `${STAGING_PREFIX}${randomBytes(4).toString("hex")}`;
+  const staging = join(dir, stagingName);
   try {
     await copyTree(paths.snapshotDir, staging);
     const copied = await treeHash(staging);
@@ -126,15 +148,16 @@ export async function pushLocal(
         `${STATE_DIR}/snapshot changed while it was copied; run askfolio push again`,
       );
     }
+    // Previous entries, and staging directories an interrupted push left, go first.
     for (const name of await readdir(dir)) {
-      if (name !== MANIFEST_PATH) {
+      if (name !== MANIFEST_PATH && name !== stagingName) {
         await rm(join(dir, name), { recursive: true, force: true, maxRetries: 3 });
       }
     }
     for (const name of await readdir(staging)) {
-      if (name !== MANIFEST_PATH) await renameWithRetry(join(staging, name), join(dir, name));
+      if (name !== MANIFEST_PATH) await rename(join(staging, name), join(dir, name));
     }
-    await renameWithRetry(join(staging, MANIFEST_PATH), join(dir, MANIFEST_PATH));
+    await rename(join(staging, MANIFEST_PATH), join(dir, MANIFEST_PATH));
     output.debug(`snapshot copied to ${dir} through ${staging}`);
   } finally {
     await rm(staging, { recursive: true, force: true, maxRetries: 3 });
