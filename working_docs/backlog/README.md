@@ -61,7 +61,7 @@ Task 02 provides every resource except the production ones: the R3 production pa
 | 08 | [CLI files stage: fetch and filter pipeline](08-cli-files-stage.md) | 07 | no | L | done |
 | 09 | [CLI secret and personal-data scan](09-cli-secret-scan.md) | 08 | no | M | done |
 | 10 | [CLI card generation](10-cli-card-generation.md) | 09 | no | L | done |
-| 11 | [CLI build orchestration](11-cli-build-orchestration.md) | 10 | no | M | todo |
+| 11 | [CLI build orchestration](11-cli-build-orchestration.md) | 10 | no | M | blocked |
 | 12 | [CLI push: owner image, local target, Convex and Fly deploy](12-cli-push-owner-image.md) | 11, 06 | no | L | todo |
 | 13 | [CLI log export from the state store](13-cli-log-export.md) | 12 | no | S | todo |
 | 14 | [Service skeleton: HTTP, CORS, health, snapshot loading](14-service-skeleton.md) | 13 | no | L | todo |
