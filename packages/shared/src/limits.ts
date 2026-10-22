@@ -102,6 +102,10 @@ export const LIMIT_DEFAULTS: { readonly [N in LimitName]: number } = Object.free
 export const TURN_RESERVATION_USD = 0.05;
 /** Timeout of one Turnstile Siteverify call (docs/03 §4.3). */
 export const TURNSTILE_SITEVERIFY_TIMEOUT_MS = 5000;
+/** `Retry-After` of a request refused for want of a concurrency slot (docs/03 §10). */
+export const CONCURRENCY_RETRY_AFTER_SECONDS = 5;
+/** The `action` the widget gives its Turnstile challenge, checked by Siteverify (docs/03 §4.3). */
+export const TURNSTILE_ACTION = "askfolio_session";
 /** AI SDK `timeout.firstChunkMs`: wait for the first streamed chunk of a step (docs/05 §2.4). */
 export const LLM_FIRST_CHUNK_TIMEOUT_MS = 20_000;
 /** AI SDK `timeout.chunkMs`: wait between two streamed chunks (docs/05 §2.4). */

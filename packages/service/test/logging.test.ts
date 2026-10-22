@@ -8,6 +8,8 @@ import {
   fixtureSnapshot,
   LogCapture,
   send,
+  siteverifyStub,
+  siteverifySuccess,
   startedService,
   testApp,
 } from "./helpers.js";
@@ -30,6 +32,15 @@ describe("request logs", () => {
         ASKFOLIO_STATE_URL: "https://example-123.convex.cloud",
         ASKFOLIO_LOG_LEVEL: "debug",
       }),
+      {
+        // Convex out of reach (no network in tests), Siteverify stubbed.
+        stateDeps: {
+          fetch: async () => {
+            throw new TypeError("fetch failed");
+          },
+          turnstileFetch: siteverifyStub(siteverifySuccess()).fetch,
+        },
+      },
     );
     const token = "af1.eyJ2IjoxLCJzaWQiOiJzZWNyZXQifQ.token-mac-secret";
     const turnstileToken = "0.turnstile-token-secret-value";

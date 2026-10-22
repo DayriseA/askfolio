@@ -8,5 +8,7 @@ export default defineConfig({
     // `fetch` throws in every test: no test may reach the network.
     setupFiles: ["./test/setup.ts"],
     unstubGlobals: true,
+    // The convex-test deployment of `@askfolio/state/testing` stubs its environment variable.
+    unstubEnvs: true,
   },
 });

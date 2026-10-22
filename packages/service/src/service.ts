@@ -1,8 +1,10 @@
 // Startup of the service process (docs/10-configuration-reference.md §7, docs/05-agent-runtime.md
 // §10): an invalid configuration prints one line per variable (name and rule, never the value)
 // and exits 1; the warnings are logged; the snapshot is loaded once; a `private` project without
-// the judge key exits 1; then the HTTP server listens on `ASKFOLIO_PORT` with the timeouts of
-// docs/06 §4.7. The configuration arrives parsed: only `main.ts` reads the environment.
+// the judge key exits 1; the state store is selected (`state/select.ts`) and the day's budget read
+// once, so health is right from the first request; then the HTTP server listens on
+// `ASKFOLIO_PORT` with the timeouts of docs/06 §4.7. The configuration arrives parsed: only
+// `main.ts` reads the environment.
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import {
@@ -26,6 +28,12 @@ import { createLogger, type LogDestination, type Logger } from "./logger.js";
 import { createLifecycle } from "./shutdown.js";
 import { loadStartupSnapshot } from "./snapshot/load.js";
 import type { SnapshotVersion } from "./snapshot/version.js";
+import {
+  createServiceState,
+  readStartupBudget,
+  type ServiceState,
+  type ServiceStateDeps,
+} from "./state/wiring.js";
 
 export type StartDeps = {
   /** Where the JSON log lines go (`process.stdout`). */
@@ -36,6 +44,8 @@ export type StartDeps = {
   readonly port?: number;
   readonly budget?: BudgetStateProvider;
   readonly state?: StateStatusProvider;
+  /** Overrides of the state wiring (tests: clock, store, stubbed Siteverify, caller factory). */
+  readonly stateDeps?: ServiceStateDeps;
 };
 
 export type RunningService = {
@@ -45,6 +55,7 @@ export type RunningService = {
   readonly server: Server;
   readonly port: number;
   readonly snapshot: SnapshotVersion | null;
+  readonly serviceState: ServiceState;
   isDraining(): boolean;
   /** Stops accepting POSTs, closes the server once open requests end. */
   shutdown(reason: string): Promise<void>;
@@ -94,6 +105,9 @@ export async function startService(
   if (!loaded.ok) return { ok: false, exitCode: 1 };
   const { snapshot } = loaded;
 
+  const serviceState = createServiceState(config, logger, deps.stateDeps);
+  await readStartupBudget(serviceState, logger);
+
   const lifecycle = createLifecycle(logger);
   const app = createApp({
     config,
@@ -101,6 +115,7 @@ export async function startService(
     snapshot,
     version: readServiceVersion(),
     isDraining: lifecycle.isDraining,
+    serviceState,
     budget: deps.budget,
     state: deps.state,
   });
@@ -122,8 +137,10 @@ export async function startService(
       },
       "cannot listen on ASKFOLIO_PORT",
     );
+    serviceState.stop();
     return { ok: false, exitCode: 1 };
   }
+  let stopping: Promise<void> | null = null;
   logger.info(
     { event: "listening", port, snapshot: snapshot?.name ?? null, env: config.env },
     "askfolio service listening",
@@ -137,8 +154,12 @@ export async function startService(
       server,
       port,
       snapshot,
+      serviceState,
       isDraining: lifecycle.isDraining,
-      shutdown: lifecycle.shutdown,
+      shutdown: (reason) => {
+        stopping ??= lifecycle.shutdown(reason).then(() => serviceState.stop());
+        return stopping;
+      },
     },
   };
 }

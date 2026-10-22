@@ -2,7 +2,7 @@
 
 Everything found while planning that the documentation does not answer, contradicts, or leaves to the implementer. Each item names the documents, the question, and the default the backlog applies if nobody answers. Items whose "Blocks autonomy" line says yes must be answered by the human in task 02. To answer, write after `Answer:`; an answer overrides the default, and the agent executing the affected task records which one it applied.
 
-Counts: 68 items; 47 answered, S55, S56, S57, S58, S59, S60, S61, S62, S63, S64, S65, S66, S67, S68, S69, S70, S71, S72, S73, S74 and S75 open (their defaults apply until answered); 1 blocked autonomy until answered (S01, answered in task 02); 12 are contradictions between or within documents (S06, S07, S10, S11, S14, S17, S20, S21, S34, S43, S45, S49); the rest are gaps or unnamed choices. The ids are stable references cited by the task files, not a continuous sequence.
+Counts: 69 items; 47 answered, S55, S56, S57, S58, S59, S60, S61, S62, S63, S64, S65, S66, S67, S68, S69, S70, S71, S72, S73, S74, S75 and S76 open (their defaults apply until answered); 1 blocked autonomy until answered (S01, answered in task 02); 12 are contradictions between or within documents (S06, S07, S10, S11, S14, S17, S20, S21, S34, S43, S45, S49); the rest are gaps or unnamed choices. The ids are stable references cited by the task files, not a continuous sequence.
 
 ## Execution environment and platform
 
@@ -411,6 +411,24 @@ Counts: 68 items; 47 answered, S55, S56, S57, S58, S59, S60, S61, S62, S63, S64,
   - (l) Can Hono's `cors` middleware produce the §3 table? Default: no: it joins lists without a space, adds `Vary: Access-Control-Request-Headers` and `Access-Control-Expose-Headers` to preflights and refuses no origin, so the service writes the §3 headers itself (`src/cors.ts`).
 - Applied in task 14 (`packages/service/src/`).
 - Blocks autonomy: no. Affects tasks: 14, 15, 20, 21, 22.
+- Answer:
+
+### S76 — Session creation, Turnstile and budget details the documents leave open
+- Docs: `docs/03` §4.1 (errors of `POST /v1/sessions`), §4.2 (token verification), §4.3 (Siteverify: "a network error", "the host of one of the allowed origins", "`action` (when present)"), §9 (health budget "the last one the service saw"), §10 (`Retry-After: 5`), `docs/05` §2.4 (`resilientFetch`), §8.5 (switch), §9.2-§9.3 (kill switch, provider 402), `docs/06` §4.3, §9 (IP hashing), S53, S60, S75 (h).
+- Questions and defaults, each answerable on its own:
+  - (a) When does health report `budget: "exhausted"`? Default: when the provider-402 flag is set, or when the last `BudgetState` the service saw for the current UTC day has `exhausted: true` or a `totalUsd` at or above `ASKFOLIO_DAILY_BUDGET_USD` (every admission of that day is refused, the manual kill switch `0` included); within a day the mirror is sticky (an `exhausted` state is never undone by a later state of the same day, and the total never decreases), a state of an older day than the one kept is ignored, and a state of a past day reports `ok`.
+  - (b) Where does the provider-402 flag sit in session creation? Default: after Turnstile, in place of the store's budget check: `503 budget_exhausted` with `Retry-After` until 00:00 UTC, without any store call (no salt, no counter).
+  - (c) Which Siteverify failures are "a network error"? Default: a thrown `fetch`, the 5 s timeout and an HTTP 5xx are retried once with the same `idempotency_key`, then `503 service_unavailable`; an answer that is not a JSON object with a boolean `success` is `503` without retry; any readable answer with `success: false` is `403 turnstile_failed`. The request body is form-encoded; `remoteip` is omitted when the client address is unknown.
+  - (d) What is "the host" of an allowed origin, and when is `action` "present"? Default: the URL hostname (no port), since Siteverify reports a hostname; `action` absent or empty passes, any other value than `askfolio_session` (`TURNSTILE_ACTION`) is `403`.
+  - (e) What IP hash does a request without a known client address get (no socket address, as with `app.request()` in tests)? Default: the hash of the fixed key `unknown`, so all such requests share one quota bucket.
+  - (f) What does session creation answer when the store fails, before degraded mode exists (task 16)? Default: `StateUnavailableError` → `503 service_unavailable`, `StateFunctionError` → `500 internal_error` (logged with its class); task 16 replaces the first with the switch.
+  - (g) Which `ipHash` does the request log carry (S75 (h))? Default: the hash a route computed; otherwise the hash with the day's salt when it is already cached (no store call); otherwise `null`.
+  - (h) Which `fetch` does the Convex HTTP caller wrap before `resilientFetch` exists (task 18)? Default: the global `fetch`; the store selection takes a `fetch` option that task 18 sets.
+  - (i) How is `Authorization` parsed, and what do the chat and job-offer stubs check before tasks 20 and 21? Default: scheme `Bearer` case-insensitive, then the token after the whitespace; both stubs run the bearer-token and concurrency checks of `src/pipeline.ts` after the generic ones (`401` without a valid token, `429` with `Retry-After: 5` without a slot), then answer `503`; the schema, scope and admission checks come with the routes, and `runChecks` keeps the order of `docs/03` §2.1.
+  - (j) Are the `Retry-After: 5` of a concurrency refusal and the Turnstile action fixed values (S27)? Default: named constants `CONCURRENCY_RETRY_AFTER_SECONDS` and `TURNSTILE_ACTION` in `@askfolio/shared` `limits.ts`.
+  - (k) How is `expiresAt` written? Default: ISO 8601 UTC without fractional seconds (`2026-10-20T17:20:00Z`), the token's `exp`; the store's `expires_at` is `exp` in milliseconds.
+- Applied in task 15 (`packages/service/src/state/`, `src/routes/sessions.ts`).
+- Blocks autonomy: no. Affects tasks: 15, 16, 18, 20, 21, 22.
 - Answer:
 
 ## Deployment and local development

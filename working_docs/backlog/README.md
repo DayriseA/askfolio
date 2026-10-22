@@ -65,7 +65,7 @@ Task 02 provides every resource except the production ones: the R3 production pa
 | 12 | [CLI push: owner image, local target, Convex and Fly deploy](12-cli-push-owner-image.md) | 11, 06 | no | L | done |
 | 13 | [CLI log export from the state store](13-cli-log-export.md) | 12 | no | S | done |
 | 14 | [Service skeleton: HTTP, CORS, health, snapshot loading](14-service-skeleton.md) | 13 | no | L | done |
-| 15 | [Service state wiring: store selection, IP hashing, sessions, Turnstile, budget](15-service-sessions-quotas-budget.md) | 14 | no | L | todo |
+| 15 | [Service state wiring: store selection, IP hashing, sessions, Turnstile, budget](15-service-sessions-quotas-budget.md) | 14 | no | L | done |
 | 16 | [Degraded mode: store switch, counter cache, degraded budget, recovery](16-degraded-mode.md) | 15 | no | M | todo |
 | 17 | [Agent tools over the scope view](17-agent-tools-scope-view.md) | 14 | no | M | todo |
 | 18 | [Agent runtime: prompt, LLM client, tool loop](18-agent-runtime-loop.md) | 17 | no | M | todo |

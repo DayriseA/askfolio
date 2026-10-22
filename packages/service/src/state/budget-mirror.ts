@@ -1,0 +1,76 @@
+// The in-memory budget mirror (docs/03 §9, docs/05 §9.2, §9.3): health is served from memory, so
+// the service keeps the last `BudgetState` any state store call returned (the holder feeds it
+// after every call, refusals included) and derives the health `budget` field from it, never
+// calling the store. The mirror never decides admission: the store's rules do (`createSession`,
+// `admitTurn`), with the budget and the reservation passed as arguments.
+//
+// Rules:
+// - one state per UTC day: a state of an older day than the one kept is ignored (a slow call
+//   that crossed midnight), a newer day replaces it;
+// - within a day the kill switch is sticky (S60): once a state of that day says `exhausted`,
+//   health reports `exhausted` until 00:00 UTC, even if a later state of the same day does not;
+// - a day whose total already reached `ASKFOLIO_DAILY_BUDGET_USD` is reported `exhausted`, since
+//   every admission of that day is refused (`total_usd + reserved >= budget`); this covers the
+//   manual kill switch (`ASKFOLIO_DAILY_BUDGET_USD=0`) from the first request;
+// - a state of a past UTC day says nothing about today: health is `ok` again at 00:00 UTC;
+// - a provider HTTP 402 (task 18) sets an in-memory exhausted flag until the next 00:00 UTC,
+//   with the same effect as the kill switch; a restart clears it.
+import type { BudgetState, HealthBudget } from "@askfolio/shared";
+import type { BudgetStateProvider } from "../health.js";
+import { type Clock, nextUtcMidnight, secondsUntilUtcMidnight, utcDay } from "./clock.js";
+
+export class BudgetMirror implements BudgetStateProvider {
+  readonly #clock: Clock;
+  readonly #budgetUsd: number;
+  #last: BudgetState | null = null;
+  /** Epoch ms until which the provider-402 flag refuses work; `null` when not set. */
+  #providerExhaustedUntil: number | null = null;
+
+  constructor(options: { clock: Clock; budgetUsd: number }) {
+    this.#clock = options.clock;
+    this.#budgetUsd = options.budgetUsd;
+  }
+
+  /** Records a `BudgetState` returned by the state store. */
+  observe(state: BudgetState): void {
+    const last = this.#last;
+    if (last !== null && state.day < last.day) return;
+    if (last !== null && state.day === last.day) {
+      this.#last = {
+        day: state.day,
+        // The day's total only grows; a late answer never lowers it.
+        totalUsd: Math.max(last.totalUsd, state.totalUsd),
+        exhausted: last.exhausted || state.exhausted,
+      };
+      return;
+    }
+    this.#last = { ...state };
+  }
+
+  /** The last state seen, when it is of the current UTC day (task 16 reads its total). */
+  today(): BudgetState | null {
+    const last = this.#last;
+    return last !== null && last.day === utcDay(this.#clock()) ? { ...last } : null;
+  }
+
+  /** A provider HTTP 402: every request is refused with `budget_exhausted` until 00:00 UTC. */
+  setProviderExhausted(): void {
+    this.#providerExhaustedUntil = nextUtcMidnight(this.#clock());
+  }
+
+  /** `Retry-After` of the provider-402 refusal, or `null` when the flag is not set. */
+  providerRefusal(): { retryAfterSeconds: number } | null {
+    const now = this.#clock();
+    const until = this.#providerExhaustedUntil;
+    if (until === null || now >= until) return null;
+    return { retryAfterSeconds: secondsUntilUtcMidnight(now) };
+  }
+
+  /** The health `budget` field: state only, never amounts. */
+  current(): HealthBudget {
+    if (this.providerRefusal() !== null) return "exhausted";
+    const today = this.today();
+    if (today === null) return "ok";
+    return today.exhausted || today.totalUsd >= this.#budgetUsd ? "exhausted" : "ok";
+  }
+}
