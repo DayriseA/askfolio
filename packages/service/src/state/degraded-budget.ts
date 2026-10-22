@@ -1,0 +1,98 @@
+// The degraded budget (docs/05 §8.5, §9.2; docs/06 §4.2; D20; AGENTS.md rule 12). While the
+// service answers from memory, the day's remote spend is unknown, so every memory admission gets,
+// as its budget argument, the allowance of its UTC day:
+//
+//   min(ASKFOLIO_DAILY_BUDGET_USD × ASKFOLIO_STATE_DEGRADED_BUDGET_FRACTION,
+//       ASKFOLIO_DAILY_BUDGET_USD − T)
+//
+// where `T` is the last `total_usd` of that day seen from Convex (the fraction alone when none was
+// seen). The memory store's own rule then refuses when the memory spend of the day plus the
+// reservation reaches it. An outage lowers the budget, never lifts it:
+// - the allowance is never negative and never more than what remained of the day's budget;
+// - a day whose kill switch already tripped in Convex (`exhausted`, sticky until 00:00 UTC, S60)
+//   gets 0, since Convex itself refuses every admission of that day;
+// - a day older than the last remote state kept is over: 0.
+// Health reports `budget: "exhausted"` when the memory spend of the current UTC day reached the
+// allowance (or the memory kill switch tripped), and the provider-402 flag still applies.
+import type { BudgetState, HealthBudget } from "@askfolio/shared";
+import { budgetStateRefuses } from "@askfolio/state";
+import type { BudgetStateProvider } from "../health.js";
+import { BudgetMirror } from "./budget-mirror.js";
+import { type Clock, utcDay } from "./clock.js";
+
+/**
+ * The allowance of a day in degraded mode, in USD. `remote` is the last `BudgetState` of that day
+ * seen from Convex, `null` when none was seen.
+ */
+export function degradedAllowanceUsd(
+  budgetUsd: number,
+  fraction: number,
+  remote: BudgetState | null,
+): number {
+  const share = budgetUsd * fraction;
+  if (remote === null) return Math.max(0, share);
+  if (remote.exhausted) return 0;
+  return Math.max(0, Math.min(share, budgetUsd - remote.totalUsd));
+}
+
+export type DegradedBudgetOptions = {
+  clock: Clock;
+  /** `ASKFOLIO_DAILY_BUDGET_USD`. */
+  budgetUsd: number;
+  /** `ASKFOLIO_STATE_DEGRADED_BUDGET_FRACTION`. */
+  fraction: number;
+  /** The states seen from the configured store (Convex): `T`, the provider-402 flag. */
+  remote: BudgetMirror;
+  /** Whether the service currently answers from the degraded memory store. */
+  isDegraded: () => boolean;
+};
+
+/** The allowance per UTC day, and the health `budget` field in every mode. */
+export class DegradedBudget implements BudgetStateProvider {
+  readonly #clock: Clock;
+  readonly #budgetUsd: number;
+  readonly #fraction: number;
+  readonly #remote: BudgetMirror;
+  readonly #isDegraded: () => boolean;
+  /** The states returned by the current degraded memory store. */
+  #memory: BudgetMirror;
+
+  constructor(options: DegradedBudgetOptions) {
+    this.#clock = options.clock;
+    this.#budgetUsd = options.budgetUsd;
+    this.#fraction = options.fraction;
+    this.#remote = options.remote;
+    this.#isDegraded = options.isDegraded;
+    this.#memory = this.#newMemoryMirror();
+  }
+
+  /** The allowance of `day` in USD, from the last remote state of that day. */
+  allowanceFor(day: string): number {
+    const kept = this.#remote.latest();
+    if (kept !== null && kept.day > day) return 0;
+    return degradedAllowanceUsd(this.#budgetUsd, this.#fraction, this.#remote.stateOf(day));
+  }
+
+  /** Records a `BudgetState` returned by the degraded memory store. */
+  observe(state: BudgetState): void {
+    this.#memory.observe(state);
+  }
+
+  /** Forgets the memory states: a new memory store starts (a switch) or none is used (recovery). */
+  reset(): void {
+    this.#memory = this.#newMemoryMirror();
+  }
+
+  /** The health `budget` field: state only, never amounts. */
+  current(): HealthBudget {
+    if (!this.#isDegraded()) return this.#remote.current();
+    if (this.#remote.providerRefusal() !== null) return "exhausted";
+    const day = utcDay(this.#clock());
+    const spent = this.#memory.stateOf(day) ?? { day, totalUsd: 0, exhausted: false };
+    return budgetStateRefuses(spent, this.allowanceFor(day), 0) ? "exhausted" : "ok";
+  }
+
+  #newMemoryMirror(): BudgetMirror {
+    return new BudgetMirror({ clock: this.#clock, budgetUsd: this.#budgetUsd });
+  }
+}

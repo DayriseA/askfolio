@@ -15,7 +15,7 @@ import {
 } from "@askfolio/state";
 import type { Logger } from "../logger.js";
 import type { Clock } from "./clock.js";
-import type { StoreKind } from "./holder.js";
+import type { StoreKind } from "./degraded.js";
 
 export type StoreSelectionDeps = {
   /** Builds the Convex caller; `createHttpCaller` by default (tests pass a fake factory). */

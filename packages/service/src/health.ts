@@ -1,7 +1,8 @@
 // `GET /v1/health` (docs/03-api-contract.md §9): public, served from memory. It never calls the
 // state store, the LLM or the snapshot directory: the snapshot fields come from the version loaded
 // at startup, `budget` and `state` from in-memory providers kept up to date by the state wiring
-// (the budget mirror, `state/budget-mirror.ts`; degraded mode, task 16).
+// (the budget mirror and the degraded budget, `state/budget-mirror.ts`, `state/degraded-budget.ts`;
+// the store switch of degraded mode, `state/degraded.ts`).
 import { readFileSync } from "node:fs";
 import type { HealthBudget, HealthResponse, StateStoreState } from "@askfolio/shared";
 import { healthSnapshot, type SnapshotVersion } from "./snapshot/version.js";
@@ -10,9 +11,6 @@ import { healthSnapshot, type SnapshotVersion } from "./snapshot/version.js";
 export type BudgetStateProvider = { current(): HealthBudget };
 /** Whether the service answers from the remote state store or from memory (degraded mode). */
 export type StateStatusProvider = { current(): StateStoreState };
-
-/** Until degraded mode exists, the state store is reported `ok`. */
-export const OK_STATE: StateStatusProvider = Object.freeze({ current: () => "ok" as const });
 
 /** `version` of `@askfolio/service`'s `package.json`, read once (from `dist/` or `src/`). */
 export function readServiceVersion(): string {

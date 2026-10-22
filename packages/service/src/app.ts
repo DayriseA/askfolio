@@ -19,12 +19,7 @@ import {
   preflightHeaders,
   withHeaders,
 } from "./cors.js";
-import {
-  type BudgetStateProvider,
-  healthResponse,
-  OK_STATE,
-  type StateStatusProvider,
-} from "./health.js";
+import { type BudgetStateProvider, healthResponse, type StateStatusProvider } from "./health.js";
 import { errorResponse, jsonResponse, methodNotAllowed, type Rejection } from "./http-errors.js";
 import type { Logger } from "./logger.js";
 import {
@@ -85,8 +80,9 @@ export type AppDeps = {
   readonly isDraining: () => boolean;
   /** The state wiring: store holder, clock, budget mirror, IP hashing, slots, Turnstile. */
   readonly serviceState: ServiceState;
-  /** Health `budget`; the budget mirror of `serviceState` by default. */
+  /** Health `budget`; the one of `serviceState` by default. */
   readonly budget?: BudgetStateProvider;
+  /** Health `state`; the one of `serviceState` by default. */
   readonly state?: StateStatusProvider;
 };
 
@@ -118,8 +114,8 @@ const notAvailableYet: PostHandler = (c) =>
 
 export function createApp(deps: AppDeps): Hono<AppEnv> {
   const { config, logger } = deps;
-  const budget = deps.budget ?? deps.serviceState.budget;
-  const state = deps.state ?? OK_STATE;
+  const budget = deps.budget ?? deps.serviceState.healthBudget;
+  const state = deps.state ?? deps.serviceState.stateStatus;
   const app = new Hono<AppEnv>();
   // A configured client-IP header that a POST lacks is reported once per process (name only).
   let warnedMissingIpHeader = false;

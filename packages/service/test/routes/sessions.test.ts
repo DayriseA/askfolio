@@ -8,7 +8,12 @@ import {
   type ServiceConfig,
   type StateStore,
 } from "@askfolio/shared";
-import { ConvexStateStore, MemoryStateStore, StateUnavailableError } from "@askfolio/state";
+import {
+  ConvexStateStore,
+  MemoryStateStore,
+  StateFunctionError,
+  StateUnavailableError,
+} from "@askfolio/state";
 import { makeConvex, SECRET, testCaller } from "@askfolio/state/testing";
 import { describe, expect, it, vi } from "vitest";
 import { secondsUntilUtcMidnight } from "../../src/state/clock.js";
@@ -56,6 +61,7 @@ function setup(
     config?: ServiceConfig;
     clock?: FakeClock;
     store?: StateStore;
+    kind?: "memory" | "convex";
     answers?: SiteverifyAnswer[];
   } = {},
 ) {
@@ -68,6 +74,7 @@ function setup(
   const serviceState = testServiceState(config, {
     clock,
     store,
+    ...(options.kind === undefined ? {} : { kind: options.kind }),
     turnstileFetch: siteverify.fetch,
     log,
   });
@@ -376,16 +383,29 @@ describe("POST /v1/sessions", () => {
     }
   });
 
-  it("answers 503 service_unavailable when the store is out of reach", async () => {
+  it("switches to degraded mode and still answers 201 when Convex is out of reach", async () => {
     const clock = fakeClock();
-    const memory = new MemoryStateStore({ clock });
-    vi.spyOn(memory, "createSession").mockRejectedValue(
+    const remote = new MemoryStateStore({ clock });
+    vi.spyOn(remote, "createSession").mockRejectedValue(
       new StateUnavailableError("createSession", "timeout", "TimeoutError"),
     );
-    const { post } = setup({ clock, store: memory });
+    const { post, health } = setup({ clock, store: remote, kind: "convex" });
     const response = await post();
-    expect(response.status).toBe(503);
-    expect(await errorOf(response)).toBe("service_unavailable");
+    expect(response.status).toBe(201);
+    expect(await health()).toMatchObject({ state: "degraded", budget: "ok" });
+  });
+
+  it("answers 500 internal_error on a function error, without switching", async () => {
+    const clock = fakeClock();
+    const remote = new MemoryStateStore({ clock });
+    vi.spyOn(remote, "createSession").mockRejectedValue(
+      new StateFunctionError("createSession", "invalid_argument", "ZodError"),
+    );
+    const { post, health } = setup({ clock, store: remote, kind: "convex" });
+    const response = await post();
+    expect(response.status).toBe(500);
+    expect(await errorOf(response)).toBe("internal_error");
+    expect(await health()).toMatchObject({ state: "ok" });
   });
 
   it("works over ConvexStateStore and the Convex functions (convex-test caller)", async () => {
