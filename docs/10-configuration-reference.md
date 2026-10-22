@@ -136,6 +136,8 @@ Code running inside Convex never sees the service's environment. It reads only t
 | `ASKFOLIO_STATE_SECRET` | secret, ≥ 32 chars | — | yes | Same value as the service's. Every public function rejects calls whose `secret` argument differs; without it, every call is rejected. | 05, 06 |
 | `ASKFOLIO_LOG_RETENTION_DAYS` | int 1–365 | `30` | no | Question log retention, applied by the hourly retention cron. | 05, 06 |
 
+**Decision (this document):** the variables are read on every call, so `npx convex env set` takes effect without a deployment. When either one is invalid (the secret missing or shorter than 32 characters, the retention out of range), every public function refuses the call with `state_unauthorized` and the retention run fails, so a misconfiguration shows up as degraded mode in the service's health, never as silently weaker access control or retention.
+
 Owner-side settings that are not Askfolio variables and are never read by the service: `CONVEX_DEPLOY_KEY` (owner's machine only, read by the Convex CLI that `askfolio push --target fly` runs), and the Fly region expression of the machine-placement runbook, default `cdg,eu`, passed to `fly machine clone --region` (`07-maintainer-cli.md` section 3.10).
 
 ## 5. Notes on budget-related defaults

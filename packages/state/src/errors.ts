@@ -15,8 +15,20 @@ export type StateOperation =
   | "recordObservation"
   | "budgetState"
   | "ping"
+  /** `question_log.exportPage`, the read of `askfolio log export` (not part of the interface). */
+  | "exportQuestionLog"
   | "constructor"
   | "runRetention";
+
+/**
+ * The `ConvexError` code of the guard of the Convex functions (`convex/lib/guard.ts`): a missing or
+ * wrong secret. Degraded mode switches on it, as on an outage (docs/05 §8.5).
+ */
+export const STATE_UNAUTHORIZED = "state_unauthorized";
+
+/** `ConvexError` codes a Convex handler throws on purpose; anything else is a handler exception. */
+export const FUNCTION_ERROR_CODES = ["invalid_argument", "not_found", "conflict"] as const;
+export type FunctionErrorCode = (typeof FUNCTION_ERROR_CODES)[number];
 
 /** Why the store is out of reach: each one switches to degraded mode. */
 export type StateUnavailableReason =

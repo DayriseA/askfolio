@@ -1,5 +1,5 @@
 # 06 — Convex backend and `ConvexStateStore`
-**Status:** todo
+**Status:** in-progress
 **Depends on:** 05
 **Human required:** no (uses R8, the development deployment, for the live check)
 **Size:** L

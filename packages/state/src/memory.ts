@@ -35,6 +35,7 @@ import { errorClassOf, StateFunctionError, type StateOperation } from "./errors.
 import {
   type AdmissionRefusalDecision,
   addSpend,
+  admissionRefusal,
   budgetStateOf,
   type ConversationDoc,
   type ConversationMessageDoc,
@@ -116,12 +117,6 @@ function atomically<T>(operation: StateOperation, body: () => T): Promise<T> {
   }
 }
 
-function refusalOf(decision: AdmissionRefusalDecision, budget: BudgetState): Admission<never> {
-  return decision.retryAfterSeconds === undefined
-    ? { ok: false, code: decision.code, budget }
-    : { ok: false, code: decision.code, budget, retryAfterSeconds: decision.retryAfterSeconds };
-}
-
 export class MemoryStateStore implements StateStore {
   readonly #salts = new Map<string, Uint8Array>();
   readonly #sessions = new Map<string, SessionDoc>();
@@ -171,7 +166,7 @@ export class MemoryStateStore implements StateStore {
       const spend = this.#dailySpend.get(today) ?? null;
       const decision = decideSessionCreation(valid, this.#countOf, spend);
       if (!decision.ok)
-        return refusalOf(decision, this.#tripKillSwitch(decision, today, valid.now));
+        return admissionRefusal(decision, this.#tripKillSwitch(decision, today, valid.now));
       const budget = budgetStateOf(today, spend);
       this.#sessions.set(decision.session.session_id, decision.session);
       this.#writeCounters(decision.counters);
@@ -191,7 +186,7 @@ export class MemoryStateStore implements StateStore {
       const spend = this.#dailySpend.get(today) ?? null;
       const decision = decideTurnAdmission(valid, { session, conversation, spend }, this.#countOf);
       if (!decision.ok)
-        return refusalOf(decision, this.#tripKillSwitch(decision, today, valid.now));
+        return admissionRefusal(decision, this.#tripKillSwitch(decision, today, valid.now));
       if (decision.writeSession !== null) {
         this.#sessions.set(decision.writeSession.session_id, decision.writeSession);
       }

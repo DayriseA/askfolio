@@ -10,6 +10,7 @@
   "exports": {
     ".": {
       "askfolio-source": "./src/index.ts",
+      "convex": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },

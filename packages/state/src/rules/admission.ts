@@ -3,8 +3,10 @@
 // decision, and writes only what the decision says, in one transaction (a Convex mutation, or one
 // synchronous section of MemoryStateStore). A refusal writes nothing but `exhausted_at`.
 import type {
+  AdmissionRefusal,
   AdmissionRefusalCode,
   AdmitTurnInput,
+  BudgetState,
   CounterValue,
   CounterWindow,
   CreateSessionInput,
@@ -251,4 +253,14 @@ export function decideTurnAdmission(
     checks,
     counters: incremented(checks, countOf),
   };
+}
+
+/** The `Admission` refusal of a decision, with the budget state after the refusal's writes. */
+export function admissionRefusal(
+  decision: AdmissionRefusalDecision,
+  budget: BudgetState,
+): AdmissionRefusal {
+  return decision.retryAfterSeconds === undefined
+    ? { ok: false, code: decision.code, budget }
+    : { ok: false, code: decision.code, budget, retryAfterSeconds: decision.retryAfterSeconds };
 }
