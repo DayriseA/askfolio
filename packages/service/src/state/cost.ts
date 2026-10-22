@@ -34,7 +34,15 @@ export type LlmPrices = {
 
 const MTOK = 1_000_000;
 
-export function llmPricesOf(config: ServiceConfig): LlmPrices {
+export function llmPricesOf(
+  config: Pick<
+    ServiceConfig,
+    | "llmPriceInputPerMtok"
+    | "llmPriceCacheReadPerMtok"
+    | "llmPriceCacheWritePerMtok"
+    | "llmPriceOutputPerMtok"
+  >,
+): LlmPrices {
   return {
     inputPerMtok: config.llmPriceInputPerMtok,
     cacheReadPerMtok: config.llmPriceCacheReadPerMtok,

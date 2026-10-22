@@ -2,9 +2,11 @@
 // §10): an invalid configuration prints one line per variable (name and rule, never the value)
 // and exits 1; the warnings are logged; the snapshot is loaded once; a `private` project without
 // the judge key exits 1; the state store is selected (`state/select.ts`) and the day's budget read
-// once, so health is right from the first request; then the HTTP server listens on
-// `ASKFOLIO_PORT` with the timeouts of docs/06 §4.7. The configuration arrives parsed: only
-// `main.ts` reads the environment.
+// once, so health is right from the first request; the system prompt is loaded and the agent
+// runtime built over one explicit provider instance (docs/05 §2.1), whose `resilientFetch` is also
+// the `fetch` of the Convex caller (§2.4, §8); then the HTTP server listens on `ASKFOLIO_PORT`
+// with the timeouts of docs/06 §4.7. The configuration arrives parsed: only `main.ts` reads the
+// environment.
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import {
@@ -18,6 +20,11 @@ import {
 } from "@askfolio/shared";
 import { createAdaptorServer } from "@hono/node-server";
 import type { Hono } from "hono";
+import { type AgentRuntime, createAgentRuntime } from "./agent/loop.js";
+import { loadSystemPrompt, type SystemPrompt } from "./agent/prompts.js";
+import { type AgentLanguageModel, createAgentModel } from "./agent/provider.js";
+import { createResilientFetch, type ResilientFetch } from "./agent/resilient-fetch.js";
+import { warmScopeBlocks } from "./agent/scope-block.js";
 import { type AppEnv, createApp } from "./app.js";
 import {
   type BudgetStateProvider,
@@ -46,6 +53,8 @@ export type StartDeps = {
   readonly state?: StateStatusProvider;
   /** Overrides of the state wiring (tests: clock, store, stubbed Siteverify, caller factory). */
   readonly stateDeps?: ServiceStateDeps;
+  /** The agent's model instead of the configured provider (tests: the AI SDK mock model). */
+  readonly agentModel?: AgentLanguageModel;
 };
 
 export type RunningService = {
@@ -56,6 +65,10 @@ export type RunningService = {
   readonly port: number;
   readonly snapshot: SnapshotVersion | null;
   readonly serviceState: ServiceState;
+  /** The agent runtime (tool loop, prompt, LLM client) the chat and job-offer routes run. */
+  readonly agent: AgentRuntime;
+  /** The `fetch` of the LLM provider and of the Convex caller. */
+  readonly resilientFetch: ResilientFetch;
   isDraining(): boolean;
   /** Stops accepting POSTs, closes the server once open requests end. */
   shutdown(reason: string): Promise<void>;
@@ -64,6 +77,30 @@ export type RunningService = {
 export type StartResult =
   | { readonly ok: true; readonly service: RunningService }
   | { readonly ok: false; readonly exitCode: 1 };
+
+/**
+ * Builds the scope block of every scope of the snapshot once, so that a snapshot whose blocks
+ * cannot be built (a malformed `meta.json`, an unreadable card) fails at startup, like any other
+ * invalid snapshot (docs/05 §10: health `snapshot: null`, chat and job-offer 503), rather than on a
+ * visitor's request (S80 (k)).
+ */
+function warmedSnapshot(
+  snapshot: SnapshotVersion | null,
+  dir: string,
+  logger: Logger,
+): SnapshotVersion | null {
+  if (snapshot === null) return null;
+  try {
+    warmScopeBlocks(snapshot);
+    return snapshot;
+  } catch (error) {
+    logger.error(
+      { event: "snapshot_invalid", dir, reason: "scope_block", errorClass: (error as Error).name },
+      "no snapshot: a scope block cannot be built; chat and job-offer answer 503",
+    );
+    return null;
+  }
+}
 
 /** Sets the timeouts of docs/06 §4.7 on the Node server. */
 export function applyServerTimeouts(server: Server): void {
@@ -103,10 +140,32 @@ export async function startService(
 
   const loaded = await loadStartupSnapshot(config.snapshotDir, config.judgeApiKey !== null, logger);
   if (!loaded.ok) return { ok: false, exitCode: 1 };
-  const { snapshot } = loaded;
+  const snapshot = warmedSnapshot(loaded.snapshot, config.snapshotDir, logger);
 
-  const serviceState = createServiceState(config, logger, deps.stateDeps);
+  let systemPrompt: SystemPrompt;
+  try {
+    systemPrompt = await loadSystemPrompt();
+  } catch (error) {
+    logger.fatal(
+      { event: "system_prompt_unreadable", errorClass: (error as Error).name },
+      "cannot load prompts/system.md",
+    );
+    return { ok: false, exitCode: 1 };
+  }
+
+  const resilientFetch = createResilientFetch({ logger });
+  const serviceState = createServiceState(config, logger, {
+    fetch: resilientFetch.fetch,
+    ...deps.stateDeps,
+  });
   await readStartupBudget(serviceState, logger);
+  const agent = createAgentRuntime({
+    config,
+    model: deps.agentModel ?? createAgentModel(config, { fetch: resilientFetch.fetch }),
+    systemPrompt,
+    onProviderExhausted: () => serviceState.budget.setProviderExhausted(),
+    logger,
+  });
 
   const lifecycle = createLifecycle(logger);
   const app = createApp({
@@ -138,6 +197,7 @@ export async function startService(
       "cannot listen on ASKFOLIO_PORT",
     );
     serviceState.stop();
+    resilientFetch.stop();
     return { ok: false, exitCode: 1 };
   }
   let stopping: Promise<void> | null = null;
@@ -155,9 +215,14 @@ export async function startService(
       port,
       snapshot,
       serviceState,
+      agent,
+      resilientFetch,
       isDraining: lifecycle.isDraining,
       shutdown: (reason) => {
-        stopping ??= lifecycle.shutdown(reason).then(() => serviceState.stop());
+        stopping ??= lifecycle.shutdown(reason).then(() => {
+          serviceState.stop();
+          resilientFetch.stop();
+        });
         return stopping;
       },
     },

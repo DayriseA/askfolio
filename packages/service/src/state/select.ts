@@ -22,8 +22,8 @@ export type StoreSelectionDeps = {
   /** Builds the Convex caller; `createHttpCaller` by default (tests pass a fake factory). */
   createCaller?: (options: HttpCallerOptions) => StateCaller;
   /**
-   * The `fetch` of the HTTP caller. The global `fetch` until the LLM client provides
-   * `resilientFetch` (docs/05 §2.4, task 18).
+   * The `fetch` of the HTTP caller: the service passes `resilientFetch` (docs/05 §2.4, §8), which
+   * the caller still bounds with `ASKFOLIO_STATE_TIMEOUT_MS`; the global `fetch` when absent.
    */
   fetch?: typeof globalThis.fetch;
   /** Clock of the memory store's retention timer. */

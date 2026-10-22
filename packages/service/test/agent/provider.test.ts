@@ -1,0 +1,281 @@
+// The LLM client (docs/05 §1.4, §2.1-§2.3, §9.1; task 18 acceptance criteria 5, 7, 8): one
+// explicit OpenAI-compatible provider instance, the provider options of each call, the
+// provider-reported cost and the configured prices. The real provider runs against a fake
+// endpoint: no network call.
+
+import { createHash } from "node:crypto";
+import { readdir, readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { describe, expect, expectTypeOf, it } from "vitest";
+import {
+  callRecordFromUsage,
+  openRouterCostExtractor,
+  openRouterUsage,
+  providerCostUsd,
+} from "../../src/agent/cost.js";
+import { type AgentLanguageModel, createAgentModel } from "../../src/agent/provider.js";
+import { buildProviderOptions, stickyKey } from "../../src/agent/provider-options.js";
+import { computeConfiguredCost, llmPricesOf } from "../../src/state/cost.js";
+import { devConfig } from "../helpers.js";
+import {
+  completionStream,
+  drain,
+  fakeProvider,
+  runtimeOf,
+  turnInput,
+  useAgentSnapshot,
+} from "./helpers.js";
+
+const snapshot = useAgentSnapshot();
+
+const OPENROUTER = "https://openrouter.ai/api/v1";
+const OTHER = "https://llm.example.com/v1";
+
+async function oneTurn(env: Record<string, string>, conversationId: string | null = "c_abc") {
+  const provider = fakeProvider();
+  const config = devConfig(env);
+  const model = createAgentModel(config, { fetch: provider.fetch });
+  const runtime = await runtimeOf(model, env);
+  const { result } = await drain(
+    runtime.runTurn({ ...turnInput(snapshot(), "profile"), conversationId }),
+  );
+  return { request: provider.requests[0], result };
+}
+
+describe("the provider instance", () => {
+  it("calls the configured endpoint and model with the configured key, usage included", async () => {
+    const { request, result } = await oneTurn({
+      ASKFOLIO_LLM_BASE_URL: OTHER,
+      ASKFOLIO_LLM_MODEL: "vendor/some-model",
+      ASKFOLIO_LLM_API_KEY: "test-key-for-the-fake-endpoint-000",
+    });
+    expect(request?.url).toBe(`${OTHER}/chat/completions`);
+    expect(request?.headers.get("authorization")).toBe("Bearer test-key-for-the-fake-endpoint-000");
+    expect(request?.body).toMatchObject({
+      model: "vendor/some-model",
+      stream: true,
+      stream_options: { include_usage: true },
+      max_tokens: 1500,
+      tool_choice: "auto",
+    });
+    expect(result).toMatchObject({ finish: "ok", text: "Hi." });
+  });
+
+  it("is a model object, never a bare model id string (rule 14, AGENTS.md)", () => {
+    const model = createAgentModel(devConfig(), { fetch: fakeProvider().fetch });
+    expect(typeof model).toBe("object");
+    expect(model).toMatchObject({ provider: "askfolio.chat", modelId: devConfig().llmModel });
+    expectTypeOf<string>().not.toMatchTypeOf<AgentLanguageModel>();
+  });
+
+  it("passes no bare model string to an AI SDK function anywhere in the service", async () => {
+    const root = new URL("../../src/", import.meta.url);
+    const files: string[] = [];
+    const walk = async (dir: string): Promise<void> => {
+      for (const entry of await readdir(dir, { withFileTypes: true })) {
+        const path = join(dir, entry.name);
+        if (entry.isDirectory()) await walk(path);
+        else if (entry.name.endsWith(".ts")) files.push(path);
+      }
+    };
+    await walk(root.pathname);
+    expect(files.length).toBeGreaterThan(10);
+    for (const file of files) {
+      const source = await readFile(file, "utf8");
+      // A string literal or template as `model:`, or the AI Gateway, would route through Vercel.
+      expect(source, file).not.toMatch(/\bmodel\s*:\s*["'`]/);
+      expect(source, file).not.toMatch(/\bgateway\b|createGateway|@ai-sdk\/gateway/);
+      if (/\b(streamText|generateText)\s*\(/.test(source)) {
+        expect(source, file).toMatch(/\bmodel\b/);
+      }
+    }
+  });
+});
+
+describe("provider options (docs/05 §1.4, §2.2)", () => {
+  it("sends the default privacy routing and the sticky session id to OpenRouter", async () => {
+    const { request } = await oneTurn({ ASKFOLIO_LLM_BASE_URL: OPENROUTER }, "c_sticky");
+    expect(request?.body.provider).toEqual({
+      data_collection: "deny",
+      zdr: true,
+      require_parameters: true,
+    });
+    const expected = createHash("sha256").update("c_sticky").digest("hex").slice(0, 32);
+    expect(request?.body.session_id).toBe(expected);
+    expect(stickyKey("c_sticky")).toBe(expected);
+    expect(request?.body.cache_control).toBeUndefined();
+  });
+
+  it("adds cache_control for an anthropic/ model, and removes it with ASKFOLIO_LLM_CACHE_CONTROL=off", async () => {
+    const auto = await oneTurn({
+      ASKFOLIO_LLM_BASE_URL: OPENROUTER,
+      ASKFOLIO_LLM_MODEL: "anthropic/claude-fixture",
+    });
+    expect(auto.request?.body.cache_control).toEqual({ type: "ephemeral" });
+    const off = await oneTurn({
+      ASKFOLIO_LLM_BASE_URL: OPENROUTER,
+      ASKFOLIO_LLM_MODEL: "anthropic/claude-fixture",
+      ASKFOLIO_LLM_CACHE_CONTROL: "off",
+    });
+    expect(off.request?.body).not.toHaveProperty("cache_control");
+  });
+
+  it("keeps the integrator's own cache_control", () => {
+    const options = buildProviderOptions(
+      devConfig({
+        ASKFOLIO_LLM_BASE_URL: OPENROUTER,
+        ASKFOLIO_LLM_MODEL: "anthropic/claude-fixture",
+        ASKFOLIO_LLM_PROVIDER_OPTIONS: '{"cache_control":{"type":"ephemeral","ttl":"1h"}}',
+      }),
+      "c_x",
+    );
+    expect(options.askfolio.cache_control).toEqual({ type: "ephemeral", ttl: "1h" });
+  });
+
+  it("sends {} plus the integrator's fields to another host, without session_id", async () => {
+    const plain = await oneTurn({ ASKFOLIO_LLM_BASE_URL: OTHER });
+    for (const field of ["provider", "session_id", "cache_control"]) {
+      expect(plain.request?.body).not.toHaveProperty(field);
+    }
+    const integrator = await oneTurn({
+      ASKFOLIO_LLM_BASE_URL: OTHER,
+      ASKFOLIO_LLM_PROVIDER_OPTIONS: '{"models":["a/b","c/d"],"route":"fallback"}',
+    });
+    expect(integrator.request?.body).toMatchObject({ models: ["a/b", "c/d"], route: "fallback" });
+    expect(integrator.request?.body).not.toHaveProperty("session_id");
+    expect(buildProviderOptions(devConfig({ ASKFOLIO_LLM_BASE_URL: OTHER }), "c_x")).toEqual({
+      askfolio: {},
+    });
+  });
+
+  it("sends the integrator's routing instead of the OpenRouter default", async () => {
+    const { request } = await oneTurn({
+      ASKFOLIO_LLM_BASE_URL: OPENROUTER,
+      ASKFOLIO_LLM_PROVIDER_OPTIONS:
+        '{"provider":{"order":["deepinfra"],"data_collection":"deny"}}',
+    });
+    expect(request?.body.provider).toEqual({ order: ["deepinfra"], data_collection: "deny" });
+    expect(request?.body.session_id).toBe(stickyKey("c_abc"));
+  });
+
+  it("sends no session_id for a turn without a conversation id", async () => {
+    const { request } = await oneTurn({ ASKFOLIO_LLM_BASE_URL: OPENROUTER }, null);
+    expect(request?.body).not.toHaveProperty("session_id");
+  });
+});
+
+describe("usage and cost (docs/05 §2.3, §9.1)", () => {
+  async function costOf(usage: Record<string, unknown> | null) {
+    const provider = fakeProvider(() => completionStream("Hi.", usage));
+    const config = devConfig();
+    const runtime = await runtimeOf(createAgentModel(config, { fetch: provider.fetch }));
+    return (await drain(runtime.runTurn(turnInput(snapshot(), "profile")))).result.calls;
+  }
+
+  it("takes usage.cost of the last chunk: costSource provider", async () => {
+    const calls = await costOf({
+      prompt_tokens: 1000,
+      completion_tokens: 40,
+      prompt_tokens_details: { cached_tokens: 600, cache_write_tokens: 100 },
+      cost: 0.0042,
+    });
+    expect(calls).toEqual([
+      expect.objectContaining({
+        inputTokens: 1000,
+        cacheReadTokens: 600,
+        cacheWriteTokens: 100,
+        outputTokens: 40,
+        costUsd: 0.0042,
+        costSource: "provider",
+        estimated: false,
+      }),
+    ]);
+  });
+
+  it("applies the configured prices without usage.cost: costSource configured", async () => {
+    const usage = {
+      prompt_tokens: 1000,
+      completion_tokens: 40,
+      prompt_tokens_details: { cached_tokens: 600 },
+    };
+    const calls = await costOf(usage);
+    const expected = computeConfiguredCost(
+      { inputTokens: 1000, cacheReadTokens: 600, cacheWriteTokens: 0, outputTokens: 40 },
+      llmPricesOf(devConfig()),
+    );
+    expect(calls).toEqual([
+      expect.objectContaining({
+        costUsd: expected,
+        costSource: "configured",
+        cacheReadTokens: 600,
+      }),
+    ]);
+    expect(expected).toBeCloseTo((400 * 1 + 600 * 0.1 + 40 * 5) / 1e6, 12);
+  });
+
+  it("estimates a call that reported no usage from its characters", async () => {
+    const calls = await costOf(null);
+    expect(calls).toEqual([
+      expect.objectContaining({
+        inputTokens: 0,
+        outputTokens: 1,
+        costSource: "configured",
+        estimated: true,
+      }),
+    ]);
+  });
+
+  it("extracts the cost from a non-streamed body and ignores a missing or invalid one", async () => {
+    expect(
+      await openRouterCostExtractor.extractMetadata({ parsedBody: { usage: { cost: 0.5 } } }),
+    ).toEqual({
+      askfolio: { costUsd: 0.5 },
+    });
+    for (const parsedBody of [
+      {},
+      { usage: { cost: "1" } },
+      { usage: null },
+      null,
+      { usage: { cost: Number.NaN } },
+    ]) {
+      expect(await openRouterCostExtractor.extractMetadata({ parsedBody })).toBeUndefined();
+    }
+    const stream = openRouterCostExtractor.createStreamExtractor();
+    stream.processChunk({ choices: [] });
+    expect(stream.buildMetadata()).toBeUndefined();
+    stream.processChunk({ usage: { cost: 0.25 } });
+    expect(providerCostUsd(stream.buildMetadata())).toBe(0.25);
+  });
+
+  it("maps cache writes into the usage", () => {
+    expect(
+      openRouterUsage({
+        prompt_tokens: 50,
+        completion_tokens: 7,
+        prompt_tokens_details: { cached_tokens: 20, cache_write_tokens: 10 },
+        completion_tokens_details: { reasoning_tokens: 2 },
+      }),
+    ).toMatchObject({
+      inputTokens: { total: 50, noCache: 20, cacheRead: 20, cacheWrite: 10 },
+      outputTokens: { total: 7, text: 5, reasoning: 2 },
+    });
+    expect(openRouterUsage(undefined).inputTokens.total).toBeUndefined();
+  });
+
+  it("prefers a reported cost of zero to the configured prices", () => {
+    const record = callRecordFromUsage({
+      step: 1,
+      model: "m",
+      usage: {
+        inputTokens: 10,
+        inputTokenDetails: { noCacheTokens: 10, cacheReadTokens: 0, cacheWriteTokens: 0 },
+        outputTokens: 1,
+        outputTokenDetails: { textTokens: 1, reasoningTokens: 0 },
+        totalTokens: 11,
+      },
+      providerMetadata: { askfolio: { costUsd: 0 } },
+      prices: llmPricesOf(devConfig()),
+    });
+    expect(record).toMatchObject({ costUsd: 0, costSource: "provider" });
+  });
+});

@@ -112,6 +112,18 @@ export const TURNSTILE_ACTION = "askfolio_session";
 export const LLM_FIRST_CHUNK_TIMEOUT_MS = 20_000;
 /** AI SDK `timeout.chunkMs`: wait between two streamed chunks (docs/05 §2.4). */
 export const LLM_CHUNK_TIMEOUT_MS = 15_000;
+/** `keepAliveTimeout` of the dedicated undici `Agent` of `resilientFetch` (docs/05 §2.4). */
+export const FETCH_KEEP_ALIVE_TIMEOUT_MS = 10_000;
+/** Interval of the wall-clock gap detector of `resilientFetch` (docs/05 §2.4). */
+export const FETCH_RESUME_CHECK_INTERVAL_MS = 5000;
+/** A gap longer than this between two ticks of the detector is a resume: the agent is recreated. */
+export const FETCH_RESUME_GAP_MS = 30_000;
+/**
+ * `resilientFetch` retries a dead connection only when it failed within this time of the start of
+ * the request (a dead pooled socket fails at once); a later failure may come from an upstream
+ * already processing the request, which is never resent.
+ */
+export const FETCH_RETRY_WINDOW_MS = 2000;
 /** Interval of the `: keepalive` SSE comment (docs/03 §8.1). */
 export const SSE_KEEPALIVE_INTERVAL_MS = 15_000;
 /** A client treats a stream silent for this long, keepalives included, as dropped (docs/03 §11). */

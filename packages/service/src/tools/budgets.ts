@@ -22,7 +22,7 @@ export type ToolBudgets = Pick<
   | "toolListMaxEntries"
 >;
 
-export function toolBudgetsFromConfig(config: ServiceConfig): ToolBudgets {
+export function toolBudgetsFromConfig(config: ToolBudgets): ToolBudgets {
   return Object.freeze({
     maxToolCallsPerStep: config.maxToolCallsPerStep,
     toolResultMaxBytesPerTurn: config.toolResultMaxBytesPerTurn,
