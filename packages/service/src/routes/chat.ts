@@ -20,13 +20,14 @@ import {
   codePointLength,
   normaliseVisitorText,
   type ServiceConfig,
+  SSE_ABORT_FLUSH_MS,
   SSE_STREAM_GRACE_MS,
 } from "@askfolio/shared";
 import type { Context } from "hono";
 import type { z } from "zod";
 import type { AppEnv, PostHandler } from "../app.js";
-import { newConversationId } from "../chat/persist.js";
-import { type ChatEngine, runChatTurn } from "../chat/turn.js";
+import { newConversationId, newTurnId } from "../chat/persist.js";
+import { type ChatEngine, ERROR_TEXT, runChatTurn } from "../chat/turn.js";
 import type { Rejection } from "../http-errors.js";
 import type { Logger } from "../logger.js";
 import { type Check, type RequestState, schemaCheck, UNAUTHORIZED } from "../pipeline.js";
@@ -80,6 +81,8 @@ export type ChatRouteOptions = {
   readonly deadlineMs?: number;
   /** Stream bound past the deadline instead of `SSE_STREAM_GRACE_MS` (tests). */
   readonly graceMs?: number;
+  /** Time the bound's final events get before the abort, instead of `SSE_ABORT_FLUSH_MS` (tests). */
+  readonly flushMs?: number;
   /** Keepalive interval instead of 15 s (tests). */
   readonly keepaliveMs?: number;
   /** Receives the background work a turn leaves after `done` (observation mode). */
@@ -170,6 +173,11 @@ export function chatHandler(deps: ChatRouteDeps): PostHandler {
     // are released when the stream ends, not when this handler returns.
     const releases = request.releases.splice(0);
     const history = admission.value.history;
+    const turnId = newTurnId(state.random);
+    const deadlineMs = options.deadlineMs ?? config.turnTimeoutMs;
+    const flushMs = options.flushMs ?? SSE_ABORT_FLUSH_MS;
+    // The stream never outlives the deadline plus its margin, the final flush included.
+    const boundMs = Math.max(0, deadlineMs + (options.graceMs ?? SSE_STREAM_GRACE_MS) - flushMs);
     return openSseStream(
       c,
       async (writer) => {
@@ -182,12 +190,12 @@ export function chatHandler(deps: ChatRouteDeps): PostHandler {
               clock: state.clock,
               random: state.random,
               logger,
-              deadlineMs: options.deadlineMs ?? config.turnTimeoutMs,
-              graceMs: options.graceMs ?? SSE_STREAM_GRACE_MS,
+              deadlineMs,
               ...(options.track === undefined ? {} : { track: options.track }),
             },
             {
               requestId,
+              turnId,
               startedAt,
               view,
               message: payload.message,
@@ -207,6 +215,19 @@ export function chatHandler(deps: ChatRouteDeps): PostHandler {
       },
       {
         ...(options.keepaliveMs === undefined ? {} : { keepaliveMs: options.keepaliveMs }),
+        bound: {
+          ms: boundMs,
+          flushMs,
+          onExpire: (writer) => {
+            logger.warn({ event: "chat_stream_expired", requestId }, "stream bound reached");
+            void writer.send("error", {
+              code: "service_unavailable",
+              message: ERROR_TEXT.service_unavailable,
+            });
+            void writer.send("done", { turnId, status: "error" });
+          },
+        },
+        socket: c.env?.incoming?.socket ?? null,
         onError: (error) =>
           logger.error(
             {

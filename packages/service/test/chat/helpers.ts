@@ -124,6 +124,8 @@ export type ChatHarness = {
   readonly generateCalls: GenerateOptions[];
   /** The judge fake, when the test did not pass a judge client of its own. */
   readonly judge: ReturnType<typeof fakeJudge> | null;
+  /** The chat engine the app runs. */
+  readonly engine: ChatEngine;
   tables(): Promise<Tables>;
   /** Waits for the background work turns left after `done` (observation mode). */
   settled(): Promise<void>;
@@ -150,14 +152,15 @@ export async function chatHarness(
   const underTest = typeof storeOption === "string" ? storeOf(storeOption, clock) : storeOption;
   const serviceState = testServiceState(config, { clock, store: underTest.store, log });
   const tracked: Promise<unknown>[] = [];
+  const engine = await chatEngineOf(config, model, judge, clock, () =>
+    serviceState.budget.setProviderExhausted(),
+  );
   const { app } = testApp({
     config,
     snapshot,
     serviceState,
     log,
-    chat: await chatEngineOf(config, model, judge, clock, () =>
-      serviceState.budget.setProviderExhausted(),
-    ),
+    chat: engine,
     chatOptions: { track: (task) => tracked.push(task), ...options.chatOptions },
   });
   return {
@@ -170,6 +173,7 @@ export async function chatHarness(
     streamCalls: scripted.streamCalls,
     generateCalls: scripted.generateCalls,
     judge: fake,
+    engine,
     tables: () => underTest.tables(),
     settled: async () => {
       await Promise.all(tracked);

@@ -387,7 +387,7 @@ The mode follows the streaming policy of `02-architecture.md` section 8, applied
 |---|---|
 | Streaming | `delta` for text as it arrives, interleaved with `progress {stage:"exploring"}` per tool call, then `message` (full text), `sources`, `done` |
 | Switched mid-turn | the streamed prefix, then the buffered sequence below; the final `message` (`mode: "buffered"`) carries the validated answer and replaces the rendered text |
-| Buffered | `progress {stage:"exploring"}` per tool call, `progress {stage:"writing"}` when the final step starts, `progress {stage:"verifying"}` before each pre-check and judge round (repeated after each rewrite), then `message` (validated answer or refusal), `sources`, `done` |
+| Buffered | `progress {stage:"exploring"}` per tool call, `progress {stage:"writing"}` once the tool loop has ended, before the first `verifying`, `progress {stage:"verifying"}` before each pre-check and judge round (repeated after each rewrite), then `message` (validated answer or refusal), `sources`, `done` |
 
 The `exploring` progress may carry the tool name and the virtual path (file names are allowed even for private projects). The payload `{ stage, tool?, path? }` is defined once in `03-api-contract.md` section 8.2. The SSE keepalive comment (every 15 seconds) covers the silent judge phase.
 

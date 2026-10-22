@@ -147,7 +147,7 @@ describe("turn deadline", () => {
     const harness = await chatHarness(snapshot(), {
       steps: [{ text: "Prose only." }],
       judge,
-      chatOptions: { deadlineMs: 50, graceMs: 50 },
+      chatOptions: { deadlineMs: 50, graceMs: 50, flushMs: 20 },
     });
     const started = Date.now();
     const { events } = await postChat(harness, { scope: "project:demo-private", message: "Hi" });

@@ -52,6 +52,36 @@ function lastSpawn(): Spawned {
   return spawned[0] as Spawned;
 }
 
+/** A path of the `big` fixture project, reported by the slow fake ripgrep. */
+const SLOW_MATCH_PATH = "projects/big/files/data/f0000.txt";
+
+/**
+ * Runs `body` with a fake `rg` that prints one `--json` match line, then sleeps 30 s (`exec`, so
+ * the kill reaches the sleeping process itself and the pipes close at once).
+ */
+async function withSlowRipgrep(body: () => Promise<void>): Promise<void> {
+  const dir = await mkdtemp(join(tmpdir(), "askfolio-slow-rg-"));
+  try {
+    const fake = join(dir, "rg");
+    const match = JSON.stringify({
+      type: "match",
+      data: {
+        path: { text: SLOW_MATCH_PATH },
+        lines: { text: "needle-big\n" },
+        line_number: 1,
+        submatches: [],
+      },
+    });
+    const script = ["#!/bin/sh", `printf '%s\\n' '${match}'`, "exec /bin/sleep 30", ""];
+    await writeFile(fake, script.join("\n"), { mode: 0o755 });
+    commandOverride = fake;
+    await body();
+  } finally {
+    commandOverride = null;
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
 describe("search_files", () => {
   it("spawns rg without a shell, in the version directory, with exactly the flags of docs/05 §3.3", async () => {
     const found = await search({ query: "needle-app" }, "project:app");
@@ -210,28 +240,37 @@ describe("search_files", () => {
   });
 
   it("stops at the timeout with partial results, truncated and a note", async () => {
-    const found = await search({ query: "needle-big" }, "project:big", {
-      budgets: { toolSearchTimeoutMs: 1 },
+    // A fake ripgrep that prints one match, then sleeps: the timer always wins the race.
+    await withSlowRipgrep(async () => {
+      const found = await search({ query: "needle-big" }, "project:big", {
+        budgets: { toolSearchTimeoutMs: 200 },
+      });
+      expect(found.matches).toEqual([
+        expect.objectContaining({ path: SLOW_MATCH_PATH, line: 1, text: "needle-big" }),
+      ]);
+      expect(found.truncated).toBe(true);
+      expect(found.note).toBe("Search stopped after 200 ms; results are partial.");
+      expect(lastSpawn().child.signalCode).toBe("SIGKILL");
     });
-    expect(found.truncated).toBe(true);
-    expect(found.note).toBe("Search stopped after 1 ms; results are partial.");
-    expect(found.matches.length).toBeLessThan(50);
-    expect(lastSpawn().child.signalCode).toBe("SIGKILL");
   });
 
   it("kills the process when the turn is aborted", async () => {
-    const controller = new AbortController();
-    const pending = search({ query: "needle-big", regex: true }, "project:big", {
-      abortSignal: controller.signal,
-      budgets: { toolSearchMaxMatches: 500 },
+    await withSlowRipgrep(async () => {
+      const controller = new AbortController();
+      const pending = search({ query: "needle-big", regex: true }, "project:big", {
+        abortSignal: controller.signal,
+        budgets: { toolSearchMaxMatches: 500, toolSearchTimeoutMs: 30_000 },
+      });
+      // Abort once ripgrep runs, so the abort, not an early exit, ends it.
+      await vi.waitFor(() => expect(spawned).toHaveLength(1));
+      controller.abort();
+      const found = await pending;
+      expect(found).toMatchObject({
+        truncated: true,
+        note: "Search cancelled; results are partial.",
+      });
+      expect(lastSpawn().child.signalCode).toBe("SIGKILL");
     });
-    controller.abort();
-    const found = await pending;
-    expect(found).toMatchObject({
-      truncated: true,
-      note: "Search cancelled; results are partial.",
-    });
-    expect(lastSpawn().child.signalCode).toBe("SIGKILL");
   });
 
   it("truncates match text to 300 characters with …", async () => {

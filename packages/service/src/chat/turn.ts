@@ -16,8 +16,9 @@
 // - Deadlines: the tool loop is bounded by `ASKFOLIO_TURN_TIMEOUT_MS` (the AI SDK `totalMs`), and
 //   validation by what remains of it (S80 (l)); past it the turn ends with `error`
 //   `service_unavailable`, then `done`. The stream never outlives the deadline plus 10 s
-//   (`SSE_STREAM_GRACE_MS`): past that, `error` and `done` are written and the body ends, whatever
-//   is still running, which keeps finishing in the background.
+//   (`SSE_STREAM_GRACE_MS`, the bound of `sse/writer.ts`): past that, `error` and `done` are
+//   queued and the response is aborted, which settles every pending write; the turn then sees
+//   its writer's signal aborted and finishes (`finish = 'error'`), unsaved.
 // - A failure after the stream opened is `error { service_unavailable | internal_error }` then
 //   `done { status: "error" }`; a provider failure after deltas is not retried (task 18).
 // - `turns.finish` runs exactly once, after the `message` write resolved or the turn ended
@@ -47,6 +48,7 @@ import {
   type ObserveDeps,
   observeAnswer,
   privateIdsOfTurn,
+  type ValidationCall,
   type ValidationLayer,
   type ValidationOutcome,
 } from "../validation/index.js";
@@ -54,7 +56,6 @@ import { TurnMode } from "./mode.js";
 import { isOffTopic } from "./off-topic.js";
 import {
   buildFinishTurnInput,
-  newTurnId,
   type RandomBytes,
   spendTotal,
   type TimedCall,
@@ -92,14 +93,14 @@ export type ChatTurnDeps = {
   readonly logger: Logger;
   /** The turn deadline, `ASKFOLIO_TURN_TIMEOUT_MS`. */
   readonly deadlineMs: number;
-  /** How long the stream may outlive the deadline, `SSE_STREAM_GRACE_MS`. */
-  readonly graceMs: number;
   /** Receives the observation started after `done` (tests wait for it). */
   readonly track?: (task: Promise<unknown>) => void;
 };
 
 export type ChatTurnInput = {
   readonly requestId: string;
+  /** The turn id of `done` (also used by the stream bound's `done`). */
+  readonly turnId: string;
   /** When the request reached its admission step (the clock of the service). */
   readonly startedAt: number;
   readonly view: ScopeView;
@@ -117,7 +118,7 @@ export type ChatTurnInput = {
 
 type StreamErrorCode = "service_unavailable" | "internal_error";
 
-const ERROR_TEXT: Readonly<Record<StreamErrorCode, string>> = Object.freeze({
+export const ERROR_TEXT: Readonly<Record<StreamErrorCode, string>> = Object.freeze({
   service_unavailable: "The answer could not be completed. Please try again.",
   internal_error: "An unexpected error occurred.",
 });
@@ -152,32 +153,18 @@ export async function runChatTurn(
   writer: SseWriter,
 ): Promise<void> {
   const { clock, engine, logger } = deps;
-  const turnId = newTurnId(deps.random);
-  const disconnect = writer.signal;
+  const { turnId } = input;
   const deadline = new AbortController();
-  const stop = AbortSignal.any([disconnect, deadline.signal]);
+  // The client's disconnect, or the stream bound (the writer aborted by the service).
+  const stop = AbortSignal.any([writer.signal, deadline.signal]);
 
   const deadlineTimer = setTimeout(() => deadline.abort(new TurnDeadlineError()), deps.deadlineMs);
   deadlineTimer.unref?.();
-  // The hard bound of the stream: `error` and `done`, then the end of the body.
-  const graceTimer = setTimeout(() => {
-    if (!deadline.signal.aborted) deadline.abort(new TurnDeadlineError());
-    if (writer.finished) return;
-    logger.warn(
-      { event: "chat_stream_expired", requestId: input.requestId },
-      "stream bound reached",
-    );
-    void writer.send("error", {
-      code: "service_unavailable",
-      message: ERROR_TEXT.service_unavailable,
-    });
-    void writer.send("done", { turnId, status: "error" });
-    void writer.end();
-  }, deps.deadlineMs + deps.graceMs);
-  graceTimer.unref?.();
 
   const mode = new TurnMode(input.view);
   const agentCalls: TimedCall[] = [];
+  // Collected as each call returns, so they reach `turns.finish` even if validation throws.
+  const validationCalls: ValidationCall[] = [];
   let result: TurnResult | null = null;
   let outcome: ValidationOutcome | null = null;
   let delivered: string | null = null;
@@ -216,7 +203,7 @@ export async function runChatTurn(
       if (result === null) throw new Error("the agent turn ended without a result");
       const ended: TurnResult = result;
 
-      if (!disconnect.aborted) {
+      if (!writer.disconnected) {
         // A turn the deadline aborted is an error, not a client abort.
         const runtimeFailed =
           (ended.finish === "error" && !ended.emptyAnswer) || ended.finish === "client_abort";
@@ -236,18 +223,20 @@ export async function runChatTurn(
             onVerifying: async () => {
               await writer.send("progress", { stage: "verifying" });
             },
+            onCall: (call) => validationCalls.push(call),
           });
           outcome = validated;
           if (validated.aborted || stop.aborted) {
             // A disconnect sends nothing more; past the deadline nothing is delivered late.
-            if (!disconnect.aborted) failure = "service_unavailable";
+            if (!writer.disconnected) failure = "service_unavailable";
           } else {
             const sent = await writer.send("message", {
               text: validated.text,
               mode: mode.name,
               validation: validated.validation,
             });
-            if (sent) {
+            // A `message` that lands after the stream bound's `error` and `done` is not saved.
+            if (sent && !writer.finished) {
               delivered = validated.text;
               await writer.send(
                 "sources",
@@ -277,8 +266,8 @@ export async function runChatTurn(
       result,
       delivered,
       failure,
-      disconnected: disconnect.aborted,
-      timedOut: deadline.signal.aborted,
+      disconnected: writer.disconnected,
+      timedOut: deadline.signal.aborted || (writer.signal.aborted && !writer.disconnected),
     });
     const now = clock();
     let spend: SpendRow[] = [];
@@ -290,7 +279,7 @@ export async function runChatTurn(
       spend = turnSpendRows({
         requestId: input.requestId,
         agentCalls,
-        validationCalls: outcome?.calls ?? [],
+        validationCalls,
       });
       costUsd = spendTotal(spend);
       const touchedPrivate =
@@ -408,7 +397,6 @@ export async function runChatTurn(
     }
   } finally {
     clearTimeout(deadlineTimer);
-    clearTimeout(graceTimer);
   }
 }
 

@@ -145,6 +145,11 @@ export const JUDGE_PARAGRAPH_CONCURRENCY = 4;
 export const SSE_KEEPALIVE_INTERVAL_MS = 15_000;
 /** An SSE response never outlives its turn deadline plus this margin (docs/06 §4.7). */
 export const SSE_STREAM_GRACE_MS = 10_000;
+/**
+ * At the stream bound, how long the final `error` and `done` may take to reach a client before the
+ * response is aborted (included in `SSE_STREAM_GRACE_MS`).
+ */
+export const SSE_ABORT_FLUSH_MS = 1000;
 /** A client treats a stream silent for this long, keepalives included, as dropped (docs/03 §11). */
 export const CLIENT_STREAM_STALL_MS = 45_000;
 
