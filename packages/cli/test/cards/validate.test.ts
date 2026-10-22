@@ -10,6 +10,7 @@ import {
   type CardValidationContext,
   codeProblems,
   extractUrls,
+  tokenValues,
   validateCard,
   validateCardText,
 } from "../../src/cards/validate.js";
@@ -162,13 +163,33 @@ describe("numbers", () => {
     ["120 requests", true], // in the inputs
     ["12 lines of TypeScript", true], // a language's lines
     ["1 dependency", true], // number of dependencies
-    ["4.0.0", true], // tokens 4.0 and 0, both in the inputs ("4.0.0" is not, but its tokens are)
+    ["4.0.0", true], // one token, a substring of the inputs
+    ["4.0.1", false], // one token, neither in the inputs nor a value
     ["9731 users", false],
     ["2.5x faster", false],
   ])("%j passes: %s", (value, passes) => {
     const card = { ...validCard(), metricsAndFacts: [{ label: "Metric", value }] };
     const context = { ...CONTEXT, inputText: `${CONTEXT.inputText} 4.0.0` };
     expect(errorsOf(card, context) === null).toBe(passes);
+  });
+
+  it.each([
+    ["1,234,567 lines", true],
+    ["1234567 lines", true],
+    ["1,234,567.0 lines", true],
+    ["1,234,566 lines", false],
+    ["12,34,567 lines", false],
+  ])("reads thousands separators: %j passes: %s", (value, passes) => {
+    const facts = { ...FIXTURE_FACTS, stats: { ...FIXTURE_FACTS.stats, lines: 1_234_567 } };
+    const card = { ...validCard(), metricsAndFacts: [{ label: "Size", value }] };
+    expect(errorsOf(card, { ...CONTEXT, facts }) === null).toBe(passes);
+  });
+
+  it("reads the values of a token", () => {
+    expect(tokenValues("26,810")).toEqual([26810, 26.81]);
+    expect(tokenValues("1,234,567")).toEqual([1234567]);
+    expect(tokenValues("1.5")).toEqual([1.5]);
+    expect(tokenValues("4.0.0")).toEqual([]);
   });
 
   it("checks labels too", () => {
@@ -235,6 +256,14 @@ describe("linear running time", () => {
     const size = 512 * 1024;
     const units = [
       " ",
+      "- ",
+      "* ",
+      "_",
+      "=",
+      "<",
+      ">",
+      "1,000",
+      "1,000.",
       "a ",
       "`",
       "`a",

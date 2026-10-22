@@ -3,11 +3,10 @@
 // (no network); no AI SDK call receives a bare model id; 429 and 5xx are retried 3 times with the
 // documented backoff; JSON object mode is used once the endpoint refuses the schema.
 import { readdir, readFile } from "node:fs/promises";
-import { parseCliConfig, RedactedString } from "@askfolio/shared";
+import { CARD_RETRY_DELAYS_MS, parseCliConfig, RedactedString } from "@askfolio/shared";
 import { describe, expect, it } from "vitest";
 import { generateCard } from "../../src/cards/index.js";
 import {
-  CARD_RETRY_DELAYS_MS,
   CardLlm,
   type CardLlmConfig,
   createCardModel,

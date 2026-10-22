@@ -15,7 +15,14 @@
 // timeout is not retried; the card call reads neither `ASKFOLIO_LLM_TIMEOUT_MS` nor
 // `ASKFOLIO_LLM_MAX_RETRIES`, which configure the service's agent steps.
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
-import type { CliConfig, Tier } from "@askfolio/shared";
+import {
+  CARD_LLM_TIMEOUT_MS,
+  CARD_MAX_OUTPUT_TOKENS,
+  CARD_RETRY_DELAYS_MS,
+  CARD_SUMMARY_ONLY_MAX_OUTPUT_TOKENS,
+  type CliConfig,
+  type Tier,
+} from "@askfolio/shared";
 import {
   APICallError,
   generateText,
@@ -32,16 +39,10 @@ import { cardResponseJsonSchema } from "./schema.js";
 
 /** The provider name: `providerOptions.askfolio` carries the integrator's request fields. */
 export const CARD_PROVIDER_NAME = "askfolio";
-/** Timeout of one card call (§6.3). */
-export const CARD_TIMEOUT_MS = 120_000;
-/** `max_tokens` per tier (§6.3). */
-export const CARD_MAX_OUTPUT_TOKENS: { readonly [T in Tier]: number } = Object.freeze({
-  public: 4000,
-  private: 4000,
-  "summary-only": 8000,
-});
-/** Waits before the 3 retries of a 429 or 5xx answer (§6.3). */
-export const CARD_RETRY_DELAYS_MS: readonly number[] = Object.freeze([1000, 4000, 16_000]);
+/** `max_tokens` of a card call of `tier` (§6.3). */
+export function cardMaxOutputTokens(tier: Tier): number {
+  return tier === "summary-only" ? CARD_SUMMARY_ONLY_MAX_OUTPUT_TOKENS : CARD_MAX_OUTPUT_TOKENS;
+}
 
 /** A language model object: never a bare model id string. */
 export type CardLanguageModel = Exclude<LanguageModel, string>;
@@ -107,7 +108,7 @@ function describe(error: unknown): string {
       : `HTTP ${error.statusCode}: ${error.message}`;
   }
   if (error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError")) {
-    return `no answer within ${CARD_TIMEOUT_MS / 1000} s`;
+    return `no answer within ${CARD_LLM_TIMEOUT_MS / 1000} s`;
   }
   return error instanceof Error ? error.message : String(error);
 }
@@ -198,9 +199,9 @@ export class CardLlm {
         messages: [...request.messages],
         output,
         temperature: 0,
-        maxOutputTokens: CARD_MAX_OUTPUT_TOKENS[request.tier],
+        maxOutputTokens: cardMaxOutputTokens(request.tier),
         maxRetries: 0,
-        timeout: CARD_TIMEOUT_MS,
+        timeout: CARD_LLM_TIMEOUT_MS,
         providerOptions: {
           [CARD_PROVIDER_NAME]: {
             // Validated as a JSON object by the configuration schema.

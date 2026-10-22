@@ -16,7 +16,7 @@
 // of at least 20 characters (code points); an operator is one of `=+-*/%<>!&|^~(){}[];`; a URL is
 // `http(s)://` up to a space, a quote, a bracket or a parenthesis, trailing `.,;:!?` removed, and
 // two URLs are equal when they differ at most by a trailing `/`; an evidence path names a file or
-// a directory of the filtered set; numbers are tokens `\d+([.,]\d+)?`, and a token equals a computed
+// a directory of the filtered set; numbers are tokens `\d+([.,]\d+)*`, and a token equals a computed
 // fact when its value, read with `,` as a thousands separator or as a decimal comma, equals
 // `stats.fileCount`, `stats.lines`, `stats.bytes`, a language's files or lines, or the number of
 // languages or dependencies; the scan runs as for `CARD.md`, and the card entries of `scan.allow`
@@ -75,7 +75,11 @@ export const SYMBOL_RULE_MIN_CHARS = 20;
 export const SYMBOL_MAX_SHARE = 0.1;
 const URL_PATTERN = /https?:\/\/[^\s<>"'`()[\]{}]+/gi;
 const URL_TRAILING = ".,;:!?";
-const NUMBER = /\d+(?:[.,]\d+)?/g;
+const NUMBER = /\d+(?:[.,]\d+)*/g;
+/** `1,234` or `1,234,567.5`: commas as thousands separators. */
+const THOUSANDS = /^\d{1,3}(?:,\d{3})+(?:\.\d+)?$/;
+/** `1,5`: a decimal comma. */
+const DECIMAL_COMMA = /^\d+,\d+$/;
 
 type Leaf = { readonly pointer: string; readonly text: string; readonly code: boolean };
 
@@ -181,10 +185,16 @@ function computedFacts(facts: CardFacts): Set<number> {
   return values;
 }
 
-/** The values of a number token: `26,810` is 26810 or 26.81, `1.5` is 1.5. */
-function tokenValues(token: string): number[] {
-  if (!token.includes(",")) return [Number(token)];
-  return [Number(token.replace(",", "")), Number(token.replace(",", "."))];
+/**
+ * The values a number token may stand for: `1,234,567` is 1234567, `26,810` is 26810 or 26.81,
+ * `1.5` is 1.5; a token such as `4.0.0` stands for no value.
+ */
+export function tokenValues(token: string): number[] {
+  const values: number[] = [];
+  if (!token.includes(",")) values.push(Number(token));
+  if (THOUSANDS.test(token)) values.push(Number(token.replaceAll(",", "")));
+  if (DECIMAL_COMMA.test(token)) values.push(Number(token.replace(",", ".")));
+  return values.filter((value) => Number.isFinite(value));
 }
 
 function urlErrors(leaves: readonly Leaf[], context: CardValidationContext): string[] {

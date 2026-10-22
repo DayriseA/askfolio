@@ -3,9 +3,9 @@
 // call that sends the errors back, then the rendered `CARD.md`. Nothing is written here: the build
 // (task 11) writes the card, scans it as a target and records `cardKey`. For every tier, file
 // content reaches the model only through the input message, from the owner's machine.
-import { readFile } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
-import type { AskfolioConfig, ProjectConfig } from "@askfolio/shared";
+import { type AskfolioConfig, CARD_MAX_LISTED_ERRORS, type ProjectConfig } from "@askfolio/shared";
 import type { ModelMessage } from "ai";
 import { isManifest } from "../build/filter-rules.js";
 import { CliError } from "../errors.js";
@@ -29,9 +29,6 @@ export {
 export { type CardPrompt, loadCardPrompt } from "./prompts.js";
 export { renderCard } from "./render.js";
 export { type CardJson, cardJsonSchemaFor } from "./schema.js";
-
-/** Errors listed in a repair message or a `card_invalid` message. */
-export const MAX_LISTED_ERRORS = 50;
 
 export type GenerateCardInput = {
   /** `owner`, `scan.allow` of `askfolio.yaml`. */
@@ -64,7 +61,7 @@ export type GeneratedCard = {
 };
 
 function errorList(validation: Extract<CardValidation, { ok: false }>): string {
-  const listed = validation.errors.slice(0, MAX_LISTED_ERRORS).map((error) => `- ${error}`);
+  const listed = validation.errors.slice(0, CARD_MAX_LISTED_ERRORS).map((error) => `- ${error}`);
   const more = validation.errors.length - listed.length;
   if (more > 0) listed.push(`- and ${more} more`);
   return listed.join("\n");
@@ -112,13 +109,15 @@ export async function generateCard(
 ): Promise<GeneratedCard> {
   const { project } = input;
   const cardPrompt = prompt ?? (await loadCardPrompt(project.tier));
-  const read = (path: string) => readFile(join(input.filesDir, ...path.split("/")), "utf8");
+  const local = (path: string) => join(input.filesDir, ...path.split("/"));
+  const read = (path: string) => readFile(local(path), "utf8");
+  const size = async (path: string) => (await stat(local(path))).size;
   const inputs = await assembleCardInputs({
     project,
     ownerName: input.config.owner.name,
     facts: input.facts,
     paths: input.paths,
-    read,
+    files: { read, size },
   });
   const context = await validationContext(input, inputs, read);
   const llm = new CardLlm({

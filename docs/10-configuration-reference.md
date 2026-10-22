@@ -14,8 +14,8 @@ Conventions: durations in milliseconds unless the name says otherwise; sizes in 
 | `ASKFOLIO_LLM_API_KEY` | secret | — | yes | Key for that endpoint. Use a dedicated key with a daily limit. | 05, 06 |
 | `ASKFOLIO_LLM_MODEL` | string | `deepseek/deepseek-v4.1-flash-1017` | no | Model id passed to the explicit provider instance. | 05 |
 | `ASKFOLIO_LLM_PROVIDER_OPTIONS` | JSON object | OpenRouter host: `{"provider":{"data_collection":"deny","zdr":true,"require_parameters":true}}`; other hosts: `{}` | no | Fields merged into every request body (provider routing, privacy flags, fallback `models`). | 05 |
-| `ASKFOLIO_LLM_TIMEOUT_MS` | int ≥ 1000 | `45000` | no | Timeout of one model step. | 05 |
-| `ASKFOLIO_LLM_MAX_RETRIES` | int 0–5 | `2` | no | Retries on retryable provider errors (the dead-socket retry is extra). | 05 |
+| `ASKFOLIO_LLM_TIMEOUT_MS` | int ≥ 1000 | `45000` | no | Timeout of one model step. The CLI card call uses the fixed values of docs/04 §6.3. | 05 |
+| `ASKFOLIO_LLM_MAX_RETRIES` | int 0–5 | `2` | no | Retries on retryable provider errors (the dead-socket retry is extra). The CLI card call uses the fixed values of docs/04 §6.3. | 05 |
 
 ## 2. Service (`packages/service`)
 

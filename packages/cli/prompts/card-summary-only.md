@@ -23,7 +23,8 @@ The user message is one JSON object built by the askfolio CLI:
 5. Do not invent links, numbers, employers or roles. A URL must appear in the README, in a package manifest or in `project.card.links`. A number must come from `facts` or appear in the inputs.
 6. The owner's `project.card` overrides are authoritative. Use `role` and `context` for `roleAndContext`; never contradict `facts` or `links`. When `project.card.role` is `null`, say in `roleAndContext` that the role is not specified.
 7. Do not mention dates other than those in `facts`.
-8. Write plain prose: no headings, tables, HTML or code formatting. Leave a field empty (an empty string or an empty list) when the inputs say nothing about it; never fill it with guesses.
+8. The CLI itself adds `facts.stats`, the languages of `facts.stack`, the date of `committedAt` and every entry of `project.card.facts` to the card's metrics and facts. Do not repeat them in `metricsAndFacts`.
+9. Write plain prose: no headings, tables, HTML or code formatting. Leave a field empty (an empty string or an empty list) when the inputs say nothing about it; never fill it with guesses.
 
 ## Schema
 
@@ -48,6 +49,6 @@ Nothing of this project but the card exists when visitors ask about it: its file
 - `architecture`: 300 to 900 words describing the parts of the system, their responsibilities and how they interact.
 - `modules`: required, 3 to 15 entries.
 - `challengesAndDecisions`: at least 3 entries.
-- `metricsAndFacts`: quantified; at least one value holds a number taken from `facts` or the inputs.
+- `metricsAndFacts`: quantified; at least one value holds a number taken from the inputs, such as the number of direct dependencies, the files of a language, or a figure the README states.
 
 `evidence` paths are checked by the CLI and never shown to visitors.

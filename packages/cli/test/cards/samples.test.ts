@@ -1,14 +1,8 @@
 // The sample heuristic (docs/04 §6.1, task 10 criterion 3): the score table, the tie order and the
 // budget, on a fixture tree held in memory.
+import { CARD_SAMPLE_BUDGET_BYTES, CARD_SAMPLE_MAX_BYTES } from "@askfolio/shared";
 import { describe, expect, it } from "vitest";
-import {
-  rankSamples,
-  SAMPLE_BUDGET_BYTES,
-  SAMPLE_MAX_BYTES,
-  sampleScore,
-  selectSamples,
-  truncateUtf8,
-} from "../../src/cards/samples.js";
+import { rankSamples, sampleScore, selectSamples, truncateUtf8 } from "../../src/cards/samples.js";
 
 describe("sampleScore", () => {
   it.each([
@@ -116,10 +110,18 @@ describe("selectSamples", () => {
     ["test/a.test.ts", "t".repeat(3 * KIB)],
     ["README.md", "r".repeat(KIB)],
   ]);
-  const read = async (path: string) => files.get(path) ?? "";
+  const reads: string[] = [];
+  const reader = {
+    read: async (path: string) => {
+      reads.push(path);
+      return files.get(path) ?? "";
+    },
+    size: async (path: string) => Buffer.byteLength(files.get(path) ?? ""),
+  };
 
   it("follows the score table and the 120 KiB budget (golden list)", async () => {
-    const samples = await selectSamples(files.keys(), "public", read);
+    reads.length = 0;
+    const samples = await selectSamples(files.keys(), "public", reader);
     expect(samples.map((sample) => sample.path)).toEqual([
       "package.json",
       "docs/architecture.md",
@@ -133,17 +135,20 @@ describe("selectSamples", () => {
       "test/a.test.ts",
     ]);
     // src/deep/f.ts (16 KiB) no longer fits in the 5 KiB left; the smaller test file still does.
+    // A file that cannot fit is skipped from its size, without being read.
+    expect(reads).not.toContain("src/deep/f.ts");
+    expect(reads).not.toContain("README.md");
     const total = samples.reduce((sum, sample) => sum + Buffer.byteLength(sample.content), 0);
-    expect(total).toBeLessThanOrEqual(SAMPLE_BUDGET_BYTES.public);
+    expect(total).toBeLessThanOrEqual(CARD_SAMPLE_BUDGET_BYTES);
     for (const sample of samples) {
-      expect(Buffer.byteLength(sample.content)).toBeLessThanOrEqual(SAMPLE_MAX_BYTES);
+      expect(Buffer.byteLength(sample.content)).toBeLessThanOrEqual(CARD_SAMPLE_MAX_BYTES);
     }
     expect(samples.find((sample) => sample.path === "package.json")?.truncated).toBe(false);
     expect(samples.find((sample) => sample.path === "src/a.ts")?.truncated).toBe(true);
   });
 
   it("uses the 240 KiB budget for summary-only", async () => {
-    const samples = await selectSamples(files.keys(), "summary-only", read);
+    const samples = await selectSamples(files.keys(), "summary-only", reader);
     expect(samples.map((sample) => sample.path)).toEqual([
       "package.json",
       "docs/architecture.md",

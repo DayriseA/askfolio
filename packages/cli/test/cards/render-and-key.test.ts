@@ -73,9 +73,42 @@ describe("renderCard", () => {
       highlights: ["One\nTwo", "b", "c"],
     };
     const markdown = render(card);
-    expect(markdown).toContain("First.\n\\## Injected\n\n   \\# also\nLast.\n");
+    expect(markdown).toContain("First.\n\\## Injected\n\n\\# also\nLast.\n");
     expect(markdown.split("\n").filter((line) => line.startsWith("## "))).toEqual(SECTIONS);
     expect(markdown).toContain("- One\n  Two\n");
+  });
+
+  it.each([
+    ["an ATX heading", "Intro\n  ## Title", "Intro\n\\## Title"],
+    ["a setext H2 underline", "Intro\n---", "Intro\n\\---"],
+    ["a setext H1 underline", "Role\n===", "Role\n\\==="],
+    ["a one-character underline", "Role\n  -  ", "Role\n\\-"],
+    ["a block quote", "Intro\n > quoted", "Intro\n\\> quoted"],
+    ["a backtick fence", "Intro\n````js", "Intro\n\\````js"],
+    ["a tilde fence", "Intro\n~~~", "Intro\n\\~~~"],
+    ["a thematic break of stars", "Intro\n\n***", "Intro\n\n\\***"],
+    ["a thematic break of underscores", "Intro\n\n_ _ _", "Intro\n\n\\_ _ _"],
+    ["a spaced thematic break of dashes", "Intro\n\n- - -", "Intro\n\n\\- - -"],
+    ["raw HTML", "Intro\n<div>x</div>", "Intro\n\\<div>x</div>"],
+    ["an indented code block", "Intro\n\n    code()", "Intro\n\ncode()"],
+  ])("escapes %s at the start of a line", (_, architecture, expected) => {
+    const markdown = render({ ...validCard(), architecture });
+    expect(markdown).toContain(`## Architecture\n\n${expected}\n\n## Highlights`);
+  });
+
+  it.each(["- a list item", "**bold** text", "1. step", "a > b and c < d", "x --- y"])(
+    "leaves %j as written",
+    (line) => {
+      const markdown = render({ ...validCard(), architecture: `Intro\n${line}` });
+      expect(markdown).toContain(`## Architecture\n\nIntro\n${line}\n\n## Highlights`);
+    },
+  );
+
+  it("escapes block starts in bullets and leaves no trailing space on blank lines", () => {
+    const card = { ...validCard(), highlights: ["> quoted", "One\n\nTwo\n---", "c"] };
+    const markdown = render(card);
+    expect(markdown).toContain("## Highlights\n\n- \\> quoted\n- One\n\n  Two\n  \\---\n- c\n");
+    expect(markdown).not.toMatch(/ +\n/);
   });
 
   it("lists owner links first and drops the model's duplicates; escapes labels", () => {

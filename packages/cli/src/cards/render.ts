@@ -3,9 +3,12 @@
 // one. Computed facts and the owner's `card.facts` and `card.links` are added verbatim. Nothing
 // variable (no timestamp) is written, so the same inputs give the same bytes.
 //
-// Decision (S31, recorded in docs/04 §6.4): paragraphs are written as given, with line endings
-// normalised to LF, trailing spaces removed, runs of blank lines collapsed to one, and a `#` that
-// would start a heading escaped, so a field cannot add a section; Stack is four bullet lines
+// Decision (S31, recorded in docs/04 §6.4): texts are written as given, with line endings
+// normalised to LF, leading and trailing spaces removed from every line, runs of blank lines
+// collapsed to one, and a backslash before a line that would start a block: a heading (`#`), a
+// setext underline (`-` or `=` only), a block quote (`>`), a code fence (three backticks or
+// tildes), a thematic break (`***`, `___`, `- - -`) or raw HTML (`<`). So model and owner text never
+// adds a section, a heading or a code block; lists stay. Stack is four bullet lines
 // `Languages:`, `Frameworks:`, `Infrastructure:`, `Tools:` (an empty list is `Not documented.`);
 // Modules (`summary-only` only) are `- **<name>**: <responsibility>`; highlights are bullets;
 // challenges are `- **Challenge.** … **Decision.** … **Rationale.** …`; Metrics and facts lists
@@ -28,14 +31,29 @@ export type CardRenderInput = {
 };
 
 const BLANK_RUN = /\n{3,}/g;
-const HEADING_START = /^(\s*)#/;
+/** Starts of a heading, a block quote, raw HTML or a code fence. */
+const BLOCK_START = /^(?:[#><]|`{3}|~{3})/;
+/** A setext heading underline. */
+const SETEXT_UNDERLINE = /^[-=]+$/;
+/** A thematic break: three or more `*`, `_` or `-`, spaces allowed between them. */
+const THEMATIC_BREAK = /^([*_-])(?:[ \t]*\1){2,}$/;
 
-/** A text as written in the card: LF, no trailing spaces, at most one blank line in a row. */
+/** A trimmed line, escaped with a backslash when it would start a Markdown block. */
+export function escapeBlockStart(line: string): string {
+  const blockStart =
+    BLOCK_START.test(line) || SETEXT_UNDERLINE.test(line) || THEMATIC_BREAK.test(line);
+  return blockStart ? `\\${line}` : line;
+}
+
+/**
+ * A text as written in the card: LF, every line trimmed and escaped by `escapeBlockStart`, at
+ * most one blank line in a row.
+ */
 function clean(text: string): string {
   return toWellFormed(text)
     .replace(/\r\n?/g, "\n")
     .split("\n")
-    .map((line) => line.trimEnd().replace(HEADING_START, "$1\\#"))
+    .map((line) => escapeBlockStart(line.trim()))
     .join("\n")
     .replace(BLANK_RUN, "\n\n")
     .trim();
@@ -47,9 +65,12 @@ function paragraph(text: string): string {
   return value === "" ? NOT_DOCUMENTED : value;
 }
 
-/** A bullet whose continuation lines are indented under it. */
+/** A bullet whose non-empty continuation lines are indented under it. */
 function bullet(text: string): string {
-  return `- ${clean(text).split("\n").join("\n  ")}`;
+  const lines = clean(text)
+    .split("\n")
+    .map((line, index) => (index === 0 || line === "" ? line : `  ${line}`));
+  return `- ${lines.join("\n")}`;
 }
 
 function bullets(items: readonly string[]): string {
@@ -58,8 +79,10 @@ function bullets(items: readonly string[]): string {
 
 /** A text on one line: its lines trimmed and joined with a space. */
 function inline(text: string): string {
-  return clean(text)
-    .split("\n")
+  // Not escaped: an inline text never starts a line of the card on its own (a bullet re-cleans
+  // its whole text, the title follows `# `).
+  return toWellFormed(text)
+    .split(/\r\n?|\n/)
     .map((line) => line.trim())
     .filter((line) => line !== "")
     .join(" ");

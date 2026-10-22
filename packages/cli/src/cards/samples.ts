@@ -11,19 +11,22 @@
 //
 // Changing a rule or a number here changes what the model reads: bump the version of every card
 // prompt it affects (§6.2).
-import type { Tier } from "@askfolio/shared";
+import {
+  CARD_SAMPLE_BUDGET_BYTES,
+  CARD_SAMPLE_MAX_BYTES,
+  CARD_SUMMARY_ONLY_SAMPLE_BUDGET_BYTES,
+  type Tier,
+} from "@askfolio/shared";
 import { byteOrder } from "../build/filter.js";
 import { languageOf } from "../build/filter-rules.js";
 
-const KIB = 1024;
-/** Each sample holds at most the first 16 KiB of its file. */
-export const SAMPLE_MAX_BYTES = 16 * KIB;
-/** Total bytes of sample content per tier. */
-export const SAMPLE_BUDGET_BYTES: { readonly [T in Tier]: number } = Object.freeze({
-  public: 120 * KIB,
-  private: 120 * KIB,
-  "summary-only": 240 * KIB,
-});
+/** Total bytes of sample content for a card of `tier`. */
+export function sampleBudget(tier: Tier): number {
+  return tier === "summary-only" ? CARD_SUMMARY_ONLY_SAMPLE_BUDGET_BYTES : CARD_SAMPLE_BUDGET_BYTES;
+}
+
+/** Longest UTF-8 character: a cut at a character boundary removes at most 3 bytes. */
+const MAX_CUT_BYTES = 3;
 
 /** Build and package manifests: score 100. */
 const MANIFEST_NAMES: ReadonlySet<string> = new Set([
@@ -142,20 +145,31 @@ export type Sample = {
   readonly truncated: boolean;
 };
 
+/** How the card inputs read the filtered set. */
+export type CardFiles = {
+  /** The text of a filtered file. */
+  readonly read: (path: string) => Promise<string>;
+  /** Its size in bytes (the filtered set is UTF-8). */
+  readonly size: (path: string) => Promise<number>;
+};
+
 /**
- * Chooses the samples of a project: `read` returns the text of a filtered file. Returns them in
- * sampling order.
+ * Chooses the samples of a project, in sampling order. A file that cannot fit in the remaining
+ * budget, even truncated, is skipped without being read; the next ones are still tried (S68).
  */
 export async function selectSamples(
   paths: Iterable<string>,
   tier: Tier,
-  read: (path: string) => Promise<string>,
+  files: CardFiles,
 ): Promise<Sample[]> {
-  let remaining = SAMPLE_BUDGET_BYTES[tier];
+  let remaining = sampleBudget(tier);
   const samples: Sample[] = [];
   for (const path of rankSamples(paths)) {
     if (remaining <= 0) break;
-    const { text, truncated } = truncateUtf8(await read(path), SAMPLE_MAX_BYTES);
+    const bytes = await files.size(path);
+    const least = bytes > CARD_SAMPLE_MAX_BYTES ? CARD_SAMPLE_MAX_BYTES - MAX_CUT_BYTES : bytes;
+    if (least > remaining) continue;
+    const { text, truncated } = truncateUtf8(await files.read(path), CARD_SAMPLE_MAX_BYTES);
     const size = Buffer.byteLength(text, "utf8");
     if (size > remaining) continue;
     remaining -= size;

@@ -84,3 +84,15 @@ pnpm lint && pnpm typecheck && pnpm test && pnpm build
 ### Follow-ups
 - Task 11: per project needing a card, `createCardModel(config)` once per build, `generateCard({ config, project, facts: { stats, stack, committedAt }, paths: report.kept, filesDir, model, providerOptions: config.llmProviderOptions, output })`, write `markdown` atomically as `CARD.md`, scan it with `scanTarget` (`kind: "card"`), record `computeCardKey(...)`, `cardPromptVersion` and `cardModel`; `card.oneLiner` and `card.stack.frameworks` feed `index.md` (S31).
 - Task 26: changing a prompt, the card schema, the sample heuristic or the repair message bumps the affected prompt versions and runs `askfolio eval` (AGENTS.md step 6).
+
+### Review
+The independent review approved with fixes (two major, four minor, two nits); a live card generation through R1 succeeded with the request shape unchanged. Every finding was accepted and fixed in one extra commit.
+1. Major: the renderer escaped only `#`. Every line of model and owner text is now trimmed, and a line that would start a heading, a setext underline, a block quote, a code fence, a thematic break or raw HTML gets a backslash, so no field adds block structure (lists stay); one test per case, docs/04 §6.4 and S68 updated. This also covers finding 7.
+2. Major (rule 11, S27): the fixed card values (timeout, token limits, backoff, sample size and budgets, tree collapse, README size, listed errors) are named `CARD_*` constants of `@askfolio/shared` `limits.ts`, imported by the CLI and its tests; no variable added. docs/10 §1 says on `ASKFOLIO_LLM_TIMEOUT_MS` and `ASKFOLIO_LLM_MAX_RETRIES` that the card call uses the fixed values of docs/04 §6.3.
+3. Minor: a bullet indents only non-empty continuation lines (test: no trailing space in the card).
+4. Minor: the three prompts tell the model that the CLI appends `facts.stats`, the languages, the commit date and `project.card.facts`, so it does not repeat them; the summary-only quantified rule now points to other numbers of the inputs. Hashes re-recorded, version 1 kept (unreleased).
+5. Minor: the schema hash covers the JSON Schema and every refinement constant of §6.2-6.3 (word counts, counts, the quantified pattern), with a note that a zod upgrade may need re-recording.
+6. Nit: `selectSamples` reads the size first and skips, unread, a file that cannot fit even truncated; skip-and-continue unchanged (test).
+8. Nit: number tokens are `\d+([.,]\d+)*`; `1,234,567` reads as 1234567 (tests); regexes stay linear (9 more adversarial units).
+
+After the fixes: container baseline lint, typecheck, test (shared 270, state 259, cli 407, service 1, widget 1) and build pass; `test cards` 174 tests; Windows host CLI suite 407/407.

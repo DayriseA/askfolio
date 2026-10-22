@@ -1,14 +1,10 @@
 // The input message (docs/04 §6.1, task 10 criterion 2): byte-identical across runs and across
 // file orders, equal to the golden file; the tree collapse and the README choice.
-import { readFile } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
+import { CARD_README_MAX_BYTES, CARD_TREE_COLLAPSE_THRESHOLD } from "@askfolio/shared";
 import { describe, expect, it } from "vitest";
-import {
-  assembleCardInputs,
-  cardTree,
-  README_MAX_BYTES,
-  TREE_COLLAPSE_THRESHOLD,
-} from "../../src/cards/inputs.js";
+import { assembleCardInputs, cardTree } from "../../src/cards/inputs.js";
 import {
   FIXTURE_FACTS,
   FIXTURE_FILES,
@@ -20,6 +16,14 @@ import {
 
 const GOLDEN = new URL("./golden/input-message.json.golden", import.meta.url);
 
+function filesOf(dir: string) {
+  const local = (path: string) => join(dir, ...path.split("/"));
+  return {
+    read: (path: string) => readFile(local(path), "utf8"),
+    size: async (path: string) => (await stat(local(path))).size,
+  };
+}
+
 async function inputsFor(paths: readonly string[], dir: string) {
   const config = fixtureConfig("public");
   return assembleCardInputs({
@@ -27,7 +31,7 @@ async function inputsFor(paths: readonly string[], dir: string) {
     ownerName: OWNER_NAME,
     facts: FIXTURE_FACTS,
     paths,
-    read: (path) => readFile(join(dir, ...path.split("/")), "utf8"),
+    files: filesOf(dir),
   });
 }
 
@@ -73,13 +77,13 @@ describe("assembleCardInputs", () => {
   it("picks the first README name present and truncates it to 24 KiB", async () => {
     const dir = await writeFiles({
       README: "plain",
-      "README.txt": "é".repeat(README_MAX_BYTES),
+      "README.txt": "é".repeat(CARD_README_MAX_BYTES),
       "docs/README.md": "not at the root",
     });
     const { message } = await inputsFor(["README", "README.txt", "docs/README.md"], dir);
     expect(message.readme?.path).toBe("README.txt");
     expect(message.readme?.truncated).toBe(true);
-    expect(Buffer.byteLength(message.readme?.content ?? "")).toBe(README_MAX_BYTES);
+    expect(Buffer.byteLength(message.readme?.content ?? "")).toBe(CARD_README_MAX_BYTES);
     const none = await inputsFor(["docs/README.md"], dir);
     expect(none.message.readme).toBeNull();
   });
@@ -92,7 +96,7 @@ describe("assembleCardInputs", () => {
       ownerName: OWNER_NAME,
       facts: FIXTURE_FACTS,
       paths: ["a.ts"],
-      read: (path) => readFile(join(dir, path), "utf8"),
+      files: filesOf(dir),
     });
     expect(message.project.hints).toEqual({ languages: [], stack: [] });
     expect(message.project.card).toEqual({ role: null, context: null, facts: [], links: [] });
@@ -107,7 +111,7 @@ describe("cardTree", () => {
 
   it("collapses directories deeper than 3 levels above the threshold", () => {
     const filler = Array.from(
-      { length: TREE_COLLAPSE_THRESHOLD },
+      { length: CARD_TREE_COLLAPSE_THRESHOLD },
       (_, i) => `src/f${String(i).padStart(3, "0")}.ts`,
     );
     const deep = ["a/b/c/d/e.ts", "a/b/c/d/f/g.ts", "a/b/c/x.ts", "a/b/c/z/one.ts"];
@@ -116,6 +120,6 @@ describe("cardTree", () => {
     expect(tree).toContain("a/b/c/z/ (1 file)");
     expect(tree).toContain("a/b/c/x.ts");
     expect(tree).not.toContain("a/b/c/d/e.ts");
-    expect(tree).toHaveLength(TREE_COLLAPSE_THRESHOLD + 3);
+    expect(tree).toHaveLength(CARD_TREE_COLLAPSE_THRESHOLD + 3);
   });
 });

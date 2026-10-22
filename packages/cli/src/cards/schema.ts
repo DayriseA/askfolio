@@ -28,7 +28,8 @@ export function wordCount(text: string): number {
   return text.match(WORD)?.length ?? 0;
 }
 
-const HAS_DIGIT = /\d/;
+/** `summary-only` metrics are quantified: at least one value matches this pattern. */
+export const QUANTIFIED_VALUE_PATTERN = /\d/;
 
 function words(min: number, max: number) {
   return z.string().refine(
@@ -99,7 +100,7 @@ export const SummaryOnlyCardJsonSchema = z.strictObject({
   challengesAndDecisions: z.array(ChallengeSchema).min(SUMMARY_ONLY_MIN_CHALLENGES),
   metricsAndFacts: z
     .array(MetricSchema)
-    .refine((metrics) => metrics.some((metric) => HAS_DIGIT.test(metric.value)), {
+    .refine((metrics) => metrics.some((metric) => QUANTIFIED_VALUE_PATTERN.test(metric.value)), {
       message: "must be quantified: at least one value must hold a number",
     }),
 });
