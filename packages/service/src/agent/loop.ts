@@ -123,6 +123,30 @@ export type AgentTurnInput = {
   readonly budgets?: ToolBudgets;
 };
 
+/**
+ * One tool loop over a request the caller built (the job-offer evidence phase, docs/09 §4.3): the
+ * same loop as a chat turn, with its own step bound, deadline, forced-answer note and empty-answer
+ * text. `runTurn` is this loop over the chat request of docs/05 §1.
+ */
+export type AgentLoopInput = {
+  readonly view: ScopeView;
+  /** The request: `instructions` (nothing variable before the scope block) and messages. */
+  readonly request: AgentRequest;
+  /** Model steps at most (`stopWhen: isStepCount`); the last one is forced to answer. */
+  readonly maxSteps: number;
+  /** The AI SDK `timeout.totalMs` of the loop. */
+  readonly totalMs: number;
+  /** The user-role `[Runtime]` message of a forced answer. */
+  readonly forceAnswerNote: string;
+  /** Appended when the final step has no text (`finish = 'error'`, `emptyAnswer`). */
+  readonly emptyAnswer: string;
+  /** Source of the OpenRouter `session_id`; `null` sends none. */
+  readonly conversationId: string | null;
+  readonly abortSignal?: AbortSignal;
+  readonly onTouch?: TouchListener;
+  readonly budgets?: ToolBudgets;
+};
+
 /** A running turn: its events (iterable once) and its trace (sources, question log). */
 export type AgentTurn = AsyncIterable<RuntimeEvent> & {
   readonly trace: TurnTrace;
@@ -140,6 +164,8 @@ export type AgentRuntime = {
     readonly message: string;
   }): AgentRequest;
   runTurn(input: AgentTurnInput): AgentTurn;
+  /** The tool loop over a request the caller built (job offers). */
+  runLoop(input: AgentLoopInput): AgentTurn;
 };
 
 export type AgentRuntimeDeps = {
@@ -204,7 +230,6 @@ export function toolCallPath(view: ScopeView, input: unknown): string | null {
 export function createAgentRuntime(deps: AgentRuntimeDeps): AgentRuntime {
   const { config, model, systemPrompt } = deps;
   const prices = llmPricesOf(config);
-  const maxSteps = config.maxToolSteps;
 
   const buildRequest: AgentRuntime["buildRequest"] = (input) =>
     Object.freeze({
@@ -213,19 +238,33 @@ export function createAgentRuntime(deps: AgentRuntimeDeps): AgentRuntime {
       tools: AGENT_TOOLS,
     });
 
-  const runTurn = (input: AgentTurnInput): AgentTurn => {
+  const runTurn = (input: AgentTurnInput): AgentTurn =>
+    runLoop({
+      view: input.view,
+      request: buildRequest({
+        version: input.view.version,
+        scope: input.view.scope,
+        history: input.history,
+        message: input.message,
+      }),
+      maxSteps: config.maxToolSteps,
+      totalMs: config.turnTimeoutMs,
+      forceAnswerNote: FORCE_ANSWER_NOTE,
+      emptyAnswer: EMPTY_ANSWER_SENTENCES[fixedLanguageOf(input.message)],
+      conversationId: input.conversationId,
+      ...(input.abortSignal === undefined ? {} : { abortSignal: input.abortSignal }),
+      ...(input.onTouch === undefined ? {} : { onTouch: input.onTouch }),
+      ...(input.budgets === undefined ? {} : { budgets: input.budgets }),
+    });
+
+  const runLoop = (input: AgentLoopInput): AgentTurn => {
+    const { request, maxSteps } = input;
     const pendingTouches: RuntimeEvent[] = [];
     const trace = new TurnTrace({
       onTouch: async (projectId, tier) => {
         pendingTouches.push({ type: "tool-touch", projectId, tier });
         await input.onTouch?.(projectId, tier);
       },
-    });
-    const request = buildRequest({
-      version: input.view.version,
-      scope: input.view.scope,
-      history: input.history,
-      message: input.message,
     });
     let started = false;
 
@@ -252,7 +291,7 @@ export function createAgentRuntime(deps: AgentRuntimeDeps): AgentRuntime {
         if (!atLimit && !trace.budgetExhausted) return {};
         if (noteAdded) return { toolChoice: "none" as const };
         noteAdded = true;
-        const note: ModelMessage = { role: "user", content: FORCE_ANSWER_NOTE };
+        const note: ModelMessage = { role: "user", content: input.forceAnswerNote };
         return { toolChoice: "none" as const, messages: [...messages, note] };
       };
 
@@ -276,7 +315,7 @@ export function createAgentRuntime(deps: AgentRuntimeDeps): AgentRuntime {
           stepMs: config.llmTimeoutMs,
           firstChunkMs: LLM_FIRST_CHUNK_TIMEOUT_MS,
           chunkMs: LLM_CHUNK_TIMEOUT_MS,
-          totalMs: config.turnTimeoutMs,
+          totalMs: input.totalMs,
         },
         abortSignal: signal,
         providerOptions: buildProviderOptions(config, input.conversationId),
@@ -430,7 +469,7 @@ export function createAgentRuntime(deps: AgentRuntimeDeps): AgentRuntime {
         } else if (lastStepText.trim() === "") {
           emptyAnswer = true;
           finish = "error";
-          const sentence = EMPTY_ANSWER_SENTENCES[fixedLanguageOf(input.message)];
+          const sentence = input.emptyAnswer;
           const delta =
             text === "" || endsWithWhitespace(text)
               ? sentence
@@ -492,5 +531,5 @@ export function createAgentRuntime(deps: AgentRuntimeDeps): AgentRuntime {
     };
   };
 
-  return { systemPrompt, model, buildRequest, runTurn };
+  return { systemPrompt, model, buildRequest, runTurn, runLoop };
 }

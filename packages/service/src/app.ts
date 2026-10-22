@@ -22,6 +22,7 @@ import {
 } from "./cors.js";
 import { type BudgetStateProvider, healthResponse, type StateStatusProvider } from "./health.js";
 import { errorResponse, jsonResponse, methodNotAllowed, type Rejection } from "./http-errors.js";
+import type { JobOfferEngine } from "./job-offer/run.js";
 import type { Logger } from "./logger.js";
 import {
   acceptingCheck,
@@ -39,6 +40,12 @@ import {
   scopeCheck,
 } from "./pipeline.js";
 import { type ChatRouteOptions, chatHandler, chatSchemaCheck, chatScopeOf } from "./routes/chat.js";
+import {
+  type JobOfferRouteOptions,
+  jobOfferHandler,
+  jobOfferSchemaCheck,
+  jobOfferScopeOf,
+} from "./routes/job-offer.js";
 import { sessionsHandler } from "./routes/sessions.js";
 import type { SnapshotVersion } from "./snapshot/version.js";
 import type { ServiceState } from "./state/wiring.js";
@@ -87,6 +94,10 @@ export type AppDeps = {
   readonly chat: ChatEngine;
   /** Deadlines and keepalive of the chat stream (tests). */
   readonly chatOptions?: ChatRouteOptions;
+  /** What `POST /v1/job-offer` runs besides the chat engine: segment 3, PDF extraction. */
+  readonly jobOffer: JobOfferEngine;
+  /** Deadlines and keepalive of the job-offer stream (tests). */
+  readonly jobOfferOptions?: JobOfferRouteOptions;
   /** Health `budget`; the one of `serviceState` by default. */
   readonly budget?: BudgetStateProvider;
   /** Health `state`; the one of `serviceState` by default. */
@@ -111,13 +122,6 @@ function internalError(c: Context<AppEnv>, logger: Logger, error: unknown): Resp
   );
   return fail(c, { code: "internal_error" });
 }
-
-/**
- * Stub of the job-offer route until task 21: the generic checks, the bearer token and the
- * concurrency slot pass, then `503` (the slot is released by the route's `finally`).
- */
-const notAvailableYet: PostHandler = (c) =>
-  fail(c, { code: "service_unavailable", message: "This endpoint is not available yet." });
 
 export function createApp(deps: AppDeps): Hono<AppEnv> {
   const { config, logger } = deps;
@@ -242,8 +246,7 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
     sessionsHandler({ config, state: deps.serviceState, logger }),
   );
   // Chat and job offer: the session token, then a concurrency slot; `runChecks` keeps the order of
-  // docs/03 §2.1 (schema and scope sit between them). Job-offer schema and admission come with
-  // task 21.
+  // docs/03 §2.1 (schema and scope sit between them).
   const sessionChecks: Checks = {
     bearerToken: bearerTokenCheck(config.sessionSecret, deps.serviceState.clock),
     concurrency: concurrencyCheck(deps.serviceState.slots),
@@ -267,8 +270,22 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
   );
   postRoute(
     ROUTES.jobOffer,
-    { contentType: contentTypeCheck(jobOfferLimits), bodySize: bodySizeCheck, ...sessionChecks },
-    notAvailableYet,
+    {
+      contentType: contentTypeCheck(jobOfferLimits),
+      bodySize: bodySizeCheck,
+      ...sessionChecks,
+      schema: jobOfferSchemaCheck(config),
+      scope: scopeCheck(deps.snapshot, jobOfferScopeOf),
+    },
+    jobOfferHandler({
+      config,
+      snapshot: deps.snapshot,
+      state: deps.serviceState,
+      engine: deps.chat,
+      jobOffer: deps.jobOffer,
+      logger,
+      ...(deps.jobOfferOptions === undefined ? {} : { options: deps.jobOfferOptions }),
+    }),
   );
 
   app.notFound((c) => fail(c, { code: "not_found" }));

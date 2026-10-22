@@ -88,7 +88,11 @@ describe.each<StoreKind>(["memory", "convex"])("persistence on the %s store", (k
 
     expect(tables.question_log).toHaveLength(1);
     const row = tables.question_log[0] as Record<string, unknown>;
-    for (const column of QUESTION_LOG_COLUMNS) expect(row).toHaveProperty(column);
+    // Every column; `job_offer_prompt_version` is a job-offer column only (S20).
+    for (const column of QUESTION_LOG_COLUMNS) {
+      if (column === "job_offer_prompt_version") expect(row).not.toHaveProperty(column);
+      else expect(row).toHaveProperty(column);
+    }
     expect(row).toMatchObject({
       kind: "chat",
       scope: "project:demo-private",

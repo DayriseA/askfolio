@@ -1,0 +1,85 @@
+// Validation of a job-offer report (docs/09-job-offer-analysis.md §4.5; docs/05 §5; AGENTS.md
+// rules 5, 6, 7). Same policy as chat: the judge applies when phase B touched the `files/` of a
+// `private` project (scope `all`, so only touched projects count). The report is rendered to plain
+// text by the shared `renderReportText` (widget order, disclaimer excluded), and the task 19
+// validation layer runs its pre-check and judge rounds on that text, one `verifying` progress
+// event per round. On rejection, phase C is repeated with the rejection reason (instead of the
+// chat rewrite) within the same bounded attempts; exhausted attempts, a judge failure or a repeat
+// that fails give the fixed refusal in the language of the offer (S25): no report then.
+import { type JobOfferReport, renderReportText, type Tier } from "@askfolio/shared";
+import type { FixedLanguage } from "../agent/language.js";
+import type { AgentRequest } from "../agent/loop.js";
+import type { ScopeView } from "../tools/index.js";
+import type { ValidationCall, ValidationLayer, ValidationOutcome } from "../validation/index.js";
+
+/** Phase C again with `{REASON}` and `{IDS}`: the next report, post-processed, or a failure. */
+export type RegenerateReport = (input: {
+  readonly reason: string;
+  readonly privateIds: readonly string[];
+  readonly abortSignal?: AbortSignal;
+}) => Promise<
+  | { readonly ok: true; readonly report: JobOfferReport }
+  | { readonly ok: false; readonly errorClass: string }
+>;
+
+export type ReportValidationInput = {
+  readonly view: ScopeView;
+  /** Phase B's touched projects. */
+  readonly touchedProjects: ReadonlyMap<string, Tier>;
+  readonly report: JobOfferReport;
+  readonly regenerate: RegenerateReport;
+  readonly refusalLanguage: FixedLanguage;
+  /** The phase C request (instructions and messages): the layer's input, unused by a regeneration. */
+  readonly request: AgentRequest;
+  readonly abortSignal?: AbortSignal;
+  readonly onVerifying?: () => void | Promise<void>;
+  readonly onCall?: (call: ValidationCall) => void;
+};
+
+export type ReportValidation = {
+  readonly outcome: ValidationOutcome;
+  /** The report to deliver as `result`; `null` when the outcome is the refusal. */
+  readonly report: JobOfferReport | null;
+};
+
+/** The language of the refusal (S25): `fr` when phase A said `fr`, else `en`. */
+export function refusalLanguageOf(language: string): FixedLanguage {
+  return language === "fr" ? "fr" : "en";
+}
+
+export async function validateReport(
+  validation: ValidationLayer,
+  input: ReportValidationInput,
+): Promise<ReportValidation> {
+  let current = input.report;
+  const outcome = await validation.validate({
+    view: input.view,
+    touchedProjects: input.touchedProjects,
+    candidate: renderReportText(current),
+    // The refusal's language comes from the offer; the visitor wrote no message.
+    visitorMessage: "",
+    refusalLanguage: input.refusalLanguage,
+    request: input.request,
+    responseMessages: [],
+    conversationId: null,
+    ...(input.abortSignal === undefined ? {} : { abortSignal: input.abortSignal }),
+    ...(input.onVerifying === undefined ? {} : { onVerifying: input.onVerifying }),
+    ...(input.onCall === undefined ? {} : { onCall: input.onCall }),
+    regenerate: async ({ reason, privateIds, abortSignal }) => {
+      const next = await input.regenerate({
+        reason,
+        privateIds,
+        ...(abortSignal === undefined ? {} : { abortSignal }),
+      });
+      if (!next.ok) return next;
+      current = next.report;
+      return { ok: true, text: renderReportText(current) };
+    },
+  });
+  if (outcome.validation === "refused" || outcome.aborted) return { outcome, report: null };
+  // The delivered text is the rendering of the last report: never another one.
+  if (outcome.text !== renderReportText(current)) {
+    throw new Error("job offer: the validated text is not the rendering of the last report");
+  }
+  return { outcome, report: current };
+}

@@ -214,8 +214,12 @@ describe("question_log.exportPage", () => {
     expect(rows.length).toBe(total);
     const ats = rows.map((row) => row.at as number);
     expect(ats).toEqual([...ats].sort((a, b) => a - b));
+    // Every column; the optional `job_offer_prompt_version` only on job-offer rows (S20).
     for (const row of rows.slice(0, 3)) {
-      expect(Object.keys(row).sort()).toEqual([...QUESTION_LOG_COLUMNS].sort());
+      const columns = QUESTION_LOG_COLUMNS.filter(
+        (column) => column !== "job_offer_prompt_version" || row.kind === "job_offer",
+      );
+      expect(Object.keys(row).sort()).toEqual([...columns].sort());
     }
   });
 

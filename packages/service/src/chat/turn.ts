@@ -136,7 +136,8 @@ function errorClassOf(error: unknown): string {
   return typeof error;
 }
 
-function progressOf(event: Extract<RuntimeEvent, { type: "tool-call" }>): ProgressEvent {
+/** The `exploring` progress of a tool call: `tool`, and `path` when it names one in the view (S82 (i)). */
+export function progressOf(event: Extract<RuntimeEvent, { type: "tool-call" }>): ProgressEvent {
   return event.path === null || event.path === ""
     ? { stage: "exploring", tool: event.tool }
     : { stage: "exploring", tool: event.tool, path: event.path };

@@ -258,5 +258,6 @@ export async function searchFiles(
       ...(run.stopped === null ? {} : { note: noteFor(run.stopped, options) }),
     },
     touches: [...touches.values()],
+    matched: matches.map((match) => match.path),
   };
 }

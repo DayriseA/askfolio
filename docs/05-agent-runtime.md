@@ -241,7 +241,7 @@ interface ReadFileOutput extends Located {
 - **Tool-result bytes per turn**: the JSON-serialised size of every tool output is added to the trace. When the next output would push the total above `ASKFOLIO_TOOL_RESULT_MAX_BYTES_PER_TURN` (default 131 072), the tool returns `budget_exhausted`: `Tool budget for this answer is exhausted. Answer now with what you have.` and the next step is forced to answer (section 4). Decision (this document): an output that does not fit is never returned, and every later call of the turn also gets `budget_exhausted`; `budget_exhausted` and `too_many_calls` are not counted in the total.
 - **Calls per step**: at most `ASKFOLIO_MAX_TOOL_CALLS_PER_STEP` (default 6); further calls in the same step return `too_many_calls`: `Too many tool calls in one step. Use the results you have, then continue.`
 - **Touched projects**: a project id is added to `touchedProjects` (with its tier) when `read_file` returns content under `projects/<id>/files/`, when `search_files` returns at least one match there, or when `list_files` returns entries under it. A search with no match in a project does not touch it. `CARD.md` never counts.
-- The trace also records every successful `read_file` (virtual path, line range), the number of tool calls and steps, and is the source for sources (section 7) and the question log.
+- The trace also records every successful `read_file` (virtual path, line range), the file paths of the matches `search_files` returned (the evidence a job-offer report may name, `docs/09-job-offer-analysis.md` section 4.4), the number of tool calls and steps, and is the source for sources (section 7) and the question log.
 
 ## 4. Tool loop
 
@@ -473,11 +473,12 @@ export default defineSchema({
     finish: v.string(),                 // "ok" | "step_limit" | "length" | "off_topic" | "client_abort" | "error"
     cost_usd: v.number(), latency_ms: v.number(), model: v.string(),
     system_prompt_version: v.string(), rubric_version: v.string(), snapshot_version: v.string(),
+    job_offer_prompt_version: v.optional(v.string()),   // prompts/job-offer.md version; "job_offer" rows only
   }).index("by_at", ["at"]).index("by_day", ["day"]),
 });
 ```
 
-In the real schema, every enumeration above is a `v.union` of `v.literal` values, so Convex rejects any other value. `finish = 'off_topic'` is set when the answer equals one of the fixed off-topic sentences, which makes abuse countable. Convex has no foreign keys: the functions keep `session_id` and `conversation_id` consistent and retention deletes children explicitly.
+In the real schema, every enumeration above is a `v.union` of `v.literal` values, so Convex rejects any other value. `job_offer_prompt_version` is an additive field (section 8.3): a `job_offer` row records the version of segment 3 (`docs/09-job-offer-analysis.md` section 4.1) there, a `chat` row has none. `finish = 'off_topic'` is set when the answer equals one of the fixed off-topic sentences, which makes abuse countable. Convex has no foreign keys: the functions keep `session_id` and `conversation_id` consistent and retention deletes children explicitly.
 
 Conversations follow the model of `03-api-contract.md` section 5: the service issues the id and returns it in the `done` event; the client sends only the new message; a conversation belongs to one session and has one scope, so a scope change starts a new conversation. A turn (the visitor message and the delivered answer, two `conversation_messages` documents, plus `turns + 1`) is written by `turns.finish` only after its `message` event was fully sent; a turn that ends in `error` or a dropped connection writes no conversation documents, and a failed first turn creates no `conversations` document. Conversations are bounded: at most `ASKFOLIO_MAX_TURNS_PER_CONVERSATION` turns (default 40). **Decision (this document):** the history replayed to the model keeps the most recent turns whose total length fits `ASKFOLIO_CONVERSATION_CONTEXT_CHARS` (default 24 000), dropping whole turns from the oldest.
 

@@ -25,4 +25,5 @@ export const QUESTION_LOG_COLUMNS: readonly (keyof QuestionLogRow)[] = Object.fr
   "system_prompt_version",
   "rubric_version",
   "snapshot_version",
+  "job_offer_prompt_version",
 ]);

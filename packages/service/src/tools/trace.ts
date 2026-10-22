@@ -6,7 +6,8 @@
 //
 // A project is touched when `read_file` returns content under `projects/<id>/files/`, when
 // `search_files` returns at least one match there, or when `list_files` returns entries under it;
-// `CARD.md` never counts. `onTouch` fires once per project, on its first touch, before the tool
+// `CARD.md` never counts. The paths `search_files` returned matches in are kept too (the evidence files
+// a job-offer report may name, docs/09 §4.4). `onTouch` fires once per project, on its first touch, before the tool
 // result that touched it is returned to the model.
 import type { Tier, ToolError } from "@askfolio/shared";
 import type { ViewProject } from "./scope-view.js";
@@ -26,6 +27,8 @@ export type ToolOutcome<T> = {
   readonly touches?: readonly ViewProject[];
   /** The `read_file` window this output returns. */
   readonly read?: ReadRecord;
+  /** The file paths of the `search_files` matches this output returns. */
+  readonly matched?: readonly string[];
 };
 
 export type TouchListener = (projectId: string, tier: Tier) => void | Promise<void>;
@@ -33,6 +36,7 @@ export type TouchListener = (projectId: string, tier: Tier) => void | Promise<vo
 export class TurnTrace {
   readonly #onTouch: TouchListener | undefined;
   readonly #reads: ReadRecord[] = [];
+  readonly #matched = new Set<string>();
   readonly #touched = new Map<string, Tier>();
   #toolCalls = 0;
   #steps = 0;
@@ -47,6 +51,11 @@ export class TurnTrace {
   /** Successful `read_file` windows, in call order. */
   get reads(): readonly ReadRecord[] {
     return this.#reads;
+  }
+
+  /** Virtual file paths `search_files` returned matches in, in first-match order. */
+  get matchedPaths(): ReadonlySet<string> {
+    return this.#matched;
   }
 
   /** Touched project ids with their tiers, in first-touch order. */
@@ -110,5 +119,10 @@ export class TurnTrace {
 
   recordRead(read: ReadRecord): void {
     this.#reads.push(Object.freeze({ ...read }));
+  }
+
+  /** Records the file paths of returned search matches (job-offer evidence, docs/09 §4.4). */
+  recordMatches(paths: readonly string[]): void {
+    for (const path of paths) this.#matched.add(path);
   }
 }

@@ -121,6 +121,8 @@ export const questionLogFields = {
   system_prompt_version: v.string(),
   rubric_version: v.string(),
   snapshot_version: v.string(),
+  // Additive (docs/05 §8.3): job-offer rows only (S20).
+  job_offer_prompt_version: v.optional(v.string()),
 };
 
 // Function arguments (camelCase, as the `StateStore` inputs of `@askfolio/shared`)

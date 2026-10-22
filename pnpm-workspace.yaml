@@ -3,3 +3,7 @@ packages:
   - examples/portfolio-demo
 allowBuilds:
   esbuild: false
+# pdfjs-dist lists the native canvas library as an optional dependency, for rendering only. The
+# service extracts text only (docs/09 §2): it is not installed.
+overrides:
+  "@napi-rs/canvas": "-"
