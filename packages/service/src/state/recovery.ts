@@ -13,11 +13,19 @@
 // probe). If a chunk fails, the service stays degraded and the next probe sends what was not
 // marked. A chunk that timed out may still have committed: it is sent again, so its rows are
 // counted twice, which errs on the safe side (docs/05 §8.5); counters (`max`) and revocations are
-// idempotent. Question-log rows written in memory are never replayed. Probes never overlap.
+// idempotent. A replay call has its own, longer deadline (`STATE_REPLAY_TIMEOUT_MS`, select.ts),
+// and a timeout halves the chunk ceilings for the next probe (at most
+// `REPLAY_CHUNK_MAX_HALVINGS` times), so a chunk too large to commit in time is never resent at
+// the same size forever: each smaller chunk that commits is marked, and the rows counted twice
+// are bounded by the chunks that timed out after committing (less than two full chunks when
+// every size times out down to the one that commits). A probe whose every chunk committed
+// restores the full ceilings. Question-log rows written in memory are never replayed. Probes never
+// overlap.
 import {
   type BudgetState,
   type CounterValue,
   REPLAY_CHUNK_MAX_ELEMENTS,
+  REPLAY_CHUNK_MAX_HALVINGS,
   REPLAY_CHUNK_MAX_READS,
   REPLAY_CHUNK_MAX_WRITES,
   REPLAY_COSTS,
@@ -94,17 +102,38 @@ export type ReplayChunk = ReplayExport;
 
 type Cost = { readonly writes: number; readonly reads: number };
 
+/** The ceilings of one replay call: elements per array, documents written, index ranges read. */
+export type ReplayCeilings = {
+  readonly elements: number;
+  readonly writes: number;
+  readonly reads: number;
+};
+
+/** The replay ceilings of `@askfolio/shared` halved `halvings` times (0 to `REPLAY_CHUNK_MAX_HALVINGS`). */
+export function replayCeilings(halvings = 0): ReplayCeilings {
+  const divisor = 2 ** Math.min(Math.max(halvings, 0), REPLAY_CHUNK_MAX_HALVINGS);
+  return {
+    elements: Math.floor(REPLAY_CHUNK_MAX_ELEMENTS / divisor),
+    writes: Math.floor(REPLAY_CHUNK_MAX_WRITES / divisor),
+    reads: Math.floor(REPLAY_CHUNK_MAX_READS / divisor),
+  };
+}
+
 function emptyChunk(): ReplayChunk {
   return { spend: [], counters: [], revokedSessions: [] };
 }
 
 /**
  * `pending` cut into chunks, in order (ledger rows, then counters, then revocations), each one
- * within `REPLAY_CHUNK_MAX_ELEMENTS` per array and, every element counted at its worst case
- * (`REPLAY_COSTS`), within `REPLAY_CHUNK_MAX_WRITES` and `REPLAY_CHUNK_MAX_READS`. Always at
- * least one chunk, empty when nothing is pending (the call still returns the budget state).
+ * within `ceilings.elements` per array and, every element counted at its worst case
+ * (`REPLAY_COSTS`), within `ceilings.writes` and `ceilings.reads` (by default the full replay
+ * ceilings of `@askfolio/shared`). Always at least one chunk, empty when nothing is pending (the
+ * call still returns the budget state).
  */
-export function replayChunks(pending: ReplayExport): ReplayChunk[] {
+export function replayChunks(
+  pending: ReplayExport,
+  ceilings: ReplayCeilings = replayCeilings(),
+): ReplayChunk[] {
   const chunks: ReplayChunk[] = [];
   let chunk = emptyChunk();
   let writes = REPLAY_COSTS.call.writes;
@@ -112,9 +141,9 @@ export function replayChunks(pending: ReplayExport): ReplayChunk[] {
   // Makes room in the current chunk for one more element of an array holding `length` elements.
   const room = (length: number, cost: Cost): void => {
     if (
-      length >= REPLAY_CHUNK_MAX_ELEMENTS ||
-      writes + cost.writes > REPLAY_CHUNK_MAX_WRITES ||
-      reads + cost.reads > REPLAY_CHUNK_MAX_READS
+      length >= ceilings.elements ||
+      writes + cost.writes > ceilings.writes ||
+      reads + cost.reads > ceilings.reads
     ) {
       chunks.push(chunk);
       chunk = emptyChunk();
@@ -164,6 +193,8 @@ export class Recovery {
   readonly #scheduler: ProbeScheduler;
   #timer: unknown = null;
   #probing = false;
+  /** How many times the ceilings are halved for the next probe (after replay calls timed out). */
+  #halvings = 0;
 
   constructor(options: RecoveryOptions) {
     this.#remote = options.remote;
@@ -215,8 +246,9 @@ export class Recovery {
       if (memory === null || store === null) return "idle";
       if (memory.inFlight > 0) return "busy";
       const openGate = this.#switch.closeGate();
-      const chunks = replayChunks(pendingAt(store, this.#clock()));
+      const chunks = replayChunks(pendingAt(store, this.#clock()), replayCeilings(this.#halvings));
       let committed = 0;
+      let replayedSpendRows = 0;
       try {
         for (const chunk of chunks) {
           const budget = await this.#remote.replayDegraded(
@@ -225,8 +257,10 @@ export class Recovery {
           // Committed: never sent again, even if the replay fails at a later chunk.
           store.markReplayed(chunk);
           committed += 1;
+          replayedSpendRows += chunk.spend.length;
           this.#onBudget(budget);
         }
+        this.#halvings = 0;
         const now = this.#clock();
         if (memory.inFlight > 0 || !isEmpty(pendingAt(store, now))) {
           this.#logger.info(
@@ -235,9 +269,13 @@ export class Recovery {
           );
           return "busy";
         }
-        this.#switch.restore(store.exportForReplay(), now);
+        this.#switch.restore(store.exportForReplay(), now, replayedSpendRows);
         return "recovered";
       } catch (error) {
+        // A chunk too large to commit within the deadline: smaller chunks at the next probe.
+        if (isStateUnavailableError(error) && error.reason === "timeout") {
+          this.#halvings = Math.min(this.#halvings + 1, REPLAY_CHUNK_MAX_HALVINGS);
+        }
         this.#logger.warn(
           {
             event: "state_recovery_failed",
@@ -245,6 +283,7 @@ export class Recovery {
             unavailable: isStateUnavailableError(error),
             committedChunks: committed,
             chunks: chunks.length,
+            halvings: this.#halvings,
           },
           "replay to the state store failed: staying in degraded mode",
         );

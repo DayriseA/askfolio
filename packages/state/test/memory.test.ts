@@ -197,6 +197,16 @@ describe("MemoryStateStore: pendingReplay and markReplayed (chunked replay)", ()
     expect(store.pendingReplay().spend).toEqual([rows[1], rows[2], spendRow(T0 + 4, 1)]);
   });
 
+  test("a chunk row with no equal pending row does not stop the rows after it", async () => {
+    const { store, rows } = await recorded();
+    store.markReplayed({
+      spend: [spendRow(T0 + 9, 9), ...rows.slice(1)],
+      counters: [],
+      revokedSessions: [],
+    });
+    expect(store.pendingReplay().spend).toEqual([rows[0]]);
+  });
+
   test("of two equal rows, one chunk row marks one", async () => {
     const store = new MemoryStateStore();
     const row = spendRow(T0, 0.25);

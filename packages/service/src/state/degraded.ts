@@ -228,8 +228,11 @@ export class StoreSwitch implements StateStatusProvider {
     };
   }
 
-  /** Back on Convex once every chunk of the replay committed; `recorded` is the full export. */
-  restore(recorded: ReplayExport, now: number): void {
+  /**
+   * Back on Convex once every chunk of the replay committed; `recorded` is the full export,
+   * `replayedSpendRows` the ledger rows the last probe replayed.
+   */
+  restore(recorded: ReplayExport, now: number, replayedSpendRows: number): void {
     if (this.#memoryStore === null) return;
     this.#cache.merge(recorded, now);
     this.#memoryStore.stopRetention();
@@ -238,7 +241,7 @@ export class StoreSwitch implements StateStatusProvider {
     this.#generation += 1;
     this.#budget.reset();
     this.#logger.info(
-      { event: "state_recovered", replayedSpendRows: recorded.spend.length },
+      { event: "state_recovered", replayedSpendRows },
       "state store reachable again: back on Convex",
     );
     this.#onRecovered();

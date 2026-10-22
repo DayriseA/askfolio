@@ -97,6 +97,7 @@ export class FaultyNetwork {
   readonly #once = new Map<string, Fault[]>();
   readonly #held = new Map<string, Deferred[]>();
   readonly #nth = new Map<string, { countdown: number; fault: Fault }>();
+  readonly #rules = new Map<string, (args: Record<string, unknown>) => Fault | null>();
 
   constructor(options: FaultyNetworkOptions = {}) {
     const { shardOperations = [], ...convex } = options;
@@ -113,7 +114,11 @@ export class FaultyNetwork {
         this.args.push(args as Record<string, unknown>);
         const held = this.#held.get(operation)?.shift();
         if (held !== undefined) await held.promise;
-        const fault = this.#nthFault(operation) ?? this.#once.get(operation)?.shift() ?? this.#down;
+        const fault =
+          this.#nthFault(operation) ??
+          this.#rules.get(operation)?.(args as Record<string, unknown>) ??
+          this.#once.get(operation)?.shift() ??
+          this.#down;
         const shard = this.#shardOperations.has(operation) ? this.#newShard() : null;
         const run = (shard === null ? inner : testCaller(shard))[kind] as Call;
         const withArgs = (extra: Record<string, unknown>) =>
@@ -162,6 +167,15 @@ export class FaultyNetwork {
   /** The `n`-th call of `operation` from now (1 for the next one) fails with `fault`. */
   failNth(operation: StateFunctionOperation, n: number, fault: Fault): void {
     this.#nth.set(operation, { countdown: n, fault });
+  }
+
+  /** Every call of `operation` fails with what `rule` returns for its arguments (`null`: none). */
+  faultWhen(
+    operation: StateFunctionOperation,
+    rule: ((args: Record<string, unknown>) => Fault | null) | null,
+  ): void {
+    if (rule === null) this.#rules.delete(operation);
+    else this.#rules.set(operation, rule);
   }
 
   #newShard(): TestConvex {

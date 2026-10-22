@@ -2,7 +2,7 @@
 // recorded as a sequence of `replayDegraded` calls, each within the replay ceilings of
 // `@askfolio/shared`, ledger rows first; each chunk that committed is marked replayed in memory, so
 // the next probe resumes after it. The convex-test deployment enforces the per-mutation limits of
-// Convex (8192 documents written, 4096 index ranges read), and every call's arrays are checked
+// Convex (16 000 documents written, 4096 index ranges read), and every call's arrays are checked
 // against the 8192-element limit, so a chunk past the limits fails as it would live. Faults:
 // a failure at chunk k, a chunk that commits and then times out, calls and a lease finished on
 // memory between two chunks.
@@ -10,6 +10,7 @@ import {
   CONVEX_MAX_ARRAY_ELEMENTS,
   type CounterValue,
   REPLAY_CHUNK_MAX_ELEMENTS,
+  REPLAY_CHUNK_MAX_HALVINGS,
   REPLAY_CHUNK_MAX_READS,
   REPLAY_CHUNK_MAX_WRITES,
   REPLAY_COSTS,
@@ -27,7 +28,7 @@ import {
   spendRow,
 } from "@askfolio/state/testing";
 import { describe, expect, it } from "vitest";
-import { replayChunks } from "../../src/state/recovery.js";
+import { replayCeilings, replayChunks } from "../../src/state/recovery.js";
 import { T0 } from "../helpers.js";
 import { degradedSetup, type Fault, type FaultyNetworkOptions } from "./degraded-harness.js";
 
@@ -185,6 +186,26 @@ async function expectCountersEqual(setup: Setup, memory: MemoryStateStore): Prom
 }
 
 describe("the chunk plan", () => {
+  it("halved ceilings, down to the floor, still hold one element of each kind at its worst case", () => {
+    expect(replayCeilings(0)).toEqual({
+      elements: REPLAY_CHUNK_MAX_ELEMENTS,
+      writes: REPLAY_CHUNK_MAX_WRITES,
+      reads: REPLAY_CHUNK_MAX_READS,
+    });
+    expect(replayCeilings(1).elements).toBe(REPLAY_CHUNK_MAX_ELEMENTS / 2);
+    const floor = replayCeilings(REPLAY_CHUNK_MAX_HALVINGS);
+    expect(replayCeilings(REPLAY_CHUNK_MAX_HALVINGS + 3)).toEqual(floor);
+    for (const cost of [REPLAY_COSTS.spend, REPLAY_COSTS.counter, REPLAY_COSTS.revocation]) {
+      expect(floor.elements).toBeGreaterThanOrEqual(1);
+      expect(REPLAY_COSTS.call.writes + cost.writes).toBeLessThanOrEqual(floor.writes);
+      expect(REPLAY_COSTS.call.reads + cost.reads).toBeLessThanOrEqual(floor.reads);
+    }
+    const pending = { spend: rows(100), counters: sessionCounters(20), revokedSessions: [] };
+    const chunks = replayChunks(pending, floor);
+    expect(chunks.every((chunk) => chunk.spend.length + chunk.counters.length > 0)).toBe(true);
+    expect(chunks.flatMap((chunk) => chunk.spend)).toEqual(pending.spend);
+  });
+
   it("nothing pending is one empty chunk (the single call of task 16)", () => {
     expect(replayChunks({ spend: [], counters: [], revokedSessions: [] })).toEqual([
       { spend: [], counters: [], revokedSessions: [] },
@@ -315,9 +336,15 @@ describe("a replay failing at chunk k of n (criterion 2)", () => {
         revokedSessions: [],
       });
 
+      // A timeout halves the ceilings for the next probe; any other failure keeps them.
+      const pending = memory.pendingReplay();
       const from = setup.net.calls.length;
       expect(await setup.state.holder.probe()).toBe("recovered");
-      expect(replayCalls(setup, from)).toEqual([chunkAt(plan, 2), chunkAt(plan, 3)]);
+      expect(replayCalls(setup, from)).toEqual(
+        fault === "timeout"
+          ? replayChunks(pending, replayCeilings(1))
+          : [chunkAt(plan, 2), chunkAt(plan, 3)],
+      );
       // No chunk committed and then failed: the day's total is the memory spend, exactly.
       expect(await remoteTotal(setup)).toBe(await memoryTotal(memory));
       expect((await setup.net.tables()).spend_ledger).toHaveLength(2 * ROWS_PER_CHUNK + 10);
@@ -372,6 +399,85 @@ describe("a chunk that commits and then times out (criterion 3)", () => {
         { revoked: true },
       ]);
     }
+  });
+});
+
+describe("a chunk too large to commit within the deadline (review of task 16a)", () => {
+  it(
+    "commits then times out at every size above a quarter chunk: the replay completes through smaller chunks",
+    async () => {
+      const { setup, memory } = await degradedWith({
+        spend: rows(2 * ROWS_PER_CHUNK),
+        counters: ipCounters(100),
+      });
+      const quarter = ROWS_PER_CHUNK / 8;
+      setup.net.faultWhen("replayDegraded", (args) =>
+        (args.spend as unknown[]).length > quarter ? "commit-then-timeout" : null,
+      );
+      for (let probe = 0; probe < 3; probe += 1) {
+        expect(await setup.state.holder.probe()).toBe("replay_failed");
+      }
+      expect(setup.log.events("state_recovery_failed").map((event) => event.halvings)).toEqual([
+        1, 2, 3,
+      ]);
+      const from = setup.net.calls.length;
+      expect(await setup.state.holder.probe()).toBe("recovered");
+      for (const call of replayCalls(setup, from)) {
+        expect(withinCeilings({ ...sizesOf(call) })).toBe(true);
+        expect(call.spend.length).toBeLessThanOrEqual(quarter);
+      }
+      // The first chunk of each failed probe committed: 2000, then 1000, then 500 rows twice. Only
+      // ever above the memory spend, and less than two full chunks above it.
+      const extra = (await remoteTotal(setup)) - (await memoryTotal(memory));
+      expect(extra).toBe((ROWS_PER_CHUNK + ROWS_PER_CHUNK / 2 + ROWS_PER_CHUNK / 4) * COST);
+      expect(extra).toBeGreaterThan(0);
+      expect(extra).toBeLessThan(2 * ROWS_PER_CHUNK * COST);
+      await expectCountersEqual(setup, memory);
+      expect(setup.log.events("state_recovered")).toMatchObject([
+        { replayedSpendRows: 2 * ROWS_PER_CHUNK },
+      ]);
+
+      // The full ceilings are back: the next outage's full chunk is one call again.
+      setup.net.faultWhen("replayDegraded", null);
+      setup.net.down();
+      await setup.state.holder.ping();
+      await setup.state.holder.recordSpend({ now: T0, rows: rows(ROWS_PER_CHUNK, 10_000) });
+      setup.net.up();
+      const next = setup.net.calls.length;
+      expect(await setup.state.holder.probe()).toBe("recovered");
+      // (The memory store of that outage starts from the counters seen, sent after the rows.)
+      expect(replayCalls(setup, next)[0]?.spend).toHaveLength(ROWS_PER_CHUNK);
+      // `replayedSpendRows` counts the rows of that probe only.
+      expect(setup.log.events("state_recovered").at(-1)).toMatchObject({
+        replayedSpendRows: ROWS_PER_CHUNK,
+      });
+    },
+    SLOW,
+  );
+
+  it("timeouts at every size stop halving at the floor; the floor's chunks replay once Convex answers in time", async () => {
+    const { setup, memory } = await degradedWith({ spend: rows(10) });
+    setup.net.faultWhen("replayDegraded", () => "timeout");
+    for (let probe = 0; probe < REPLAY_CHUNK_MAX_HALVINGS + 2; probe += 1) {
+      expect(await setup.state.holder.probe()).toBe("replay_failed");
+    }
+    expect(setup.log.events("state_recovery_failed").map((event) => event.halvings)).toEqual([
+      1, 2, 3, 4, 5, 6, 6, 6,
+    ]);
+    expect(await remoteTotal(setup)).toBe(0);
+    setup.net.faultWhen("replayDegraded", null);
+    expect(await setup.state.holder.probe()).toBe("recovered");
+    expect(await remoteTotal(setup)).toBe(await memoryTotal(memory));
+  });
+
+  it("an outage other than a timeout keeps the ceilings", async () => {
+    const { setup } = await degradedWith({ spend: rows(ROWS_PER_CHUNK) });
+    setup.net.failNth("replayDegraded", 1, "connection");
+    expect(await setup.state.holder.probe()).toBe("replay_failed");
+    expect(setup.log.events("state_recovery_failed")).toMatchObject([{ halvings: 0 }]);
+    const from = setup.net.calls.length;
+    expect(await setup.state.holder.probe()).toBe("recovered");
+    expect(replayCalls(setup, from)).toHaveLength(1);
   });
 });
 

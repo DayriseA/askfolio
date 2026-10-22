@@ -30,9 +30,9 @@ export const SECRET = "test-state-secret-0123456789-abcdefghijk";
 export type TestConvex = ConvexTestInstance<typeof schema>;
 
 /**
- * The per-mutation limits of Convex as convex-test enforces them (`transactionLimits`), the
- * documents written lowered to `CONVEX_MAX_DOCUMENTS_WRITTEN`; index ranges stay at convex-test's
- * 4096 (`CONVEX_MAX_INDEX_RANGES_READ`).
+ * The per-mutation limits of Convex as convex-test enforces them (`transactionLimits`): the
+ * documents written (`CONVEX_MAX_DOCUMENTS_WRITTEN`, 16 000) and the index ranges read
+ * (`CONVEX_MAX_INDEX_RANGES_READ`, 4096), the values of convex-test's own defaults.
  */
 export const CONVEX_TRANSACTION_LIMITS = Object.freeze({
   documentsWritten: CONVEX_MAX_DOCUMENTS_WRITTEN,

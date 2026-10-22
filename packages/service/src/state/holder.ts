@@ -319,6 +319,11 @@ export class StateHolder {
     ranOn: (side: StoreSide) => void,
   ): Promise<FinishTurnResult> {
     let last = admittedOn;
+    // A turn admitted on a degraded memory store that recovery has since dropped (a lease finished
+    // after `release`) finishes on the side in use: rows written to the dropped store would never
+    // be replayed.
+    const pinned =
+      admittedOn.degraded && admittedOn !== this.#switch.memory ? undefined : admittedOn;
     try {
       const { value, side } = await this.#call(
         "finishTurn",
@@ -327,7 +332,7 @@ export class StateHolder {
           ranOn(s);
           return s.store.finishTurn(input);
         },
-        admittedOn,
+        pinned,
       );
       this.#observeBudget(side, value.budget);
       if (input.offTopic && this.#switch.enabled) {

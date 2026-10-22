@@ -145,6 +145,21 @@ describe("turns in flight across a recovery (criterion 5)", () => {
     expect(await remoteTotal(setup)).toBe(0.125);
   });
 
+  it("a lease finished after release and after recovery finishes on Convex, not on the dropped memory store", async () => {
+    const setup = degradedSetup();
+    const { net, state } = setup;
+    net.down();
+    const { turn } = await state.holder.admitTurn(admitInput({ now: T0 }));
+    expect(turn?.kind).toBe("memory");
+    turn?.release();
+    const dropped = state.holder.store as MemoryStateStore;
+    net.up();
+    expect(await state.holder.probe()).toBe("recovered");
+    await turn?.finish(finishInput({ now: T0 + 1, spend: [spendRow(T0 + 1, 0.125)] }));
+    expect(await remoteTotal(setup)).toBe(0.125);
+    expect(dropped.inspect().spend_ledger).toEqual([]);
+  });
+
   it("a release during a finish leaves the count to the finish", async () => {
     const { net, state } = degradedSetup();
     const { turn } = await state.holder.admitTurn(admitInput({ now: T0 }));

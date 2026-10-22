@@ -383,14 +383,20 @@ export class MemoryStateStore implements StateStore {
    * day totals stay as they are: they are the memory spend of the degraded budget.
    */
   markReplayed(chunk: ReplayExport): void {
-    let next = 0;
-    for (const row of this.#ledger) {
-      const sent = chunk.spend[next];
-      if (sent === undefined) break;
-      if (!this.#replayedRows.has(row) && sameSpendRow(row, sent)) {
-        this.#replayedRows.add(row);
-        next += 1;
+    // Each chunk row scans forward from the row the previous one marked; a chunk row with no equal
+    // pending row ahead is skipped, so it never stops the rows after it from being marked.
+    let from = 0;
+    for (const sent of chunk.spend) {
+      let at = from;
+      while (at < this.#ledger.length) {
+        const row = this.#ledger[at] as SpendLedgerDoc;
+        if (!this.#replayedRows.has(row) && sameSpendRow(row, sent)) break;
+        at += 1;
       }
+      const row = this.#ledger[at];
+      if (row === undefined) continue;
+      this.#replayedRows.add(row);
+      from = at + 1;
     }
     for (const counter of chunk.counters) {
       const identity = counterIdentity(counter.key, counter.window, counter.windowStart);
