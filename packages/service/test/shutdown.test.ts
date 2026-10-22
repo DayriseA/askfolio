@@ -34,8 +34,8 @@ describe("shutdown", () => {
       "POST /v1/chat HTTP/1.1\r\nHost: localhost\r\n" +
         `Origin: ${ALLOWED_ORIGIN}\r\nContent-Type: application/json\r\n` +
         `Authorization: ${Authorization}\r\n` +
-        "Content-Length: 10\r\n\r\n" +
-        '{"a":',
+        "Content-Length: 30\r\n\r\n" +
+        '{"scope":"all",',
     );
     // Let the server start handling the request.
     await new Promise((resolve) => setTimeout(resolve, 50));
@@ -48,7 +48,7 @@ describe("shutdown", () => {
     await expect(send(service.port)).rejects.toThrow(/ECONNREFUSED/);
     expect(closed).toBe(false);
 
-    socket.write('"xy"}');
+    socket.write('"message":"hi"}');
     await ended;
     await shutdown;
     expect(closed).toBe(true);

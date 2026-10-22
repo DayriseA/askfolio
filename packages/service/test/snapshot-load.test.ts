@@ -230,7 +230,12 @@ describe("startup", () => {
     expect(health.snapshot).toBeNull();
 
     const post = (headers: Record<string, string>) =>
-      send(service.port, { method: "POST", path: "/v1/chat", headers, body: "{}" });
+      send(service.port, {
+        method: "POST",
+        path: "/v1/chat",
+        headers,
+        body: JSON.stringify({ scope: "all", message: "hi" }),
+      });
     expect((await post({ "Content-Type": "application/json" })).status).toBe(403);
     expect((await post({ Origin: ALLOWED_ORIGIN, "Content-Type": "text/plain" })).status).toBe(415);
     const stub = await post({

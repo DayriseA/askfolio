@@ -155,6 +155,11 @@ export type ValidateInput = {
   readonly abortSignal?: AbortSignal;
   /** Called before each pre-check and judge round: the `verifying` progress event. */
   readonly onVerifying?: () => void | Promise<void>;
+  /**
+   * Receives each judge and rewrite ledger record as soon as the call returned, so a caller keeps
+   * every one of them even when `validate` throws (rule 12).
+   */
+  readonly onCall?: (call: ValidationCall) => void;
 };
 
 export type ValidationLayer = {
@@ -238,6 +243,10 @@ export function createValidationLayer(deps: ValidationDeps): ValidationLayer {
     const signal = input.abortSignal;
     const seenFlags = new Set<PrecheckFlag>();
     const calls: ValidationCall[] = [];
+    const record = (call: ValidationCall): void => {
+      calls.push(call);
+      input.onCall?.(call);
+    };
     let probability: number | null = null;
     let rewrites = 0;
     let judgeCalls = 0;
@@ -302,7 +311,7 @@ export function createValidationLayer(deps: ValidationDeps): ValidationLayer {
         });
         judgeCalls += judgement.calls.length;
         for (const judged of judgement.calls) {
-          calls.push(judgeLedgerCall(judged.at, judged.call, config.judgePriceInputPerMtok));
+          record(judgeLedgerCall(judged.at, judged.call, config.judgePriceInputPerMtok));
         }
         if (judgement.probability !== null) probability = judgement.probability;
         if (judgement.kind === "fail") return judgeFailed(judgement.failure, judgement.status);
@@ -339,7 +348,7 @@ export function createValidationLayer(deps: ValidationDeps): ValidationLayer {
           ...(signal === undefined ? {} : { abortSignal: signal }),
         },
       );
-      calls.push(rewriteLedgerCall(at, rewrite.call));
+      record(rewriteLedgerCall(at, rewrite.call));
       if (!rewrite.ok) {
         if (isAborted(signal)) return judgeFailed("aborted");
         logger?.warn(

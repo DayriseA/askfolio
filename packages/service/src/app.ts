@@ -10,6 +10,7 @@ import {
 } from "@askfolio/shared";
 import type { HttpBindings } from "@hono/node-server";
 import { type Context, Hono } from "hono";
+import type { ChatEngine } from "./chat/turn.js";
 import { clientIpKey, resolveClientIp } from "./client-ip.js";
 import {
   allowedOrigin,
@@ -35,7 +36,9 @@ import {
   type RequestState,
   runChecks,
   schemaCheck,
+  scopeCheck,
 } from "./pipeline.js";
+import { type ChatRouteOptions, chatHandler, chatSchemaCheck, chatScopeOf } from "./routes/chat.js";
 import { sessionsHandler } from "./routes/sessions.js";
 import type { SnapshotVersion } from "./snapshot/version.js";
 import type { ServiceState } from "./state/wiring.js";
@@ -80,6 +83,10 @@ export type AppDeps = {
   readonly isDraining: () => boolean;
   /** The state wiring: store holder, clock, budget mirror, IP hashing, slots, Turnstile. */
   readonly serviceState: ServiceState;
+  /** What `POST /v1/chat` runs: the agent runtime, the validation layer, the judge. */
+  readonly chat: ChatEngine;
+  /** Deadlines and keepalive of the chat stream (tests). */
+  readonly chatOptions?: ChatRouteOptions;
   /** Health `budget`; the one of `serviceState` by default. */
   readonly budget?: BudgetStateProvider;
   /** Health `state`; the one of `serviceState` by default. */
@@ -106,7 +113,7 @@ function internalError(c: Context<AppEnv>, logger: Logger, error: unknown): Resp
 }
 
 /**
- * Stub of the agent routes until their task: the generic checks, the bearer token and the
+ * Stub of the job-offer route until task 21: the generic checks, the bearer token and the
  * concurrency slot pass, then `503` (the slot is released by the route's `finally`).
  */
 const notAvailableYet: PostHandler = (c) =>
@@ -234,16 +241,29 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
     { ...jsonOnly(config.maxJsonBodyBytes), schema: schemaCheck(CreateSessionRequestSchema) },
     sessionsHandler({ config, state: deps.serviceState, logger }),
   );
-  // Chat and job offer: the session token, then a concurrency slot. Schema, scope and admission
-  // come with the routes (tasks 20, 21); `runChecks` keeps the order of docs/03 §2.1.
+  // Chat and job offer: the session token, then a concurrency slot; `runChecks` keeps the order of
+  // docs/03 §2.1 (schema and scope sit between them). Job-offer schema and admission come with
+  // task 21.
   const sessionChecks: Checks = {
     bearerToken: bearerTokenCheck(config.sessionSecret, deps.serviceState.clock),
     concurrency: concurrencyCheck(deps.serviceState.slots),
   };
   postRoute(
     ROUTES.chat,
-    { ...jsonOnly(config.maxJsonBodyBytes), ...sessionChecks },
-    notAvailableYet,
+    {
+      ...jsonOnly(config.maxJsonBodyBytes),
+      ...sessionChecks,
+      schema: chatSchemaCheck(config),
+      scope: scopeCheck(deps.snapshot, chatScopeOf),
+    },
+    chatHandler({
+      config,
+      snapshot: deps.snapshot,
+      state: deps.serviceState,
+      engine: deps.chat,
+      logger,
+      ...(deps.chatOptions === undefined ? {} : { options: deps.chatOptions }),
+    }),
   );
   postRoute(
     ROUTES.jobOffer,
