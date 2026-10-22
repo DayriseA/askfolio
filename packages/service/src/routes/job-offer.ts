@@ -193,7 +193,10 @@ export function jobOfferHandler(deps: JobOfferRouteDeps): PostHandler {
     // Admitted: from here `turns.finish` runs exactly once.
     let offer: AnalysedOffer;
     try {
-      const prepared = await prepareOffer(deps, payload, requestId);
+      // The client's disconnect (`@hono/node-server` aborts the request's signal when the connection
+      // closes before the response): it leaves the queue, or its child is killed.
+      const disconnect = c.req.raw.signal;
+      const prepared = await prepareOffer(deps, payload, requestId, disconnect);
       if (!prepared.ok) {
         await finishUnstreamed(deps, lease, {
           requestId,
@@ -201,6 +204,7 @@ export function jobOfferHandler(deps: JobOfferRouteDeps): PostHandler {
           sessionId: session.sessionId,
           ipHash,
           view,
+          finish: prepared.aborted === true ? "client_abort" : "error",
         });
         lease.release();
         return prepared.rejection;
@@ -213,6 +217,7 @@ export function jobOfferHandler(deps: JobOfferRouteDeps): PostHandler {
         sessionId: session.sessionId,
         ipHash,
         view,
+        finish: "error",
       });
       lease.release();
       throw error;
@@ -286,13 +291,14 @@ export function jobOfferHandler(deps: JobOfferRouteDeps): PostHandler {
 
 type Prepared =
   | { readonly ok: true; readonly offer: AnalysedOffer }
-  | { readonly ok: false; readonly rejection: Rejection };
+  | { readonly ok: false; readonly rejection: Rejection; readonly aborted?: boolean };
 
 /** The offer to analyse: the pasted text, or the PDF's text extracted after admission. */
 async function prepareOffer(
   deps: JobOfferRouteDeps,
   payload: JobOfferPayload,
   requestId: string,
+  signal: AbortSignal,
 ): Promise<Prepared> {
   const { config, jobOffer, logger } = deps;
   if (payload.kind === "text") {
@@ -309,14 +315,27 @@ async function prepareOffer(
   const bytes = payload.bytes ?? new Uint8Array(0);
   // The upload's bytes leave the request state: dropped once the extraction returned.
   payload.bytes = null;
-  const queued = await jobOffer.queue.run(() =>
-    jobOffer.extract(bytes, {
-      maxPages: config.pdfMaxPages,
-      maxChars: config.pdfMaxChars,
-      timeoutMs: config.pdfTimeoutMs,
-      maxMemoryMb: config.pdfMaxMemoryMb,
-    }),
+  const queued = await jobOffer.queue.run(
+    () =>
+      jobOffer.extract(bytes, {
+        maxPages: config.pdfMaxPages,
+        maxChars: config.pdfMaxChars,
+        timeoutMs: config.pdfTimeoutMs,
+        maxMemoryMb: config.pdfMaxMemoryMb,
+        signal,
+      }),
+    signal,
   );
+  const gone = queued.ok
+    ? queued.value.ok === false && queued.value.reason === "aborted"
+    : queued.reason === "aborted";
+  if (gone || signal.aborted) {
+    logger.info(
+      { event: "job_offer_extraction_aborted", requestId },
+      "the client left during extraction",
+    );
+    return { ok: false, aborted: true, rejection: { code: "service_unavailable" } };
+  }
   if (!queued.ok) {
     logger.warn(
       { event: "job_offer_extraction_queued_out", requestId, reason: queued.reason },
@@ -370,6 +389,7 @@ async function finishUnstreamed(
     readonly sessionId: string;
     readonly ipHash: Parameters<typeof jobOfferQuestionLogRow>[0]["ipHash"];
     readonly view: NonNullable<ReturnType<typeof createScopeView>>;
+    readonly finish: "error" | "client_abort";
   },
 ): Promise<void> {
   const { config, engine, jobOffer, logger, state } = deps;
@@ -390,7 +410,7 @@ async function finishUnstreamed(
           toolCalls: 0,
           touchedPrivate: false,
           outcome: null,
-          finish: "error",
+          finish: input.finish,
           costUsd: 0,
           model: config.llmModel,
           systemPromptVersion: engine.agent.systemPrompt.version,

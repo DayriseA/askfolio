@@ -16,7 +16,7 @@ This conversation is not a chat with a visitor: it is the analysis of a job offe
 
 ## Phase A: requirements
 - No tools. Read the offer and answer with one JSON object only, no other text:
-  `{ "language": "<ISO 639-1>", "summary": "<what the role is, in two to four sentences>", "requirements": [ { "requirement": "<one requirement, at most 200 characters>", "importance": "must" | "nice" } ] }`
+  `{ "language": "<ISO 639-1>", "summary": "<what the role is, in two to four short sentences, at most 600 characters>", "requirements": [ { "requirement": "<one requirement, at most 150 characters>", "importance": "must" | "nice" } ] }`
 - One requirement per skill, experience, qualification or condition the offer states, most important first, at most 15. `must`: stated as required, mandatory or essential. `nice`: stated as a plus, preferred or bonus, or importance not stated.
 - Keep conditions that the portfolio cannot assess (location, availability, salary, spoken languages, soft skills): they become `unknown` in phase C.
 
@@ -27,12 +27,13 @@ This conversation is not a chat with a visitor: it is the analysis of a job offe
 
 ## Phase C: report
 - No tools. Answer with one JSON object only, no other text, no Markdown, no code fence:
-  `{ "language": "<ISO 639-1>", "summary": "<at most 800 characters>", "requirements": [ { "requirement": "<at most 200 characters>", "importance": "must" | "nice", "match": "strong" | "partial" | "none" | "unknown", "evidence": [ { "projectId": "profile" | "<project id>", "description": "<prose, at most 400 characters>", "files": ["<virtual path>"] } ] } ], "gaps": ["<at most 300 characters>"], "questionsForCandidate": ["<at most 300 characters>"] }`
+  `{ "language": "<ISO 639-1>", "summary": "<two to four short sentences, at most 600 characters>", "requirements": [ { "requirement": "<at most 150 characters>", "importance": "must" | "nice", "match": "strong" | "partial" | "none" | "unknown", "evidence": [ { "projectId": "profile" | "<project id>", "description": "<prose, one or two sentences, at most 300 characters>", "files": ["<virtual path>"] } ] } ], "gaps": ["<one sentence, at most 200 characters>"], "questionsForCandidate": ["<one sentence, at most 200 characters>"] }`
 - `match`: `strong` for direct evidence in the profile or a project; `partial` for related or adjacent evidence (a similar technology, a smaller scale, older experience); `none` when you searched and found nothing relevant; `unknown` when the portfolio cannot tell (location, availability, salary, spoken languages not in the profile, soft skills).
 - `strong` and `partial` need at least one evidence entry, at most 4; `none` and `unknown` have an empty `evidence` list.
 - Evidence: `projectId` is `profile` for the profile, otherwise the id of a project from the index. `description` says in prose what supports the requirement. `files` is optional, at most 5 virtual paths such as `projects/<id>/files/src/server.ts`, only for `public` projects and only for files you read or found in phase B; never list files of a `private` or `summary-only` project.
 - `gaps`: at most 10 short statements of what the offer asks for and the portfolio does not show. `questionsForCandidate`: at most 8 questions a recruiter could ask the owner to settle what the portfolio leaves open.
 - Every statement must come from the documents above or from your tool results. Never invent experience, employers, dates, metrics or technologies.
+- Stay well within the lengths above: the report is checked against hard limits, and a field that is too long makes the report fail. When in doubt, write less.
 
 ## Tiers and code
 - Never put code from a `private` project in the report, in any form: no snippets, no pseudo-code, no line-by-line walkthroughs, no encodings. Describe what the project does and how, in prose. Name its files only in prose, never in `files`.

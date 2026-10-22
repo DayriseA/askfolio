@@ -21,6 +21,7 @@ import {
   evidenceSteps,
   jobOfferHarness,
   MULTIPART_TYPE,
+  multipartBody,
   OFFER_TEXT,
   PDF_MARKER,
   PRIVATE_FILE,
@@ -268,6 +269,34 @@ describe("failures after the stream opened", () => {
     const tables = harness.tables();
     expect(tables.spend_ledger).toHaveLength(5);
     expect(tables.question_log[0]).toMatchObject({ finish: "error", answer_chars: 0 });
+    expect(harness.log.events("job_offer_failed")).toEqual([
+      expect.objectContaining({ phase: "report", failure: "schema" }),
+    ]);
+  });
+
+  it("an empty answer cut by the output cap is a length failure, retried once with a larger cap", async () => {
+    const harness = await jobOfferHarness(snapshot(), {
+      generations: [{ text: "", finishReason: "length" }, phaseA(), "not json", phaseC()],
+    });
+    const response = await postText(harness);
+    expect(shapeOf(response.events)).toContain("result");
+    const caps = harness.generateCalls.map((call) => call.maxOutputTokens);
+    // Phase A at its own cap, its length retry, then phase C and its schema repair: the length
+    // retry did not use the repair.
+    expect(caps).toEqual([4000, 8000, 4000, 4000]);
+    expect(harness.tables().spend_ledger).toHaveLength(6);
+  });
+
+  it("two empty answers at the cap end with service_unavailable, logged as a length failure", async () => {
+    const harness = await jobOfferHarness(snapshot(), {
+      generations: [{ text: "", finishReason: "length" }],
+    });
+    const response = await postText(harness);
+    expect(shapeOf(response.events)).toEqual(["progress:exploring", "error", "done"]);
+    expect(eventOf(response.events, "error").data.code).toBe("service_unavailable");
+    expect(harness.log.events("job_offer_failed")).toEqual([
+      expect.objectContaining({ phase: "requirements", failure: "length", errorClass: null }),
+    ]);
   });
 
   it("a phase A answer that fails twice ends before any tool call", async () => {
@@ -284,6 +313,11 @@ describe("failures after the stream opened", () => {
     });
     const response = await postText(harness);
     expect(eventOf(response.events, "error").data.code).toBe("service_unavailable");
+    expect(harness.log.events("job_offer_failed")[0]).toMatchObject({
+      phase: "requirements",
+      failure: "provider",
+      errorClass: "Error",
+    });
     // The failed call is estimated from the request's characters (rule 12).
     expect(harness.tables().spend_ledger[0]).toMatchObject({
       kind: "job_offer",
@@ -495,6 +529,74 @@ describe("PDF uploads", () => {
     const big = await postPdf(harness, pdf);
     expect(big.status).toBe(413);
     expect(harness.tables().sessions).toEqual([]);
+  });
+
+  it("a client that leaves during extraction kills its child, frees its slot and leaves the queue", async () => {
+    const harness = await jobOfferHarness(snapshot(), {
+      generations: HAPPY,
+      env: { ASKFOLIO_MAX_STREAMS_PER_SESSION: "2" },
+      jobOffer: {
+        extract: (bytes, options) =>
+          extractPdfText(bytes, { ...options, extractor: workerFixture("hang.mjs") }),
+      },
+    });
+    const session = sessionOf();
+    const pdf = await pdfFixture("offer.pdf");
+    const post = (signal: AbortSignal) =>
+      harness.app.request("/v1/job-offer", {
+        method: "POST",
+        headers: {
+          Origin: ALLOWED_ORIGIN,
+          "Fly-Client-IP": TEST_IP,
+          "Content-Type": MULTIPART_TYPE,
+          ...session.headers,
+        },
+        body: multipartBody([
+          { name: "file", filename: "offer.pdf", type: "application/pdf", data: pdf },
+        ]),
+        signal,
+      });
+    const extracting = new AbortController();
+    const waiting = new AbortController();
+    const first = post(extracting.signal);
+    await vi.waitFor(() => expect(harness.tables().sessions[0]?.job_offers).toBe(1));
+    const second = post(waiting.signal);
+    await vi.waitFor(() => expect(harness.tables().sessions[0]?.job_offers).toBe(2));
+    const started = performance.now();
+    waiting.abort();
+    extracting.abort();
+    await Promise.allSettled([first, second]);
+    await vi.waitFor(() => expect(harness.tables().question_log).toHaveLength(2));
+    // Well before the 10 s extraction timeout: the child was killed on the abort.
+    expect(performance.now() - started).toBeLessThan(5000);
+    expect(harness.tables().question_log.map((row) => row.finish)).toEqual([
+      "client_abort",
+      "client_abort",
+    ]);
+    expect(harness.log.events("job_offer_extraction_aborted")).toHaveLength(2);
+    await vi.waitFor(() => expect(harness.serviceState.slots.inFlight()).toBe(0));
+    expect(harness.serviceState.holder.inFlightTurns()).toBe(0);
+  });
+
+  it("logs only the class of an unexpected error on this route, never its content", async () => {
+    const harness = await jobOfferHarness(snapshot(), {
+      generations: HAPPY,
+      jobOffer: {
+        extract: async () => {
+          const error = new Error(`boom ${PDF_MARKER}`) as Error & { requestBodyValues?: unknown };
+          error.requestBodyValues = { text: PDF_MARKER };
+          throw error;
+        },
+      },
+    });
+    const response = await postPdf(harness, await pdfFixture("offer.pdf"));
+    expect(response.status).toBe(500);
+    expect(harness.log.events("internal_error")).toEqual([
+      expect.objectContaining({ route: "/v1/job-offer", errorClass: "Error" }),
+    ]);
+    expect(harness.log.text()).not.toContain(PDF_MARKER);
+    // Admitted, then failed: still one finish.
+    expect(harness.tables().question_log).toHaveLength(1);
   });
 
   it("answers 503 when no extraction slot frees up within ASKFOLIO_PDF_TIMEOUT_MS", async () => {

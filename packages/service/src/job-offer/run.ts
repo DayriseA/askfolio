@@ -71,6 +71,7 @@ import {
   PhaseASchema,
   type PhaseDeps,
   REPORT_MAX_OUTPUT_TOKENS,
+  REQUIREMENTS_MAX_OUTPUT_TOKENS,
   reportRewriteNote,
   runStructuredPhase,
   type StructuredFailure,
@@ -250,7 +251,18 @@ export async function runJobOffer(
   let failure: StreamErrorCode | null = null;
   let phase = "requirements";
 
-  const stopped = (structured: StructuredFailure): AnalysisStop => {
+  // Why a phase stopped, logged with classes only (never a text, S83 (k)); the stream error it gives.
+  const stopped = (structured: StructuredFailure | string, errorClass?: string): AnalysisStop => {
+    logger.warn(
+      {
+        event: "job_offer_failed",
+        requestId: input.requestId,
+        phase,
+        failure: structured,
+        errorClass: errorClass ?? null,
+      },
+      "the job-offer analysis stopped",
+    );
     if (structured === "schema") return new AnalysisStop("internal_error");
     return new AnalysisStop(writer.disconnected ? null : "service_unavailable");
   };
@@ -274,12 +286,12 @@ export async function runJobOffer(
         instructions,
         messages: base,
         schema: PhaseASchema,
-        maxOutputTokens: config.maxOutputTokens,
+        maxOutputTokens: REQUIREMENTS_MAX_OUTPUT_TOKENS,
         remainingMs,
         abortSignal: stop,
         onCall: recordCall,
       });
-      if (!requirements.ok) throw stopped(requirements.failure);
+      if (!requirements.ok) throw stopped(requirements.failure, requirements.errorClass);
       const language = requirements.value.language;
       const kept = {
         ...requirements.value,
@@ -311,7 +323,7 @@ export async function runJobOffer(
       const ended: TurnResult | null = evidence;
       if (ended === null) throw new Error("the evidence phase ended without a result");
       if ((ended.finish === "error" && !ended.emptyAnswer) || ended.finish === "client_abort") {
-        throw new AnalysisStop(writer.disconnected ? null : "service_unavailable");
+        throw stopped(ended.error?.kind ?? ended.finish, ended.error?.errorClass);
       }
       const trace = turn.trace;
 
@@ -346,7 +358,7 @@ export async function runJobOffer(
         },
       };
       const draft = await draftPhase(reportMessages, stop);
-      if (!draft.ok) throw stopped(draft.failure);
+      if (!draft.ok) throw stopped(draft.failure, draft.errorClass);
       let lastAnswer = draft.answer;
       const report = postprocessReport(draft.value, context);
 
@@ -378,9 +390,7 @@ export async function runJobOffer(
         },
       });
       outcome = validated.outcome;
-      if (validated.outcome.aborted || stop.aborted) {
-        throw new AnalysisStop(writer.disconnected ? null : "service_unavailable");
-      }
+      if (validated.outcome.aborted || stop.aborted) throw stopped("aborted");
 
       phase = "delivery";
       const sources = (answer: boolean) =>

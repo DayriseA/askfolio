@@ -25,7 +25,9 @@
 
 import { readFile } from "node:fs/promises";
 import {
+  JOB_OFFER_LENGTH_RETRY_MAX_OUTPUT_TOKENS,
   JOB_OFFER_REPORT_MAX_OUTPUT_TOKENS,
+  JOB_OFFER_REQUIREMENTS_MAX_OUTPUT_TOKENS,
   type JobOfferReportDraft,
   JobOfferReportDraftSchema,
   RequirementSchema,
@@ -211,7 +213,13 @@ export type PhaseCallInput = {
 };
 
 export type PhaseCallResult =
-  | { readonly ok: true; readonly text: string; readonly call: ModelCallRecord }
+  | {
+      readonly ok: true;
+      readonly text: string;
+      readonly call: ModelCallRecord;
+      /** `true` when the call stopped at its output cap. */
+      readonly length: boolean;
+    }
   | {
       readonly ok: false;
       readonly call: ModelCallRecord;
@@ -261,7 +269,7 @@ export async function runPhaseCall(
       providerMetadata: result.providerMetadata,
       prices,
     });
-    return { ok: true, text: result.text, call };
+    return { ok: true, text: result.text, call, length: result.finishReason === "length" };
   } catch (error) {
     if (isProvider402(error)) deps.onProviderExhausted?.();
     const requestChars = input.instructions.length + JSON.stringify(input.messages).length;
@@ -288,7 +296,8 @@ export async function runPhaseCall(
   }
 }
 
-export type StructuredFailure = "schema" | "provider" | "aborted";
+/** Off schema twice; a provider error; the abort signal; the output cap reached twice without text. */
+export type StructuredFailure = "schema" | "provider" | "aborted" | "length";
 
 export type StructuredResult<T> =
   | {
@@ -301,7 +310,10 @@ export type StructuredResult<T> =
 
 /**
  * A phase that answers one JSON object: one call, repeated once with the validation errors when
- * the answer fails `schema`. Each call's ledger record goes to `onCall` as soon as it returned.
+ * the answer fails `schema`. A call that reached its output cap without any text (a reasoning
+ * model that spent it all) is a length failure, not a schema failure: it is retried once with
+ * `JOB_OFFER_LENGTH_RETRY_MAX_OUTPUT_TOKENS`, without using the repair. Each call's ledger record
+ * goes to `onCall` as soon as it returned.
  */
 export async function runStructuredPhase<T>(
   deps: PhaseDeps,
@@ -312,9 +324,24 @@ export async function runStructuredPhase<T>(
   },
 ): Promise<StructuredResult<T>> {
   let messages = [...input.messages];
+  let lengthRetried = false;
   for (let attempt = 0; attempt < 2; attempt += 1) {
-    const result = await runPhaseCall(deps, { ...input, messages, totalMs: input.remainingMs() });
+    let result = await runPhaseCall(deps, { ...input, messages, totalMs: input.remainingMs() });
     input.onCall(result.call);
+    if (result.ok && result.length && result.text.trim() === "") {
+      if (lengthRetried) return { ok: false, failure: "length" };
+      lengthRetried = true;
+      result = await runPhaseCall(deps, {
+        ...input,
+        messages,
+        maxOutputTokens: Math.max(input.maxOutputTokens, JOB_OFFER_LENGTH_RETRY_MAX_OUTPUT_TOKENS),
+        totalMs: input.remainingMs(),
+      });
+      input.onCall(result.call);
+      if (result.ok && result.length && result.text.trim() === "") {
+        return { ok: false, failure: "length" };
+      }
+    }
     if (!result.ok) {
       return {
         ok: false,
@@ -333,6 +360,9 @@ export async function runStructuredPhase<T>(
   }
   return { ok: false, failure: "schema" };
 }
+
+/** Phase A's output cap. */
+export const REQUIREMENTS_MAX_OUTPUT_TOKENS = JOB_OFFER_REQUIREMENTS_MAX_OUTPUT_TOKENS;
 
 /** Phase C's output cap (S49). */
 export const REPORT_MAX_OUTPUT_TOKENS = JOB_OFFER_REPORT_MAX_OUTPUT_TOKENS;

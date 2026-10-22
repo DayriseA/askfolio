@@ -6,6 +6,7 @@
 // child (fs spies in this process, a watch on the temporary directory, and the child's sandbox).
 import { type ChildProcess, fork } from "node:child_process";
 import { existsSync } from "node:fs";
+import { PDF_WORKER_RSS_OVERHEAD_MB } from "@askfolio/shared";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   checkReply,
@@ -14,10 +15,12 @@ import {
   type ForkFunction,
   type PdfWorkerOptions,
   pdfJsFiles,
+  procRss,
   workerForkArguments,
 } from "../../src/job-offer/pdf-worker.js";
 import { PDF_MARKER, pdfFixture, watchDiskWrites, workerFixture } from "./helpers.js";
 
+const MIB = 1024 * 1024;
 const DEFAULTS = { maxPages: 20, maxChars: 30_000, timeoutMs: 10_000, maxMemoryMb: 128 } as const;
 
 type Forked = {
@@ -190,10 +193,22 @@ describe("text extraction", () => {
 describe("hostile documents and failing children", () => {
   it("kills a decompression bomb past the memory ceiling, without hurting this process", async () => {
     const before = process.memoryUsage().rss;
+    let peak = 0;
+    const readRss = async (pid: number) => {
+      const rss = await procRss(pid);
+      if (rss !== null) peak = Math.max(peak, rss);
+      return rss;
+    };
     // A long timeout: only the memory watchdog can stop it.
-    const outcome = await extract("flate-bomb.pdf", { timeoutMs: 120_000 });
+    const outcome = await extract("flate-bomb.pdf", { timeoutMs: 120_000, readRss });
     expect(outcome).toEqual({ ok: false, reason: "memory" });
-    expect(process.memoryUsage().rss - before).toBeLessThan(64 * 1024 * 1024);
+    // Killed at the first reading past heap ceiling + margin (192 MiB with the defaults); the
+    // worker budget of docs/06 §7 allows one tick of growth beyond it.
+    const ceiling = (DEFAULTS.maxMemoryMb + PDF_WORKER_RSS_OVERHEAD_MB) * MIB;
+    expect(peak).toBeGreaterThan(ceiling);
+    expect(peak).toBeLessThan(ceiling + 48 * MIB);
+    console.info(`flate bomb: child resident set at kill ${Math.round(peak / MIB)} MiB`);
+    expect(process.memoryUsage().rss - before).toBeLessThan(64 * MIB);
   }, 130_000);
 
   it("kills a child that never answers at the timeout (SIGKILL)", async () => {
@@ -240,6 +255,8 @@ describe("hostile documents and failing children", () => {
       ...DEFAULTS,
       maxMemoryMb: 32,
       timeoutMs: 60_000,
+      // Only the heap ceiling can stop it.
+      rssLimitBytes: 1024 * MIB,
       extractor: workerFixture("heap.mjs"),
     });
     expect(outcome).toEqual({ ok: false, reason: "crash" });

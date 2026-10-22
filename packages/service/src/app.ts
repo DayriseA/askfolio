@@ -115,9 +115,19 @@ function fail(c: Context<AppEnv>, rejection: Rejection): Response {
   return errorResponse(rejection);
 }
 
+/**
+ * Logs an unexpected error. On the job-offer route only its class is logged: an error object can
+ * carry the request it failed on (an AI SDK `APICallError` holds `requestBodyValues`, the offer),
+ * and rule 9 must hold by structure, whatever its message says.
+ */
 function internalError(c: Context<AppEnv>, logger: Logger, error: unknown): Response {
+  const route = c.get("route");
+  const detail =
+    route === ROUTES.jobOffer
+      ? { errorClass: error instanceof Error ? error.name || error.constructor.name : typeof error }
+      : { err: error };
   logger.error(
-    { event: "internal_error", requestId: c.get("requestId"), route: c.get("route"), err: error },
+    { event: "internal_error", requestId: c.get("requestId"), route, ...detail },
     "unexpected error",
   );
   return fail(c, { code: "internal_error" });
