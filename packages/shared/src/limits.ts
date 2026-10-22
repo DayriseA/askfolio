@@ -224,6 +224,38 @@ export const SOURCES_MAX_FILES = 50;
 export const LLM_PROVIDER_OPTIONS_MAX_BYTES = 4096;
 /** A multipart job-offer body may exceed `ASKFOLIO_PDF_MAX_BYTES` by this many bytes (docs/03 §7). */
 export const JOB_OFFER_MULTIPART_OVERHEAD_BYTES = 65_536;
+/** The `%PDF-` signature must appear within the first bytes of an upload (docs/09 §2). */
+export const PDF_SIGNATURE_WINDOW_BYTES = 1024;
+
+// Job-offer analysis (docs/09-job-offer-analysis.md §2, §4): fixed, without a variable.
+
+/**
+ * `maxOutputTokens` of a phase C call (the report, docs/09 §4.3, S49): the per-step
+ * `ASKFOLIO_MAX_OUTPUT_TOKENS` is too small for up to 15 requirements with their evidence.
+ */
+export const JOB_OFFER_REPORT_MAX_OUTPUT_TOKENS = 4000;
+/**
+ * `maxOutputTokens` of a phase A call (the requirements, docs/09 §4.3): sized like phase C, since a
+ * reasoning model can spend the per-step `ASKFOLIO_MAX_OUTPUT_TOKENS` before writing any text.
+ */
+export const JOB_OFFER_REQUIREMENTS_MAX_OUTPUT_TOKENS = 4000;
+/**
+ * `maxOutputTokens` of the one retry of a phase A or C call that hit its cap without any text
+ * (`finishReason: "length"`): a length failure, not a schema failure.
+ */
+export const JOB_OFFER_LENGTH_RETRY_MAX_OUTPUT_TOKENS = 8000;
+/**
+ * Resident memory a PDF extraction child may use beyond its heap ceiling
+ * (`ASKFOLIO_PDF_MAX_MEMORY_MB`), in MiB: the heap flag does not bound array buffers, which a
+ * decompression bomb fills, so the parent watches the child's resident set and kills it past
+ * heap ceiling + this margin (Linux).
+ */
+export const PDF_WORKER_RSS_OVERHEAD_MB = 64;
+/**
+ * Interval of the parent's resident-memory check of a PDF extraction child: a decompression bomb
+ * grows by about 20 MiB per tick, the overshoot the worker budget of docs/06 §4.7 allows for.
+ */
+export const PDF_WORKER_RSS_CHECK_INTERVAL_MS = 20;
 /** `Access-Control-Max-Age` of an allowed preflight, in seconds (docs/03 §3). */
 export const CORS_MAX_AGE_SECONDS = 600;
 

@@ -373,6 +373,8 @@ export const QuestionLogRowSchema = z
     system_prompt_version: z.string(),
     rubric_version: z.string(),
     snapshot_version: SnapshotVersionNameSchema,
+    /** `prompts/job-offer.md` version of a `job_offer` row (S20); absent on chat rows. */
+    job_offer_prompt_version: z.string().optional(),
   })
   .refine((row) => row.day === utcDayOf(row.at), {
     message: "day must be the UTC day of at",

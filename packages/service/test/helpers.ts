@@ -25,8 +25,12 @@ import { createAgentRuntime } from "../src/agent/loop.js";
 import { createApp } from "../src/app.js";
 import type { ChatEngine } from "../src/chat/turn.js";
 import type { BudgetStateProvider, StateStatusProvider } from "../src/health.js";
+import { PdfQueue } from "../src/job-offer/pdf-queue.js";
+import { extractPdfText } from "../src/job-offer/pdf-worker.js";
+import type { JobOfferEngine } from "../src/job-offer/run.js";
 import { createLogger } from "../src/logger.js";
 import type { ChatRouteOptions } from "../src/routes/chat.js";
+import type { JobOfferRouteOptions } from "../src/routes/job-offer.js";
 import { type RunningService, startService } from "../src/service.js";
 import type { SnapshotVersion } from "../src/snapshot/version.js";
 import type { ProbeScheduler } from "../src/state/recovery.js";
@@ -175,6 +179,25 @@ export function testServiceState(
 /** The system prompt of tests that do not exercise the prompt itself. */
 export const TEST_SYSTEM_PROMPT = Object.freeze({ version: "system-v1", text: "Test prompt." });
 
+/** The job-offer prompt (segment 3) of tests that do not exercise the prompt itself. */
+export const TEST_JOB_OFFER_PROMPT = Object.freeze({
+  version: "job-offer-v1",
+  text: "Test job-offer prompt.",
+});
+
+/** A job-offer engine over the real PDF worker, with a queue of the configuration. */
+export function testJobOfferEngine(
+  config: ServiceConfig,
+  overrides: Partial<JobOfferEngine> = {},
+): JobOfferEngine {
+  return {
+    prompt: TEST_JOB_OFFER_PROMPT,
+    queue: new PdfQueue({ concurrency: config.pdfConcurrency, maxWaitMs: config.pdfTimeoutMs }),
+    extract: extractPdfText,
+    ...overrides,
+  };
+}
+
 /** A chat engine whose model fails every call, without a judge (no network). */
 export function failingChatEngine(config: ServiceConfig): ChatEngine {
   const model = new MockLanguageModelV4({
@@ -209,6 +232,9 @@ export function testApp(
     /** The chat engine; by default one whose model fails every call (no network). */
     chat?: ChatEngine;
     chatOptions?: ChatRouteOptions;
+    /** The job-offer engine; by default the real PDF worker and the test prompt. */
+    jobOffer?: JobOfferEngine;
+    jobOfferOptions?: JobOfferRouteOptions;
   } = {},
 ) {
   const log = options.log ?? new LogCapture();
@@ -230,6 +256,8 @@ export function testApp(
     serviceState,
     chat: options.chat ?? failingChatEngine(config),
     ...(options.chatOptions === undefined ? {} : { chatOptions: options.chatOptions }),
+    jobOffer: options.jobOffer ?? testJobOfferEngine(config),
+    ...(options.jobOfferOptions === undefined ? {} : { jobOfferOptions: options.jobOfferOptions }),
     budget: options.budget,
     state: options.state,
   });

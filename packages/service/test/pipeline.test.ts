@@ -169,11 +169,18 @@ describe("order of checks", () => {
     expect(await errorCode(tooBig)).toBe("payload_too_large");
   });
 
-  it("keeps the generic checks on the routes; chat checks its body, the job-offer stub answers 503", async () => {
+  it("keeps the generic checks on the routes; chat and job offer check their body", async () => {
     const { app } = testApp();
-    const stub = await app.request("/v1/job-offer", json('{"x":1}'));
-    expect(stub.status).toBe(503);
-    expect(await errorCode(stub)).toBe("service_unavailable");
+    // An unknown field fails the job-offer body schema (S56); a valid body without a snapshot is 503.
+    const unknownField = await app.request("/v1/job-offer", json('{"x":1}'));
+    expect(unknownField.status).toBe(400);
+    expect(await errorCode(unknownField)).toBe("invalid_request");
+    const offer = await app.request(
+      "/v1/job-offer",
+      json(JSON.stringify({ text: "x ".repeat(150) })),
+    );
+    expect(offer.status).toBe(503);
+    expect(await errorCode(offer)).toBe("service_unavailable");
     // An unknown field fails the chat body schema (S56); a valid body without a snapshot is 503.
     const chat = await app.request("/v1/chat", json('{"x":1}'));
     expect(chat.status).toBe(400);
@@ -241,7 +248,8 @@ describe("content type", () => {
   it("accepts multipart on the job-offer route only", async () => {
     const { app } = testApp();
     const multipart = { "Content-Type": "multipart/form-data; boundary=----askfolio" };
-    expect((await app.request("/v1/job-offer", json("--", multipart))).status).toBe(503);
+    // Accepted by the content-type check, then refused by the multipart parser: no part.
+    expect((await app.request("/v1/job-offer", json("--", multipart))).status).toBe(400);
     expect((await app.request("/v1/sessions", json("--", multipart))).status).toBe(415);
   });
 
@@ -278,8 +286,8 @@ describe("body size", () => {
     const config = devConfig({ ASKFOLIO_SESSION_SECRET: TEST_SESSION_SECRET });
     const { app } = testApp({ config });
     const text = "x".repeat(config.maxJsonBodyBytes + 10);
-    // Above the chat limit, below the pasted job-offer limit.
-    expect((await app.request("/v1/job-offer", json(text))).status).toBe(503);
+    // Above the chat limit, below the pasted job-offer limit: read, then refused by the schema.
+    expect((await app.request("/v1/job-offer", json(text))).status).toBe(400);
     expect((await app.request("/v1/chat", json(text))).status).toBe(413);
     const pasted = "x".repeat(config.jobOfferMaxBodyBytes + 1);
     expect((await app.request("/v1/job-offer", json(pasted))).status).toBe(413);

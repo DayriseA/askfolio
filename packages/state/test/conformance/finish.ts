@@ -145,10 +145,16 @@ export function finishScenarios(make: MakeHarness): void {
           now: T0,
           kind: "job_offer",
           spend: [spendRow(T0, 0.25, { kind: "job_offer" })],
+          questionLog: { job_offer_prompt_version: "job-offer-v1" },
         }),
       );
       const tables = await read(harness);
-      expect(tables.question_log[0]).toMatchObject({ kind: "job_offer", question: null });
+      // The job-offer prompt version is an additive, optional column (S20).
+      expect(tables.question_log[0]).toMatchObject({
+        kind: "job_offer",
+        question: null,
+        job_offer_prompt_version: "job-offer-v1",
+      });
       expect(tables.conversations).toEqual([]);
     });
 

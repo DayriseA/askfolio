@@ -1,7 +1,7 @@
 // The bearer token and concurrency checks on the chat and job-offer routes (docs/03 §2.1, §4.2,
-// §10; acceptance criteria 1 and 5 of task 15). The job-offer route is a stub until task 21: once
-// both checks pass it answers `503`, and the slot is released by the route's `finally`. The chat
-// route checks its body and scope between the two (task 20); without a snapshot it answers `503`.
+// §10; acceptance criteria 1 and 5 of task 15). Both routes check their body and scope between the
+// two (tasks 20 and 21); without a snapshot they answer `503`, and the slot is released by the
+// route's `finally`.
 import { RedactedString } from "@askfolio/shared";
 import { describe, expect, it } from "vitest";
 import { loadSnapshot } from "../../src/snapshot/load.js";
@@ -21,6 +21,7 @@ import {
 const SID = "AbCdEfGhIjKlMnOpQrStUv";
 
 const CHAT_BODY = JSON.stringify({ scope: "all", message: "hi" });
+const JOB_OFFER_BODY = JSON.stringify({ text: "Senior engineer wanted. ".repeat(10) });
 
 function post(headers: Record<string, string> = {}, body = CHAT_BODY): RequestInit {
   return {
@@ -56,7 +57,8 @@ describe("session checks on the agent routes", () => {
   it("lets a valid token through and holds no slot once answered", async () => {
     const { app, serviceState } = testApp();
     for (const path of ["/v1/chat", "/v1/job-offer"]) {
-      const response = await app.request(path, post(bearer()));
+      const body = path === "/v1/chat" ? CHAT_BODY : JOB_OFFER_BODY;
+      const response = await app.request(path, post(bearer(), body));
       expect(response.status).toBe(503);
       expect(serviceState.slots.inFlight()).toBe(0);
     }

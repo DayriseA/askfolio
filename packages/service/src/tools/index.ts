@@ -13,7 +13,7 @@
 // Order of one call: `too_many_calls` past the per-step cap; `budget_exhausted` once the byte
 // budget ran out; input validation; the tool; the byte budget (an output that does not fit is
 // replaced, so its content and touches never reach the model); the touched projects, whose first
-// touch awaits `onTouch`; the `read_file` record; the output.
+// touch awaits `onTouch`; the `read_file` record and the matched paths; the output.
 import {
   AGENT_TOOL_NAMES,
   type AgentToolName,
@@ -148,6 +148,7 @@ async function runTool<I, O>(
     if (overBudget !== null) return overBudget;
     for (const project of outcome.touches ?? []) await context.trace.touch(project);
     if (outcome.read !== undefined) context.trace.recordRead(outcome.read);
+    if (outcome.matched !== undefined) context.trace.recordMatches(outcome.matched);
     return outcome.output;
   } catch {
     return unexpectedFailure(input);

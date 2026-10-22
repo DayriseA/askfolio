@@ -63,7 +63,8 @@ function jsonWriter(): FormatWriter {
         .map((row) => {
           const separator = written === 0 ? "\n  " : ",\n  ";
           written += 1;
-          const ordered = Object.fromEntries(QUESTION_LOG_COLUMNS.map((c) => [c, row[c]]));
+          // Every column; an optional one a row does not have is `null`.
+          const ordered = Object.fromEntries(QUESTION_LOG_COLUMNS.map((c) => [c, row[c] ?? null]));
           return `${separator}${JSON.stringify(ordered)}`;
         })
         .join(""),

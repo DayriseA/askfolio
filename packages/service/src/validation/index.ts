@@ -32,6 +32,7 @@ import type {
 } from "@askfolio/shared";
 import type { ModelMessage } from "ai";
 import type { ModelCallRecord } from "../agent/cost.js";
+import type { FixedLanguage } from "../agent/language.js";
 import type { AgentRequest } from "../agent/loop.js";
 import type { AgentLanguageModel } from "../agent/provider.js";
 import type { Logger } from "../logger.js";
@@ -47,7 +48,7 @@ import {
 import { judgeCandidate } from "./paragraphs.js";
 import { judgeApplies, privateIdsOfTurn } from "./policy.js";
 import { PRECHECK_FLAGS, type PrecheckFlag, precheck } from "./precheck.js";
-import { refusalFor } from "./refusal.js";
+import { REFUSAL_TEXTS, refusalFor } from "./refusal.js";
 import {
   type RewriteConfig,
   rewriteInstruction,
@@ -124,6 +125,21 @@ export type ValidationOutcome = {
   readonly aborted: boolean;
 };
 
+/**
+ * Produces the next candidate in place of the chat rewrite (a job offer repeats its report phase,
+ * docs/09 §4.5): `reason` and `privateIds` are `{REASON}` and `{IDS}` of docs/05 §5.5. The caller
+ * records the ledger rows of its own model calls. A failure ends validation with the refusal.
+ */
+export type Regenerate = (input: {
+  readonly reason: string;
+  readonly privateIds: readonly string[];
+  /** The rejected candidate: it goes back to the model only, never to the visitor. */
+  readonly candidate: string;
+  readonly abortSignal?: AbortSignal;
+}) => Promise<
+  { readonly ok: true; readonly text: string } | { readonly ok: false; readonly errorClass: string }
+>;
+
 export type ValidationConfig = RewriteConfig &
   Pick<ServiceConfig, "judgeThreshold" | "judgeMaxRewrites" | "judgePriceInputPerMtok">;
 
@@ -146,6 +162,10 @@ export type ValidateInput = {
   readonly candidate: string;
   /** The visitor's message: the language of the refusal only, never sent to the judge. */
   readonly visitorMessage: string;
+  /** The refusal's language, instead of the heuristic on `visitorMessage` (job offers, S25). */
+  readonly refusalLanguage?: FixedLanguage;
+  /** The next candidate after a rejection, instead of the chat rewrite (job offers). */
+  readonly regenerate?: Regenerate;
   /** The turn's request (`instructions`, messages, tools), reused by rewrites. */
   readonly request: AgentRequest;
   /** The tool loop's response messages (`TurnResult.responseMessages`). */
@@ -283,7 +303,14 @@ export function createValidationLayer(deps: ValidationDeps): ValidationLayer {
       });
     };
     const refuse = (verdict: "refused" | "error_refused", aborted = false): ValidationOutcome =>
-      finish(refusalFor(input.visitorMessage), "refused", verdict, aborted);
+      finish(
+        input.refusalLanguage === undefined
+          ? refusalFor(input.visitorMessage)
+          : REFUSAL_TEXTS[input.refusalLanguage],
+        "refused",
+        verdict,
+        aborted,
+      );
     const judgeFailed = (failure: JudgeFailureClass, status?: number): ValidationOutcome => {
       logger?.warn(
         { event: "judge_failed", errorClass: failure, ...(status === undefined ? {} : { status }) },
@@ -332,6 +359,24 @@ export function createValidationLayer(deps: ValidationDeps): ValidationLayer {
         tooLong,
       );
       rewrites += 1;
+      if (input.regenerate !== undefined) {
+        const next = await input.regenerate({
+          reason,
+          privateIds,
+          candidate,
+          ...(signal === undefined ? {} : { abortSignal: signal }),
+        });
+        if (!next.ok) {
+          if (isAborted(signal)) return judgeFailed("aborted");
+          logger?.warn(
+            { event: "validation_rewrite_failed", errorClass: next.errorClass },
+            "a rewrite failed: the answer is replaced by the refusal",
+          );
+          return refuse("error_refused");
+        }
+        candidate = next.text;
+        continue;
+      }
       const at = clock();
       const rewrite = await runRewrite(
         { config, model },

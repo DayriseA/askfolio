@@ -204,7 +204,11 @@ describe("CSV fields", () => {
       judge_probability: 0.25,
       precheck_flags: "injection,link",
     });
-    const jobOffer = questionLogRow(T0 + 1000, { kind: "job_offer", question: null });
+    const jobOffer = questionLogRow(T0 + 1000, {
+      kind: "job_offer",
+      question: null,
+      job_offer_prompt_version: "job-offer-v1",
+    });
     await seed(t, [jobOffer, chat]);
     const result = await exportLog(["--format", "csv"], { caller: testCaller(t) });
     expect(result.code).toBe(0);
@@ -222,8 +226,10 @@ describe("CSV fields", () => {
     expect(column(second, "touched_private")).toBe("false");
     expect(column(second, "judge_probability")).toBe("");
     expect(column(second, "precheck_flags")).toBe("");
-    // Every field of the chat record equals the row, as text.
-    expect(first).toEqual(QUESTION_LOG_COLUMNS.map((name) => String(chat[name])));
+    expect(column(second, "job_offer_prompt_version")).toBe("job-offer-v1");
+    // Every field of the chat record equals the row, as text; a chat row has no prompt version.
+    expect(column(first, "job_offer_prompt_version")).toBe("");
+    expect(first).toEqual(QUESTION_LOG_COLUMNS.map((name) => String(chat[name] ?? "")));
   });
 
   test("quoting rules of one field", () => {
@@ -265,14 +271,23 @@ describe("CSV fields", () => {
     const t = makeConvex();
     await seed(t, [
       questionLogRow(T0, { question: tricky }),
-      questionLogRow(T0 + 1, { kind: "job_offer", question: null }),
+      questionLogRow(T0 + 1, {
+        kind: "job_offer",
+        question: null,
+        job_offer_prompt_version: "job-offer-v1",
+      }),
     ]);
     const result = await exportLog(["--format", "json"], { caller: testCaller(t) });
     expect(result.code).toBe(0);
     const rows = JSON.parse(result.stdout) as QuestionLogRow[];
+    // Every column on every line: the prompt version of a chat row is null.
     expect(rows).toEqual([
-      questionLogRow(T0, { question: tricky }),
-      questionLogRow(T0 + 1, { kind: "job_offer", question: null }),
+      { ...questionLogRow(T0, { question: tricky }), job_offer_prompt_version: null },
+      questionLogRow(T0 + 1, {
+        kind: "job_offer",
+        question: null,
+        job_offer_prompt_version: "job-offer-v1",
+      }),
     ]);
   });
 });
@@ -392,7 +407,9 @@ describe("rows and pages are checked", () => {
     const result = await exportLog([], { caller });
     expect(result.code).toBe(0);
     expect(result.stdout).not.toContain("203.0.113.7");
-    expect(JSON.parse(result.stdout)).toEqual([questionLogRow(T0)]);
+    expect(JSON.parse(result.stdout)).toEqual([
+      { ...questionLogRow(T0), job_offer_prompt_version: null },
+    ]);
     const csv = await exportLog(["--format", "csv"], {
       caller: scripted([{ rows: [row], cursor: "c1", isDone: true }]).caller,
     });

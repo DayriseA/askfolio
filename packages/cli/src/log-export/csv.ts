@@ -34,5 +34,6 @@ export const CSV_HEADER = `${QUESTION_LOG_COLUMNS.join(",")}\n`;
 
 /** One record: the fields of `row` in `QUESTION_LOG_COLUMNS` order, with its LF. */
 export function csvRecord(row: QuestionLogRow): string {
-  return `${QUESTION_LOG_COLUMNS.map((column) => csvField(row[column])).join(",")}\n`;
+  // An optional column a row does not have (`job_offer_prompt_version` of a chat row) is empty.
+  return `${QUESTION_LOG_COLUMNS.map((column) => csvField(row[column] ?? null)).join(",")}\n`;
 }

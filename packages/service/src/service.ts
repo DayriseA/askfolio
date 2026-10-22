@@ -6,7 +6,8 @@
 // runtime built over one explicit provider instance (docs/05 §2.1), whose `resilientFetch` is also
 // the `fetch` of the Convex caller (§2.4, §8); the judge rubric is loaded and the validation layer
 // built over the Decisions API client, when `ASKFOLIO_JUDGE_API_KEY` is set, with the same
-// `fetch` (§5, task 19, S81 (j)); then the HTTP server listens on `ASKFOLIO_PORT` with the
+// `fetch` (§5, task 19, S81 (j)); the job-offer prompt (segment 3) is loaded and the PDF extraction
+// queue built (docs/09 §2, §4.1, task 21); then the HTTP server listens on `ASKFOLIO_PORT` with the
 // timeouts of docs/06 §4.7. The configuration arrives parsed: only `main.ts` reads the environment.
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -32,8 +33,13 @@ import {
   readServiceVersion,
   type StateStatusProvider,
 } from "./health.js";
+import { PdfQueue } from "./job-offer/pdf-queue.js";
+import { extractPdfText } from "./job-offer/pdf-worker.js";
+import { type JobOfferPrompt, loadJobOfferPrompt } from "./job-offer/phases.js";
+import type { JobOfferEngine } from "./job-offer/run.js";
 import { createLogger, type LogDestination, type Logger } from "./logger.js";
 import type { ChatRouteOptions } from "./routes/chat.js";
+import type { JobOfferRouteOptions } from "./routes/job-offer.js";
 import { createLifecycle } from "./shutdown.js";
 import { loadStartupSnapshot } from "./snapshot/load.js";
 import type { SnapshotVersion } from "./snapshot/version.js";
@@ -69,6 +75,8 @@ export type StartDeps = {
   readonly judgeFetch?: typeof globalThis.fetch;
   /** Deadlines and keepalive of the chat stream (tests). */
   readonly chatOptions?: ChatRouteOptions;
+  /** Deadlines and keepalive of the job-offer stream (tests). */
+  readonly jobOfferOptions?: JobOfferRouteOptions;
 };
 
 export type RunningService = {
@@ -89,6 +97,8 @@ export type RunningService = {
   readonly judge: JudgeClient | null;
   /** The validation layer the chat and job-offer routes run before delivering an answer. */
   readonly validation: ValidationLayer;
+  /** Segment 3 and the PDF extraction queue of the job-offer route. */
+  readonly jobOffer: JobOfferEngine;
   isDraining(): boolean;
   /** Stops accepting POSTs, closes the server once open requests end. */
   shutdown(reason: string): Promise<void>;
@@ -184,6 +194,17 @@ export async function startService(
     return { ok: false, exitCode: 1 };
   }
 
+  let jobOfferPrompt: JobOfferPrompt;
+  try {
+    jobOfferPrompt = await loadJobOfferPrompt();
+  } catch (error) {
+    logger.fatal(
+      { event: "job_offer_prompt_unreadable", errorClass: (error as Error).name },
+      "cannot load prompts/job-offer.md",
+    );
+    return { ok: false, exitCode: 1 };
+  }
+
   const resilientFetch = createResilientFetch({ logger });
   const serviceState = createServiceState(config, logger, {
     fetch: resilientFetch.fetch,
@@ -210,6 +231,13 @@ export async function startService(
     logger,
   });
 
+  const jobOffer: JobOfferEngine = {
+    prompt: jobOfferPrompt,
+    queue: new PdfQueue({ concurrency: config.pdfConcurrency, maxWaitMs: config.pdfTimeoutMs }),
+    extract: extractPdfText,
+    onProviderExhausted: () => serviceState.budget.setProviderExhausted(),
+  };
+
   const lifecycle = createLifecycle(logger);
   const app = createApp({
     config,
@@ -220,6 +248,8 @@ export async function startService(
     serviceState,
     chat: { agent, validation, judge, rubricVersion: judgeRubric.version },
     ...(deps.chatOptions === undefined ? {} : { chatOptions: deps.chatOptions }),
+    jobOffer,
+    ...(deps.jobOfferOptions === undefined ? {} : { jobOfferOptions: deps.jobOfferOptions }),
     budget: deps.budget,
     state: deps.state,
   });
@@ -265,6 +295,7 @@ export async function startService(
       judgeRubric,
       judge,
       validation,
+      jobOffer,
       isDraining: lifecycle.isDraining,
       shutdown: (reason) => {
         stopping ??= lifecycle.shutdown(reason).then(() => {
