@@ -229,11 +229,19 @@ describe("Turnstile", () => {
     });
     const { el } = mount();
     await waitForState(el, "idle");
-    el.open();
-    await waitForState(el, "limited");
-    await waitForState(el, "idle");
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(fetch.to("/v1/sessions")).toHaveLength(1);
+    // The 1 s of `Retry-After` on a fake clock: a real one races `waitFor`'s 1 s timeout.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      el.open();
+      // `waitFor` advances a fake clock while it polls: the wait is checked as a whole.
+      await waitForState(el, "limited");
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(el.state).toBe("idle");
+      await vi.advanceTimersByTimeAsync(50);
+      expect(fetch.to("/v1/sessions")).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
     await send(el, "Hello");
     await vi.waitFor(() => expect(fetch.to("/v1/chat")).toHaveLength(1));
     expect(fetch.to("/v1/sessions")).toHaveLength(2);

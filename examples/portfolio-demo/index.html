@@ -4,14 +4,93 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Askfolio portfolio demo</title>
-    <!-- The widget build is copied to ./assets/askfolio-chat.js (gitignored) before serving. -->
+    <style>
+      body {
+        font-family: system-ui, sans-serif;
+        max-width: 720px;
+        margin: 40px auto;
+        padding: 0 16px;
+        line-height: 1.5;
+        color: #18181b;
+      }
+      section {
+        margin: 24px 0;
+      }
+      button.ask {
+        min-height: 44px;
+        margin: 4px 4px 4px 0;
+        padding: 0 14px;
+        font: inherit;
+        cursor: pointer;
+      }
+      code {
+        font-size: 0.9em;
+      }
+    </style>
+    <!-- The widget build, copied to ./assets/ (gitignored) by prepare-assets.mjs (S17). -->
     <script type="module" async src="./assets/askfolio-chat.js"></script>
+    <script type="module" src="./demo.js"></script>
   </head>
   <body>
     <main>
       <h1>Askfolio portfolio demo</h1>
-      <p>Placeholder page. The scope buttons and the job-offer button arrive with task 19.</p>
+      <p>
+        Development page for <code>&lt;askfolio-chat&gt;</code> (docs/08-widget.md section 15). It
+        talks to the local service on <code>http://localhost:8787</code>. The buttons stay hidden
+        while the widget is <code>unavailable</code> or <code>budget-exhausted</code>, and every
+        <code>askfolio:*</code> event is logged to the console.
+      </p>
+
+      <section aria-labelledby="scopes">
+        <h2 id="scopes">Ask by scope</h2>
+        <button type="button" class="ask" data-scope="profile" data-draft="What is your professional background?" hidden>
+          Ask about the profile
+        </button>
+        <button type="button" class="ask" data-scope="all" data-draft="Which projects show backend skills?" hidden>
+          Ask about all projects
+        </button>
+        <button type="button"
+          class="ask"
+          data-scope="project:demo-public"
+          data-draft="What problem does this public project solve?"
+          hidden
+        >
+          Ask about demo-public
+        </button>
+        <button type="button"
+          class="ask"
+          data-scope="project:demo-private"
+          data-draft="How is this private project designed?"
+          hidden
+        >
+          Ask about demo-private
+        </button>
+        <button type="button"
+          class="ask"
+          data-scope="project:demo-summary"
+          data-draft="What was the hardest part of this project?"
+          hidden
+        >
+          Ask about demo-summary
+        </button>
+      </section>
+
+      <section aria-labelledby="offer">
+        <h2 id="offer">Job offer</h2>
+        <button type="button" class="ask" data-view="job-offer" hidden>Check my fit with your job offer</button>
+      </section>
+
+      <section aria-labelledby="language">
+        <h2 id="language">Widget language</h2>
+        <button class="ask" id="lang-toggle" type="button">Switch the widget to French</button>
+      </section>
     </main>
-    <askfolio-chat service-url="http://localhost:8787" scope="all" lang="en"></askfolio-chat>
+
+    <askfolio-chat
+      service-url="http://localhost:8787"
+      scope="all"
+      lang="en"
+      contact-url="mailto:owner@example.com"
+    ></askfolio-chat>
   </body>
 </html>

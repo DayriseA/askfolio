@@ -2,8 +2,17 @@
 // and composer. It holds no logic of its own: the lifecycle controller tells it what to show.
 // Every string comes from the copy table through `Copy`, which re-applies them when `lang`
 // changes, and every text from the service is set with `textContent` or the markdown renderer.
-import { parseScope, type Scope, type SourceFile } from "@askfolio/shared";
+//
+// Accessibility (docs/08 §11): the panel is a modal dialog labelled by its title, with a focus
+// trap and Escape; the message list is a `role="log"`, `aria-busy` while an answer is on its
+// way, whose own announcements are off: final answers, progress labels and notices are announced
+// once through the polite live region instead (S85 (c)).
+import { parseScope, type Scope, type SessionLimits, type SourceFile } from "@askfolio/shared";
+import { LiveRegion } from "./a11y.js";
+import { make, privacyNotice, setLink } from "./dom.js";
+import { focusables, trapTab } from "./focus-trap.js";
 import { type CopyKey, type Lang, t } from "./i18n.js";
+import { type JobOfferHandlers, JobOfferView } from "./job-offer-view.js";
 import { FrameRenderer, renderMarkdown } from "./markdown.js";
 import { renderSources } from "./sources.js";
 import type { AskfolioView } from "./state.js";
@@ -66,18 +75,6 @@ export class Copy {
   }
 }
 
-function make<K extends keyof HTMLElementTagNameMap>(
-  doc: Document,
-  tag: K,
-  className?: string,
-  parent?: Node,
-): HTMLElementTagNameMap[K] {
-  const node = doc.createElement(tag);
-  if (className !== undefined) node.className = className;
-  parent?.appendChild(node);
-  return node;
-}
-
 const SVG_NS = "http://www.w3.org/2000/svg";
 const CHAT_ICON =
   "M4 3h16a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H9l-5 4v-4H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z";
@@ -115,7 +112,8 @@ export type PanelHandlers = {
   newConversation(): void;
   sessionRetry(): void;
   suggestion(text: string): void;
-  back(): void;
+  jobOffer(): void;
+  offer: JobOfferHandlers;
 };
 
 export type Notice = {
@@ -186,6 +184,11 @@ export class AssistantView {
     return this.#content.childNodes.length > 0;
   }
 
+  /** The rendered answer as text, for the live region. */
+  get text(): string {
+    return this.#content.textContent ?? "";
+  }
+
   dispose(): void {
     this.#frames.cancel();
   }
@@ -218,8 +221,14 @@ export class PanelView {
   readonly #handlers: PanelHandlers;
   readonly node: HTMLElement;
   readonly #scope: HTMLElement;
+  readonly #bar: HTMLElement;
   readonly #chat: HTMLElement;
-  readonly #jobOffer: HTMLElement;
+  readonly #shared: HTMLElement;
+  #offer: JobOfferView | null = null;
+  #view: AskfolioView = "chat";
+  #privacyUrl: string | null = null;
+  #limits: SessionLimits | null = null;
+  readonly live: LiveRegion;
   readonly #log: HTMLElement;
   readonly #welcome: HTMLElement;
   readonly #status: HTMLElement;
@@ -229,6 +238,7 @@ export class PanelView {
   readonly #sessionFailed: HTMLElement;
   readonly #privacy: HTMLElement;
   readonly #privacyLink: HTMLAnchorElement;
+  #overShown = false;
   readonly #inlineError: HTMLElement;
   readonly #input: HTMLTextAreaElement;
   readonly #counter: HTMLElement;
@@ -248,6 +258,15 @@ export class PanelView {
     node.setAttribute("role", "dialog");
     node.setAttribute("aria-modal", "true");
     node.setAttribute("aria-labelledby", "askfolio-title");
+    this.live = new LiveRegion(doc, node);
+    node.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && !event.isComposing) {
+        event.preventDefault();
+        handlers.close();
+      } else if (event.key === "Tab") {
+        trapTab(event, node, (node.getRootNode() as ShadowRoot).activeElement);
+      }
+    });
 
     const header = make(doc, "header", undefined, node);
     const titles = make(doc, "div", "titles", header);
@@ -261,14 +280,22 @@ export class PanelView {
     const close = this.#iconButton(header, "panel.close", "×");
     close.addEventListener("click", () => handlers.close());
 
-    this.#scope = make(doc, "p", "scope", node);
+    this.#bar = make(doc, "div", "bar", node);
+    this.#scope = make(doc, "p", "scope", this.#bar);
+    const jobOffer = make(doc, "button", "link", this.#bar);
+    jobOffer.type = "button";
+    copy.text(jobOffer, "panel.jobOffer");
+    jobOffer.addEventListener("click", () => handlers.jobOffer());
 
     this.#chat = make(doc, "div", "body", node);
     this.#log = make(doc, "div", "log", this.#chat);
     this.#log.setAttribute("role", "log");
+    this.#log.setAttribute("aria-live", "off");
     this.#welcome = make(doc, "div", "welcome", this.#log);
 
-    const status = make(doc, "div", "status", this.#chat);
+    // Status, notices and the Turnstile challenge, moved into the view on screen.
+    this.#shared = make(doc, "div", "shared", this.#chat);
+    const status = make(doc, "div", "status", this.#shared);
     status.hidden = true;
     const dots = make(doc, "span", "dots", status);
     dots.setAttribute("aria-hidden", "true");
@@ -276,10 +303,10 @@ export class PanelView {
     this.#status = status;
     this.#statusText = make(doc, "span", undefined, status);
 
-    this.#notice = make(doc, "div", "notice", this.#chat);
+    this.#notice = make(doc, "div", "notice", this.#shared);
     this.#notice.hidden = true;
 
-    this.#challenge = make(doc, "div", "challenge", this.#chat);
+    this.#challenge = make(doc, "div", "challenge", this.#shared);
     this.#sessionFailed = make(doc, "div", undefined, this.#challenge);
     this.#sessionFailed.hidden = true;
     copy.text(make(doc, "p", undefined, this.#sessionFailed), "session.failed");
@@ -290,17 +317,12 @@ export class PanelView {
     const slot = make(doc, "slot", undefined, this.#challenge);
     slot.name = "turnstile";
 
-    this.#privacy = make(doc, "p", "privacy", this.#chat);
-    copy.text(make(doc, "span", undefined, this.#privacy), "privacy.notice");
-    this.#privacy.append(" ");
-    this.#privacyLink = make(doc, "a", undefined, this.#privacy);
-    this.#privacyLink.target = "_blank";
-    this.#privacyLink.rel = "noopener noreferrer";
-    this.#privacyLink.hidden = true;
-    copy.text(this.#privacyLink, "privacy.link");
+    this.#privacyLink = privacyNotice(doc, copy, this.#chat);
+    this.#privacy = this.#privacyLink.parentElement as HTMLElement;
 
     this.#inlineError = make(doc, "p", "inline-error", this.#chat);
     this.#inlineError.hidden = true;
+    this.#inlineError.id = "askfolio-input-error";
 
     const form = make(doc, "form", undefined, this.#chat);
     form.noValidate = true;
@@ -310,6 +332,7 @@ export class PanelView {
     copy.text(label, "input.label");
     this.#input = make(doc, "textarea", undefined, field);
     this.#input.id = "askfolio-input";
+    this.#input.setAttribute("aria-describedby", "askfolio-input-error");
     this.#input.rows = 2;
     copy.text(this.#input, "input.placeholder", undefined, "placeholder");
     this.#counter = make(doc, "span", "counter", field);
@@ -318,7 +341,10 @@ export class PanelView {
     this.#send.type = "submit";
     form.addEventListener("submit", (event) => {
       event.preventDefault();
-      if (!this.#send.disabled) handlers.send();
+      if (this.#send.disabled) return;
+      handlers.send();
+      // Send is disabled during the turn: the focus stays in the dialog, on the input.
+      this.#input.focus();
     });
     this.#input.addEventListener("input", () => handlers.input());
     this.#input.addEventListener("keydown", (event) => {
@@ -327,14 +353,6 @@ export class PanelView {
         if (!this.#send.disabled) handlers.send();
       }
     });
-
-    this.#jobOffer = make(doc, "div", "placeholder", node);
-    this.#jobOffer.hidden = true;
-    copy.text(make(doc, "h3", undefined, this.#jobOffer), "jobOffer.title");
-    const back = make(doc, "button", undefined, this.#jobOffer);
-    back.type = "button";
-    copy.text(back, "jobOffer.back");
-    back.addEventListener("click", () => handlers.back());
   }
 
   get visible(): boolean {
@@ -357,14 +375,50 @@ export class PanelView {
     this.node.hidden = true;
   }
 
+  get view(): AskfolioView {
+    return this.#view;
+  }
+
+  /** The job-offer view, created on first use (size budget, docs/08 §12). */
+  get offer(): JobOfferView {
+    if (this.#offer === null) {
+      this.#offer = new JobOfferView(this.#doc, this.#copy, this.node, this.#handlers.offer);
+      this.#offer.setLinks(this.#privacyUrl);
+      if (this.#limits !== null) this.#offer.setLimits(this.#limits);
+    }
+    return this.#offer;
+  }
+
+  /** The job-offer view if it was created. */
+  get createdOffer(): JobOfferView | null {
+    return this.#offer;
+  }
+
+  /** Focus to the input, or the first form field of the job-offer view; else the first control. */
   focus(): void {
-    if (!this.#jobOffer.hidden) this.#jobOffer.querySelector("button")?.focus();
+    if (this.#view === "job-offer") this.offer.focus();
     else this.#input.focus();
+    if (!this.focused) focusables(this.node)[0]?.focus();
+  }
+
+  /** Whether the focus is inside the panel. */
+  get focused(): boolean {
+    return this.node.contains((this.node.getRootNode() as ShadowRoot).activeElement);
   }
 
   setView(view: AskfolioView): void {
+    this.#view = view;
+    const offer = view === "job-offer" ? this.offer : this.#offer;
     this.#chat.hidden = view !== "chat";
-    this.#jobOffer.hidden = view !== "job-offer";
+    this.#bar.hidden = view !== "chat";
+    if (offer !== null) offer.node.hidden = view !== "job-offer";
+    if (offer !== null && view === "job-offer") offer.node.insertBefore(this.#shared, offer.result);
+    else this.#chat.insertBefore(this.#shared, this.#privacy);
+  }
+
+  /** `aria-busy` of the message list, while a chat answer is on its way. */
+  setBusy(busy: boolean): void {
+    this.#log.setAttribute("aria-busy", String(busy));
   }
 
   setScope(scope: Scope): void {
@@ -381,8 +435,15 @@ export class PanelView {
   }
 
   setLinks(privacyUrl: string | null): void {
-    this.#privacyLink.hidden = privacyUrl === null;
-    if (privacyUrl !== null) this.#privacyLink.href = privacyUrl;
+    this.#privacyUrl = privacyUrl;
+    setLink(this.#privacyLink, privacyUrl);
+    this.#offer?.setLinks(privacyUrl);
+  }
+
+  /** Limits shown in the job-offer form. */
+  setLimits(limits: SessionLimits): void {
+    this.#limits = limits;
+    this.#offer?.setLimits(limits);
   }
 
   /** Places `text` in the input with the caret at the end; never sends it. */
@@ -403,7 +464,10 @@ export class PanelView {
     const over = state.count > state.max;
     this.#counter.classList.toggle("over", over);
     this.#inlineError.hidden = !over;
+    this.#input.setAttribute("aria-invalid", String(over));
     if (over) this.#copy.text(this.#inlineError, "input.tooLong", { max: state.max });
+    if (over && !this.#overShown) this.live.announce(this.#inlineError.textContent ?? "");
+    this.#overShown = over;
     this.#privacy.hidden = !this.empty;
   }
 
@@ -431,11 +495,9 @@ export class PanelView {
     this.#copy.prune();
     if (notice === null) return;
     this.#notice.classList.toggle("error", notice.error);
-    this.#copy.text(
-      make(this.#doc, "p", undefined, this.#notice),
-      notice.label.key,
-      notice.label.params,
-    );
+    const text = make(this.#doc, "p", undefined, this.#notice);
+    this.#copy.text(text, notice.label.key, notice.label.params);
+    this.live.announce(text.textContent ?? "");
     if (notice.contactUrl !== null) {
       const link = make(this.#doc, "a", undefined, this.#notice);
       link.href = notice.contactUrl;
@@ -453,6 +515,9 @@ export class PanelView {
   }
 
   setSessionFailed(failed: boolean): void {
+    if (failed && this.#sessionFailed.hidden) {
+      this.live.announce(this.#sessionFailed.textContent ?? "");
+    }
     this.#sessionFailed.hidden = !failed;
   }
 
@@ -473,7 +538,9 @@ export class PanelView {
   }
 
   appendDivider(label: Label): void {
-    this.#copy.text(make(this.#doc, "p", "divider", this.#log), label.key, label.params);
+    const divider = make(this.#doc, "p", "divider", this.#log);
+    this.#copy.text(divider, label.key, label.params);
+    this.live.announce(divider.textContent ?? "");
     this.#scrollToEnd();
   }
 

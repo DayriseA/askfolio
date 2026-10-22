@@ -13,10 +13,13 @@ import {
   DONE_STATUSES,
   ERROR_CODES,
   type ErrorCode,
+  type JobOfferReport,
   MESSAGE_MODES,
   MESSAGE_VALIDATIONS,
   PROGRESS_STAGES,
   type RawSseEvent,
+  REQUIREMENT_IMPORTANCES,
+  REQUIREMENT_MATCHES,
   SOURCE_KINDS,
   SOURCES_MAX_FILES,
   type SourceFile,
@@ -99,21 +102,36 @@ function isAbort(error: unknown, signal: AbortSignal): boolean {
  * `POST <url>` with a JSON body and, when given, the bearer token. Resolves to the response when
  * its status is `expected`, to a `Failure` otherwise, or to `"aborted"` when `signal` aborted it.
  */
-export async function postJson(
+export function postJson(
   url: string,
   body: unknown,
   token: string | null,
   expected: number,
   signal: AbortSignal,
 ): Promise<Outcome<Response>> {
-  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  return post(url, JSON.stringify(body), token, expected, signal);
+}
+
+/**
+ * `postJson` with any body: a string is sent as `application/json`; a `FormData` gets the
+ * `multipart/form-data` type and boundary from `fetch` itself.
+ */
+export async function post(
+  url: string,
+  body: string | FormData,
+  token: string | null,
+  expected: number,
+  signal: AbortSignal,
+): Promise<Outcome<Response>> {
+  const headers: Record<string, string> =
+    typeof body === "string" ? { "Content-Type": "application/json" } : {};
   if (token !== null) headers.Authorization = `Bearer ${token}`;
   let response: Response;
   try {
     response = await fetch(url, {
       method: "POST",
       headers,
-      body: JSON.stringify(body),
+      body,
       signal,
       credentials: "omit",
       cache: "no-store",
@@ -134,6 +152,47 @@ function oneOf(value: unknown, values: readonly string[]): boolean {
 
 function optionalString(value: unknown): boolean {
   return value === undefined || typeof value === "string";
+}
+
+function isStrings(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((item) => typeof item === "string");
+}
+
+function isEvidence(value: unknown): boolean {
+  return (
+    isObject(value) &&
+    typeof value.projectId === "string" &&
+    typeof value.description === "string" &&
+    (value.files === undefined || isStrings(value.files))
+  );
+}
+
+function isRequirement(value: unknown): boolean {
+  return (
+    isObject(value) &&
+    typeof value.requirement === "string" &&
+    oneOf(value.importance, REQUIREMENT_IMPORTANCES) &&
+    oneOf(value.match, REQUIREMENT_MATCHES) &&
+    Array.isArray(value.evidence) &&
+    value.evidence.every(isEvidence)
+  );
+}
+
+/** The fields of `JobOfferReport` the report view and `renderReportText` read (docs/09 §5). */
+export function isReport(value: unknown): value is JobOfferReport {
+  return (
+    isObject(value) &&
+    typeof value.language === "string" &&
+    typeof value.summary === "string" &&
+    typeof value.disclaimer === "string" &&
+    value.disclaimer !== "" &&
+    Array.isArray(value.requirements) &&
+    value.requirements.every(isRequirement) &&
+    isStrings(value.gaps) &&
+    isStrings(value.questionsForCandidate) &&
+    isObject(value.input) &&
+    typeof value.input.truncated === "boolean"
+  );
 }
 
 function isSourceFile(value: unknown): value is SourceFile {
@@ -164,7 +223,7 @@ function validPayload(event: string, data: unknown): boolean {
     case "sources":
       return Array.isArray(data.files) && data.files.every(isSourceFile);
     case "result":
-      return isObject(data.report);
+      return isReport(data.report);
     case "error":
       return typeof data.code === "string";
     case "done":
