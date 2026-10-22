@@ -3,9 +3,9 @@
 // origin the development service allows (`ASKFOLIO_ALLOWED_ORIGINS=http://localhost:5173`). It
 // copies the widget build into `assets/` at start and again whenever the build is newer, so a
 // running `pnpm --filter @askfolio/widget dev` shows up on reload. Node built-ins only; GET and
-// HEAD only; files of this folder only. It listens on localhost, or on every interface inside a
-// container (so that `node scripts/container.mjs --ports …` can publish it); `--host <address>`
-// overrides that. Never run it together with the compose `demo` service, which uses the same port
+// HEAD only; files of this folder only. It listens on localhost; only an explicit
+// `--host <address>` changes that, as the container recipe does to publish the port:
+// `node scripts/container.mjs --ports pnpm --filter ./examples/portfolio-demo dev --host 0.0.0.0`. Never run it together with the compose `demo` service, which uses the same port
 // (S17).
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { createServer } from "node:http";
@@ -31,7 +31,7 @@ const SERVED = new Set([
 function hostArgument() {
   const index = process.argv.indexOf("--host");
   if (index !== -1 && process.argv[index + 1] !== undefined) return process.argv[index + 1];
-  return existsSync("/.dockerenv") ? "0.0.0.0" : "localhost";
+  return "localhost";
 }
 
 /** The relative file a request path names, or `null`. */

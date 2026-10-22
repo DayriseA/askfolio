@@ -6,6 +6,8 @@
 export class LiveRegion {
   readonly node: HTMLElement;
   readonly #stages = new Set<string>();
+  #last: string | null = null;
+  #variant = false;
 
   constructor(doc: Document, parent: Node) {
     this.node = doc.createElement("div");
@@ -16,9 +18,11 @@ export class LiveRegion {
   }
 
   announce(text: string): void {
-    // Emptied first, so that the same text said twice in a row is announced again.
-    this.node.textContent = "";
-    this.node.textContent = text;
+    // The same text twice in a row alternates with a zero-width space, so that the region's
+    // content changes and the text is read again.
+    this.#variant = text === this.#last && !this.#variant;
+    this.#last = text;
+    this.node.textContent = this.#variant ? `${text}\u200B` : text;
   }
 
   /** Announces `text` unless `stage` was already announced in this turn. */

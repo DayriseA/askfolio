@@ -20,7 +20,7 @@ export function focusables(container: ParentNode): HTMLElement[] {
 
 /**
  * Handles a Tab `keydown` inside `container`, whose focused element is `active`: wraps at the
- * ends, and moves a focus that is not on one of its controls to the first (or the last).
+ * ends; a focus on a non-control moves to the next (or previous) control in document order.
  */
 export function trapTab(
   event: KeyboardEvent,
@@ -35,7 +35,22 @@ export function trapTab(
     return;
   }
   const index = active === null ? -1 : items.indexOf(active as HTMLElement);
-  if (event.shiftKey ? index <= 0 : index === -1 || index === items.length - 1) {
+  if (index === -1) {
+    // Focus on a non-control (the result, a heading): the next or previous control in document
+    // order, wrapping at the ends only; from outside the panel, the first or the last.
+    event.preventDefault();
+    let target = event.shiftKey ? last : first;
+    if (active !== null && container.contains(active)) {
+      const follows = (item: HTMLElement): boolean =>
+        (active.compareDocumentPosition(item) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+      target = event.shiftKey
+        ? (items.filter((item) => !follows(item)).at(-1) ?? last)
+        : (items.find(follows) ?? first);
+    }
+    target.focus();
+    return;
+  }
+  if (event.shiftKey ? index === 0 : index === items.length - 1) {
     event.preventDefault();
     (event.shiftKey ? last : first).focus();
   }

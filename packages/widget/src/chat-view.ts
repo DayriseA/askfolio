@@ -407,6 +407,7 @@ export class PanelView {
   }
 
   setView(view: AskfolioView): void {
+    if (view === this.#view) return;
     this.#view = view;
     const offer = view === "job-offer" ? this.offer : this.#offer;
     this.#chat.hidden = view !== "chat";

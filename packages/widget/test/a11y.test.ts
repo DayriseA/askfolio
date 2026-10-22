@@ -6,6 +6,7 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { LiveRegion } from "../src/a11y.js";
 import { focusables } from "../src/focus-trap.js";
+import { t } from "../src/i18n.js";
 import "../src/index.js";
 import type { AskfolioChatElement } from "../src/index.js";
 import { STYLES } from "../src/styles.js";
@@ -184,6 +185,33 @@ describe("focus (acceptance criterion 5)", () => {
     }
   });
 
+  test("from a non-control, Tab and Shift+Tab move to the next and previous control", async () => {
+    installTurnstile();
+    stubFetch();
+    const { el } = mount();
+    await openReady(el);
+    const root = shadow(el);
+    const items = focusables(panel(el));
+    // The welcome text, between the job-offer button and the first suggestion.
+    const welcome = query(el, ".welcome");
+    welcome.tabIndex = -1;
+    welcome.focus();
+    expect(key(welcome, "Tab").defaultPrevented).toBe(true);
+    expect(active(el)).toBe(root.querySelector(".suggest button"));
+    welcome.focus();
+    key(welcome, "Tab", true);
+    expect(active(el)).toBe(query(el, ".bar .link"));
+    // The title, before every control: Shift+Tab wraps to the last, Tab goes to the first.
+    const title = query(el, "#askfolio-title");
+    title.tabIndex = -1;
+    title.focus();
+    key(title, "Tab", true);
+    expect(active(el)).toBe(items.at(-1));
+    title.focus();
+    key(title, "Tab");
+    expect(active(el)).toBe(items[0]);
+  });
+
   test("Escape closes and focus returns to the element focused when open() was called", async () => {
     installTurnstile();
     stubFetch();
@@ -259,6 +287,16 @@ describe("keyboard", () => {
 });
 
 describe("live region", () => {
+  test("the same text announced twice in a row changes the region, so it is read again", () => {
+    const region = new LiveRegion(document, document.body);
+    const seen: string[] = [];
+    for (const text of ["Done.", "Done.", "Done.", "Other."]) {
+      region.announce(text);
+      seen.push(region.node.textContent ?? "");
+    }
+    expect(seen).toEqual(["Done.", "Done.\u200B", "Done.", "Other."]);
+  });
+
   test("the final text is announced once; each progress stage at most once", async () => {
     installTurnstile();
     const said = vi.spyOn(LiveRegion.prototype, "announce");
@@ -406,6 +444,17 @@ describe("labels and touch targets", () => {
   test("every control has a label or aria-label from the copy table", async () => {
     const el = await fullPanel();
     const root = shadow(el);
+    // Icon buttons are named by their aria-label from the copy table, never by their glyph.
+    const icons = [...root.querySelectorAll("button.icon")];
+    expect(icons.map((icon) => icon.getAttribute("aria-label"))).toEqual([
+      t("en", "panel.newConversation"),
+      t("en", "panel.close"),
+    ]);
+    el.setAttribute("lang", "fr");
+    expect(icons.map((icon) => icon.getAttribute("aria-label"))).toEqual([
+      t("fr", "panel.newConversation"),
+      t("fr", "panel.close"),
+    ]);
     const controls = [...root.querySelectorAll("button, textarea, input, a, summary")];
     expect(controls.length).toBeGreaterThan(15);
     for (const control of controls) {
