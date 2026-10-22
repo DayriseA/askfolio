@@ -173,3 +173,8 @@ export const CARD_MAX_LISTED_ERRORS = 50;
 
 /** Timeout of the `GET /v1/health` request of the verify step of `push --target fly`. */
 export const PUSH_HEALTH_TIMEOUT_MS = 15_000;
+
+// `askfolio log export` (docs/07-maintainer-cli.md §2.8): fixed by the CLI, without a variable.
+
+/** Deadline of one `question_log.exportPage` call (at most 500 rows) from the owner's machine. */
+export const LOG_EXPORT_CALL_TIMEOUT_MS = 30_000;

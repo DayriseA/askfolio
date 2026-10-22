@@ -7,6 +7,7 @@ import type { CliCommand, CliConfig } from "@askfolio/shared";
 import type { BuildServices } from "./build/orchestrate.js";
 import { build } from "./commands/build.js";
 import { init } from "./commands/init.js";
+import { type LogExportServices, logExport, logExportFormat } from "./commands/log-export.js";
 import { projectAdd } from "./commands/project-add.js";
 import { projectRemove } from "./commands/project-remove.js";
 import { projectUpdate } from "./commands/project-update.js";
@@ -37,6 +38,7 @@ const OPTIONS = {
   "dry-run": { type: "boolean" },
   "base-image": { type: "string" },
   "fly-config": { type: "string" },
+  format: { type: "string" },
 } as const;
 
 type OptionName = keyof typeof OPTIONS;
@@ -55,6 +57,10 @@ type CommandSpec = {
   readonly positionals: readonly string[];
   readonly required: number;
   readonly usage: string;
+  /** `--json` has no effect: the command writes its own machine-readable output (`log export`). */
+  readonly ignoresJson?: true;
+  /** Checks the flag values before the environment is read, so a usage error is reported first. */
+  readonly check?: (values: Values) => void;
   readonly run: (
     context: CliContext,
     values: Values,
@@ -65,7 +71,7 @@ type CommandSpec = {
 };
 
 /** Services a programmatic caller (tests) injects; a process run uses the defaults. */
-export type RunServices = BuildServices & PushServices;
+export type RunServices = BuildServices & PushServices & LogExportServices;
 
 function requireOption(values: Values, name: "source" | "tier", command: string): string {
   const value = values[name];
@@ -188,6 +194,27 @@ const COMMANDS: readonly CommandSpec[] = [
     run: (context, values, positionals, output) =>
       projectRemove(context, { workspace: values.workspace, id: positionals[0] ?? "" }, output),
   },
+  {
+    name: "log export",
+    configCommand: "log export",
+    options: ["format"],
+    positionals: [],
+    required: 0,
+    usage:
+      "askfolio log export [--format json|csv]\n  (reads ASKFOLIO_STATE_URL and ASKFOLIO_STATE_SECRET; needs no workspace; --json has no effect)",
+    ignoresJson: true,
+    check: (values) => {
+      logExportFormat(values.format);
+    },
+    run: (context, values, _positionals, output, command) =>
+      logExport(
+        context,
+        command.config as CliConfig<"log export">,
+        { format: values.format },
+        output,
+        command.services,
+      ),
+  },
 ];
 
 const GLOBAL_USAGE = [
@@ -212,10 +239,11 @@ function wantsJson(argv: readonly string[]): boolean {
 function findCommand(positionals: readonly string[]): { spec: CommandSpec; rest: string[] } {
   const [first, second] = positionals;
   if (first === undefined) throw usageError(`missing command\n${GLOBAL_USAGE}`);
-  const words = first === "project" ? 2 : 1;
+  const words = first === "project" || first === "log" ? 2 : 1;
   if (first === "project" && second === undefined) {
     throw usageError("missing project subcommand: add, update or remove");
   }
+  if (first === "log" && second === undefined) throw usageError("missing log subcommand: export");
   const name = positionals.slice(0, words).join(" ");
   const spec = COMMANDS.find((command) => command.name === name);
   if (spec === undefined) throw usageError(`unknown command ${JSON.stringify(name)}`);
@@ -262,6 +290,7 @@ export async function run(
     }
 
     const { spec, rest } = findCommand(positionals);
+    if (spec.ignoresJson === true) output.ignoreJson();
     if (values.help === true) {
       output.line(`Usage: ${spec.usage}`);
       output.setResult({ usage: spec.usage });
@@ -282,6 +311,7 @@ export async function run(
       );
     }
 
+    spec.check?.(values);
     const config = loadCliConfig(context.env, spec.configCommand, output);
     if (config.logLevel === "debug") output.enableDebug();
     await spec.run(context, values, rest, output, { config, services });

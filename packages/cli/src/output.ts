@@ -20,17 +20,31 @@ export function redactCredentials(text: string): string {
 }
 
 export class Output {
-  readonly json: boolean;
+  #json: boolean;
   #verbose: boolean;
   readonly #stdout: TextSink;
   readonly #stderr: TextSink;
   #result: unknown = null;
 
   constructor(options: { json: boolean; verbose: boolean; stdout: TextSink; stderr: TextSink }) {
-    this.json = options.json;
+    this.#json = options.json;
     this.#verbose = options.verbose;
     this.#stdout = options.stdout;
     this.#stderr = options.stderr;
+  }
+
+  /** Whether `--json` applies to this run. */
+  get json(): boolean {
+    return this.#json;
+  }
+
+  /**
+   * Makes `--json` have no effect for the rest of the run, for a command whose output is already
+   * a machine-readable document written straight to stdout (`log export`): no JSON document at
+   * the end, and errors on stderr as in human mode.
+   */
+  ignoreJson(): void {
+    this.#json = false;
   }
 
   get verbose(): boolean {
