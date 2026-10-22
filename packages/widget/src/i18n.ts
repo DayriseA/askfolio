@@ -1,5 +1,7 @@
 // UI copy (docs/08-widget.md §8): every visible string, in English and French. `{x}` are
 // placeholders. The test suite checks this table against the document, key by key.
+// `jobOffer.disclaimer` is the fixed report disclaimer of docs/09 §6, from @askfolio/shared.
+import { JOB_OFFER_DISCLAIMERS } from "@askfolio/shared";
 
 export type Lang = "en" | "fr";
 
@@ -74,6 +76,7 @@ const EN = {
     "The text of this PDF could not be read. Please paste the offer instead.",
   "jobOffer.errorTooShort": "This text is too short to be a job offer.",
   "jobOffer.errorTooLong": "This text is too long ({max} characters max).",
+  "jobOffer.disclaimer": JOB_OFFER_DISCLAIMERS.en,
   "report.summary": "Summary",
   "report.requirements": "Requirements",
   "report.importance.must": "Required",
@@ -164,6 +167,7 @@ const FR: { readonly [K in CopyKey]: string } = {
     "Le texte de ce PDF n'a pas pu être lu. Veuillez coller l'offre à la place.",
   "jobOffer.errorTooShort": "Ce texte est trop court pour être une offre d'emploi.",
   "jobOffer.errorTooLong": "Ce texte est trop long ({max} caractères maximum).",
+  "jobOffer.disclaimer": JOB_OFFER_DISCLAIMERS.fr,
   "report.summary": "Synthèse",
   "report.requirements": "Exigences",
   "report.importance.must": "Requis",

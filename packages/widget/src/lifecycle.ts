@@ -6,18 +6,27 @@
 // blocks it, or loops requests. Health is called once at connect and again only on the visitor's
 // `open()`; every other request answers a visitor action (Send, Retry), and the only automatic
 // resend is the single one of docs/08 §5 after a `401` or a `404 not_found`.
+//
+// A job offer (docs/09-job-offer-analysis.md, docs/03 §7) is one more kind of turn, with the same
+// session, states and failures as a chat turn; its report goes to the job-offer view, never into
+// a conversation. Neither the offer text nor the PDF is kept once the analysis is delivered, and
+// neither ever reaches an event or the console (rule 9).
 import {
   codePointLength,
   type DoneEvent,
   isScope,
+  type JobOfferReport,
   type MessageEvent,
+  normaliseOfferText,
   normaliseVisitorText,
   type ProgressEvent,
+  renderReportText,
   type Scope,
   WIDGET_HEALTH_MAX_AGE_MS,
   WIDGET_RETRY_AFTER_FALLBACK_SECONDS,
   WIDGET_WAKING_DELAY_MS,
 } from "@askfolio/shared";
+import { deepActiveElement } from "./a11y.js";
 import { type WidgetAttributes, warnInvalidScope } from "./attributes.js";
 import {
   type AssistantView,
@@ -37,8 +46,16 @@ import {
   isBusy,
   type OpenOptions,
 } from "./state.js";
-import { type Failure, postJson, readStream } from "./stream.js";
+import { type Failure, post, postJson, readStream } from "./stream.js";
 import { STYLES } from "./styles.js";
+import {
+  checkOfferText,
+  checkPdf,
+  megabytes,
+  type OfferInput,
+  offerBody,
+  offerLength,
+} from "./upload.js";
 
 /** Longest delay `setTimeout` accepts. */
 const MAX_TIMEOUT_MS = 2_147_483_647;
@@ -104,6 +121,11 @@ export class Controller {
   #waking = false;
   #sessionWatched = false;
   #turnWatched = false;
+  /** Kind of the turn in flight, or of the last one. */
+  #kind: "chat" | "job-offer" = "chat";
+  /** The element focused when `open()` was called, focused again on close (docs/08 §11). */
+  #opener: Element | null = null;
+  #offerError: Label | null = null;
 
   constructor(
     element: HTMLElement,
@@ -161,6 +183,9 @@ export class Controller {
 
   open(options: OpenOptions): void {
     if (this.#destroyed || this.#hidden) return;
+    if (this.#panel?.visible !== true && this.#pendingOpen === null) {
+      this.#opener = deepActiveElement(this.#element.ownerDocument);
+    }
     this.#pendingOpen = options;
     void this.#openWhenReady().catch(() => undefined);
   }
@@ -168,8 +193,21 @@ export class Controller {
   close(): void {
     const panel = this.#panel;
     if (panel === null || !panel.visible) return;
+    const doc = this.#element.ownerDocument;
+    const active = deepActiveElement(doc);
+    // Focus goes back only when it was in the panel (or nowhere), never away from the host page.
+    const restore = panel.focused || active === null || active === doc.body;
     panel.hide();
     this.#render();
+    const opener = this.#opener;
+    this.#opener = null;
+    if (restore) {
+      const target =
+        opener !== null && opener !== doc.body && opener.isConnected
+          ? opener
+          : this.#launcher?.button;
+      (target as HTMLElement | undefined)?.focus();
+    }
     emit(this.#element, "askfolio:close", {});
   }
 
@@ -179,6 +217,7 @@ export class Controller {
     if (attributes.lang !== previous.lang) {
       if (this.#panel !== null) this.#panel.setLang(attributes.lang);
       else this.#copy.setLang(attributes.lang);
+      if (this.#root !== null) this.#root.lang = attributes.lang;
     }
     if (this.#root !== null && attributes.noLauncher !== previous.noLauncher) {
       if (attributes.noLauncher) {
@@ -250,6 +289,7 @@ export class Controller {
     style.textContent = STYLES;
     const root = doc.createElement("div");
     root.className = "root";
+    root.lang = this.#copy.lang;
     this.#shadow.replaceChildren(style, root);
     this.#root = root;
     if (!this.#attributes.noLauncher) this.#createLauncher();
@@ -273,16 +313,22 @@ export class Controller {
       input: () => this.#render(),
       close: () => this.close(),
       newConversation: () => this.#newConversation(),
-      sessionRetry: () => void this.#createSession().catch(() => undefined),
+      sessionRetry: () => {
+        void this.#createSession().catch(() => undefined);
+        // The retry button hides: the focus stays in the dialog.
+        panel.focus();
+      },
       suggestion: (text) => {
         panel.setDraft(text);
         panel.focus();
         this.#render();
       },
-      back: () => {
-        this.#view = "chat";
-        panel.setView("chat");
-        panel.focus();
+      jobOffer: () => this.#switchView("job-offer"),
+      offer: {
+        submit: () => this.#submitOffer(),
+        file: (file) => void this.#chooseFile(file).catch(() => undefined),
+        input: () => this.#offerInput(),
+        back: () => this.#switchView("chat"),
       },
     });
     panel.setScope(this.#conversation.scope);
@@ -308,7 +354,7 @@ export class Controller {
           action: { label: { key: "error.retry" }, run: () => this.#retry() },
         };
       case "idle":
-        return this.#conversationLimit
+        return this.#conversationLimit && this.#view === "chat"
           ? {
               label: { key: "limited.conversation" },
               error: false,
@@ -343,14 +389,41 @@ export class Controller {
     const count = codePointLength(normaliseVisitorText(panel.inputValue));
     const max = this.#session.limits.maxMessageChars;
     const inputDisabled = blocksInput(this.#state);
+    const turnBusy = busy || this.#busy || this.#session.pending || inputDisabled;
     panel.setComposer({
       inputDisabled,
-      sendDisabled:
-        busy || this.#busy || this.#session.pending || inputDisabled || count === 0 || count > max,
+      sendDisabled: turnBusy || count === 0 || count > max,
       pending: this.#session.pending,
       count,
       max,
     });
+    panel.setBusy(this.#busy && this.#kind === "chat");
+    const limits = this.#session.limits;
+    panel.setLimits(limits);
+    const offer = panel.createdOffer;
+    if (offer === null) return;
+    const length = offer.file === null ? offerLength(offer.text) : 0;
+    offer.setComposer({
+      submitDisabled:
+        turnBusy || (offer.file === null && (length === 0 || length > limits.jobOfferMaxTextChars)),
+      pending: this.#session.pending,
+    });
+    offer.setBusy(this.#busy && this.#kind === "job-offer");
+  }
+
+  #switchView(view: AskfolioView): void {
+    const panel = this.#panel;
+    if (panel === null) return;
+    this.#view = view;
+    panel.setView(view);
+    this.#render();
+    panel.focus();
+  }
+
+  /** The label of `waiting`, announced at most once per stage of the turn (docs/08 §11). */
+  #progress(label: Label, stage: string): void {
+    this.#label = label;
+    this.#panel?.live.stage(stage, this.#copy.get(label.key, label.params));
   }
 
   // Opening.
@@ -423,7 +496,8 @@ export class Controller {
   #retry(): void {
     const panel = this.#panel;
     if (panel === null) return;
-    panel.setDraft(this.#lastMessage);
+    // A job offer stays in its form after a failure: the visitor submits it again.
+    if (this.#kind === "chat") panel.setDraft(this.#lastMessage);
     this.#setState("idle");
     panel.focus();
   }
@@ -437,6 +511,7 @@ export class Controller {
     else this.#turnWatched = true;
     const timer = setTimeout(() => {
       this.#waking = true;
+      this.#panel?.live.stage("waking", this.#copy.get("status.waking"));
       this.#render();
     }, WIDGET_WAKING_DELAY_MS);
     void request.finally(() => {
@@ -488,6 +563,8 @@ export class Controller {
     panel.clearInput();
     this.#conversationLimit = false;
     this.#lastMessage = message;
+    this.#kind = "chat";
+    panel.live.reset();
     panel.appendVisitor(message);
     const request: TurnRequest = {
       scope: this.#conversation.scope,
@@ -587,8 +664,9 @@ export class Controller {
             const label = progressLabel(event.data);
             if (this.#state === "streaming") {
               bubble().setLine(label);
+              panel.live.stage(event.data.stage, this.#copy.get(label.key, label.params));
             } else {
-              this.#label = label;
+              this.#progress(label, event.data.stage);
               this.#setState(event.data.stage === "verifying" ? "verifying" : "waiting");
             }
             break;
@@ -603,6 +681,8 @@ export class Controller {
             message = event.data;
             bubble().setLine(null);
             bubble().finish(event.data.text, event.data.validation === "not_required");
+            // The final text, announced once (docs/08 §11).
+            panel.live.announce(bubble().text);
             break;
           case "sources":
             bubble().setSources(event.data.files);
@@ -614,7 +694,7 @@ export class Controller {
             done = event.data;
             break;
           case "result":
-            // Job-offer reports are rendered by the job-offer view (task 23), never in the chat.
+            // Job-offer reports are rendered by the job-offer view, never in the chat.
             break;
         }
       },
@@ -650,6 +730,228 @@ export class Controller {
       ...(last.conversationId === undefined ? {} : { conversationId: last.conversationId }),
       turnId: last.turnId,
       validation: final.validation,
+    });
+    this.#setState("idle");
+  }
+
+  // Job offers (docs/09, docs/03 §7, §8.3).
+
+  #setOfferError(label: Label | null, field: "text" | "file" = "text"): void {
+    this.#offerError = label;
+    const text = this.#panel?.createdOffer?.setError(label, field) ?? "";
+    if (label !== null) this.#panel?.live.announce(text);
+  }
+
+  /** Typing: the too-long error follows the text; any other text error goes away. */
+  #offerInput(): void {
+    const offer = this.#panel?.createdOffer;
+    if (offer === undefined || offer === null) return;
+    const max = this.#session.limits.jobOfferMaxTextChars;
+    const over = offerLength(offer.text) > max;
+    if (over && this.#offerError?.key !== "jobOffer.errorTooLong") {
+      this.#setOfferError({ key: "jobOffer.errorTooLong", params: { max } });
+    } else if (!over && this.#offerError !== null) {
+      this.#setOfferError(null);
+    }
+    this.#render();
+  }
+
+  /** A chosen file is checked at once; a refused one is not kept (docs/08 §7). */
+  async #chooseFile(file: File | null): Promise<void> {
+    const offer = this.#panel?.offer;
+    if (offer === undefined) return;
+    const error = file === null ? null : await checkPdf(file, this.#session.limits);
+    if (this.#destroyed) return;
+    offer.setFile(error === null ? file : null);
+    this.#setOfferError(error, "file");
+    this.#render();
+  }
+
+  #submitOffer(): void {
+    const panel = this.#panel;
+    if (panel === null || this.#busy || isBusy(this.#state) || blocksInput(this.#state)) return;
+    const offer = panel.offer;
+    const limits = this.#session.limits;
+    let input: OfferInput;
+    let length = 0;
+    if (offer.file !== null) {
+      input = { kind: "pdf", file: offer.file };
+    } else {
+      const text = normaliseOfferText(offer.text);
+      length = codePointLength(text);
+      const error = checkOfferText(length, limits);
+      if (error !== null) {
+        this.#setOfferError(error);
+        this.#render();
+        return;
+      }
+      input = { kind: "text", text };
+    }
+    this.#setOfferError(null);
+    offer.clearResult();
+    this.#kind = "job-offer";
+    panel.live.reset();
+    emit(this.#element, "askfolio:message", {
+      role: "visitor",
+      kind: "job-offer",
+      scope: "all",
+      length,
+    });
+    this.#busy = true;
+    if (input.kind === "pdf") this.#progress({ key: "status.uploading" }, "uploading");
+    else this.#progress({ key: "status.readingOffer" }, "readingOffer");
+    this.#setState("waiting");
+    void this.#runOffer(input, false).catch(() => this.#endTurn("error.generic"));
+  }
+
+  async #runOffer(input: OfferInput, retried: boolean): Promise<void> {
+    if (!this.#session.ready && !(await this.#createSession())) {
+      if (this.#destroyed) return;
+      this.#busy = false;
+      this.#label = null;
+      if (isBusy(this.#state)) this.#setState("idle");
+      else this.#render();
+      return;
+    }
+    const pending = post(
+      `${this.#serviceUrl}/v1/job-offer`,
+      offerBody(input),
+      this.#session.bearer(),
+      200,
+      this.#abort.signal,
+    );
+    this.#watchWaking("turn", pending);
+    const result = await pending;
+    if (result === "aborted" || this.#destroyed) return;
+    if (!result.ok) {
+      this.#offerFailure(input, retried, result.failure);
+      return;
+    }
+    if (input.kind === "pdf") {
+      this.#progress({ key: "status.readingOffer" }, "readingOffer");
+      this.#render();
+    }
+    await this.#readOffer(result.value);
+  }
+
+  #offerFailure(input: OfferInput, retried: boolean, failure: Failure): void {
+    if (failure.kind === "http" && failure.code === "unauthorized" && !retried) {
+      // docs/08 §5: a new session, then the same request once.
+      this.#session.discard();
+      void this.#runOffer(input, true).catch(() => this.#endTurn("error.generic"));
+      return;
+    }
+    this.#busy = false;
+    this.#label = null;
+    const limits = this.#session.limits;
+    const pdf = input.kind === "pdf";
+    const inline: Label | null =
+      failure.kind !== "http"
+        ? null
+        : failure.code === "document_unreadable"
+          ? { key: "jobOffer.errorUnreadable" }
+          : failure.code === "unsupported_media_type"
+            ? { key: "jobOffer.errorType" }
+            : failure.code !== "payload_too_large"
+              ? null
+              : pdf
+                ? {
+                    key: "jobOffer.errorSize",
+                    params: { size: megabytes(limits.jobOfferMaxPdfBytes) },
+                  }
+                : { key: "jobOffer.errorTooLong", params: { max: limits.jobOfferMaxTextChars } };
+    if (inline !== null && failure.kind === "http") {
+      // An offer the service refused shows inline, without leaving `idle` (docs/08 §7); a
+      // refused file is dropped, so that the visitor can paste the text instead.
+      this.#error(failure.code, failure.status);
+      if (pdf) this.#panel?.createdOffer?.setFile(null);
+      this.#setOfferError(inline, pdf ? "file" : "text");
+      this.#setState("idle");
+      return;
+    }
+    this.#applyFailure(failure);
+    this.#render();
+  }
+
+  async #readOffer(response: Response): Promise<void> {
+    const panel = this.#ensurePanel();
+    const offer = panel.offer;
+    let report: JobOfferReport | null = null;
+    let refusal: MessageEvent | null = null;
+    let done: DoneEvent | null = null;
+    let errorCode: WidgetErrorCode | null = null;
+    let toolSeen = false;
+    const end = await readStream(
+      response,
+      (event) => {
+        switch (event.event) {
+          case "progress": {
+            const progress = event.data;
+            // `status.readingOffer` until the first `exploring` with a tool (docs/08 §7).
+            const reading = progress.stage === "exploring" && progress.tool === undefined;
+            if (!reading) toolSeen = true;
+            const label: Label =
+              reading && !toolSeen ? { key: "status.readingOffer" } : progressLabel(progress);
+            this.#progress(label, reading && !toolSeen ? "readingOffer" : progress.stage);
+            this.#setState(progress.stage === "verifying" ? "verifying" : "waiting");
+            break;
+          }
+          case "result":
+            report = event.data.report;
+            break;
+          case "message":
+            refusal = event.data;
+            break;
+          case "error":
+            errorCode = event.data.code;
+            break;
+          case "done":
+            done = event.data;
+            break;
+          default:
+            // `delta` is not part of a job-offer stream; `sources` are not shown with a report.
+            break;
+        }
+      },
+      this.#abort.signal,
+    );
+    if (end === "aborted" || this.#destroyed) return;
+    this.#busy = false;
+    this.#label = null;
+    if (end === "dropped") {
+      this.#errorKey = "error.network";
+      this.#error("stream_dropped");
+      this.#setState("error");
+      return;
+    }
+    const withheld = refusal as MessageEvent | null;
+    const delivered = report as JobOfferReport | null;
+    const last = done as DoneEvent | null;
+    if (errorCode !== null || last === null || (withheld === null && delivered === null)) {
+      this.#endTurn("error.generic", errorCode ?? "internal_error");
+      return;
+    }
+    const focus = panel.focused;
+    let length: number;
+    if (withheld !== null) {
+      // A refused analysis is a message, never a report (docs/03 §8.3).
+      offer.showRefusal(withheld.text);
+      panel.live.announce(withheld.text);
+      length = codePointLength(withheld.text);
+    } else {
+      const shown = delivered as JobOfferReport;
+      panel.live.announce(offer.showReport(shown));
+      length = codePointLength(renderReportText(shown));
+    }
+    offer.reset();
+    if (focus) offer.result.focus();
+    emit(this.#element, "askfolio:message", {
+      role: "assistant",
+      kind: "job-offer",
+      scope: "all",
+      length,
+      turnId: last.turnId,
+      ...(withheld === null ? {} : { validation: withheld.validation }),
     });
     this.#setState("idle");
   }

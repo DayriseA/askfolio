@@ -1,5 +1,5 @@
 // The JavaScript API and DOM events (docs/08-widget.md §3, §4, §7, §10): acceptance criterion 4
-// (a draft is never sent automatically), scope changes, suggestions, the job-offer placeholder
+// (a draft is never sent automatically), scope changes, suggestions, opening the job-offer view
 // and the permanent AI disclosure (rule 13).
 import { describe, expect, test, vi } from "vitest";
 import "../src/index.js";
@@ -211,15 +211,16 @@ describe("events and views", () => {
     expect(seen[0]?.composed).toBe(true);
   });
 
-  test('view: "job-offer" opens the placeholder, with the disclosure; Back returns to the chat', async () => {
+  test('view: "job-offer" opens the job-offer form, with the disclosure; Back returns to the chat', async () => {
     installTurnstile();
     stubFetch();
     const { el, events } = mount();
     await waitForState(el, "idle");
     el.open({ view: "job-offer" });
-    expect(query(el, ".placeholder").hidden).toBe(false);
+    await vi.waitFor(() => expect(shadow(el).querySelector(".offer")).not.toBeNull());
+    expect(query(el, ".offer").hidden).toBe(false);
     expect(query(el, ".body").hidden).toBe(true);
-    expect(query(el, ".placeholder h3").textContent).toBe("Job offer analysis");
+    expect(query(el, ".offer h3").textContent).toBe("Job offer analysis");
     expect(query(el, ".disclosure").textContent).toBe(
       "AI assistant. Answers may contain mistakes.",
     );
@@ -228,8 +229,9 @@ describe("events and views", () => {
       view: "job-offer",
       hasDraft: false,
     });
-    query<HTMLButtonElement>(el, ".placeholder button").click();
+    query<HTMLButtonElement>(el, ".offer > button").click();
     expect(query(el, ".body").hidden).toBe(false);
+    expect(query(el, ".offer").hidden).toBe(true);
   });
 
   test("in unavailable, the panel opens on its notice", async () => {

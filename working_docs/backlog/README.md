@@ -74,7 +74,7 @@ Task 02 provides every resource except the production ones: the R3 production pa
 | 20 | [Chat endpoint and SSE protocol](20-chat-endpoint-sse.md) | 16, 19 | no | L | done |
 | 21 | [Job-offer analysis and PDF worker](21-job-offer-analysis.md) | 20 | no | L | done |
 | 22 | [Widget core: element, session, chat stream](22-widget-core-chat.md) | 20 | no | L | done |
-| 23 | [Widget job-offer view, accessibility, demo page](23-widget-job-offer-a11y-demo.md) | 21, 22 | no | M | todo |
+| 23 | [Widget job-offer view, accessibility, demo page](23-widget-job-offer-a11y-demo.md) | 21, 22 | no | M | done |
 | 24 | [Production readiness](24-production-readiness.md) | 23 | yes | S | todo |
 | 25 | [Generic image, compose, Convex and Fly production deployment](25-deploy-docker-fly.md) | 24 | no | L | todo |
 | 26 | [Eval command and built-in cases](26-eval-command.md) | 25 | no | M | todo |

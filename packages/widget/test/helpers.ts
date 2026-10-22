@@ -74,12 +74,14 @@ export type Call = {
   method: string;
   headers: Headers;
   body: unknown;
+  /** The body as given to `fetch` (a `FormData` for an upload). */
+  rawBody: unknown;
   signal: AbortSignal | undefined;
 };
 
 type Handler = (call: Call, index: number) => Response | Promise<Response>;
 
-export type Routes = { health?: Handler; sessions?: Handler; chat?: Handler };
+export type Routes = { health?: Handler; sessions?: Handler; chat?: Handler; jobOffer?: Handler };
 
 /** A promise that rejects like `fetch` when `signal` aborts. */
 function abortable<T>(signal: AbortSignal | undefined, value: Promise<T>): Promise<T> {
@@ -111,6 +113,7 @@ export function stubFetch(routes: Routes = {}) {
       method: init.method ?? "GET",
       headers: new Headers(init.headers),
       body,
+      rawBody: init.body,
       signal: init.signal ?? undefined,
     };
     calls.push(call);
@@ -123,7 +126,9 @@ export function stubFetch(routes: Routes = {}) {
           ? (routes.sessions ?? (() => jsonResponse(201, SESSION_OK)))
           : path === "/v1/chat"
             ? routes.chat
-            : undefined;
+            : path === "/v1/job-offer"
+              ? routes.jobOffer
+              : undefined;
     if (handler === undefined) return Promise.reject(new Error(`unexpected request ${path}`));
     return abortable(
       call.signal,

@@ -145,3 +145,38 @@ describe("renderReportText (docs/09 §4.5)", () => {
     expect(renderReportText(structuredClone(value))).toBe(text);
   });
 });
+
+describe("zod-free part (S84 (a), the widget's bundle)", () => {
+  test("job-offer-report.ts imports no value: only the type of the schema module", async () => {
+    const { readFileSync } = await import("node:fs");
+    const source = readFileSync(new URL("../src/job-offer-report.ts", import.meta.url), "utf8");
+    const imports = [...source.matchAll(/^import .*$/gm)].map((match) => match[0]);
+    expect(imports).toEqual(['import type { JobOfferReport } from "./job-offer.js";']);
+  });
+
+  test("the root entry re-exports the same values", async () => {
+    const zodFree = await import("../src/job-offer-report.js");
+    const root = await import("../src/index.js");
+    for (const name of [
+      "REQUIREMENT_IMPORTANCES",
+      "REQUIREMENT_MATCHES",
+      "JOB_OFFER_DISCLAIMERS",
+      "jobOfferDisclaimer",
+      "orderRequirements",
+      "renderReportText",
+    ] as const) {
+      expect(root[name], name).toBe(zodFree[name]);
+    }
+  });
+
+  test("orderRequirements: must first, each group in its original order", async () => {
+    const { orderRequirements } = await import("../src/job-offer-report.js");
+    const ordered = orderRequirements([
+      { id: 1, importance: "nice" },
+      { id: 2, importance: "must" },
+      { id: 3, importance: "nice" },
+      { id: 4, importance: "must" },
+    ]);
+    expect(ordered.map((r) => r.id)).toEqual([2, 4, 1, 3]);
+  });
+});
