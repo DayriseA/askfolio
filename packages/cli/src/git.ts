@@ -9,10 +9,12 @@
 // unless written `heads/<ref>` or `tags/<ref>`. Remote sources use `git ls-remote`, then a shallow
 // fetch of the pinned commit into the bare cache `.askfolio/cache/<id>.git` to read its committer
 // date; local sources use `git -C <path> rev-parse --verify <ref>^{commit}`.
+import type { ChildProcessByStdio } from "node:child_process";
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { dirname } from "node:path";
+import type { Readable } from "node:stream";
 import type { EnvInput } from "@askfolio/shared";
 import { COMMIT_HASH_PATTERN } from "@askfolio/shared";
 import { CliError } from "./errors.js";
@@ -22,27 +24,40 @@ export type GitResult = { readonly code: number; readonly stdout: string; readon
 
 export type GitOptions = { readonly env: EnvInput; readonly output: Output };
 
+/**
+ * Spawns `git <args>` with the owner's environment, `GIT_TERMINAL_PROMPT=0` and `extraEnv`; the
+ * caller reads its output streams. Used directly for output streamed elsewhere (`git archive`).
+ */
+export function spawnGit(
+  args: readonly string[],
+  options: GitOptions,
+  extraEnv: Readonly<Record<string, string>> = {},
+): ChildProcessByStdio<null, Readable, Readable> {
+  options.output.debug(`git ${args.join(" ")}`);
+  return spawn("git", args, {
+    env: { ...options.env, ...extraEnv, GIT_TERMINAL_PROMPT: "0" },
+    stdio: ["ignore", "pipe", "pipe"],
+    windowsHide: true,
+  });
+}
+
+/** The error of a failed spawn: a missing `git` is `source_unreachable`. */
+export function spawnError(error: NodeJS.ErrnoException): Error {
+  return error.code === "ENOENT"
+    ? new CliError("source_unreachable", "git not found on PATH; install git 2.30 or later")
+    : error;
+}
+
 /** Runs `git <args>` and collects its output. A missing `git` is `source_unreachable`. */
 export function runGit(args: readonly string[], options: GitOptions): Promise<GitResult> {
   const started = Date.now();
-  options.output.debug(`git ${args.join(" ")}`);
   return new Promise((resolve, reject) => {
-    const child = spawn("git", args, {
-      env: { ...options.env, GIT_TERMINAL_PROMPT: "0" },
-      stdio: ["ignore", "pipe", "pipe"],
-      windowsHide: true,
-    });
+    const child = spawnGit(args, options);
     const stdout: Buffer[] = [];
     const stderr: Buffer[] = [];
     child.stdout.on("data", (chunk: Buffer) => stdout.push(chunk));
     child.stderr.on("data", (chunk: Buffer) => stderr.push(chunk));
-    child.on("error", (error: NodeJS.ErrnoException) => {
-      reject(
-        error.code === "ENOENT"
-          ? new CliError("source_unreachable", "git not found on PATH; install git 2.30 or later")
-          : error,
-      );
-    });
+    child.on("error", (error: NodeJS.ErrnoException) => reject(spawnError(error)));
     child.on("close", (code) => {
       const result = {
         code: code ?? 1,
@@ -58,7 +73,7 @@ export function runGit(args: readonly string[], options: GitOptions): Promise<Gi
 }
 
 /** The last non-empty line of git's stderr, for error messages. */
-function gitReason(result: GitResult): string {
+export function gitReason(result: GitResult): string {
   const lines = result.stderr
     .split(/\r?\n/)
     .map((line) => line.trim())
@@ -238,6 +253,59 @@ async function prepareCache(
   if (config.code !== 0) throw new Error(`git config failed: ${gitReason(config)}`);
 }
 
+/**
+ * `git fetch --no-tags --depth 1 origin <commit>` into the bare cache (created if needed), then
+ * `refs/askfolio/pin` pointed at the commit, so a later `git gc` in the cache does not prune it.
+ */
+async function fetchIntoCache(
+  target: Extract<ResolveTarget, { kind: "git" }>,
+  commit: string,
+  options: GitOptions,
+): Promise<GitResult> {
+  await prepareCache(target, options);
+  const fetch = await runGit(
+    ["-C", target.cache, "fetch", "--quiet", "--no-tags", "--depth", "1", "origin", commit],
+    options,
+  );
+  if (fetch.code === 0) {
+    await runGit(["-C", target.cache, "update-ref", "refs/askfolio/pin", commit], options);
+  }
+  return fetch;
+}
+
+/** `true` when `repo` (a work tree or a bare repository) holds the commit `commit`. */
+export async function hasCommit(
+  repo: string,
+  commit: string,
+  options: GitOptions,
+): Promise<boolean> {
+  const result = await runGit(["-C", repo, "cat-file", "-e", `${commit}^{commit}`], options);
+  return result.code === 0;
+}
+
+/**
+ * Makes the pinned `commit` of a remote source available in its bare cache (docs/04 §4.1): a
+ * shallow fetch, skipped when the cache already holds the commit. Fails with `source_unreachable`.
+ */
+export async function fetchPinnedCommit(
+  target: Extract<ResolveTarget, { kind: "git" }>,
+  commit: string,
+  options: GitOptions,
+): Promise<void> {
+  if (existsSync(target.cache) && (await hasCommit(target.cache, commit, options))) {
+    options.output.debug(`${commit} already in ${target.cache}`);
+    await runGit(["-C", target.cache, "update-ref", "refs/askfolio/pin", commit], options);
+    return;
+  }
+  const fetch = await fetchIntoCache(target, commit, options);
+  if (fetch.code !== 0) {
+    throw new CliError(
+      "source_unreachable",
+      `cannot fetch ${commit} from ${target.url}: ${gitReason(fetch)}`,
+    );
+  }
+}
+
 async function resolveRemote(
   target: Extract<ResolveTarget, { kind: "git" }>,
   ref: string,
@@ -263,11 +331,7 @@ async function resolveRemote(
     resolvedRef = match.ref;
   }
 
-  await prepareCache(target, options);
-  const fetch = await runGit(
-    ["-C", target.cache, "fetch", "--quiet", "--no-tags", "--depth", "1", "origin", commit],
-    options,
-  );
+  const fetch = await fetchIntoCache(target, commit, options);
   if (fetch.code !== 0) {
     if (name.kind === "hash") throw notFound(ref, target);
     throw new CliError(
@@ -275,8 +339,6 @@ async function resolveRemote(
       `cannot fetch ${commit} from ${target.url}: ${gitReason(fetch)}`,
     );
   }
-  // Keep the pinned commit referenced, so a later `git gc` in the cache does not prune it.
-  await runGit(["-C", target.cache, "update-ref", "refs/askfolio/pin", commit], options);
   const show = await runGit(["-C", target.cache, "show", "-s", "--format=%ct", commit], options);
   if (show.code !== 0) {
     throw new CliError(
