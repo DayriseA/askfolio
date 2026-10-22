@@ -7,7 +7,13 @@
 //                              cost = (uncached × input + cache read × cache read price
 //                                      + cache write × cache write price + output × output) / 1e6
 //   judge:                     cost = ceil(chars / 3) × judge input price / 1e6 (source "estimated")
-import { type ServiceConfig, type SpendRow, SpendRowSchema, utcDayOf } from "@askfolio/shared";
+import {
+  CHARS_PER_ESTIMATED_TOKEN,
+  type ServiceConfig,
+  type SpendRow,
+  SpendRowSchema,
+  utcDayOf,
+} from "@askfolio/shared";
 import type { z } from "zod";
 
 /** Token counts of one call; `inputTokens` is the total, cached tokens included. */
@@ -27,8 +33,6 @@ export type LlmPrices = {
 };
 
 const MTOK = 1_000_000;
-/** Characters per estimated token (docs/05 §9.1). */
-export const CHARS_PER_ESTIMATED_TOKEN = 3;
 
 export function llmPricesOf(config: ServiceConfig): LlmPrices {
   return {

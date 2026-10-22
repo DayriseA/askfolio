@@ -99,8 +99,9 @@ export function sessionsHandler(deps: SessionsRouteDeps): PostHandler {
         now,
         config.sessionTtlSeconds,
       );
+      // One time for the record and the token: `iat` in milliseconds.
       const admission = await state.holder.createSession({
-        now,
+        now: issued.session.createdAt,
         sessionId,
         ipHash,
         expiresAt: issued.session.expiresAt,

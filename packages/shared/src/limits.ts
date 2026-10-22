@@ -100,6 +100,8 @@ export const LIMIT_DEFAULTS: { readonly [N in LimitName]: number } = Object.free
 
 /** Budget reserved per agent turn in flight in the process, in USD (docs/05 §9.2). */
 export const TURN_RESERVATION_USD = 0.05;
+/** Characters per estimated token: `ceil(chars / 3)` tokens when no usage is known (docs/05 §9.1). */
+export const CHARS_PER_ESTIMATED_TOKEN = 3;
 /** Timeout of one Turnstile Siteverify call (docs/03 §4.3). */
 export const TURNSTILE_SITEVERIFY_TIMEOUT_MS = 5000;
 /** `Retry-After` of a request refused for want of a concurrency slot (docs/03 §10). */

@@ -10,12 +10,14 @@
 // - within a day the kill switch is sticky (S60): once a state of that day says `exhausted`,
 //   health reports `exhausted` until 00:00 UTC, even if a later state of the same day does not;
 // - a day whose total already reached `ASKFOLIO_DAILY_BUDGET_USD` is reported `exhausted`, since
-//   every admission of that day is refused (`total_usd + reserved >= budget`); this covers the
-//   manual kill switch (`ASKFOLIO_DAILY_BUDGET_USD=0`) from the first request;
+//   every admission of that day is refused (`budgetStateRefuses` of `@askfolio/state`, the
+//   store's own rule, with no reservation); this covers the manual kill switch
+//   (`ASKFOLIO_DAILY_BUDGET_USD=0`) from the first request;
 // - a state of a past UTC day says nothing about today: health is `ok` again at 00:00 UTC;
 // - a provider HTTP 402 (task 18) sets an in-memory exhausted flag until the next 00:00 UTC,
 //   with the same effect as the kill switch; a restart clears it.
 import type { BudgetState, HealthBudget } from "@askfolio/shared";
+import { budgetStateRefuses } from "@askfolio/state";
 import type { BudgetStateProvider } from "../health.js";
 import { type Clock, nextUtcMidnight, secondsUntilUtcMidnight, utcDay } from "./clock.js";
 
@@ -71,6 +73,6 @@ export class BudgetMirror implements BudgetStateProvider {
     if (this.providerRefusal() !== null) return "exhausted";
     const today = this.today();
     if (today === null) return "ok";
-    return today.exhausted || today.totalUsd >= this.#budgetUsd ? "exhausted" : "ok";
+    return budgetStateRefuses(today, this.#budgetUsd, 0) ? "exhausted" : "ok";
   }
 }

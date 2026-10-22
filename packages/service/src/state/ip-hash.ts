@@ -4,12 +4,9 @@
 // the address that is stored, logged or sent to the state store. The key itself never leaves this
 // module: callers get an `IpHash`, the branded type the store's inputs require.
 import { createHmac } from "node:crypto";
-import { type IpHash, IpHashSchema } from "@askfolio/shared";
+import { IP_HASH_HEX_CHARS, type IpHash, IpHashSchema } from "@askfolio/shared";
 import { type Clock, utcDay } from "./clock.js";
 import type { SaltCache } from "./salt-cache.js";
-
-/** Length of an IP hash, in hex characters. */
-export const IP_HASH_HEX_CHARS = 32;
 
 /**
  * Key hashed when the request has no known address (no socket address, as with

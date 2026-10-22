@@ -37,13 +37,18 @@ export const UtcDaySchema = z
     return Number.isFinite(at) && utcDayOf(at) === day;
   }, "must be a calendar day");
 
+/** Length of an IP hash, in lowercase hex characters (docs/06 §9). */
+export const IP_HASH_HEX_CHARS = 32;
+
 /**
  * `HMAC-SHA256(daily salt, IP or IPv6 /64)` in hex, truncated to 32 characters (docs/06 §9).
  * Branded: a raw address cannot be passed where the store expects a hash (AGENTS.md rule 9).
  */
 export const IpHashSchema = z
   .string()
-  .regex(/^[0-9a-f]{32}$/, { message: "must be 32 lowercase hex characters" })
+  .regex(new RegExp(`^[0-9a-f]{${IP_HASH_HEX_CHARS}}$`), {
+    message: `must be ${IP_HASH_HEX_CHARS} lowercase hex characters`,
+  })
   .brand<"IpHash">();
 export type IpHash = z.infer<typeof IpHashSchema>;
 

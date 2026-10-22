@@ -121,6 +121,8 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
   const budget = deps.budget ?? deps.serviceState.budget;
   const state = deps.state ?? OK_STATE;
   const app = new Hono<AppEnv>();
+  // A configured client-IP header that a POST lacks is reported once per process (name only).
+  let warnedMissingIpHeader = false;
 
   // Request log (docs/06 §9): request id, route, status, latency, scope, error code and the IP
   // hash. Never a body, a header value, a query string or a raw IP.
@@ -136,6 +138,19 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
       config.clientIpHeader,
     );
     c.set("clientIp", ip);
+    const ipHeader = config.clientIpHeader;
+    if (
+      ipHeader !== null &&
+      !warnedMissingIpHeader &&
+      c.req.method === "POST" &&
+      c.req.raw.headers.get(ipHeader) === null
+    ) {
+      warnedMissingIpHeader = true;
+      logger.warn(
+        { event: "client_ip_header_missing", header: ipHeader },
+        "a request lacks the configured client IP header: the socket address is used",
+      );
+    }
     c.set("clientKey", ip === null ? null : clientIpKey(ip));
     c.set("ipHash", null);
     await next();
