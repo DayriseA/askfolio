@@ -35,6 +35,9 @@ const json = (body: string, headers: Record<string, string> = {}): RequestInit =
   body,
 });
 
+/** A valid chat body: without a loaded snapshot, the scope check answers 503. */
+const VALID_CHAT = JSON.stringify({ scope: "all", message: "hi" });
+
 async function errorCode(response: Response): Promise<string> {
   return ((await response.json()) as { error: { code: string } }).error.code;
 }
@@ -166,13 +169,18 @@ describe("order of checks", () => {
     expect(await errorCode(tooBig)).toBe("payload_too_large");
   });
 
-  it("keeps the generic checks on the stubs, then answers 503 service_unavailable", async () => {
+  it("keeps the generic checks on the routes; chat checks its body, the job-offer stub answers 503", async () => {
     const { app } = testApp();
-    for (const path of ["/v1/chat", "/v1/job-offer"]) {
-      const response = await app.request(path, json('{"x":1}'));
-      expect(response.status).toBe(503);
-      expect(await errorCode(response)).toBe("service_unavailable");
-    }
+    const stub = await app.request("/v1/job-offer", json('{"x":1}'));
+    expect(stub.status).toBe(503);
+    expect(await errorCode(stub)).toBe("service_unavailable");
+    // An unknown field fails the chat body schema (S56); a valid body without a snapshot is 503.
+    const chat = await app.request("/v1/chat", json('{"x":1}'));
+    expect(chat.status).toBe(400);
+    expect(await errorCode(chat)).toBe("invalid_request");
+    const noSnapshot = await app.request("/v1/chat", json(VALID_CHAT));
+    expect(noSnapshot.status).toBe(503);
+    expect(await errorCode(noSnapshot)).toBe("service_unavailable");
     // The sessions route is complete: an unknown field fails its body schema (S56).
     const sessions = await app.request("/v1/sessions", json('{"x":1}'));
     expect(sessions.status).toBe(400);
@@ -200,7 +208,7 @@ describe("content type", () => {
     ['application/json; charset="utf-8"', "json"],
   ])("accepts %s as JSON", async (value) => {
     const { app } = testApp();
-    const response = await app.request("/v1/chat", json("{}", { "Content-Type": value }));
+    const response = await app.request("/v1/chat", json(VALID_CHAT, { "Content-Type": value }));
     expect(response.status).toBe(503);
   });
 
@@ -258,7 +266,8 @@ describe("body size", () => {
   it("accepts a body at the limit and refuses one byte more", async () => {
     const { app } = testApp();
     const at = `"${"x".repeat(limit - 2)}"`;
-    expect((await app.request("/v1/chat", json(at))).status).toBe(503);
+    // Read in full, then refused by the body schema.
+    expect((await app.request("/v1/chat", json(at))).status).toBe(400);
     const over = `"${"x".repeat(limit - 1)}"`;
     const response = await app.request("/v1/chat", json(over));
     expect(response.status).toBe(413);

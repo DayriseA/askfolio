@@ -1,0 +1,240 @@
+// Abort on disconnect, turn deadlines and the kill switch on the chat route (task 20, acceptance
+// criteria 5 and 6; docs/03 §8.1, §8.3, §10; docs/05 §2.4, §9.2, §9.3; docs/06 §4.2, §4.7, §13
+// "Kill switch").
+import { APICallError } from "ai";
+import { describe, expect, it, vi } from "vitest";
+import { spendRow } from "../../src/state/cost.js";
+import type { JudgeClient } from "../../src/validation/index.js";
+import { untilAborted } from "../validation/helpers.js";
+import {
+  chatHarness,
+  chatRequest,
+  decodeStream,
+  eventOf,
+  namesOf,
+  PRIVATE_FILE,
+  postChat,
+  readFile,
+  sessionOf,
+  shapeOf,
+  T0,
+  useChatSnapshot,
+} from "./helpers.js";
+
+const snapshot = useChatSnapshot();
+
+/** Seconds from T0 (10:15:30 UTC) to the next 00:00 UTC. */
+const UNTIL_MIDNIGHT = 13 * 3600 + 44 * 60 + 30;
+
+/** Reads a stream until `until` holds for the text read so far, then cancels it (disconnect). */
+async function readThenDisconnect(
+  response: Response,
+  until: (text: string) => boolean,
+  beforeCancel: () => Promise<void> = async () => undefined,
+) {
+  const reader = (response.body as ReadableStream<Uint8Array>).getReader();
+  const decoder = new TextDecoder();
+  let text = "";
+  while (!until(text)) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    text += decoder.decode(value, { stream: true });
+  }
+  await beforeCancel();
+  await reader.cancel();
+  return text;
+}
+
+describe("client disconnect", () => {
+  it("aborts the model, records the spend with saved: false, releases the slot", async () => {
+    const harness = await chatHarness(snapshot(), {
+      steps: [{ text: "word ".repeat(400), delayMs: 5 }],
+    });
+    const response = await harness.app.request(
+      "/v1/chat",
+      chatRequest(
+        { scope: "project:demo-public", message: "Tell me everything." },
+        sessionOf().headers,
+      ),
+    );
+    expect(response.status).toBe(200);
+    const read = await readThenDisconnect(response, (text) => text.includes("event: delta"));
+    expect(read).toContain("event: delta");
+
+    await vi.waitFor(async () => expect((await harness.tables()).question_log).toHaveLength(1));
+    expect(harness.streamCalls[0]?.abortSignal?.aborted).toBe(true);
+    const tables = await harness.tables();
+    expect(tables.question_log[0]).toMatchObject({ finish: "client_abort", answer_chars: 0 });
+    expect(tables.conversations).toEqual([]);
+    expect(tables.conversation_messages).toEqual([]);
+    // The interrupted call is estimated from its streamed characters (docs/05 §9.1).
+    expect(tables.spend_ledger).toHaveLength(1);
+    expect(tables.spend_ledger[0]?.output_tokens).toBeGreaterThan(0);
+    await vi.waitFor(() => expect(harness.serviceState.slots.inFlight()).toBe(0));
+    expect(harness.serviceState.holder.inFlightTurns()).toBe(0);
+  });
+
+  it("aborts the judge when the client leaves while the answer is verified", async () => {
+    const signals: (AbortSignal | undefined)[] = [];
+    const judge: JudgeClient = {
+      model: "gpt-6-luna",
+      rubricVersion: "rubric-v1",
+      judge: async (_text, options = {}) => {
+        signals.push(options.signal);
+        await untilAborted(options.signal).catch(() => undefined);
+        return {
+          ok: false,
+          failure: "aborted",
+          call: { model: "gpt-6-luna", attempts: 1, chars: 100 },
+        };
+      },
+    };
+    const harness = await chatHarness(snapshot(), {
+      steps: [{ toolCalls: [readFile(PRIVATE_FILE)] }, { text: "Totals are sums of lines." }],
+      judge,
+    });
+    const response = await harness.app.request(
+      "/v1/chat",
+      chatRequest(
+        { scope: "project:demo-private", message: "How are totals computed?" },
+        sessionOf().headers,
+      ),
+    );
+    // Disconnect while the judge call is in flight.
+    await readThenDisconnect(
+      response,
+      (text) => text.includes('"stage":"verifying"'),
+      () => vi.waitFor(() => expect(signals.length).toBeGreaterThan(0)),
+    );
+    await vi.waitFor(async () => expect((await harness.tables()).question_log).toHaveLength(1));
+    expect(signals.length).toBeGreaterThan(0);
+    expect(signals.every((signal) => signal?.aborted === true)).toBe(true);
+    const tables = await harness.tables();
+    expect(tables.question_log[0]).toMatchObject({ finish: "client_abort" });
+    // The judge call that sent a request is a ledger row too.
+    expect(tables.spend_ledger.map((row) => row.kind)).toContain("judge");
+    expect(tables.conversations).toEqual([]);
+  });
+});
+
+describe("turn deadline", () => {
+  it("ends a turn past its deadline with error service_unavailable, then done", async () => {
+    const harness = await chatHarness(snapshot(), {
+      steps: [{ text: "slow ".repeat(200), delayMs: 5 }],
+      chatOptions: { deadlineMs: 100, graceMs: 5000 },
+    });
+    const { events } = await postChat(harness, { scope: "profile", message: "Hi" });
+    expect(namesOf(events).slice(-2)).toEqual(["error", "done"]);
+    expect(eventOf(events, "error").data.code).toBe("service_unavailable");
+    expect(eventOf(events, "done").data.status).toBe("error");
+    expect((await harness.tables()).question_log[0]).toMatchObject({ finish: "error" });
+  });
+
+  it("never lets the stream outlive the deadline plus its margin", async () => {
+    let release: () => void = () => undefined;
+    const late = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const judge: JudgeClient = {
+      model: "gpt-6-luna",
+      rubricVersion: "rubric-v1",
+      // A judge that ignores the abort signal.
+      judge: async () => {
+        await late;
+        return { ok: true, probability: 0.01, call: { model: "m", attempts: 1, chars: 10 } };
+      },
+    };
+    const harness = await chatHarness(snapshot(), {
+      steps: [{ text: "Prose only." }],
+      judge,
+      chatOptions: { deadlineMs: 50, graceMs: 50 },
+    });
+    const started = Date.now();
+    const { events } = await postChat(harness, { scope: "project:demo-private", message: "Hi" });
+    expect(Date.now() - started).toBeLessThan(2000);
+    expect(shapeOf(events)).toEqual(["progress:writing", "progress:verifying", "error", "done"]);
+    expect(eventOf(events, "done").data.status).toBe("error");
+    // The turn still finishes once the judge answers, and nothing is delivered late.
+    release();
+    await vi.waitFor(async () => expect((await harness.tables()).question_log).toHaveLength(1));
+    const tables = await harness.tables();
+    expect(tables.question_log[0]).toMatchObject({ finish: "error" });
+    expect(tables.conversations).toEqual([]);
+  });
+});
+
+describe("kill switch", () => {
+  it("refuses a turn when the ledger is at the budget: 503, Retry-After to 00:00 UTC", async () => {
+    const harness = await chatHarness(snapshot(), {
+      steps: [{ text: "Ok." }],
+      env: { ASKFOLIO_DAILY_BUDGET_USD: "1" },
+    });
+    const row = (cost: number) =>
+      spendRow({
+        at: T0,
+        kind: "agent",
+        requestId: "seed",
+        model: "m",
+        usage: { inputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, outputTokens: 0 },
+        costUsd: cost,
+        costSource: "configured",
+      });
+    await harness.serviceState.holder.recordSpend({ now: T0, rows: [row(0.9)] });
+    const session = sessionOf();
+    // 0.90 spent + 0.05 reserved for this turn stays under 1.00.
+    expect(
+      (await postChat(harness, { scope: "profile", message: "a" }, session.headers)).status,
+    ).toBe(200);
+    await harness.serviceState.holder.recordSpend({ now: T0, rows: [row(0.1)] });
+    const refused = await postChat(harness, { scope: "profile", message: "b" }, session.headers);
+    expect(refused.status).toBe(503);
+    expect(refused.error?.code).toBe("budget_exhausted");
+    expect(refused.headers.get("retry-after")).toBe(String(UNTIL_MIDNIGHT));
+    const health = (await (await harness.app.request("/v1/health")).json()) as { budget: string };
+    expect(health.budget).toBe("exhausted");
+    // The next UTC day starts at zero.
+    harness.clock.set(Date.UTC(2026, 9, 23, 0, 0, 1));
+    expect(
+      (
+        await postChat(
+          harness,
+          { scope: "profile", message: "c" },
+          sessionOf(harness.clock()).headers,
+        )
+      ).status,
+    ).toBe(200);
+  });
+
+  it("treats a provider 402 as budget_exhausted until 00:00 UTC", async () => {
+    const harness = await chatHarness(snapshot(), {
+      steps: [
+        {
+          throws: new APICallError({
+            message: "Payment Required",
+            url: "https://openrouter.ai/api/v1/chat/completions",
+            requestBodyValues: {},
+            statusCode: 402,
+            isRetryable: false,
+          }),
+        },
+      ],
+    });
+    const first = await postChat(harness, { scope: "profile", message: "a" });
+    expect(namesOf(first.events).slice(-2)).toEqual(["error", "done"]);
+    expect(eventOf(first.events, "error").data.code).toBe("service_unavailable");
+    const refused = await postChat(harness, { scope: "profile", message: "b" });
+    expect(refused.status).toBe(503);
+    expect(refused.error?.code).toBe("budget_exhausted");
+    expect(refused.headers.get("retry-after")).toBe(String(UNTIL_MIDNIGHT));
+    // The refusal consumed nothing: no second question-log row.
+    expect((await harness.tables()).question_log).toHaveLength(1);
+    harness.clock.set(Date.UTC(2026, 9, 23, 0, 0, 1));
+    const nextDay = await postChat(
+      harness,
+      { scope: "profile", message: "c" },
+      sessionOf(harness.clock()).headers,
+    );
+    expect(nextDay.status).toBe(200);
+    expect(decodeStream(nextDay.raw).at(-1)?.event).toBe("done");
+  });
+});

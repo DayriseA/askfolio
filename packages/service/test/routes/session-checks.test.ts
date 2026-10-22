@@ -1,12 +1,15 @@
 // The bearer token and concurrency checks on the chat and job-offer routes (docs/03 §2.1, §4.2,
-// §10; acceptance criteria 1 and 5). The routes themselves are stubs until tasks 20 and 21: once
-// both checks pass they answer `503`, and the slot is released by the route's `finally`.
+// §10; acceptance criteria 1 and 5 of task 15). The job-offer route is a stub until task 21: once
+// both checks pass it answers `503`, and the slot is released by the route's `finally`. The chat
+// route checks its body and scope between the two (task 20); without a snapshot it answers `503`.
 import { RedactedString } from "@askfolio/shared";
 import { describe, expect, it } from "vitest";
+import { loadSnapshot } from "../../src/snapshot/load.js";
 import { issueSessionToken } from "../../src/state/token.js";
 import {
   ALLOWED_ORIGIN,
   bearer,
+  fixtureSnapshot,
   siteverifyStub,
   siteverifySuccess,
   T0,
@@ -17,11 +20,13 @@ import {
 
 const SID = "AbCdEfGhIjKlMnOpQrStUv";
 
-function post(headers: Record<string, string> = {}): RequestInit {
+const CHAT_BODY = JSON.stringify({ scope: "all", message: "hi" });
+
+function post(headers: Record<string, string> = {}, body = CHAT_BODY): RequestInit {
   return {
     method: "POST",
     headers: { Origin: ALLOWED_ORIGIN, "Content-Type": "application/json", ...headers },
-    body: "{}",
+    body,
   };
 }
 
@@ -48,7 +53,7 @@ describe("session checks on the agent routes", () => {
     expect(bodies.size).toBe(1);
   });
 
-  it("lets a valid token through to the stub and releases its slot", async () => {
+  it("lets a valid token through and holds no slot once answered", async () => {
     const { app, serviceState } = testApp();
     for (const path of ["/v1/chat", "/v1/job-offer"]) {
       const response = await app.request(path, post(bearer()));
@@ -58,7 +63,10 @@ describe("session checks on the agent routes", () => {
   });
 
   it("refuses a turn of a session that already holds its slot: 429, Retry-After 5", async () => {
-    const { app, serviceState } = testApp();
+    const { dir } = await fixtureSnapshot();
+    const loaded = await loadSnapshot(dir);
+    if (loaded.status !== "loaded") throw new Error("fixture not loaded");
+    const { app, serviceState } = testApp({ snapshot: loaded.snapshot });
     const { token } = issueSessionToken(new RedactedString(TEST_SESSION_SECRET), SID, T0, 7200);
     const grant = serviceState.slots.acquire(SID);
     const response = await app.request("/v1/chat", post({ Authorization: `Bearer ${token}` }));
@@ -70,9 +78,11 @@ describe("session checks on the agent routes", () => {
     );
     expect(serviceState.slots.inFlight()).toBe(1);
     if (grant.ok) grant.release();
-    expect((await app.request("/v1/chat", post({ Authorization: `Bearer ${token}` }))).status).toBe(
-      503,
-    );
+    // With the slot free, the turn is admitted and streams (the test model fails: error, done).
+    const admitted = await app.request("/v1/chat", post({ Authorization: `Bearer ${token}` }));
+    expect(admitted.status).toBe(200);
+    expect(await admitted.text()).toContain("event: done");
+    expect(serviceState.slots.inFlight()).toBe(0);
   });
 
   it("accepts the token issued by POST /v1/sessions", async () => {
@@ -88,6 +98,7 @@ describe("session checks on the agent routes", () => {
     });
     expect(created.status).toBe(201);
     const { token } = (await created.json()) as { token: string };
+    // Past the token: the body passes, and without a snapshot the scope check answers 503.
     const chat = await app.request("/v1/chat", post({ Authorization: `Bearer ${token}` }));
     expect(chat.status).toBe(503);
   });

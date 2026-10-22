@@ -33,6 +33,7 @@ import {
   type StateStatusProvider,
 } from "./health.js";
 import { createLogger, type LogDestination, type Logger } from "./logger.js";
+import type { ChatRouteOptions } from "./routes/chat.js";
 import { createLifecycle } from "./shutdown.js";
 import { loadStartupSnapshot } from "./snapshot/load.js";
 import type { SnapshotVersion } from "./snapshot/version.js";
@@ -66,6 +67,8 @@ export type StartDeps = {
   readonly agentModel?: AgentLanguageModel;
   /** The `fetch` of the judge client instead of `resilientFetch` (tests: a stubbed Decisions API). */
   readonly judgeFetch?: typeof globalThis.fetch;
+  /** Deadlines and keepalive of the chat stream (tests). */
+  readonly chatOptions?: ChatRouteOptions;
 };
 
 export type RunningService = {
@@ -215,6 +218,8 @@ export async function startService(
     version: readServiceVersion(),
     isDraining: lifecycle.isDraining,
     serviceState,
+    chat: { agent, validation, judge, rubricVersion: judgeRubric.version },
+    ...(deps.chatOptions === undefined ? {} : { chatOptions: deps.chatOptions }),
     budget: deps.budget,
     state: deps.state,
   });

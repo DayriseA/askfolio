@@ -381,6 +381,7 @@ The mode follows the streaming policy of `02-architecture.md` section 8, applied
 - In a `project:<id>` scope whose project is `private`, the whole turn is **buffered** from the start.
 - In every other scope the turn starts in **streaming** mode: text deltas are forwarded as `delta` events as they arrive, whatever the step. The switch happens at the moment a tool call touches a private project's files (section 3.5): before that tool result is returned to the model, the turn enters buffered mode for the rest of the turn and never switches back; from then on, all text is held and goes through the validation layer. Text streamed before that moment is safe by construction: the model had not read any private file yet, the scope block never contains code, and history only contains validated answers.
 - In streaming mode, when the model calls tools between text chunks, `progress` events are sent between deltas; the widget shows them as a transient status line and keeps the text. In buffered mode, only `progress` events are sent until the final `message`.
+- Decision (this document): `progress {stage:"writing"}` is sent once, when the tool loop has ended and before the first `verifying`. A model may write text and then call a tool in the same step, so the text of a step is not known to be the final answer while it streams, and an earlier `writing` could be followed by `exploring`, against the order of `03-api-contract.md` section 8.3.
 
 | Mode | Events sent | 
 |---|---|

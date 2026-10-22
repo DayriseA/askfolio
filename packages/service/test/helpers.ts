@@ -19,10 +19,14 @@ import {
   writeFixtureSnapshot,
 } from "@askfolio/shared/node";
 import { MemoryStateStore } from "@askfolio/state";
+import { MockLanguageModelV4 } from "ai/test";
 import { afterEach } from "vitest";
+import { createAgentRuntime } from "../src/agent/loop.js";
 import { createApp } from "../src/app.js";
+import type { ChatEngine } from "../src/chat/turn.js";
 import type { BudgetStateProvider, StateStatusProvider } from "../src/health.js";
 import { createLogger } from "../src/logger.js";
+import type { ChatRouteOptions } from "../src/routes/chat.js";
 import { type RunningService, startService } from "../src/service.js";
 import type { SnapshotVersion } from "../src/snapshot/version.js";
 import type { ProbeScheduler } from "../src/state/recovery.js";
@@ -30,6 +34,7 @@ import type { SelectedStore } from "../src/state/select.js";
 import { issueSessionToken, newSessionId } from "../src/state/token.js";
 import type { TurnstileVerifier } from "../src/state/turnstile.js";
 import { createServiceState, type ServiceState } from "../src/state/wiring.js";
+import { createValidationLayer } from "../src/validation/index.js";
 
 export const ALLOWED_ORIGIN = "http://localhost:5173";
 
@@ -167,6 +172,27 @@ export function testServiceState(
   });
 }
 
+/** The system prompt of tests that do not exercise the prompt itself. */
+export const TEST_SYSTEM_PROMPT = Object.freeze({ version: "system-v1", text: "Test prompt." });
+
+/** A chat engine whose model fails every call, without a judge (no network). */
+export function failingChatEngine(config: ServiceConfig): ChatEngine {
+  const model = new MockLanguageModelV4({
+    doStream: async () => {
+      throw new Error("the test model is not scripted");
+    },
+    doGenerate: async () => {
+      throw new Error("the test model is not scripted");
+    },
+  });
+  return {
+    agent: createAgentRuntime({ config, model, systemPrompt: TEST_SYSTEM_PROMPT }),
+    validation: createValidationLayer({ config, model, judge: null }),
+    judge: null,
+    rubricVersion: "rubric-v1",
+  };
+}
+
 /** An app over the given snapshot, without a server. */
 export function testApp(
   options: {
@@ -180,6 +206,9 @@ export function testApp(
     clock?: () => number;
     store?: StateStore;
     turnstileFetch?: typeof globalThis.fetch;
+    /** The chat engine; by default one whose model fails every call (no network). */
+    chat?: ChatEngine;
+    chatOptions?: ChatRouteOptions;
   } = {},
 ) {
   const log = options.log ?? new LogCapture();
@@ -199,6 +228,8 @@ export function testApp(
     version: "0.0.0-test",
     isDraining: options.draining ?? (() => false),
     serviceState,
+    chat: options.chat ?? failingChatEngine(config),
+    ...(options.chatOptions === undefined ? {} : { chatOptions: options.chatOptions }),
     budget: options.budget,
     state: options.state,
   });

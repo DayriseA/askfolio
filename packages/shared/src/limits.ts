@@ -143,6 +143,8 @@ export const JUDGE_MAX_PARAGRAPHS = 40;
 export const JUDGE_PARAGRAPH_CONCURRENCY = 4;
 /** Interval of the `: keepalive` SSE comment (docs/03 §8.1). */
 export const SSE_KEEPALIVE_INTERVAL_MS = 15_000;
+/** An SSE response never outlives its turn deadline plus this margin (docs/06 §4.7). */
+export const SSE_STREAM_GRACE_MS = 10_000;
 /** A client treats a stream silent for this long, keepalives included, as dropped (docs/03 §11). */
 export const CLIENT_STREAM_STALL_MS = 45_000;
 
