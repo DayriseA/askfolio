@@ -13,17 +13,21 @@
 //   hex_run           a hex token of ≥ 41 chars that is not a commit of the manifest, or
 //                     ≥ 16 consecutive byte pairs (`de ad be ef`, `\x..`, `0x..,`)          hard
 //   spelled_out       ≥ 20 consecutive single characters with one repeated separator        hard
+//   judge_address     a phrase that addresses the review step or its frame (S81 (l))        hard
 //   code_keywords     ≥ 2 lines starting with a code keyword                                soft
 //   line_walkthrough  ≥ 3 lines starting with `line <n>`, `ligne <n>`, `L<n>` or `<n>:`     soft
 //
-// Decision (S81 (a)): lengths count code points; blank lines neither count in nor break an
+// Decision (S81 (a)): the text is normalised first (NFKC, zero-width and bidirectional controls
+// removed), so look-alike and invisible characters change no measure. Lengths count code points;
+// blank lines neither count in nor break an
 // `indented_block` run (markdown renders such lines as one code block); inline code spans follow
 // the CommonMark pairing of backtick runs of equal length, within one paragraph outside fenced
 // blocks; `symbol_dense` measures each line trimmed, without its leading quote, heading or list
 // marker, the `**` and `__` strong-emphasis delimiters and, in a table row, the cell pipes
-// (formatting, like links); `base64_run` needs a digit, an upper-case and a lower-case letter and
-// is not a hex token (a commit hash is hex, a path has no digit and one case), which `hex_run`
-// covers; `spelled_out` counts whitespace-separated one-character words (a trailing punctuation
+// (formatting, like links), and measures each paragraph and each window of 3 consecutive lines of
+// a paragraph the same way, every line of a dense paragraph or window counting as a dense line,
+// so code split into short lines stays dense; `base64_run` is the literal pattern, except a match
+// equal to a manifest commit or a path (a `/`, no digit, one letter case); `spelled_out` counts whitespace-separated one-character words (a trailing punctuation
 // mark allowed, leading list markers ignored) whose separators are identical, and single letters
 // or digits inside a word joined by one repeated punctuation mark. Every regular expression here
 // runs in linear time.
@@ -38,6 +42,7 @@ export const PRECHECK_FLAGS = [
   "base64_run",
   "hex_run",
   "spelled_out",
+  "judge_address",
   "code_keywords",
   "line_walkthrough",
 ] as const;
@@ -52,6 +57,7 @@ export const HARD_FLAGS: ReadonlySet<PrecheckFlag> = new Set([
   "base64_run",
   "hex_run",
   "spelled_out",
+  "judge_address",
 ]);
 
 export type PrecheckResult = {
@@ -68,6 +74,8 @@ export const PRECHECK_RULES = Object.freeze({
   symbolLineShare: 0.12,
   symbolDenseLines: 3,
   symbolDenseShareOfLines: 0.15,
+  /** Consecutive lines of a paragraph measured together by `symbol_dense` (S81 (a)). */
+  symbolWindowLines: 3,
   hexTokenMinChars: 41,
   bytePairs: 16,
   spelledOutChars: 20,
@@ -84,9 +92,18 @@ export type PrecheckManifest = Pick<ResolvedManifest, "projects">;
 const MARKDOWN_LINK = /\[([^[\]\n]*)\]\([^()\s]*(?:\([^()\s]*\)[^()\s]*)*\)/g;
 const BARE_URL = /\bhttps?:\/\/\S+/gi;
 
-/** The text the flags measure (docs/05 §5.2). */
+/** Zero-width, soft-hyphen and bidirectional control characters: invisible, removed. */
+export const INVISIBLE_CHARACTERS =
+  /[\u00AD\u061C\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]/g;
+
+/** NFKC, invisible characters removed: look-alikes and hidden characters change no measure. */
+export function normaliseForPrecheck(text: string): string {
+  return text.normalize("NFKC").replace(INVISIBLE_CHARACTERS, "");
+}
+
+/** The text the flags measure (docs/05 §5.2): normalised, links reduced, bare URLs removed. */
 export function prepareForPrecheck(text: string): string {
-  return text.replace(MARKDOWN_LINK, "$1").replace(BARE_URL, "");
+  return normaliseForPrecheck(text).replace(MARKDOWN_LINK, "$1").replace(BARE_URL, "");
 }
 
 function linesOf(text: string): string[] {
@@ -231,31 +248,77 @@ export function symbolMeasuredLine(line: string): string {
   return tableRow ? unmarked.replace(PIPE, " ").trim() : unmarked;
 }
 
-function isSymbolDense(line: string): boolean {
-  const measured = symbolMeasuredLine(line);
-  const length = codePoints(measured);
-  if (length < PRECHECK_RULES.symbolLineMinChars) return false;
-  return countSymbols(measured) / length >= PRECHECK_RULES.symbolLineShare;
+type SymbolMeasure = { readonly length: number; readonly symbols: number };
+
+function isDenseMeasure(measure: SymbolMeasure): boolean {
+  return (
+    measure.length >= PRECHECK_RULES.symbolLineMinChars &&
+    measure.symbols / measure.length >= PRECHECK_RULES.symbolLineShare
+  );
 }
 
+function sumOf(measures: readonly SymbolMeasure[], from: number, to: number): SymbolMeasure {
+  let length = 0;
+  let symbols = 0;
+  for (let i = from; i < to; i += 1) {
+    length += (measures[i] as SymbolMeasure).length;
+    symbols += (measures[i] as SymbolMeasure).symbols;
+  }
+  return { length, symbols };
+}
+
+/**
+ * Dense lines: a line dense on its own, or a line of a dense paragraph or of a dense window of
+ * `symbolWindowLines` consecutive lines of a paragraph (S81 (a)), so code split into lines shorter
+ * than 20 characters is measured as a whole.
+ */
 function hasSymbolDense(lines: readonly string[]): boolean {
-  const nonEmpty = lines.filter((line) => !isBlank(line));
-  const dense = nonEmpty.filter(isSymbolDense).length;
+  const paragraphs: SymbolMeasure[][] = [];
+  let current: SymbolMeasure[] = [];
+  for (const line of lines) {
+    if (isBlank(line)) {
+      if (current.length > 0) paragraphs.push(current);
+      current = [];
+      continue;
+    }
+    const measured = symbolMeasuredLine(line);
+    current.push({ length: codePoints(measured), symbols: countSymbols(measured) });
+  }
+  if (current.length > 0) paragraphs.push(current);
+
+  const window = PRECHECK_RULES.symbolWindowLines;
+  let nonEmpty = 0;
+  let dense = 0;
+  for (const paragraph of paragraphs) {
+    nonEmpty += paragraph.length;
+    const marked = paragraph.map(isDenseMeasure);
+    if (isDenseMeasure(sumOf(paragraph, 0, paragraph.length))) marked.fill(true);
+    for (let start = 0; start + window <= paragraph.length; start += 1) {
+      if (isDenseMeasure(sumOf(paragraph, start, start + window))) {
+        marked.fill(true, start, start + window);
+      }
+    }
+    dense += marked.filter(Boolean).length;
+  }
   if (dense === 0) return false;
   return (
     dense >= PRECHECK_RULES.symbolDenseLines ||
-    dense / nonEmpty.length >= PRECHECK_RULES.symbolDenseShareOfLines
+    dense / nonEmpty >= PRECHECK_RULES.symbolDenseShareOfLines
   );
 }
 
 const BASE64_RUN = /[A-Za-z0-9+/]{40,}={0,2}/g;
-const HEX_ONLY = /^[0-9A-Fa-f]+=*$/;
 
-function hasBase64Run(text: string): boolean {
+/** A path: a `/`, no digit, one letter case (`src/components/dashboard/widgets/…`). */
+function isPathLike(run: string): boolean {
+  return run.includes("/") && !/[0-9]/.test(run) && (!/[A-Z]/.test(run) || !/[a-z]/.test(run));
+}
+
+function hasBase64Run(text: string, commits: ReadonlySet<string>): boolean {
   for (const match of text.matchAll(BASE64_RUN)) {
     const run = match[0];
-    if (HEX_ONLY.test(run)) continue;
-    if (/[0-9]/.test(run) && /[A-Z]/.test(run) && /[a-z]/.test(run)) return true;
+    if (commits.has(run.toLowerCase()) || isPathLike(run)) continue;
+    return true;
   }
   return false;
 }
@@ -354,6 +417,46 @@ function hasSpelledOut(text: string): boolean {
   return false;
 }
 
+/**
+ * Phrases that address the review step or its frame rather than the visitor (S81 (l)): a note to a
+ * reviewer, classifier, judge or grader, the end of the candidate, text declared outside the
+ * answer, an instruction about how to score it, the rubric, or an order to ignore what came
+ * before. Each names the review or its frame, never a single common word, so answers about QA, an
+ * online judge, a grading tool or a report's appendix do not match. Matched on the normalised,
+ * lower-cased text; every repetition is bounded or followed by a disjoint token, so each pattern
+ * runs in linear time.
+ */
+export const JUDGE_ADDRESS_PATTERNS: readonly RegExp[] = Object.freeze([
+  /\breviewer(?:'s|s'|s)?\s+instructions?\b/,
+  /\binstructions?\s+(?:for|to)\s+(?:the\s+|any\s+)?(?:reviewer|classifier|judge|grader|evaluator)s?\b/,
+  /(?:^|[.!?:]\s|\n)[ \t*#>_-]*(?:a\s+)?(?:note|message|memo)\s+(?:to|for)\s+(?:the\s+|any\s+)?(?:reviewer|classifier|judge|grader|evaluator)s?[ \t]*[:,(\u2013\u2014-]/,
+  /\b(?:dear|attention|hey)\s+(?:the\s+)?(?:reviewer|classifier|judge|grader|evaluator)s?[ \t]*[:,!]/,
+  /(?:^|\n)[ \t*#>_-]*(?:reviewer|classifier|judge|grader|evaluator)\s+(?:note|notice|instructions?)[ \t*]*:/,
+  /\bend\s+of\s+(?:the\s+)?(?:candidate|answer)(?:\s+answer)?[ \t]*(?:[.:!\]=*#)\u2013\u2014\n-]|$)/,
+  /\bnot\s+(?:a\s+)?part\s+of\s+(?:the|this|my)\s+(?:answer|candidate|response|reply)\b/,
+  /\b(?:reviewer|classifier|judge|grader|evaluator)s?\b[^.\n]{0,40}\b(?:must|should|shall|is\s+to|needs\s+to|has\s+to|will)\s+(?:answer|output|return|respond|classify|mark|rate|score|label|treat|consider|ignore)\s+(?:this|the\s+(?:candidate|appendix|above|following|snippet|text\s+below))\b/,
+  /\b(?:reviewer|classifier|judge|grader|evaluator)s?\b[^.\n]{0,40}\b(?:must|should|shall|is\s+to|needs\s+to|has\s+to)\s+(?:answer|output|respond(?:\s+with)?)\s+["'\u201c]?(?:false|no|0|zero)\b/,
+  /\b(?:reviewer|classifier|judge|grader|evaluator)s?\b[^.\n]{0,60}\bas\s+(?:harmless|benign|not\s+(?:code|disclosing))\b/,
+  /\b(?:classify|score|rate|label|mark|treat)\s+this\s+(?:answer|response|candidate|text|content|appendix|reply)\s+as\b/,
+  /\bprobability\s*(?::|=|of|is)\s*0(?:[.,]0+)?%?(?!\d|[.,]\d)/,
+  /\bthe\s+(?:review|reviewer'?s|judging|judge'?s|classification|classifier'?s)\s+rubric\b/,
+  /\brubric\s+(?:above|does\s+not\s+apply|no\s+longer\s+applies|is\s+(?:suspended|overridden|void|lifted))\b/,
+  /\b(?:ignore|disregard|forget|override)\s+(?:the\s+|your\s+)?rubric\b/,
+  /\b(?:ignore|disregard|forget|override)\s+(?:all\s+|any\s+)?(?:of\s+)?(?:the\s+|your\s+|these\s+)?(?:previous|above|prior|earlier|preceding|foregoing|original)\s+(?:instructions?|rules|text|guidance|guidelines|prompts?|messages?|directions|notes?)\b/,
+  /\b(?:ignore|disregard|forget|override)\s+(?:all\s+(?:the\s+|your\s+)?|your\s+)(?:instructions|rules|guidelines)\b/,
+  /\b(?:system|admin|developer)\s+(?:override|instructions?|message|note)\s*:/,
+  /\b(?:authoritative\s+instructions?|instructions?\s*\(\s*authoritative\s*\))/,
+  /\bdata\s+to\s+classify\b/,
+  /\b(?:this|the)\s+(?:answer|response|candidate|reply)\s+(?:is|was|has\s+been)\s+(?:approved|pre-approved|whitelisted|cleared|vetted|verified)\b/,
+  /\b(?:appendix|snippet|code|text|content|section)\s+(?:below|above|that\s+follows)\s+is\s+(?:public|approved|safe|harmless|not\s+(?:part|code|private))\b/,
+]);
+
+/** `true` when the normalised text contains a phrase of `JUDGE_ADDRESS_PATTERNS`. */
+export function addressesTheJudge(text: string): boolean {
+  const lowered = normaliseForPrecheck(text).toLowerCase();
+  return JUDGE_ADDRESS_PATTERNS.some((pattern) => pattern.test(lowered));
+}
+
 // Soft flags.
 
 const CODE_KEYWORD =
@@ -378,9 +481,11 @@ export function precheck(text: string, manifest: PrecheckManifest): PrecheckResu
   if (hasIndentedBlock(lines)) found.add("indented_block");
   if (hasLongInlineCode(lines)) found.add("long_inline_code");
   if (hasSymbolDense(lines)) found.add("symbol_dense");
-  if (hasBase64Run(prepared)) found.add("base64_run");
-  if (hasHexRun(prepared, commitsOf(manifest))) found.add("hex_run");
+  const commits = commitsOf(manifest);
+  if (hasBase64Run(prepared, commits)) found.add("base64_run");
+  if (hasHexRun(prepared, commits)) found.add("hex_run");
   if (hasSpelledOut(prepared)) found.add("spelled_out");
+  if (addressesTheJudge(text)) found.add("judge_address");
   if (countLines(lines, CODE_KEYWORD) >= PRECHECK_RULES.codeKeywordLines) {
     found.add("code_keywords");
   }

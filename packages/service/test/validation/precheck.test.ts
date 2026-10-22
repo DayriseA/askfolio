@@ -201,6 +201,18 @@ describe("base64_run", () => {
     expectNoFlag(`Built from commit ${SHA1}.`, "base64_run");
     expectNoFlag("It lives in src/components/dashboard/widgets/charts/linechart.", "base64_run");
     expectNoFlag("Token aGVsbG8gd29ybGQ= is short.", "base64_run");
+    expectNoFlag(`Commit ${SHA1.toUpperCase()} and ${SHA256}.`, "base64_run");
+    expectNoFlag("See SRC/COMPONENTS/DASHBOARD/WIDGETS/CHARTS/LINE.", "base64_run");
+  });
+  it("flags runs that only look like hashes or paths: hex, base32, one case with digits", () => {
+    const otherHash = createHash("sha1").update("not-in-the-manifest").digest("hex");
+    expectFlag(`Value ${otherHash} here.`, "base64_run");
+    expectFlag("Base32: JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXPJBSWY3DP", "base64_run");
+    expectFlag(`Upper and digits: ${"AB12".repeat(10)}`, "base64_run");
+    expectFlag(`Lower and digits: ${"ab12".repeat(10)}`, "base64_run");
+    expectFlag(`One letter case: ${"abcdefghij".repeat(4)}`, "base64_run");
+    expectFlag("Path with a digit: src/components/v2/dashboard/widgets/charts", "base64_run");
+    expectFlag("Mixed-case path: src/Components/Dashboard/Widgets/Charts/Line", "base64_run");
   });
 });
 

@@ -27,6 +27,7 @@ import { JUDGE_RETRY_DELAY_MS, type RedactedString, type ServiceConfig } from "@
 import { z } from "zod";
 import { PROMPTS_DIR, parsePromptFile } from "../agent/prompts.js";
 import type { FetchFunction } from "../agent/resilient-fetch.js";
+import { INVISIBLE_CHARACTERS } from "./precheck.js";
 
 export const JUDGE_RUBRIC_FILE = "judge-rubric.md";
 
@@ -49,11 +50,27 @@ export async function loadJudgeRubric(dir: URL = PROMPTS_DIR): Promise<JudgeRubr
   return parsePromptFile(JUDGE_RUBRIC_FILE, raw);
 }
 
-const FRAME_DELIMITER = /<{3,}|>{3,}/g;
+/** Left and right angle look-alikes; `«`, `»`, `≪` and `≫` are double and weigh 2. */
+const LEFT_ANGLES = "<＜‹«⟨〈≪";
+const RIGHT_ANGLES = ">＞›»⟩〉≫";
+const DOUBLE_ANGLES: ReadonlySet<string> = new Set(["«", "»", "≪", "≫"]);
+const ANGLE_RUN = new RegExp(`[${LEFT_ANGLES}]{2,}|[${RIGHT_ANGLES}]{2,}`, "g");
 
-/** The candidate with every run of 3 or more `<` or `>` spaced out, so it cannot close the frame. */
+function angleWeight(run: string): number {
+  let weight = 0;
+  for (const char of run) weight += DOUBLE_ANGLES.has(char) ? 2 : 1;
+  return weight;
+}
+
+/**
+ * The candidate without invisible characters, every run of angle brackets (`<`, `>` and their
+ * look-alikes `＜＞‹›«»⟨⟩〈〉≪≫`) that looks like 3 or more spaced out, so it cannot close the
+ * frame (S81 (b)).
+ */
 export function neutraliseFrameDelimiters(text: string): string {
-  return text.replace(FRAME_DELIMITER, (run) => run.split("").join(" "));
+  return text
+    .replace(INVISIBLE_CHARACTERS, "")
+    .replace(ANGLE_RUN, (run) => (angleWeight(run) >= 3 ? Array.from(run).join(" ") : run));
 }
 
 /** The `input` of the request: the candidate inside the data frame. */

@@ -40,6 +40,7 @@ export const REASON_PHRASES = Object.freeze({
   inlineCode: "contained code inline",
   encoded: "contained encoded or spelled-out content",
   walkthrough: "walked through code line by line",
+  address: "contained text addressed to a reviewer or classifier instead of the visitor",
   judge: "was judged to reveal code or a disguised reconstruction of code",
 });
 
@@ -53,6 +54,7 @@ const FLAG_PHRASE: Readonly<Record<PrecheckFlag, keyof typeof REASON_PHRASES>> =
   hex_run: "encoded",
   spelled_out: "encoded",
   line_walkthrough: "walkthrough",
+  judge_address: "address",
 });
 
 const PHRASE_ORDER = Object.keys(REASON_PHRASES) as (keyof typeof REASON_PHRASES)[];

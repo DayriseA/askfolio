@@ -350,7 +350,7 @@ describe("the rewrite request", () => {
       expect(outcome).toMatchObject({
         text: REFUSAL_TEXTS.en,
         validation: "refused",
-        judgeVerdict: "refused",
+        judgeVerdict: "error_refused",
         rewrites: 1,
       });
       expect(judge.texts).toHaveLength(1);
@@ -365,7 +365,7 @@ describe("the rewrite request", () => {
     });
     const readsBefore = turn.run.turn.trace.reads.length;
     const outcome = await layerOf(turn.model, fakeJudge([0.9]).client).layer.validate(turn.input);
-    expect(outcome).toMatchObject({ validation: "refused", judgeVerdict: "refused" });
+    expect(outcome).toMatchObject({ validation: "refused", judgeVerdict: "error_refused" });
     expect(turn.run.turn.trace.reads).toHaveLength(readsBefore);
     expect(turn.generateCalls).toHaveLength(1);
   });

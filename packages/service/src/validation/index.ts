@@ -335,7 +335,7 @@ export function createValidationLayer(deps: ValidationDeps): ValidationLayer {
           { event: "validation_rewrite_failed", errorClass: rewrite.errorClass },
           "a rewrite failed: the answer is replaced by the refusal",
         );
-        return refuse("refused");
+        return refuse("error_refused");
       }
       candidate = rewrite.text;
     }
