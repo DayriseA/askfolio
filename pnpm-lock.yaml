@@ -201,6 +201,9 @@ importers:
       '@askfolio/shared':
         specifier: workspace:*
         version: link:../shared
+      '@askfolio/state':
+        specifier: workspace:*
+        version: link:../state
       ai:
         specifier: 7.0.148
         version: 7.0.148(zod@4.6.7)

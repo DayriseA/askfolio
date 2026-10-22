@@ -168,3 +168,8 @@ export const CARD_TREE_COLLAPSE_DEPTH = 3;
 export const CARD_README_MAX_BYTES = 24 * KIB;
 /** Validation errors listed in a card repair message or a `card_invalid` message (S68). */
 export const CARD_MAX_LISTED_ERRORS = 50;
+
+// `askfolio push` (docs/07-maintainer-cli.md §2.6): fixed by the CLI, without a variable.
+
+/** Timeout of the `GET /v1/health` request of the verify step of `push --target fly`. */
+export const PUSH_HEALTH_TIMEOUT_MS = 15_000;

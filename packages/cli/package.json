@@ -23,6 +23,7 @@
   "dependencies": {
     "@ai-sdk/openai-compatible": "3.0.75",
     "@askfolio/shared": "workspace:*",
+    "@askfolio/state": "workspace:*",
     "ai": "7.0.148",
     "picomatch": "4.0.7",
     "smol-toml": "1.9.0",
