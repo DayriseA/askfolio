@@ -71,6 +71,34 @@ describe("Turnstile", () => {
     ]);
     query<HTMLButtonElement>(el, ".challenge button").click();
     await vi.waitFor(() => expect(appended).toHaveLength(2));
+    // Settles the second load, which the next tests must not share.
+    appended[1]?.dispatchEvent(new Event("error"));
+    await vi.waitFor(() => expect(query(el, ".challenge > div").hidden).toBe(false));
+  });
+
+  test("a script that neither loads nor fails times out into session.failed", async () => {
+    const fetch = stubFetch();
+    const appended: HTMLScriptElement[] = [];
+    vi.spyOn(document.head, "append").mockImplementation((...nodes) => {
+      appended.push(...(nodes as HTMLScriptElement[]));
+    });
+    const { el } = mount();
+    await waitForState(el, "idle");
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      el.open();
+      await vi.waitFor(() => expect(appended).toHaveLength(1));
+      expect(query(el, ".send").textContent).toBe("Checking that you are human…");
+      await vi.advanceTimersByTimeAsync(9_900);
+      expect(query(el, ".challenge > div").hidden).toBe(true);
+      await vi.advanceTimersByTimeAsync(100);
+      expect(query(el, ".challenge > div").hidden).toBe(false);
+      expect(query(el, ".send").textContent).toBe("Send");
+      expect(appended[0]?.isConnected).toBe(false);
+      expect(fetch.to("/v1/sessions")).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   test("render options, the light-DOM container and its slot; remove() once the session exists", async () => {

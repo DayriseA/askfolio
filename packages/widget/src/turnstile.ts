@@ -2,7 +2,7 @@
 // script is loaded on first need only, never at page load. The challenge renders into a light-DOM
 // child the component creates (`<div slot="turnstile">`), projected into the panel through a
 // `<slot>`, so the third-party iframe behaves as in a normal page.
-import { TURNSTILE_ACTION } from "@askfolio/shared";
+import { TURNSTILE_ACTION, WIDGET_TURNSTILE_LOAD_TIMEOUT_MS } from "@askfolio/shared";
 
 export const TURNSTILE_SCRIPT_URL =
   "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
@@ -47,18 +47,25 @@ export function loadTurnstile(doc: Document): Promise<TurnstileApi> {
     const script = doc.createElement("script");
     script.src = TURNSTILE_SCRIPT_URL;
     script.async = true;
+    const fail = (reason: string): void => {
+      clearTimeout(timer);
+      script.remove();
+      reject(new Error(reason));
+    };
+    // A script that neither loads nor fails (a stalled network) must not leave Send pending.
+    const timer = setTimeout(
+      () => fail("turnstile script timed out"),
+      WIDGET_TURNSTILE_LOAD_TIMEOUT_MS,
+    );
     script.addEventListener("load", () => {
       const api = globalTurnstile();
-      if (api !== null) resolve(api);
+      if (api === null) fail("turnstile unavailable");
       else {
-        script.remove();
-        reject(new Error("turnstile unavailable"));
+        clearTimeout(timer);
+        resolve(api);
       }
     });
-    script.addEventListener("error", () => {
-      script.remove();
-      reject(new Error("turnstile script failed to load"));
-    });
+    script.addEventListener("error", () => fail("turnstile script failed to load"));
     doc.head.append(script);
   });
   loading = attempt;

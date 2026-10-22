@@ -7,11 +7,24 @@ import { ErrorDetailSchema } from "./errors.js";
 import { JobOfferReportSchema } from "./job-offer.js";
 import { SOURCES_MAX_FILES } from "./limits.js";
 import { PROJECT_ID_PATTERN } from "./scope.js";
-import { type RawSseEvent, SSE_EVENT_NAMES } from "./sse-parser.js";
+import {
+  DONE_STATUSES,
+  MESSAGE_MODES,
+  MESSAGE_VALIDATIONS,
+  PROGRESS_STAGES,
+  type RawSseEvent,
+  SOURCE_KINDS,
+  SSE_EVENT_NAMES,
+} from "./sse-parser.js";
 import { TierSchema } from "./tier.js";
 
 export type { RawSseEvent } from "./sse-parser.js";
 export {
+  DONE_STATUSES,
+  MESSAGE_MODES,
+  MESSAGE_VALIDATIONS,
+  PROGRESS_STAGES,
+  SOURCE_KINDS,
   SSE_EVENT_NAMES,
   SSE_KEEPALIVE_COMMENT,
   SSE_OPEN_COMMENT,
@@ -30,7 +43,7 @@ export type AgentToolName = z.infer<typeof AgentToolNameSchema>;
 
 export const ProgressEventSchema = z
   .object({
-    stage: z.enum(["exploring", "writing", "verifying"]),
+    stage: z.enum(PROGRESS_STAGES),
     tool: AgentToolNameSchema.optional(),
     path: z.string().optional(),
   })
@@ -47,15 +60,15 @@ export type DeltaEvent = z.infer<typeof DeltaEventSchema>;
 
 export const MessageEventSchema = z.object({
   text: z.string(),
-  mode: z.enum(["streamed", "buffered"]),
-  validation: z.enum(["not_required", "passed", "rewritten", "refused"]),
+  mode: z.enum(MESSAGE_MODES),
+  validation: z.enum(MESSAGE_VALIDATIONS),
 });
 export type MessageEvent = z.infer<typeof MessageEventSchema>;
 
 export const SourceFileSchema = z
   .object({
     path: z.string().min(1),
-    kind: z.enum(["profile", "index", "card", "file"]),
+    kind: z.enum(SOURCE_KINDS),
     projectId: z.string().regex(PROJECT_ID_PATTERN).optional(),
     tier: TierSchema.optional(),
   })
@@ -82,7 +95,7 @@ export type ErrorEvent = z.infer<typeof ErrorEventSchema>;
 export const DoneEventSchema = z.object({
   turnId: TurnIdSchema,
   conversationId: ConversationIdSchema.optional(), // chat only, present iff the turn was saved
-  status: z.enum(["ok", "refused", "error"]),
+  status: z.enum(DONE_STATUSES),
 });
 export type DoneEvent = z.infer<typeof DoneEventSchema>;
 
@@ -101,16 +114,10 @@ export type SsePayloads = { [N in SseEventName]: z.infer<(typeof SSE_EVENT_SCHEM
 /** A decoded, validated event. */
 export type SseEvent = { [N in SseEventName]: { event: N; data: SsePayloads[N] } }[SseEventName];
 
-/** Frames one event: `event: <name>
-data: <one-line JSON>
-
-`. No `id:` and no `retry:`. */
+/** Frames one event: `event: <name>\ndata: <one-line JSON>\n\n`. No `id:` and no `retry:`. */
 export function encodeSseEvent<N extends SseEventName>(name: N, payload: SsePayloads[N]): string {
   // JSON.stringify escapes CR and LF inside strings, so the data always fits on one line.
-  return `event: ${name}
-data: ${JSON.stringify(payload)}
-
-`;
+  return `event: ${name}\ndata: ${JSON.stringify(payload)}\n\n`;
 }
 
 export type DecodedSseEvent =

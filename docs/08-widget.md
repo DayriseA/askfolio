@@ -193,14 +193,15 @@ The report body (summary, requirements, evidence, gaps, questions, disclaimer) i
 The agent's answers are markdown. The widget is not a security boundary for private code (the validation layer is), but it is the boundary for script injection into the host page.
 
 - Parse with HTML disabled: raw HTML in the markdown is rendered as escaped text, never as elements.
-- Sanitise the parser output with a strict allowlist: `p`, `br`, `strong`, `em`, `del`, `code`, `pre`, `blockquote`, `ul`, `ol`, `li`, `a`, `h3`–`h6` (`h1`/`h2` are demoted to `h3`), `table`, `thead`, `tbody`, `tr`, `th`, `td`, `hr`. Allowed attributes: `href` on `a` only. No `style`, no `class` from content, no event handlers, no `id`.
+- Sanitise the parser output with a strict allowlist: `p`, `br`, `strong`, `em`, `del`, `code`, `pre`, `blockquote`, `ul`, `ol`, `li`, `a`, `h3`–`h6` (`h1`/`h2` are demoted to `h3`), `table`, `thead`, `tbody`, `tr`, `th`, `td`, `hr`. Allowed attributes: `href` on `a`, and the numeric `start` of an `ol`. No `style`, no `class` from content, no event handlers, no `id`.
 - No images: `![alt](url)` renders as the alt text. No iframes, forms or media.
-- Links: kept only if `new URL(href)` succeeds with protocol `http:` or `https:`; otherwise the link text is rendered as plain text. Kept links get `target="_blank"` and `rel="noopener noreferrer nofollow"`.
+- Links: kept only if `new URL(href)` succeeds with protocol `http:` or `https:`, without credentials (`user@host`) and without a backslash in `href`; otherwise the link text is rendered as plain text. Kept links get `target="_blank"` and `rel="noopener noreferrer nofollow"`.
 - Code blocks: rendered as `<pre><code>` without syntax highlighting. When `message.validation` is `not_required` (public content) a Copy button is shown. For judged answers code blocks are not expected; if one appears, it is rendered as plain preformatted text without a Copy button.
-- Streaming: the accumulated text is re-parsed and re-sanitised at most once per animation frame. On `message`, the rendered text is replaced by `message.text`.
+- Streaming: the accumulated text is re-parsed and re-sanitised at most once per animation frame and once per 100 ms. On `message`, the rendered text is replaced by `message.text`.
+- Bounds: an answer longer than 50 000 characters, with a run of more than 32 identical marker characters, more than 1 000 inline delimiters outside fenced code, or more than 16 nesting markers at the start of a line, and any answer the parser fails on, is rendered as plain text (paragraph and line breaks only).
 - Insertion into the shadow root uses the sanitiser's DOM output or `textContent`, never string concatenation into `innerHTML`.
 
-Suggested libraries (not binding): `marked` (with HTML tokens escaped) or `micromark` for parsing, `DOMPurify` for sanitising.
+**Decision (this document):** the parser is `marked`, used for its tokens only. The sanitiser is the widget's own token renderer: it builds the DOM with `createElement` and text nodes from the tokens, creating only the elements and attributes allowed above, so the allowlist holds by construction and no HTML string is ever parsed. No HTML sanitising library such as DOMPurify is used; with one, the parser and sanitiser alone would take most of the size budget of section 12.
 
 ## 10. Disclosure, sources and the job-offer report
 
@@ -219,6 +220,7 @@ Suggested libraries (not binding): `marked` (with HTML tokens escaped) or `micro
 
 - `dist/askfolio-chat.js` ≤ 40 KB gzipped, markdown parser and sanitiser included. The build fails above the budget.
 - Runtime dependencies: a markdown parser and a sanitiser, nothing else. Turnstile is loaded from Cloudflare at first open and does not count.
+- **Decision (this document):** the widget uses no zod at runtime. It takes the shared contracts of `@askfolio/shared` as types, and its shared values (`SseParser`, the event payload enumerations, the error codes, the scope grammar, text normalisation and limits) from zod-free modules of that package; it checks responses and events with type guards over those types. The shared Zod schemas would bring zod into the bundle, which alone is close to the budget.
 - At page load the widget performs one request (`GET /v1/health`) and renders only the launcher. Panel DOM is created on first open.
 - Panel opening must not cause layout shift of the host page: the panel and launcher are `position: fixed`.
 

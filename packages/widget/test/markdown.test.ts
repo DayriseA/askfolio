@@ -5,9 +5,16 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, test, vi } from "vitest";
+import { Lexer } from "marked";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import "../src/index.js";
-import { FrameRenderer, renderMarkdown, safeHref } from "../src/markdown.js";
+import {
+  decodeEntities,
+  FrameRenderer,
+  lexable,
+  renderMarkdown,
+  safeHref,
+} from "../src/markdown.js";
 import {
   installTurnstile,
   mount,
@@ -64,6 +71,9 @@ function assertAllowlisted(root: Element): void {
       expect(new URL(node.getAttribute("href") ?? "").protocol).toMatch(/^https?:$/);
       expect(node.getAttribute("target")).toBe("_blank");
       expect(node.getAttribute("rel")).toBe("noopener noreferrer nofollow");
+    } else if (node.tagName === "OL" && names.length > 0) {
+      expect(names).toEqual(["start"]);
+      expect(node.getAttribute("start")).toMatch(/^[0-9]+$/);
     } else {
       expect(names, node.tagName).toEqual([]);
     }
@@ -249,7 +259,8 @@ describe("Copy button", () => {
 });
 
 describe("streaming", () => {
-  test("re-renders at most once per animation frame", () => {
+  test("re-renders at most once per animation frame and per interval; a failing render is dropped", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
     const frames: FrameRequestCallback[] = [];
     vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
       frames.push(callback);
@@ -259,15 +270,29 @@ describe("streaming", () => {
     const renderer = new FrameRenderer();
     const renders: string[] = [];
     for (const text of ["a", "ab", "abc"]) renderer.schedule(() => renders.push(text));
+    await vi.advanceTimersByTimeAsync(0);
     expect(frames).toHaveLength(1);
     expect(renders).toEqual([]);
     frames[0]?.(0);
     expect(renders).toEqual(["abc"]);
-    renderer.schedule(() => renders.push("abcd"));
-    renderer.flush(() => renders.push("final"));
-    expect(renders).toEqual(["abc", "final"]);
+    // The next render waits for the interval, however many deltas arrive.
+    for (const text of ["abcd", "abcde"]) renderer.schedule(() => renders.push(text));
+    await vi.advanceTimersByTimeAsync(99);
+    expect(frames).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(frames).toHaveLength(2);
     frames[1]?.(0);
-    expect(renders).toEqual(["abc", "final"]);
+    expect(renders).toEqual(["abc", "abcde"]);
+    renderer.schedule(() => {
+      throw new RangeError("Maximum call stack size exceeded");
+    });
+    await vi.advanceTimersByTimeAsync(100);
+    expect(() => frames[2]?.(0)).not.toThrow();
+    renderer.schedule(() => renders.push("late"));
+    renderer.flush(() => renders.push("final"));
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(frames).toHaveLength(3);
+    expect(renders).toEqual(["abc", "abcde", "final"]);
   });
 
   test("message.text replaces the streamed text", async () => {
@@ -289,5 +314,141 @@ describe("streaming", () => {
     expect(content.textContent).toBe("Final answer.");
     expect(content.querySelector("strong")?.textContent).toBe("answer");
     assertAllowlisted(content);
+  });
+});
+
+// Review of task 22: `marked` overflows its stack or runs in quadratic time on some inputs.
+const PATHOLOGICAL: [string, string][] = [
+  ["8000 >", ">".repeat(8000)],
+  ["5000 * x 5000 *", `${"*".repeat(5000)}x${"*".repeat(5000)}`],
+  ["10000 _a", "_a ".repeat(10_000)],
+];
+
+function sse(event: string, data: unknown): string {
+  return `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+}
+
+describe("parser bounds (S84 (j))", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
+
+  for (const [name, input] of PATHOLOGICAL) {
+    test(`${name} is rendered as plain text without calling the parser`, () => {
+      const lex = vi.spyOn(Lexer, "lex");
+      expect(lexable(input)).toBe(false);
+      const root = render(input);
+      expect(lex).not.toHaveBeenCalled();
+      expect(root.textContent).toBe(input);
+      assertAllowlisted(root);
+    });
+
+    test(`${name} as a streamed answer ends idle, with no error and nothing thrown`, async () => {
+      installTurnstile();
+      const half = Math.floor(input.length / 2);
+      stubFetch({
+        chat: () =>
+          sseResponse([
+            ": open\n\n",
+            sse("delta", { text: input.slice(0, half) }),
+            sse("delta", { text: input.slice(half) }),
+            sse("message", { text: input, mode: "streamed", validation: "not_required" }),
+            sse("done", { turnId: "t_b3JpZ2luYWxUdXJuSWQwMQ", status: "ok" }),
+          ]),
+      });
+      const { el, events } = mount();
+      await openReady(el);
+      await send(el, "Hi");
+      await waitForState(el, "idle");
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      expect(query(el, ".assistant .content").textContent).toBe(input);
+      expect(events.filter((event) => event.type === "askfolio:error")).toEqual([]);
+      expect(el.state).toBe("idle");
+    });
+  }
+
+  test("a delta the parser fails on throws nothing into the page", async () => {
+    vi.spyOn(Lexer, "lex").mockImplementation(() => {
+      throw new RangeError("Maximum call stack size exceeded");
+    });
+    installTurnstile();
+    stubFetch({
+      chat: () =>
+        sseResponse([
+          ": open\n\n",
+          sse("delta", { text: "**partial" }),
+          sse("message", { text: "**final**", mode: "streamed", validation: "not_required" }),
+          sse("done", { turnId: "t_b3JpZ2luYWxUdXJuSWQwMQ", status: "ok" }),
+        ]),
+    });
+    const { el, events } = mount();
+    await openReady(el);
+    await send(el, "Hi");
+    await waitForState(el, "idle");
+    expect(query(el, ".assistant .content").textContent).toBe("**final**");
+    expect(events.filter((event) => event.type === "askfolio:error")).toEqual([]);
+  });
+
+  test("a parser failure falls back to plain text", () => {
+    vi.spyOn(Lexer, "lex").mockImplementation(() => {
+      throw new RangeError("Maximum call stack size exceeded");
+    });
+    const root = render("**bold**\nnext");
+    expect(root.textContent).toBe("**bold**next");
+    expect(root.querySelectorAll("br")).toHaveLength(1);
+  });
+
+  test("ordinary answers stay within the bounds, code blocks included", () => {
+    const fence = "```";
+    const code = `${fence}python\n${"snake_case_name = other_name_here\n".repeat(200)}${fence}`;
+    for (const text of [
+      "**Bold**, _em_, `code`, [link](https://example.com).\n\n- a\n  - b\n    - c",
+      "> quote\n> > nested",
+      "---\n\n| a | b |\n|---|---|\n| 1 | 2 |",
+      code,
+      "-".repeat(32),
+    ]) {
+      expect(lexable(text), text.slice(0, 30)).toBe(true);
+    }
+    expect(lexable("x".repeat(50_001))).toBe(false);
+    expect(lexable(`${"> ".repeat(17)}deep`)).toBe(false);
+    expect(lexable(`${"- ".repeat(17)}deep`)).toBe(false);
+    expect(lexable("[a".repeat(1001))).toBe(false);
+  });
+});
+
+describe("review fixes", () => {
+  test("links with credentials or a backslash are rendered as text", () => {
+    for (const href of [
+      "http://evil.test\\@ok.test",
+      "http://evil.test@ok.test",
+      "https://user:pw@ok.test/",
+      "https://:pw@ok.test/",
+    ]) {
+      expect(safeHref(href), href).toBeNull();
+    }
+    for (const markdown of [
+      "[ok](http://evil.test\\@ok.test)",
+      "[ok](https://ok.test@evil.test)",
+      "<https://ok.test@evil.test>",
+    ]) {
+      const root = render(markdown);
+      expect(root.querySelector("a"), markdown).toBeNull();
+      assertAllowlisted(root);
+    }
+  });
+
+  test("an ordered list keeps its start", () => {
+    const root = render("3. three\n4. four");
+    expect(root.querySelector("ol")?.getAttribute("start")).toBe("3");
+    expect(render("1. one").querySelector("ol")?.hasAttribute("start")).toBe(false);
+    assertAllowlisted(root);
+  });
+
+  test("character references decode as the HTML parser does", () => {
+    expect(
+      decodeEntities("&copy; &mdash; &hellip; &#150; &#0; &#x110000; &#xD800; &unknown;"),
+    ).toBe("© — … – � � � &unknown;");
   });
 });

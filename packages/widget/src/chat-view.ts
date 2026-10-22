@@ -190,13 +190,18 @@ export class AssistantView {
     this.#frames.cancel();
   }
 
+  /** Never throws: on any failure the answer is shown as one text node. */
   #render(markdown: string, copyButtons: boolean): void {
-    const fragment = renderMarkdown(this.#doc, markdown, {
-      copyButton: copyButtons ? { label: this.#copy.get("code.copy") } : null,
-    });
-    this.#content.replaceChildren(fragment);
-    for (const button of this.#content.querySelectorAll("button.copy")) {
-      this.#copy.text(button, "code.copy");
+    try {
+      const fragment = renderMarkdown(this.#doc, markdown, {
+        copyButton: copyButtons ? { label: this.#copy.get("code.copy") } : null,
+      });
+      this.#content.replaceChildren(fragment);
+      for (const button of this.#content.querySelectorAll("button.copy")) {
+        this.#copy.text(button, "code.copy");
+      }
+    } catch {
+      this.#content.replaceChildren(this.#doc.createTextNode(markdown));
     }
   }
 }

@@ -132,6 +132,8 @@ describe("health at connect", () => {
       el.open();
       await settle();
       expect(shadow(el).childNodes).toHaveLength(0);
+      // The state is still reported for the host's own buttons.
+      expect(el.state).toBe(name);
       expect(events.filter((event) => event.type === "askfolio:open")).toEqual([]);
       expect(fetch.calls).toHaveLength(1);
     });
@@ -195,6 +197,11 @@ describe("attributes", () => {
     await waitForState(el, "idle");
     el.open();
     expect(warn).toHaveBeenCalledTimes(1);
+    // Once per invalid value, wherever it comes from.
+    el.setAttribute("lang", "en");
+    el.open({ scope: "nope" });
+    el.open({ scope: "nope" });
+    expect(warn).toHaveBeenCalledTimes(2);
     expect(events.find((event) => event.type === "askfolio:open")?.detail).toEqual({
       scope: "all",
       view: "chat",

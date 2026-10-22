@@ -18,7 +18,7 @@ import {
   WIDGET_RETRY_AFTER_FALLBACK_SECONDS,
   WIDGET_WAKING_DELAY_MS,
 } from "@askfolio/shared";
-import { logWarning, type WidgetAttributes } from "./attributes.js";
+import { type WidgetAttributes, warnInvalidScope } from "./attributes.js";
 import {
   type AssistantView,
   Copy,
@@ -133,9 +133,11 @@ export class Controller {
       if (result === null || this.#destroyed) return;
       if (this.#attributes.hideWhenUnavailable && result.state !== "idle") {
         // Hidden at load time: nothing is rendered until the page reloads (S42).
+        // `state` still reports the result (docs/08 §7), for the host's own buttons.
         this.#health = result;
         this.#hidden = true;
         this.#pendingOpen = null;
+        this.#setState(result.state);
         return;
       }
       this.#mount();
@@ -358,7 +360,7 @@ export class Controller {
     let scope = this.#attributes.scope;
     if (options.scope !== undefined) {
       if (isScope(options.scope)) scope = options.scope;
-      else logWarning("invalid scope passed to open(), using the default scope");
+      else warnInvalidScope(options.scope, "the default scope");
     }
     if (scope !== this.#conversation.scope) this.#changeScope(scope);
     const hasDraft = typeof options.draft === "string" && options.draft !== "";

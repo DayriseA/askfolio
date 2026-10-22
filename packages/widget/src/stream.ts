@@ -10,9 +10,14 @@
 // (S84 (a)). The guards check what the widget reads; unknown fields are ignored.
 import {
   CLIENT_STREAM_STALL_MS,
+  DONE_STATUSES,
   ERROR_CODES,
   type ErrorCode,
+  MESSAGE_MODES,
+  MESSAGE_VALIDATIONS,
+  PROGRESS_STAGES,
   type RawSseEvent,
+  SOURCE_KINDS,
   SOURCES_MAX_FILES,
   type SourceFile,
   SSE_EVENT_NAMES,
@@ -123,12 +128,6 @@ export async function postJson(
 
 // SSE payload guards (docs/03 §8.2).
 
-const STAGES = ["exploring", "writing", "verifying"];
-const MODES = ["streamed", "buffered"];
-const VALIDATIONS = ["not_required", "passed", "rewritten", "refused"];
-const KINDS = ["profile", "index", "card", "file"];
-const STATUSES = ["ok", "refused", "error"];
-
 function oneOf(value: unknown, values: readonly string[]): boolean {
   return typeof value === "string" && values.includes(value);
 }
@@ -141,7 +140,7 @@ function isSourceFile(value: unknown): value is SourceFile {
   return (
     isObject(value) &&
     typeof value.path === "string" &&
-    oneOf(value.kind, KINDS) &&
+    oneOf(value.kind, SOURCE_KINDS) &&
     optionalString(value.projectId)
   );
 }
@@ -151,14 +150,16 @@ function validPayload(event: string, data: unknown): boolean {
   if (!isObject(data)) return false;
   switch (event) {
     case "progress":
-      return oneOf(data.stage, STAGES) && optionalString(data.tool) && optionalString(data.path);
+      return (
+        oneOf(data.stage, PROGRESS_STAGES) && optionalString(data.tool) && optionalString(data.path)
+      );
     case "delta":
       return typeof data.text === "string";
     case "message":
       return (
         typeof data.text === "string" &&
-        oneOf(data.mode, MODES) &&
-        oneOf(data.validation, VALIDATIONS)
+        oneOf(data.mode, MESSAGE_MODES) &&
+        oneOf(data.validation, MESSAGE_VALIDATIONS)
       );
     case "sources":
       return Array.isArray(data.files) && data.files.every(isSourceFile);
@@ -170,7 +171,7 @@ function validPayload(event: string, data: unknown): boolean {
       return (
         typeof data.turnId === "string" &&
         optionalString(data.conversationId) &&
-        oneOf(data.status, STATUSES)
+        oneOf(data.status, DONE_STATUSES)
       );
     default:
       return false;

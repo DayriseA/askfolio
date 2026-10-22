@@ -12,6 +12,19 @@ export const SSE_EVENT_NAMES = [
   "done",
 ] as const;
 
+// Enumerations of the payloads (docs/03 §8.2); `sse.ts` builds its schemas over them.
+
+/** `progress.stage`. */
+export const PROGRESS_STAGES = ["exploring", "writing", "verifying"] as const;
+/** `message.mode`. */
+export const MESSAGE_MODES = ["streamed", "buffered"] as const;
+/** `message.validation`. */
+export const MESSAGE_VALIDATIONS = ["not_required", "passed", "rewritten", "refused"] as const;
+/** `sources.files[].kind`. */
+export const SOURCE_KINDS = ["profile", "index", "card", "file"] as const;
+/** `done.status`. */
+export const DONE_STATUSES = ["ok", "refused", "error"] as const;
+
 /** First bytes of every stream. */
 export const SSE_OPEN_COMMENT = ": open\n\n";
 /** Written every `SSE_KEEPALIVE_INTERVAL_MS`. */

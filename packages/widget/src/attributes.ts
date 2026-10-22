@@ -44,10 +44,19 @@ export function readServiceUrl(value: string | null): string | null {
 }
 
 /** `scope`: `all` when absent; an invalid value falls back to `all` with a console warning. */
+const warnedScopes = new Set<string>();
+
+/** Warns once per invalid scope value, wherever it comes from (attribute or `open()`). */
+export function warnInvalidScope(value: string, fallback: string): void {
+  if (warnedScopes.has(value)) return;
+  warnedScopes.add(value);
+  console.warn(`${LOG_PREFIX} invalid scope, using ${fallback}`);
+}
+
 export function readScope(value: string | null): Scope {
   if (value === null) return "all";
   if (isScope(value)) return value;
-  console.warn(`${LOG_PREFIX} invalid scope attribute, using "all"`);
+  warnInvalidScope(value, '"all"');
   return "all";
 }
 
@@ -105,8 +114,4 @@ export function readAttributes(element: Element): WidgetAttributes {
 
 export function logError(message: string): void {
   console.error(`${LOG_PREFIX} ${message}`);
-}
-
-export function logWarning(message: string): void {
-  console.warn(`${LOG_PREFIX} ${message}`);
 }
