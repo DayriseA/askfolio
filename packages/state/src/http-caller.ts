@@ -13,7 +13,7 @@ import {
   TransportFailure,
   UDF_FAILED_STATUS,
 } from "./convex-errors.js";
-import { operationOf, type StateCaller } from "./convex-functions.js";
+import { operationOf, type StateCaller, type StateFunctionOperation } from "./convex-functions.js";
 import { errorClassOf } from "./errors.js";
 
 export type HttpCallerOptions = {
@@ -21,6 +21,8 @@ export type HttpCallerOptions = {
   url: string;
   /** Deadline of one call (`ASKFOLIO_STATE_TIMEOUT_MS`). */
   timeoutMs: number;
+  /** Deadlines of the operations that get their own (the replay of degraded mode, docs/05 §8.5). */
+  operationTimeoutsMs?: Partial<Record<StateFunctionOperation, number>>;
   /** The `fetch` to wrap; the global `fetch` when absent. */
   fetch?: typeof globalThis.fetch;
 };
@@ -90,9 +92,13 @@ function boundedFetch(
   };
 }
 
-/** The `StateCaller` over `ConvexHttpClient` at `url`, every call bounded by `timeoutMs`. */
+/**
+ * The `StateCaller` over `ConvexHttpClient` at `url`, every call bounded by `timeoutMs`, or by
+ * its operation's own deadline in `operationTimeoutsMs`.
+ */
 export function createHttpCaller(options: HttpCallerOptions): StateCaller {
-  if (!Number.isInteger(options.timeoutMs) || options.timeoutMs <= 0) {
+  const deadlines = [options.timeoutMs, ...Object.values(options.operationTimeoutsMs ?? {})];
+  if (!deadlines.every((ms) => Number.isInteger(ms) && ms > 0)) {
     throw new RangeError("timeoutMs must be a positive integer");
   }
   const base = () => options.fetch ?? globalThis.fetch;
@@ -108,7 +114,11 @@ export function createHttpCaller(options: HttpCallerOptions): StateCaller {
     const outcome: HttpOutcome = { requested: false, functionFailed: false };
     try {
       const client = new ConvexHttpClient(options.url, {
-        fetch: boundedFetch(base, options.timeoutMs, outcome),
+        fetch: boundedFetch(
+          base,
+          options.operationTimeoutsMs?.[operation as StateFunctionOperation] ?? options.timeoutMs,
+          outcome,
+        ),
         logger: false,
       });
       return kind === "query"

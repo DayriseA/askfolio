@@ -11,11 +11,11 @@
 //   counter cache (never from zero, unless the process never saw Convex), its hourly retention
 //   started; `state_degraded` is logged at `error` with the operation, the reason and the error
 //   class only, never arguments; health reports `state: "degraded"`; the recovery probe starts.
-// - `StoreSwitch.restore`: after a successful `replayDegraded` (recovery.ts), the reference moves
+// - `StoreSwitch.restore`: after the last replay chunk committed (recovery.ts), the reference moves
 //   back to Convex, the memory store's counters and revocations are merged into the cache, the
 //   memory store is dropped (the next switch builds a fresh one), `state_recovered` is logged.
 //
-// The replay gate: while `replayDegraded` is in flight, no call may reach the memory store being
+// The replay gate: while the replay chunks are in flight, no call may reach the memory store being
 // replayed (its writes would be lost when it is dropped). Calls wait for the gate, then run on the
 // store in use once the replay settled. Each side counts the turns admitted on it and not finished
 // yet: recovery waits until the memory side has none, and the reservation passed to admissions
@@ -228,8 +228,11 @@ export class StoreSwitch implements StateStatusProvider {
     };
   }
 
-  /** Back on Convex after a successful replay of `recorded` (recovery.ts). */
-  restore(recorded: ReplayExport, now: number): void {
+  /**
+   * Back on Convex once every chunk of the replay committed; `recorded` is the full export,
+   * `replayedSpendRows` the ledger rows the last probe replayed.
+   */
+  restore(recorded: ReplayExport, now: number, replayedSpendRows: number): void {
     if (this.#memoryStore === null) return;
     this.#cache.merge(recorded, now);
     this.#memoryStore.stopRetention();
@@ -238,7 +241,7 @@ export class StoreSwitch implements StateStatusProvider {
     this.#generation += 1;
     this.#budget.reset();
     this.#logger.info(
-      { event: "state_recovered", replayedSpendRows: recorded.spend.length },
+      { event: "state_recovered", replayedSpendRows },
       "state store reachable again: back on Convex",
     );
     this.#onRecovered();

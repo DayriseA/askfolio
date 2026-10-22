@@ -179,6 +179,43 @@ describe("failures that switch to degraded mode: StateUnavailableError", () => {
     expectNoLeak(error);
   });
 
+  test("an operation with its own deadline gets it; the others keep the call timeout", async () => {
+    const { fetch } = fakeFetch(
+      (request) =>
+        new Promise<Response>((resolve, reject) => {
+          const timer = setTimeout(
+            () => resolve(success({ day: utcDayOf(T0), totalUsd: 0, exhausted: false })),
+            150,
+          );
+          request.signal?.addEventListener("abort", () => {
+            clearTimeout(timer);
+            reject(request.signal?.reason);
+          });
+        }),
+    );
+    const client = new ConvexStateStore({
+      caller: createHttpCaller({
+        url: URL,
+        timeoutMs: 50,
+        operationTimeoutsMs: { replayDegraded: 2000 },
+        fetch,
+      }),
+      secret: new RedactedString(SECRET),
+    });
+    const replayed = await client.replayDegraded({
+      now: T0,
+      spend: [],
+      counters: [],
+      revokedSessions: [],
+    });
+    expect(replayed.totalUsd).toBe(0);
+    const error = await rejection(client.budgetState(utcDayOf(T0)));
+    expect((error as StateUnavailableError).reason).toBe("timeout");
+    expect(() =>
+      createHttpCaller({ url: URL, timeoutMs: 50, operationTimeoutsMs: { replayDegraded: 0 } }),
+    ).toThrow(RangeError);
+  });
+
   test("a body that stalls past the timeout", async () => {
     const { fetch } = fakeFetch((request) => {
       const body = new ReadableStream<Uint8Array>({

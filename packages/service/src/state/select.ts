@@ -1,11 +1,12 @@
 // Store selection at startup (docs/10 §2.7, §7; docs/05 §8): `ASKFOLIO_STATE_URL` set →
-// `ConvexStateStore` over the HTTP caller, every call bounded by `ASKFOLIO_STATE_TIMEOUT_MS` and
+// `ConvexStateStore` over the HTTP caller, every call bounded by `ASKFOLIO_STATE_TIMEOUT_MS` (a
+// replay call of degraded mode by `STATE_REPLAY_TIMEOUT_MS` when longer) and
 // carrying `ASKFOLIO_STATE_SECRET`; empty (development only, refused in production by the
 // configuration) → one `MemoryStateStore` for the whole life of the process, with its hourly
 // retention timer. The memory store of an unconfigured development service is not degraded mode:
 // health reports `state: "ok"`. The configuration already logs the `memory_state_store` startup
 // warning; this module logs which store was chosen, never the URL's secret.
-import type { ServiceConfig, StateStore } from "@askfolio/shared";
+import { type ServiceConfig, STATE_REPLAY_TIMEOUT_MS, type StateStore } from "@askfolio/shared";
 import {
   ConvexStateStore,
   createHttpCaller,
@@ -52,6 +53,10 @@ export function selectStateStore(
   const caller = createCaller({
     url: selection.url,
     timeoutMs: config.stateTimeoutMs,
+    // A replay chunk is thousands of database operations: its own, longer deadline (docs/05 §8.5).
+    operationTimeoutsMs: {
+      replayDegraded: Math.max(config.stateTimeoutMs, STATE_REPLAY_TIMEOUT_MS),
+    },
     ...(deps.fetch === undefined ? {} : { fetch: deps.fetch }),
   });
   const store = new ConvexStateStore({ caller, secret: selection.secret });
