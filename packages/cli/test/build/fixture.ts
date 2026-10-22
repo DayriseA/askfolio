@@ -77,6 +77,33 @@ export class FixtureRepo {
     await this.entry("160000", commit, path);
   }
 
+  /**
+   * Commits `files` (POSIX path → content) as a tree built with `git mktree`, bypassing the
+   * index: git for Windows refuses some names in the index (`x:y.txt`) even with
+   * `core.protectNTFS=false`. Returns the commit hash, also set as `main`.
+   */
+  async commitTree(files: Record<string, string>): Promise<string> {
+    const build = async (entries: [string[], string][]): Promise<string> => {
+      const lines: string[] = [];
+      const dirs = new Map<string, [string[], string][]>();
+      for (const [segments, content] of entries) {
+        const [head, ...rest] = segments;
+        if (head === undefined) continue;
+        if (rest.length === 0) lines.push(`100644 blob ${await this.blob(content)}\t${head}`);
+        else dirs.set(head, [...(dirs.get(head) ?? []), [rest, content]]);
+      }
+      for (const [name, children] of dirs)
+        lines.push(`040000 tree ${await build(children)}\t${name}`);
+      return plumbing(this.path, ["mktree"], Buffer.from(`${lines.join("\n")}\n`));
+    };
+    const tree = await build(
+      Object.entries(files).map(([path, content]) => [path.split("/"), content]),
+    );
+    const commit = await plumbing(this.path, ["commit-tree", tree, "-m", "tree"]);
+    await plumbing(this.path, ["update-ref", "refs/heads/main", commit]);
+    return commit;
+  }
+
   /** Commits the index; returns the commit hash. */
   async commit(message = "fixture"): Promise<string> {
     await plumbing(this.path, ["commit", "-q", "--allow-empty", "-m", message]);

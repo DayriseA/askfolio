@@ -15,12 +15,14 @@ import {
   isGitMetadata,
   isSensitive,
   languageOf,
+  NOTEBOOK_READ_FACTOR,
 } from "../../src/build/filter-rules.js";
 import {
   generatedByContent,
   generatedByName,
   LinguistAttributes,
 } from "../../src/build/generated.js";
+import { isolatedGit } from "../../src/build/isolated-git.js";
 import { rewriteNotebook } from "../../src/build/notebook.js";
 import { detectDependencies, detectLanguages } from "../../src/build/stack.js";
 import { CliError } from "../../src/errors.js";
@@ -50,6 +52,8 @@ describe("name rules", () => {
       "name ",
       "q?",
       "a\uFFFDb",
+      "git~1",
+      "GIT~12",
     ]) {
       expect(invalidSegment(bad), bad).not.toBeNull();
     }
@@ -61,6 +65,9 @@ describe("name rules", () => {
       "a b",
       "é.txt",
       "com10",
+      "git~",
+      "git~1a",
+      "mygit~1",
     ]) {
       expect(invalidSegment(good), good).toBeNull();
     }
@@ -81,6 +88,9 @@ describe("name rules", () => {
       expect(() => archiveSegments(name, "c0ffee"), name).toThrow(CliError);
     }
     expect(archiveSegments("dir/", "c")).toEqual(["dir"]);
+    // A letter and a colon is a legal name (dropped later as invalid-path), not a drive.
+    expect(archiveSegments("x:y.txt", "c")).toEqual(["x:y.txt"]);
+    expect(() => archiveSegments("C:\\x", "c")).toThrow(CliError);
     expect(archiveSegments("a/b.txt", "c")).toEqual(["a", "b.txt"]);
     expect(() => pathUnder("/root/files", [".."])).toThrow(CliError);
   });
@@ -578,10 +588,12 @@ describe("archive streaming", () => {
     for (let i = 0; i < 50; i += 1) await repo.file(`f${i}.txt`, "x".repeat(100_000));
     const commit = await repo.commit();
     const seen: string[] = [];
+    const isolated = await isolatedGit(await tempDir(), await gitOptions(capture().output));
     const error = await extractArchive(
       repo.path,
       commit,
-      await gitOptions(capture().output),
+      isolated.options,
+      isolated.attributesFile,
       async (entry) => {
         seen.push(entry.path);
         if (seen.length === 2) throw new CliError("internal_error", "stop");
@@ -596,10 +608,12 @@ describe("archive streaming", () => {
     const repo = await FixtureRepo.create();
     await repo.file("a.txt", "a\n");
     await repo.commit();
+    const isolated = await isolatedGit(await tempDir(), await gitOptions(capture().output));
     const error = await extractArchive(
       repo.path,
       "e".repeat(40),
-      await gitOptions(capture().output),
+      isolated.options,
+      isolated.attributesFile,
       async () => {},
     ).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(CliError);
@@ -640,6 +654,76 @@ describe("pipeline details", () => {
       { path: "src/con/x.ts", reason: "invalid-path" },
       { path: "trailing./x.ts", reason: "invalid-path" },
     ]);
+  });
+
+  async function runTree(files: Record<string, string>) {
+    const repo = await FixtureRepo.create();
+    const commit = await repo.commitTree(files);
+    const config = configWith(repo.path);
+    const project = config.projects[0];
+    if (project === undefined) throw new Error("no project");
+    return runFilesStage({
+      paths: await filterWorkspace(),
+      config,
+      project,
+      lock: lockFor({ kind: "local", path: repo.path }, commit),
+      git: await gitOptions(capture().output),
+    });
+  }
+
+  test("the NTFS short name of .git is invalid-path", async () => {
+    const result = await runTree({ "git~1/config": "1\n", "GIT~2": "1\n", "ok.ts": "1\n" });
+    expect(result.report.kept).toEqual(["ok.ts"]);
+    expect(result.report.dropped).toEqual([
+      { path: "GIT~2", reason: "invalid-path" },
+      { path: "git~1/config", reason: "invalid-path" },
+    ]);
+  });
+
+  test("a top-level letter-colon name is invalid-path; git for Windows refuses to archive it", async () => {
+    const outcome = await runTree({ "x:y.txt": "1\n", "ok.ts": "1\n" }).catch((e: unknown) => e);
+    if (process.platform === "win32") {
+      // git for Windows reads `x:` as a drive prefix and refuses the tree, whatever
+      // core.protectNTFS says: the project fails closed (exit 4), nothing is kept (S66).
+      expect(outcome).toBeInstanceOf(CliError);
+      expect((outcome as CliError).code).toBe("source_unreachable");
+      expect((outcome as CliError).message).toContain("x:y.txt");
+    } else {
+      const result = outcome as Awaited<ReturnType<typeof runTree>>;
+      expect(result.report.kept).toEqual(["ok.ts"]);
+      expect(result.report.dropped).toEqual([{ path: "x:y.txt", reason: "invalid-path" }]);
+    }
+  });
+
+  test("a notebook above NOTEBOOK_READ_FACTOR times maxFileBytes is too-large, a smaller one is rewritten", async () => {
+    const notebook = (size: number) =>
+      JSON.stringify({
+        cells: [
+          {
+            cell_type: "code",
+            source: [],
+            outputs: [{ text: "o".repeat(size) }],
+            execution_count: 1,
+          },
+        ],
+        metadata: {},
+      });
+    const repo = await FixtureRepo.create();
+    await repo.file("big.ipynb", notebook(1000 * NOTEBOOK_READ_FACTOR + 10));
+    await repo.file("ok.ipynb", notebook(1000 * NOTEBOOK_READ_FACTOR - 200));
+    const commit = await repo.commit();
+    const config = configWith(repo.path, {}, { limits: { maxFileBytes: 1000 } });
+    const project = config.projects[0];
+    if (project === undefined) throw new Error("no project");
+    const result = await runFilesStage({
+      paths: await filterWorkspace(),
+      config,
+      project,
+      lock: lockFor({ kind: "local", path: repo.path }, commit),
+      git: await gitOptions(capture().output),
+    });
+    expect(result.report.kept).toEqual(["ok.ipynb"]);
+    expect(result.report.dropped).toEqual([{ path: "big.ipynb", reason: "too-large" }]);
   });
 
   test("an LFS pointer with a binary extension is lfs-pointer; a small binary is binary-extension", async () => {

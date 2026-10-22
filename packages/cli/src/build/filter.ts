@@ -46,7 +46,7 @@ import {
   type TextAnalysis,
   utf16Bom,
 } from "./encoding.js";
-import { fetchProject } from "./fetch.js";
+import { cachePath, fetchProject } from "./fetch.js";
 import { computeFilesKey } from "./files-key.js";
 import {
   CONTROL_SNIFF_BYTES,
@@ -65,8 +65,10 @@ import {
   isSensitive,
   LFS_POINTER_MAX_BYTES,
   LFS_POINTER_PREFIX,
+  NOTEBOOK_READ_FACTOR,
 } from "./filter-rules.js";
 import { generatedByContent, generatedByName, LinguistAttributes } from "./generated.js";
+import { checkCleanCache, isolatedGit, prepareCleanCache } from "./isolated-git.js";
 import { rewriteNotebook } from "./notebook.js";
 import { detectDependencies, detectLanguages, type SourceText, type Stack } from "./stack.js";
 
@@ -249,14 +251,21 @@ export async function runFilesStage(input: FilesStageInput): Promise<FilesStageR
   const filesDir = join(workProject, "files");
   await realDirectory(filesDir);
 
+  // Content is read from the bare cache under a configuration the CLI controls: no filter driver
+  // of the owner ever runs (isolated-git.ts). Only the fetch uses the owner's configuration.
+  const isolated = await isolatedGit(paths.cacheDir, git);
+  const cache = cachePath(paths, id);
+  await prepareCleanCache(cache, isolated);
   const fetched = await fetchProject({ paths, id, lock }, git);
-  const tree = await listTree(fetched.repository, commit, git);
+  await checkCleanCache(fetched.repository, isolated);
+  const reader = isolated.options;
+  const tree = await listTree(fetched.repository, commit, reader);
   const gitlinks = new Set<string>();
   const attributeFiles = new Map<string, string>();
   for (const [path, entry] of tree) {
     if (entry.type === "commit") gitlinks.add(path);
     else if (entry.type === "blob" && nameOf(path) === ".gitattributes") {
-      attributeFiles.set(path, await readBlob(fetched.repository, entry.oid, git));
+      attributeFiles.set(path, await readBlob(fetched.repository, entry.oid, reader));
     }
   }
   const attributes = new LinguistAttributes(attributeFiles);
@@ -303,21 +312,27 @@ export async function runFilesStage(input: FilesStageInput): Promise<FilesStageR
     return "write";
   };
 
-  await extractArchive(fetched.repository, commit, git, async (entry) => {
-    const decision = pathStages(entry);
-    if (decision === null) return;
-    if (decision === "write") {
-      await writeEntry(filesDir, entry.segments, entry.content);
-      written.push({ path: entry.path, segments: entry.segments });
-      return;
-    }
-    if (decision === "submodule") {
-      const warning = `submodule ${entry.path} skipped; declare it as its own project`;
-      warnings.push(warning);
-      output.warn(warning);
-    }
-    drop(entry.path, decision);
-  });
+  await extractArchive(
+    fetched.repository,
+    commit,
+    reader,
+    isolated.attributesFile,
+    async (entry) => {
+      const decision = pathStages(entry);
+      if (decision === null) return;
+      if (decision === "write") {
+        await writeEntry(filesDir, entry.segments, entry.content);
+        written.push({ path: entry.path, segments: entry.segments });
+        return;
+      }
+      if (decision === "submodule") {
+        const warning = `submodule ${entry.path} skipped; declare it as its own project`;
+        warnings.push(warning);
+        output.warn(warning);
+      }
+      drop(entry.path, decision);
+    },
+  );
 
   const absolute = (file: Written) => pathUnder(filesDir, file.segments);
 
@@ -434,10 +449,15 @@ async function contentStages(
   if (utf16 === null && isBinaryContent(head)) return "binary-content";
   // 11: encoding and line endings.
   const notebook = isNotebook(name);
-  const decoded = await analyzeFile(path, utf16 ?? "utf-8", notebook ? null : limits.maxFileBytes);
+  // A notebook is collected up to NOTEBOOK_READ_FACTOR times maxFileBytes (its rewrite usually
+  // shrinks it); beyond that it is too large (S66).
+  const cap = notebook ? limits.maxFileBytes * NOTEBOOK_READ_FACTOR : limits.maxFileBytes;
+  const decoded = await analyzeFile(path, utf16 ?? "utf-8", cap);
   if (decoded === null) return "encoding";
   // 12: minified and generated; a notebook's content is judged rewritten (stage 14, S66).
   if (generatedByName(file.path, attributes)) return "generated";
+  // A notebook beyond the read cap cannot be rewritten, hence not judged: too large (S66).
+  if (notebook && decoded.text === null) return "too-large";
   let text: TextAnalysis = decoded;
   let rewritten: string | null = null;
   if (notebook) {

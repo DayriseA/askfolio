@@ -41,6 +41,8 @@ export type FilterReason = (typeof FILTER_REASONS)[number];
 const WINDOWS_FORBIDDEN = /[<>:"|?*]/;
 /** Device names Windows reserves, with or without an extension. */
 const WINDOWS_RESERVED = /^(?:con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³])(?:\.|$)/i;
+/** `git~1`: the NTFS short name that can alias `.git` (as git's own `.git` check). */
+const NTFS_GIT_SHORT_NAME = /^git~[0-9]+$/i;
 const CONTROL = /\p{Cc}/u;
 
 /**
@@ -53,6 +55,7 @@ export function invalidSegment(segment: string): string | null {
   if (segment.includes("\\")) return "backslash";
   if (WINDOWS_FORBIDDEN.test(segment)) return "character not allowed on Windows";
   if (WINDOWS_RESERVED.test(segment)) return "name reserved on Windows";
+  if (NTFS_GIT_SHORT_NAME.test(segment)) return "NTFS short name of .git";
   if (segment.endsWith(".") || segment.endsWith(" ")) return "trailing dot or space";
   return null;
 }
@@ -316,6 +319,9 @@ export const DATA_DUMP_EXTENSIONS: ReadonlySet<string> = new Set([
 export const DATA_DUMP_MAX_BYTES = 65_536;
 
 // Stage 14: notebooks.
+
+/** A notebook is read up to this many times `maxFileBytes`; a larger one is `too-large` (S66). */
+export const NOTEBOOK_READ_FACTOR = 8;
 
 export function isNotebook(name: string): boolean {
   return extensionOf(name) === "ipynb";

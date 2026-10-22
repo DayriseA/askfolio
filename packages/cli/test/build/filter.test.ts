@@ -1,13 +1,14 @@
 // The files stage (docs/04 §4, task 08 acceptance criteria 1-7, 9 and 10) over fixture
 // repositories built by the tests: one example of every stage's target, then focused fixtures.
-import { readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
+import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
 import { sha256File, treeHashOf, walk } from "@askfolio/shared/node";
 import { describe, expect, test } from "vitest";
 import { type FilesStageResult, filterCountLines, runFilesStage } from "../../src/build/filter.js";
 import { FILTER_REASONS } from "../../src/build/filter-rules.js";
 import { CLI_EXIT_CODES, CliError } from "../../src/errors.js";
-import { fileUrl } from "../helpers.js";
+import { fileUrl, git, tempDir, testEnv } from "../helpers.js";
 import {
   capture,
   configWith,
@@ -262,7 +263,7 @@ describe("golden fixture (criterion 1)", () => {
     const remote = await runGolden("remote");
     expect(remote.result.report.kept).toEqual(local.result.report.kept);
     expect(remote.result.filesHash).toBe(local.result.filesHash);
-    expect((await readdir(remote.paths.cacheDir)).sort()).toEqual(["demo.git"]);
+    expect((await readdir(remote.paths.cacheDir)).sort()).toEqual([".isolated", "demo.git"]);
   });
 });
 
@@ -554,4 +555,64 @@ describe("fetch errors", () => {
     expect(error.code).toBe("source_unreachable");
     expect(error.exitCode).toBe(4);
   });
+});
+
+describe("owner filter drivers never run (review finding 1)", () => {
+  /** A repository whose `.gitattributes` names two smudge drivers: one configured in the
+   * repository's own `.git/config`, one in the global configuration of the outer environment. */
+  async function driverRepo() {
+    const repo = await FixtureRepo.create();
+    await repo.file(".gitattributes", "*.secret filter=crypt\n*.glob filter=glob\n");
+    await repo.file("a.secret", "RAW secret\n");
+    await repo.file("b.glob", "RAW glob\n");
+    const commit = await repo.commit();
+    await git(repo.path, "config", "filter.crypt.smudge", "sed s/RAW/SMUDGED/");
+    await git(repo.path, "config", "filter.crypt.required", "true");
+    const global = join(await tempDir("askfolio-global-"), "gitconfig");
+    await writeFile(global, '[filter "glob"]\n\tsmudge = sed s/RAW/SMUDGED/\n\trequired = true\n');
+    const env = await testEnv({ GIT_CONFIG_GLOBAL: global });
+    // The drivers are live in the owner's configuration: a plain `git archive` applies both.
+    const plain = execFileSync("git", ["-C", repo.path, "archive", "--format=tar", "HEAD"], {
+      env,
+    });
+    expect(plain.includes("SMUDGED secret")).toBe(true);
+    expect(plain.includes("SMUDGED glob")).toBe(true);
+    return { repo, commit, env };
+  }
+
+  for (const kind of ["local", "remote"] as const) {
+    test(`a ${kind} source is archived as the raw blobs`, async () => {
+      const { repo, commit, env } = await driverRepo();
+      const paths = await filterWorkspace();
+      // A cache left with a driver and an attributes file is rebuilt before use.
+      const cache = join(paths.cacheDir, "demo.git");
+      await git(paths.root, "init", "-q", "--bare", cache);
+      await git(cache, "config", "filter.crypt.smudge", "sed s/RAW/CACHED/");
+      await mkdir(join(cache, "info"), { recursive: true });
+      await writeFile(
+        join(cache, "info", "attributes"),
+        "*.secret filter=crypt\nb.glob export-ignore\n",
+      );
+      const config = configWith(repo.path);
+      const project = config.projects[0];
+      if (project === undefined) throw new Error("no project");
+      const lock =
+        kind === "local"
+          ? lockFor({ kind: "local", path: repo.path }, commit)
+          : lockFor({ kind: "git", url: fileUrl(repo.path) }, commit);
+      const result = await runFilesStage({
+        paths,
+        config,
+        project,
+        lock,
+        git: { env, output: capture().output },
+      });
+      expect(result.report.kept).toEqual([".gitattributes", "a.secret", "b.glob"]);
+      expect(await readFile(join(result.filesDir, "a.secret"), "utf8")).toBe("RAW secret\n");
+      expect(await readFile(join(result.filesDir, "b.glob"), "utf8")).toBe("RAW glob\n");
+      const cacheConfig = await readFile(join(cache, "config"), "utf8");
+      expect(cacheConfig).not.toContain("smudge");
+      expect(cacheConfig).not.toContain("[filter");
+    });
+  }
 });

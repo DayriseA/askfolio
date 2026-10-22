@@ -3,11 +3,13 @@
 // never buffered. `git archive` reads attributes from the archived tree, so a committed
 // `export-ignore` excludes paths and uncommitted `.gitattributes` changes have no effect.
 //
-// The archive runs with `core.autocrlf=false`, `core.eol=lf` and `GIT_LFS_SKIP_SMUDGE=1`: the
-// content is the committed bytes (stage 11 normalises line endings), and Git LFS files stay
-// pointers (stage 8 drops them) instead of being downloaded. `core.protectNTFS=false` lets git
-// for Windows read a tree holding names NTFS refuses (`aux.c`, `a:b`), as git on Linux does:
-// nothing is checked out by git, and stage 1 drops those names on every platform (S66).
+// The archive is read from the bare cache under the controlled configuration of
+// `isolated-git.ts`: no filter driver of the owner runs. It also runs with `core.autocrlf=false`,
+// `core.eol=lf` and an empty `core.attributesFile`, so the content is the committed bytes (stage
+// 11 normalises line endings) and Git LFS files stay pointers (stage 8 drops them).
+// `core.protectNTFS=false` lets git for Windows read a tree holding names NTFS refuses (`aux.c`,
+// `a:b`), as git on Linux does: git checks nothing out, and stage 1 drops those names on every
+// platform (S66).
 //
 // Every entry path is checked before the caller sees it: an absolute path, or a `.`, `..` or empty
 // segment (with `/` or `\` as separator) would escape or alias the target directory, and fails the
@@ -41,7 +43,7 @@ export function archiveSegments(name: string, commit: string): string[] {
   const unsafe =
     trimmed === "" ||
     trimmed.startsWith("/") ||
-    /^[A-Za-z]:/.test(trimmed) ||
+    /^[A-Za-z]:[\\/]/.test(trimmed) ||
     trimmed.split(/[\\/]/).some((segment) => ESCAPING_SEGMENT.has(segment));
   if (unsafe) {
     throw new CliError(
@@ -66,17 +68,22 @@ async function drain(stream: AsyncIterable<Uint8Array>): Promise<void> {
 }
 
 /**
- * Streams `git archive --format=tar <commit>` of `repository` and calls `onEntry` for each entry,
- * in archive order. Fails with `source_unreachable` when git fails.
+ * Streams `git archive --format=tar <commit>` of `repository` (the bare cache) and calls
+ * `onEntry` for each entry, in archive order. `git` must be the controlled options of
+ * `isolatedGit`, whose empty attributes file is `attributesFile`. Fails with
+ * `source_unreachable` when git fails.
  */
 export async function extractArchive(
   repository: string,
   commit: string,
   git: GitOptions,
+  attributesFile: string,
   onEntry: (entry: ArchiveEntry) => Promise<void>,
 ): Promise<void> {
   const child = spawnGit(
     [
+      "-c",
+      `core.attributesFile=${attributesFile}`,
       "-c",
       "core.autocrlf=false",
       "-c",
@@ -98,11 +105,17 @@ export async function extractArchive(
     child.on("error", (error: NodeJS.ErrnoException) => rejectExit(spawnError(error)));
     child.on("close", (code) => resolveExit(code ?? 1));
   });
-  const failure = (code: number) =>
-    new CliError(
-      "source_unreachable",
-      `git archive of ${commit} failed: ${gitReason({ code, stdout: "", stderr: Buffer.concat(stderr).toString("utf8") })}`,
-    );
+  // Every line git printed: the cause (`error: invalid path …`) precedes the final `fatal:`.
+  const failure = (code: number) => {
+    const lines = Buffer.concat(stderr)
+      .toString("utf8")
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter((line) => line !== "");
+    const reason =
+      lines.length > 0 ? lines.join("; ") : gitReason({ code, stdout: "", stderr: "" });
+    return new CliError("source_unreachable", `git archive of ${commit} failed: ${reason}`);
+  };
 
   const extractor = extract();
   child.stdout.pipe(extractor);
