@@ -4,7 +4,7 @@ import { constants } from "node:fs";
 import * as fsPromises from "node:fs/promises";
 import { join } from "node:path";
 import { HealthResponseSchema } from "@askfolio/shared";
-import { fixtureProjects, writeFixtureSnapshot } from "@askfolio/shared/node";
+import { fixtureProjects, READ_FLAGS, writeFixtureSnapshot } from "@askfolio/shared/node";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { loadSnapshot } from "../src/snapshot/load.js";
 import {
@@ -154,9 +154,17 @@ describe("loadSnapshot", () => {
     if (result.status === "invalid") {
       expect(result.violations.some((violation) => violation.rule === 8)).toBe(true);
     }
-    for (const [path] of vi.mocked(fsPromises.open).mock.calls) {
-      expect(String(path)).not.toContain("outside.txt");
+    // Every file is opened with O_NOFOLLOW (Linux defines it), so a link is never followed:
+    // opening the link with the loader's flags fails with ELOOP.
+    expect(constants.O_NOFOLLOW).toBeGreaterThan(0);
+    const opens = vi.mocked(fsPromises.open).mock.calls;
+    expect(opens.length).toBeGreaterThan(0);
+    for (const [, flags] of opens) {
+      expect(typeof flags).toBe("number");
+      expect((flags as number) & constants.O_NOFOLLOW).toBe(constants.O_NOFOLLOW);
     }
+    const link = join(dir, "projects", "demo-public", "files", "link.ts");
+    await expect(fsPromises.open(link, READ_FLAGS)).rejects.toMatchObject({ code: "ELOOP" });
   });
 
   it("refuses an unsupported formatVersion and invalid content", async () => {

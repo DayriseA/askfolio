@@ -80,7 +80,7 @@ pnpm lint && pnpm typecheck && pnpm test
 
 ### Decisions and feedback items
 - S09 answer applied (Hono on `@hono/node-server`, pino with `redact`), except Hono's `cors` middleware (see Deviations). S10 answer applied (docs/03 §4.3 fixed). S44 and S45 defaults applied. S27 default applied to the new named constants. S56 default relied on (strict request schemas of `@askfolio/shared`), S57 default (an empty `ASKFOLIO_CLIENT_IP_HEADER` selects the socket; warning codes), S58 and S59 defaults through the shared validator.
-- Added S75 (`Allow` values and `HEAD` on health, JSON charset and multipart per route, `413` closing the connection, unreadable body, place and CORS headers of the shutdown refusal, CORS headers on error responses, client-IP header fallback, request log fields and levels, unreadable snapshot directory, `index.md` check, server-wide `requestTimeout`, why Hono's `cors` is not used), default applied.
+- Added S75, twelve lettered sub-questions (a) to (l) (`Allow` values and `HEAD` on health, JSON charset and multipart per route, `413` closing the connection, unreadable body, place and CORS headers of the shutdown refusal, CORS headers on error responses, client-IP header fallback, request log fields and levels, unreadable snapshot directory, `index.md` check, server-wide `requestTimeout`, why Hono's `cors` is not used), default applied.
 
 ### Deviations
 - Hono's `cors` middleware is not used, neither configured nor wrapped: it joins lists without a space (`POST,OPTIONS`), adds `Vary: Access-Control-Request-Headers` and `Access-Control-Expose-Headers` to preflights and never refuses an origin, so its output cannot be the exact §3 table. `src/cors.ts` writes the headers (S75).
@@ -96,3 +96,6 @@ pnpm lint && pnpm typecheck && pnpm test
 ### Follow-ups
 - Task 25: the generic image's `CMD` still names `dist/index.js`; task 25 already plans `node packages/service/dist/main.js`.
 - Task 15: fill `ipHash` in the request log from the per-IP key, supply the budget provider, and add the bearer-token and concurrency checks to the routes. Task 20: a streaming route must move `RequestState.releases` to the end of its stream.
+
+### Review
+The independent review approved with fixes and found no correctness bug. Four findings, all accepted and fixed. (1) Minor: the symbolic-link test now asserts that every recorded `open` call carries `O_NOFOLLOW` and that opening the link with the loader's flags fails with `ELOOP`; the previous path assertion could not fail. (2) Minor: S75 lists its twelve sub-questions as (a) to (l), each with its own default. (3) Nit: `docs/05` §10 lists `index` among the `SnapshotVersion` fields. (4) Nit: the `listen_failed` log line keeps the error code and no longer carries the port value. After the fixes, the container baseline passes again.

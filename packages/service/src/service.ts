@@ -118,7 +118,6 @@ export async function startService(
     logger.fatal(
       {
         event: "listen_failed",
-        port: deps.port ?? config.port,
         errorCode: (error as NodeJS.ErrnoException).code,
       },
       "cannot listen on ASKFOLIO_PORT",
