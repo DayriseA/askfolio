@@ -4,10 +4,13 @@ import { describe, expect, it } from "vitest";
 import { createLogger, REDACT_PATHS, REDACTED } from "../src/logger.js";
 import {
   ALLOWED_ORIGIN,
+  devConfig,
   devEnv,
   fixtureSnapshot,
   LogCapture,
   send,
+  siteverifyStub,
+  siteverifySuccess,
   startedService,
   testApp,
 } from "./helpers.js";
@@ -30,6 +33,15 @@ describe("request logs", () => {
         ASKFOLIO_STATE_URL: "https://example-123.convex.cloud",
         ASKFOLIO_LOG_LEVEL: "debug",
       }),
+      {
+        // Convex out of reach (no network in tests), Siteverify stubbed.
+        stateDeps: {
+          fetch: async () => {
+            throw new TypeError("fetch failed");
+          },
+          turnstileFetch: siteverifyStub(siteverifySuccess()).fetch,
+        },
+      },
     );
     const token = "af1.eyJ2IjoxLCJzaWQiOiJzZWNyZXQifQ.token-mac-secret";
     const turnstileToken = "0.turnstile-token-secret-value";
@@ -122,6 +134,28 @@ describe("request logs", () => {
     const warnings = log.events("config_warning");
     expect(warnings.length).toBeGreaterThan(0);
     for (const record of warnings) expect(String(record.time)).toMatch(/Z$/);
+  });
+
+  it("warns once, naming the header only, when a POST lacks the configured client IP header", async () => {
+    const { app, log } = testApp();
+    const post = (headers: Record<string, string>) =>
+      app.request("/v1/sessions", {
+        method: "POST",
+        headers: { Origin: ALLOWED_ORIGIN, "Content-Type": "application/json", ...headers },
+        body: "{}",
+      });
+    await app.request("/v1/health");
+    await post({ "Fly-Client-IP": "203.0.113.5" });
+    expect(log.events("client_ip_header_missing")).toEqual([]);
+    await post({});
+    await post({});
+    const warnings = log.events("client_ip_header_missing");
+    expect(warnings).toMatchObject([{ level: "warn", header: "fly-client-ip" }]);
+    expect(log.text()).not.toContain("203.0.113.5");
+
+    const socketOnly = testApp({ config: devConfig({ ASKFOLIO_CLIENT_IP_HEADER: "" }) });
+    await socketOnly.app.request("/v1/sessions", { method: "POST", body: "{}" });
+    expect(socketOnly.log.events("client_ip_header_missing")).toEqual([]);
   });
 
   it("log health at debug and other requests at info", async () => {

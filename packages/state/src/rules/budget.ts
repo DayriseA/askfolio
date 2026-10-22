@@ -8,16 +8,25 @@ export function budgetStateOf(day: string, row: DailySpendDoc | null): BudgetSta
 }
 
 /**
- * Whether the daily budget refuses new work: the kill switch already tripped that day (it stays
- * tripped until 00:00 UTC, docs/05 §9.3), or `total_usd + reservedUsd >= budgetUsd`.
+ * Whether a day's budget state refuses new work: the kill switch already tripped that day (it
+ * stays tripped until 00:00 UTC, docs/05 §9.3), or `totalUsd + reservedUsd >= budgetUsd`. The
+ * service's health mirror applies the same rule to the last `BudgetState` it saw.
  */
+export function budgetStateRefuses(
+  state: BudgetState,
+  budgetUsd: number,
+  reservedUsd: number,
+): boolean {
+  return state.exhausted || state.totalUsd + reservedUsd >= budgetUsd;
+}
+
+/** `budgetStateRefuses` on the `daily_spend` row of a day (none yet: nothing spent). */
 export function budgetRefuses(
   row: DailySpendDoc | null,
   budgetUsd: number,
   reservedUsd: number,
 ): boolean {
-  if ((row?.exhausted_at ?? null) !== null) return true;
-  return (row?.total_usd ?? 0) + reservedUsd >= budgetUsd;
+  return budgetStateRefuses(budgetStateOf(row?.day ?? "", row), budgetUsd, reservedUsd);
 }
 
 /** `daily_spend` of `day` after adding `costUsd` (a row is created on the first spend). */

@@ -2,7 +2,14 @@
 // finish, the server closes.
 import { connect, type Socket } from "node:net";
 import { describe, expect, it } from "vitest";
-import { ALLOWED_ORIGIN, devEnv, send, startedService } from "./helpers.js";
+import {
+  ALLOWED_ORIGIN,
+  bearer,
+  devEnv,
+  send,
+  startedService,
+  TEST_SESSION_SECRET,
+} from "./helpers.js";
 
 function open(port: number): Promise<Socket> {
   return new Promise((resolve, reject) => {
@@ -13,7 +20,10 @@ function open(port: number): Promise<Socket> {
 
 describe("shutdown", () => {
   it("lets an open request finish, refuses new connections and then closes", async () => {
-    const { service, log } = await startedService(devEnv());
+    const { service, log } = await startedService(
+      devEnv({ ASKFOLIO_SESSION_SECRET: TEST_SESSION_SECRET }),
+    );
+    const { Authorization } = bearer(TEST_SESSION_SECRET, Date.now());
     const socket = await open(service.port);
     let response = "";
     const ended = new Promise<void>((resolve) => socket.on("close", () => resolve()));
@@ -23,6 +33,7 @@ describe("shutdown", () => {
     socket.write(
       "POST /v1/chat HTTP/1.1\r\nHost: localhost\r\n" +
         `Origin: ${ALLOWED_ORIGIN}\r\nContent-Type: application/json\r\n` +
+        `Authorization: ${Authorization}\r\n` +
         "Content-Length: 10\r\n\r\n" +
         '{"a":',
     );

@@ -19,16 +19,19 @@ import {
 import { loadSnapshot } from "../src/snapshot/load.js";
 import {
   ALLOWED_ORIGIN,
+  bearer,
   devConfig,
   devEnv,
   fixtureSnapshot,
   startedService,
+  TEST_SESSION_SECRET,
   testApp,
 } from "./helpers.js";
 
+/** A POST from the allowed origin, with a valid session token for the chat and job-offer stubs. */
 const json = (body: string, headers: Record<string, string> = {}): RequestInit => ({
   method: "POST",
-  headers: { Origin: ALLOWED_ORIGIN, "Content-Type": "application/json", ...headers },
+  headers: { Origin: ALLOWED_ORIGIN, "Content-Type": "application/json", ...bearer(), ...headers },
   body,
 });
 
@@ -165,11 +168,15 @@ describe("order of checks", () => {
 
   it("keeps the generic checks on the stubs, then answers 503 service_unavailable", async () => {
     const { app } = testApp();
-    for (const path of ["/v1/sessions", "/v1/chat", "/v1/job-offer"]) {
+    for (const path of ["/v1/chat", "/v1/job-offer"]) {
       const response = await app.request(path, json('{"x":1}'));
       expect(response.status).toBe(503);
       expect(await errorCode(response)).toBe("service_unavailable");
     }
+    // The sessions route is complete: an unknown field fails its body schema (S56).
+    const sessions = await app.request("/v1/sessions", json('{"x":1}'));
+    expect(sessions.status).toBe(400);
+    expect(await errorCode(sessions)).toBe("invalid_request");
   });
 
   it("refuses new POSTs while draining, after the origin check", async () => {
@@ -259,7 +266,7 @@ describe("body size", () => {
   });
 
   it("applies the job-offer limits per media type", async () => {
-    const config = devConfig();
+    const config = devConfig({ ASKFOLIO_SESSION_SECRET: TEST_SESSION_SECRET });
     const { app } = testApp({ config });
     const text = "x".repeat(config.maxJsonBodyBytes + 10);
     // Above the chat limit, below the pasted job-offer limit.

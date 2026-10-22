@@ -5,13 +5,22 @@
 // nothing: quotas and budget are only touched by `admission`, one state store mutation.
 //
 //   origin → accepting (shutdown gate, §11) → content type → body size (while reading, before
-//   parsing) → bearer token (15) → body schema → scope (against the loaded snapshot) →
-//   concurrency (15) → admission (15, 20) → PDF extraction (21) → the stream opens.
-import { type ParsedScope, parseScope } from "@askfolio/shared";
+//   parsing) → bearer token → body schema → scope (against the loaded snapshot) →
+//   concurrency (in process) → admission (one state store mutation, 20) → PDF extraction (21) →
+//   the stream opens.
+import {
+  type ParsedScope,
+  parseScope,
+  type RedactedString,
+  type TokenSession,
+} from "@askfolio/shared";
 import type { z } from "zod";
 import { allowedOrigin, ORIGIN_NOT_ALLOWED } from "./cors.js";
 import type { Rejection } from "./http-errors.js";
 import type { SnapshotVersion } from "./snapshot/version.js";
+import type { Clock } from "./state/clock.js";
+import type { ConcurrencySlots } from "./state/slots.js";
+import { bearerTokenOf, verifySessionToken } from "./state/token.js";
 
 export const CHECK_ORDER = [
   "origin",
@@ -42,14 +51,14 @@ export type RequestState = {
   bodyLimit?: number;
   /** The raw body, at most `bodyLimit` bytes (set by `bodySize`). */
   body?: Uint8Array;
-  /** The verified session token (set by `bearerToken`, task 15). */
-  session?: unknown;
+  /** The session of the verified token (set by `bearerToken`). */
+  session?: TokenSession;
   /** The body after schema validation (set by `schema`). */
   payload?: unknown;
   /** The requested scope (set by `scope`). */
   scope?: ParsedScope;
   /**
-   * Releases registered by checks that hold a resource (concurrency slots, task 15). The route
+   * Releases registered by checks that hold a resource (concurrency slots). The route
    * runs them in a `finally` block, on success, error and abort alike.
    */
   readonly releases: Array<() => void>;
@@ -271,6 +280,46 @@ export function scopeCheck(
       return { code: "invalid_scope" };
     }
     state.scope = scope;
+    return null;
+  };
+}
+
+// bearer token
+
+/** Every token failure gives this one answer, so failures are indistinguishable (docs/03 §4.2). */
+export const UNAUTHORIZED: Rejection = Object.freeze({ code: "unauthorized" });
+
+/**
+ * `Authorization: Bearer <token>` must hold a session token signed with
+ * `ASKFOLIO_SESSION_SECRET` and not expired; anything else is `401 unauthorized`. Whether the
+ * session record is revoked is checked by admission (task 20).
+ */
+export function bearerTokenCheck(secret: RedactedString, clock: Clock): Check {
+  return (state) => {
+    const token = bearerTokenOf(state.request.headers.get("authorization"));
+    const session = token === null ? null : verifySessionToken(token, secret, clock());
+    if (session === null) return UNAUTHORIZED;
+    state.session = session;
+    return null;
+  };
+}
+
+// concurrency
+
+/**
+ * A slot of the process and of the session (`ASKFOLIO_MAX_CONCURRENT_STREAMS`,
+ * `ASKFOLIO_MAX_STREAMS_PER_SESSION`), released by the route's `finally` block; none free is
+ * `429 rate_limited` with `Retry-After: 5`, before admission, so it consumes no quota.
+ */
+export function concurrencyCheck(slots: ConcurrencySlots): Check {
+  return (state) => {
+    const session = state.session;
+    if (session === undefined) throw new Error("pipeline: concurrency runs after bearerToken");
+    const grant = slots.acquire(session.sessionId);
+    if (!grant.ok) {
+      return { code: "rate_limited", headers: { "Retry-After": String(grant.retryAfterSeconds) } };
+    }
+    state.releases.push(grant.release);
     return null;
   };
 }

@@ -1,22 +1,34 @@
 // Test helpers: configuration, log capture, fixture snapshots under os.tmpdir() (POSIX file
-// semantics), a started service on a free port, and raw HTTP clients over `node:http`/`node:net`.
+// semantics), a started service on a free port, raw HTTP clients over `node:http`/`node:net`, and
+// the state wiring of tests: a fake UTC clock, a `MemoryStateStore` and a stubbed Siteverify.
 
 import { chmod, mkdtemp, readdir, rm } from "node:fs/promises";
 import { request as httpRequest } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type EnvInput, parseServiceConfig, type ServiceConfig } from "@askfolio/shared";
+import {
+  type EnvInput,
+  parseServiceConfig,
+  RedactedString,
+  type ServiceConfig,
+  type StateStore,
+} from "@askfolio/shared";
 import {
   type FixtureSnapshotOptions,
   fixtureProjects,
   writeFixtureSnapshot,
 } from "@askfolio/shared/node";
+import { MemoryStateStore } from "@askfolio/state";
 import { afterEach } from "vitest";
 import { createApp } from "../src/app.js";
 import type { BudgetStateProvider, StateStatusProvider } from "../src/health.js";
 import { createLogger } from "../src/logger.js";
 import { type RunningService, startService } from "../src/service.js";
 import type { SnapshotVersion } from "../src/snapshot/version.js";
+import type { SelectedStore } from "../src/state/select.js";
+import { issueSessionToken, newSessionId } from "../src/state/token.js";
+import type { TurnstileVerifier } from "../src/state/turnstile.js";
+import { createServiceState, type ServiceState } from "../src/state/wiring.js";
 
 export const ALLOWED_ORIGIN = "http://localhost:5173";
 
@@ -60,6 +72,96 @@ export class TextCapture {
   }
 }
 
+// State wiring of tests.
+
+/** 2026-10-22T10:15:30Z: 2670 seconds before the end of its UTC hour. */
+export const T0 = Date.UTC(2026, 9, 22, 10, 15, 30);
+
+/** A client address of the documentation range, sent in `Fly-Client-IP`. */
+export const TEST_IP = "203.0.113.7";
+
+/** `ASKFOLIO_SESSION_SECRET` of `testApp`'s default configuration. */
+export const TEST_SESSION_SECRET = "test-session-secret-0123456789-abcdefgh";
+
+/** An `Authorization` header with a valid token of a new session, issued at `now`. */
+export function bearer(
+  secret: string = TEST_SESSION_SECRET,
+  now: number = T0,
+): Record<string, string> {
+  const { token } = issueSessionToken(new RedactedString(secret), newSessionId(), now, 7200);
+  return { Authorization: `Bearer ${token}` };
+}
+
+/** A clock the test moves by hand. */
+export type FakeClock = (() => number) & { set(at: number): void; advance(ms: number): void };
+
+export function fakeClock(start: number = T0): FakeClock {
+  let now = start;
+  const clock = (() => now) as FakeClock;
+  clock.set = (at) => {
+    now = at;
+  };
+  clock.advance = (ms) => {
+    now += ms;
+  };
+  return clock;
+}
+
+/** `store` as the selected store of a test, without a retention timer. */
+export function selectedStore(
+  store: StateStore,
+  kind: "memory" | "convex" = "memory",
+): SelectedStore {
+  return { store, kind, stop: () => undefined };
+}
+
+export type SiteverifyAnswer = { status?: number; body: unknown } | "network-error" | "hang";
+
+/** A stubbed Siteverify: answers in order (the last one repeats); records every request body. */
+export function siteverifyStub(...answers: SiteverifyAnswer[]) {
+  const calls: URLSearchParams[] = [];
+  const fetch = (async (_input: unknown, init?: RequestInit) => {
+    calls.push(new URLSearchParams(String(init?.body ?? "")));
+    const answer = answers[Math.min(calls.length - 1, answers.length - 1)] ?? "network-error";
+    if (answer === "network-error") throw new TypeError("fetch failed");
+    if (answer === "hang") {
+      return new Promise<Response>((_, reject) => {
+        const signal = init?.signal;
+        signal?.addEventListener("abort", () => reject(signal.reason), { once: true });
+      });
+    }
+    return new Response(JSON.stringify(answer.body), {
+      status: answer.status ?? 200,
+      headers: { "Content-Type": "application/json" },
+    });
+  }) as typeof globalThis.fetch;
+  return { fetch, calls };
+}
+
+/** Siteverify's answer for a valid token from `hostname`. */
+export function siteverifySuccess(hostname = "localhost", action = "askfolio_session") {
+  return { body: { success: true, hostname, action, challenge_ts: "2026-10-22T10:15:00Z" } };
+}
+
+export function testServiceState(
+  config: ServiceConfig,
+  options: {
+    clock?: () => number;
+    store?: StateStore;
+    turnstileFetch?: typeof globalThis.fetch;
+    turnstile?: TurnstileVerifier;
+    log?: LogCapture;
+  } = {},
+): ServiceState {
+  const clock = options.clock ?? fakeClock();
+  return createServiceState(config, createLogger("debug", options.log ?? new LogCapture()), {
+    clock,
+    store: selectedStore(options.store ?? new MemoryStateStore({ clock })),
+    ...(options.turnstileFetch === undefined ? {} : { turnstileFetch: options.turnstileFetch }),
+    ...(options.turnstile === undefined ? {} : { turnstile: options.turnstile }),
+  });
+}
+
 /** An app over the given snapshot, without a server. */
 export function testApp(
   options: {
@@ -69,20 +171,33 @@ export function testApp(
     budget?: BudgetStateProvider;
     state?: StateStatusProvider;
     log?: LogCapture;
+    serviceState?: ServiceState;
+    clock?: () => number;
+    store?: StateStore;
+    turnstileFetch?: typeof globalThis.fetch;
   } = {},
 ) {
   const log = options.log ?? new LogCapture();
-  const config = options.config ?? devConfig();
+  const config = options.config ?? devConfig({ ASKFOLIO_SESSION_SECRET: TEST_SESSION_SECRET });
+  const serviceState =
+    options.serviceState ??
+    testServiceState(config, {
+      log,
+      ...(options.clock === undefined ? {} : { clock: options.clock }),
+      ...(options.store === undefined ? {} : { store: options.store }),
+      ...(options.turnstileFetch === undefined ? {} : { turnstileFetch: options.turnstileFetch }),
+    });
   const app = createApp({
     config,
     logger: createLogger("debug", log),
     snapshot: options.snapshot ?? null,
     version: "0.0.0-test",
     isDraining: options.draining ?? (() => false),
+    serviceState,
     budget: options.budget,
     state: options.state,
   });
-  return { app, log, config };
+  return { app, log, config, serviceState };
 }
 
 // Temporary directories, removed after each test (read-only trees are made writable first).
@@ -147,9 +262,11 @@ afterEach(async () => {
   }
 });
 
+export type StartOptions = Omit<Parameters<typeof startService>[1], "logDestination" | "stderr">;
+
 export async function startTestService(
   env: EnvInput,
-  options: { budget?: BudgetStateProvider; state?: StateStatusProvider } = {},
+  options: StartOptions = {},
 ): Promise<{
   result: Awaited<ReturnType<typeof startService>>;
   log: LogCapture;
@@ -169,7 +286,7 @@ export async function startTestService(
 
 export async function startedService(
   env: EnvInput,
-  options: { budget?: BudgetStateProvider; state?: StateStatusProvider } = {},
+  options: StartOptions = {},
 ): Promise<{ service: RunningService; log: LogCapture }> {
   const { result, log, stderr } = await startTestService(env, options);
   if (!result.ok) throw new Error(`service did not start: ${stderr.text}\n${log.text()}`);

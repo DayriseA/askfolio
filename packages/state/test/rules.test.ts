@@ -13,6 +13,7 @@ import {
   addSpend,
   budgetRefuses,
   budgetStateOf,
+  budgetStateRefuses,
   conversationExpired,
   counterExpired,
   counterIdentity,
@@ -134,6 +135,12 @@ describe("budget", () => {
     expect(budgetRefuses(null, 0, 0)).toBe(true);
     expect(budgetRefuses(null, 2, 0)).toBe(false);
     expect(budgetRefuses({ ...row, total_usd: 0, exhausted_at: T0 }, 2, 0)).toBe(true);
+    // The same rule on a BudgetState (the service's health mirror).
+    const day = "2026-10-22";
+    expect(budgetStateRefuses({ day, totalUsd: 1.75, exhausted: false }, 2, 0.25)).toBe(true);
+    expect(budgetStateRefuses({ day, totalUsd: 1.7, exhausted: false }, 2, 0)).toBe(false);
+    expect(budgetStateRefuses({ day, totalUsd: 0, exhausted: true }, 2, 0)).toBe(true);
+    expect(budgetStateRefuses({ day, totalUsd: 0, exhausted: false }, 0, 0)).toBe(true);
   });
 
   test("budget state and spend accumulation", () => {

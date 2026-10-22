@@ -3,7 +3,7 @@
 // from the socket when that variable is empty or the header is absent or not an IP address.
 // `X-Forwarded-For` is never read. The per-IP key aggregates IPv6 addresses to their /64 and
 // unwraps IPv4-mapped IPv6 addresses to IPv4 (S44). The key is hashed with the daily salt before
-// it is stored or leaves the service (task 15); it is never logged.
+// it is stored or leaves the service (`state/ip-hash.ts`); it is never logged.
 import { isIP, isIPv4 } from "node:net";
 
 /**

@@ -9,11 +9,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { loadSnapshot } from "../src/snapshot/load.js";
 import {
   ALLOWED_ORIGIN,
+  bearer,
   devEnv,
   fixtureSnapshot,
   send,
   startedService,
   startTestService,
+  TEST_SESSION_SECRET,
   tempDir,
 } from "./helpers.js";
 
@@ -216,7 +218,9 @@ describe("startup", () => {
     const manifestPath = join(dir, "manifest.json");
     const manifest = JSON.parse(await fsPromises.readFile(manifestPath, "utf8")) as object;
     await fsPromises.writeFile(manifestPath, JSON.stringify({ ...manifest, formatVersion: 7 }));
-    const { service, log } = await startedService(devEnv({ ASKFOLIO_SNAPSHOT_DIR: dir }));
+    const { service, log } = await startedService(
+      devEnv({ ASKFOLIO_SNAPSHOT_DIR: dir, ASKFOLIO_SESSION_SECRET: TEST_SESSION_SECRET }),
+    );
     expect(service.snapshot).toBeNull();
     const [logged] = log.events("snapshot_invalid");
     expect(logged?.level).toBe("error");
@@ -229,7 +233,11 @@ describe("startup", () => {
       send(service.port, { method: "POST", path: "/v1/chat", headers, body: "{}" });
     expect((await post({ "Content-Type": "application/json" })).status).toBe(403);
     expect((await post({ Origin: ALLOWED_ORIGIN, "Content-Type": "text/plain" })).status).toBe(415);
-    const stub = await post({ Origin: ALLOWED_ORIGIN, "Content-Type": "application/json" });
+    const stub = await post({
+      Origin: ALLOWED_ORIGIN,
+      "Content-Type": "application/json",
+      ...bearer(TEST_SESSION_SECRET, Date.now()),
+    });
     expect(stub.status).toBe(503);
     expect(JSON.parse(stub.body)).toEqual({
       error: { code: "service_unavailable", message: expect.any(String) },

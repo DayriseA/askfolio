@@ -1,0 +1,63 @@
+// Store selection at startup (docs/10 §2.7, §7; docs/05 §8): `ASKFOLIO_STATE_URL` set →
+// `ConvexStateStore` over the HTTP caller, every call bounded by `ASKFOLIO_STATE_TIMEOUT_MS` and
+// carrying `ASKFOLIO_STATE_SECRET`; empty (development only, refused in production by the
+// configuration) → one `MemoryStateStore` for the whole life of the process, with its hourly
+// retention timer. The memory store of an unconfigured development service is not degraded mode:
+// health reports `state: "ok"`. The configuration already logs the `memory_state_store` startup
+// warning; this module logs which store was chosen, never the URL's secret.
+import type { ServiceConfig, StateStore } from "@askfolio/shared";
+import {
+  ConvexStateStore,
+  createHttpCaller,
+  type HttpCallerOptions,
+  MemoryStateStore,
+  type StateCaller,
+} from "@askfolio/state";
+import type { Logger } from "../logger.js";
+import type { Clock } from "./clock.js";
+import type { StoreKind } from "./holder.js";
+
+export type StoreSelectionDeps = {
+  /** Builds the Convex caller; `createHttpCaller` by default (tests pass a fake factory). */
+  createCaller?: (options: HttpCallerOptions) => StateCaller;
+  /**
+   * The `fetch` of the HTTP caller. The global `fetch` until the LLM client provides
+   * `resilientFetch` (docs/05 §2.4, task 18).
+   */
+  fetch?: typeof globalThis.fetch;
+  /** Clock of the memory store's retention timer. */
+  clock: Clock;
+};
+
+export type SelectedStore = {
+  readonly store: StateStore;
+  readonly kind: StoreKind;
+  /** Stops what the store runs in the background (the memory retention timer). */
+  stop(): void;
+};
+
+export function selectStateStore(
+  config: ServiceConfig,
+  logger: Logger,
+  deps: StoreSelectionDeps,
+): SelectedStore {
+  const selection = config.stateStore;
+  if (selection.kind === "memory") {
+    const store = new MemoryStateStore({ clock: deps.clock });
+    store.startRetention();
+    logger.info({ event: "state_store", store: "memory" }, "state kept in memory");
+    return { store, kind: "memory", stop: () => store.stopRetention() };
+  }
+  const createCaller = deps.createCaller ?? createHttpCaller;
+  const caller = createCaller({
+    url: selection.url,
+    timeoutMs: config.stateTimeoutMs,
+    ...(deps.fetch === undefined ? {} : { fetch: deps.fetch }),
+  });
+  const store = new ConvexStateStore({ caller, secret: selection.secret });
+  logger.info(
+    { event: "state_store", store: "convex", timeoutMs: config.stateTimeoutMs },
+    "state kept in Convex",
+  );
+  return { store, kind: "convex", stop: () => undefined };
+}
