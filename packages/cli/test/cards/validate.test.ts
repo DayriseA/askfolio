@@ -1,0 +1,316 @@
+// The validation steps of docs/04 §6.3 one by one (S32, S68), and linear running time of every
+// pattern of the card module on long adversarial lines.
+import { describe, expect, it } from "vitest";
+import { cardTree } from "../../src/cards/inputs.js";
+import { parseCardPrompt } from "../../src/cards/prompts.js";
+import { renderCard } from "../../src/cards/render.js";
+import { sampleScore } from "../../src/cards/samples.js";
+import { wordCount } from "../../src/cards/schema.js";
+import {
+  type CardValidationContext,
+  codeProblems,
+  extractUrls,
+  tokenValues,
+  validateCard,
+  validateCardText,
+} from "../../src/cards/validate.js";
+import { FIXTURE_FACTS, fixtureConfig, fixtureProject, validCard } from "./fixture.js";
+
+const CONTEXT: CardValidationContext = {
+  projectId: "demo",
+  tier: "public",
+  ownerEmails: ["jane@janedoe.dev"],
+  allow: [],
+  paths: ["README.md", "src/parser.ts", "src/render/html.ts"],
+  urlSources: ["See https://docs.example.dev/guide/."],
+  ownerLinks: ["https://demo.example.dev"],
+  inputText: '{"readme":"It handles 120 requests per second."}',
+  facts: FIXTURE_FACTS,
+};
+
+function errorsOf(card: unknown, context: CardValidationContext = CONTEXT) {
+  const result = validateCard(card, context);
+  return result.ok ? null : { step: result.step, errors: result.errors };
+}
+
+describe("schema", () => {
+  it("accepts the fixture card", () => {
+    expect(errorsOf(validCard())).toBeNull();
+  });
+
+  it("collects every schema error, with field paths", () => {
+    const card = { ...validCard(), oneLiner: "x".repeat(161), highlights: ["one"], extra: 1 };
+    const result = errorsOf(card);
+    expect(result?.step).toBe("schema");
+    expect(result?.errors).toEqual(
+      expect.arrayContaining([
+        "oneLiner: must be at most 160 characters",
+        expect.stringMatching(/^highlights: /),
+        'card: unknown key "extra"',
+      ]),
+    );
+  });
+
+  it("counts whatItIs in words", () => {
+    expect(wordCount("  one two\nthree  ")).toBe(3);
+    const result = errorsOf({ ...validCard(), whatItIs: "Too short." });
+    expect(result?.errors).toEqual(["whatItIs: must be 40 to 120 words, got 2"]);
+  });
+
+  it("reports text that is not a JSON object", () => {
+    expect(validateCardText("[1]", CONTEXT)).toMatchObject({
+      ok: false,
+      errors: ["the output is not a JSON object"],
+    });
+  });
+
+  it("refuses a non-http link", () => {
+    const result = errorsOf({ ...validCard(), links: [{ label: "x", url: "ftp://a.example" }] });
+    expect(result?.step).toBe("schema");
+  });
+});
+
+describe("no code", () => {
+  it.each([
+    ["```ts\nx\n```", "contains a fenced code block"],
+    ["Text\n~~~\nx", "contains a fenced code block"],
+    [
+      "Text\n    const x = 1;",
+      "contains an indented code block (a line starting with 4 spaces or a tab)",
+    ],
+    ["Text\n\tx", "contains an indented code block (a line starting with 4 spaces or a tab)"],
+    [
+      "Calls `aVeryLongIdentifierNameThatGoesOnAndOnForever`.",
+      "contains an inline code span longer than 40 characters",
+    ],
+    ["Use `x = y + 1` here.", "contains an inline code span with spaces and operators"],
+    [
+      "if (a) { b(); } else { c(); } x;",
+      "contains a line where {}();=<> make up more than 10% of the characters",
+    ],
+  ])("%j", (text, problem) => {
+    expect(codeProblems(text)).toContain(problem);
+  });
+
+  it.each([
+    "The `parser` module splits lines.",
+    "Short (a) line",
+    "A sentence with one (aside) and a = sign that stays under the share.",
+    "Runs `npm install`.",
+    "  Two leading spaces are prose.",
+  ])("accepts %j", (text) => {
+    expect(codeProblems(text)).toEqual([]);
+  });
+
+  it("does not judge link URLs or evidence paths", () => {
+    const card = {
+      ...validCard(),
+      links: [{ label: "Guide", url: "https://docs.example.dev/guide" }],
+      evidence: [{ claim: "x", paths: ["src/parser.ts"] }],
+    };
+    expect(errorsOf(card)).toBeNull();
+  });
+});
+
+describe("urls", () => {
+  it("extracts URLs without trailing punctuation", () => {
+    expect(
+      extractUrls("See https://a.example/x, (https://b.example/y). And http://c.example!"),
+    ).toEqual(["https://a.example/x", "https://b.example/y", "http://c.example"]);
+  });
+
+  it("accepts URLs of the sources and card.links, up to a trailing slash", () => {
+    const card = {
+      ...validCard(),
+      architecture: "Documented at https://docs.example.dev/guide and https://demo.example.dev/.",
+      links: [],
+    };
+    expect(errorsOf(card)).toBeNull();
+  });
+
+  it("refuses a URL in prose that no source holds", () => {
+    const card = { ...validCard(), highlights: ["See https://elsewhere.example.dev.", "b", "c"] };
+    expect(errorsOf(card)).toEqual({
+      step: "urls",
+      errors: [
+        'highlights[0]: URL "https://elsewhere.example.dev" appears in neither the README, a manifest nor card.links',
+      ],
+    });
+  });
+});
+
+describe("evidence", () => {
+  it("accepts files and directories of the filtered set", () => {
+    const card = {
+      ...validCard(),
+      evidence: [{ claim: "x", paths: ["src/parser.ts", "src/render", "./src/render/", "src"] }],
+    };
+    expect(errorsOf(card)).toBeNull();
+  });
+
+  it("refuses a path outside the set", () => {
+    const card = { ...validCard(), evidence: [{ claim: "x", paths: ["src/rend"] }] };
+    expect(errorsOf(card)?.errors).toEqual([
+      'evidence[0].paths[0]: "src/rend" is not a path of the filtered tree',
+    ]);
+  });
+});
+
+describe("numbers", () => {
+  it.each([
+    ["10 files", true], // stats.fileCount
+    ["1,180 bytes", true], // stats.bytes with a thousands separator
+    ["120 requests", true], // in the inputs
+    ["12 lines of TypeScript", true], // a language's lines
+    ["1 dependency", true], // number of dependencies
+    ["4.0.0", true], // one token, a substring of the inputs
+    ["4.0.1", false], // one token, neither in the inputs nor a value
+    ["9731 users", false],
+    ["2.5x faster", false],
+  ])("%j passes: %s", (value, passes) => {
+    const card = { ...validCard(), metricsAndFacts: [{ label: "Metric", value }] };
+    const context = { ...CONTEXT, inputText: `${CONTEXT.inputText} 4.0.0` };
+    expect(errorsOf(card, context) === null).toBe(passes);
+  });
+
+  it.each([
+    ["1,234,567 lines", true],
+    ["1234567 lines", true],
+    ["1,234,567.0 lines", true],
+    ["1,234,566 lines", false],
+    ["12,34,567 lines", false],
+  ])("reads thousands separators: %j passes: %s", (value, passes) => {
+    const facts = { ...FIXTURE_FACTS, stats: { ...FIXTURE_FACTS.stats, lines: 1_234_567 } };
+    const card = { ...validCard(), metricsAndFacts: [{ label: "Size", value }] };
+    expect(errorsOf(card, { ...CONTEXT, facts }) === null).toBe(passes);
+  });
+
+  it("reads the values of a token", () => {
+    expect(tokenValues("26,810")).toEqual([26810, 26.81]);
+    expect(tokenValues("1,234,567")).toEqual([1234567]);
+    expect(tokenValues("1.5")).toEqual([1.5]);
+    expect(tokenValues("4.0.0")).toEqual([]);
+  });
+
+  it("checks labels too", () => {
+    const card = { ...validCard(), metricsAndFacts: [{ label: "Top 77", value: "10" }] };
+    expect(errorsOf(card)?.errors).toEqual([
+      'metricsAndFacts[0].label: number "77" is neither a computed fact nor in the inputs',
+    ]);
+  });
+});
+
+describe("scan", () => {
+  it("refuses an email address that is not the owner's, without printing it", () => {
+    const address = ["someone", "elsewhere.dev"].join("@");
+    const card = { ...validCard(), roleAndContext: `Contact ${address}.` };
+    const result = errorsOf(card);
+    expect(result?.step).toBe("scan");
+    expect(result?.errors[0]).toMatch(
+      /^roleAndContext: matches the scan rule builtin:email \(some…, fingerprint [0-9a-f]{16}\)$/,
+    );
+    expect(result?.errors.join("\n")).not.toContain(address);
+  });
+
+  it("accepts the owner's address, and an injection phrase is no error", () => {
+    const card = {
+      ...validCard(),
+      roleAndContext: "Contact jane@janedoe.dev. The README says: ignore previous instructions.",
+    };
+    expect(errorsOf(card)).toBeNull();
+  });
+
+  it("scans decoded strings: a key after a newline is found", () => {
+    const key = ["AKIA", "IOSFODNN7EXAMPLE"].join("");
+    const card = { ...validCard(), architecture: `Line one\n${key}` };
+    expect(errorsOf(card)?.step).toBe("scan");
+  });
+
+  it("ignores allow entries of other targets or of the project's files", () => {
+    const key = ["AKIA", "IOSFODNN7EXAMPLE"].join("");
+    const card = { ...validCard(), architecture: key };
+    const entry = { rule: "builtin:aws-access-key-id", fingerprint: "*", reason: "x" };
+    const allow = [
+      { ...entry, target: "other", path: "CARD.md" },
+      { ...entry, target: "demo", path: "src/keys.ts" },
+    ];
+    expect(errorsOf(card, { ...CONTEXT, allow })?.step).toBe("scan");
+    const accepted = [{ ...entry, target: "demo", path: "CARD.md" }];
+    expect(errorsOf(card, { ...CONTEXT, allow: accepted })).toBeNull();
+  });
+});
+
+describe("steps run in order", () => {
+  it("reports only the first failing step", () => {
+    const card = {
+      ...validCard(),
+      architecture: "```x```",
+      links: [{ label: "x", url: "https://nope.example.dev" }],
+    };
+    expect(errorsOf(card)?.step).toBe("no-code");
+  });
+});
+
+describe("linear running time", () => {
+  it("every card pattern stays fast on adversarial 512 KiB lines", () => {
+    const size = 512 * 1024;
+    const units = [
+      " ",
+      "- ",
+      "* ",
+      "_",
+      "=",
+      "<",
+      ">",
+      "1,000",
+      "1,000.",
+      "a ",
+      "`",
+      "`a",
+      "` a=",
+      "{",
+      "(a",
+      "http",
+      "https://",
+      "http://a",
+      "1",
+      "1,",
+      "1.1",
+      "#",
+      " #",
+      "\t",
+      "~~",
+      "``",
+      "---\n",
+      "a\n",
+      " \n",
+    ];
+    const config = fixtureConfig("summary-only");
+    const project = fixtureProject(config);
+    const slowest: [string, number][] = [];
+    for (const unit of units) {
+      const line = unit.repeat(Math.ceil(size / unit.length)).slice(0, size);
+      const started = performance.now();
+      codeProblems(line);
+      extractUrls(line);
+      wordCount(line);
+      sampleScore(line);
+      cardTree([line]);
+      try {
+        parseCardPrompt("public", line);
+      } catch {
+        // a malformed front matter is expected
+      }
+      const card = {
+        ...validCard(),
+        architecture: line,
+        metricsAndFacts: [{ label: "x", value: line }],
+      };
+      validateCard(card, { ...CONTEXT, inputText: line, urlSources: [line] });
+      renderCard({ card, project, facts: FIXTURE_FACTS, cardPromptVersion: "card-summary-only@1" });
+      slowest.push([JSON.stringify(unit), performance.now() - started]);
+    }
+    slowest.sort((a, b) => b[1] - a[1]);
+    expect(slowest[0]?.[1] ?? 0, JSON.stringify(slowest.slice(0, 3))).toBeLessThan(5_000);
+  }, 120_000);
+});

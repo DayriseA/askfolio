@@ -1,0 +1,166 @@
+// Card generation for one project (docs/04-snapshot-and-manifest.md §6): the prompt of its tier,
+// the input message built from its filtered set, one model call, validation, at most one repair
+// call that sends the errors back, then the rendered `CARD.md`. Nothing is written here: the build
+// (task 11) writes the card, scans it as a target and records `cardKey`. For every tier, file
+// content reaches the model only through the input message, from the owner's machine.
+import { readFile, stat } from "node:fs/promises";
+import { join } from "node:path";
+import { type AskfolioConfig, CARD_MAX_LISTED_ERRORS, type ProjectConfig } from "@askfolio/shared";
+import type { ModelMessage } from "ai";
+import { isManifest } from "../build/filter-rules.js";
+import { CliError } from "../errors.js";
+import type { Output } from "../output.js";
+import { assembleCardInputs, type CardFacts, type CardInputs } from "./inputs.js";
+import { type CardLanguageModel, CardLlm, type ResponseMode } from "./llm.js";
+import { type CardPrompt, loadCardPrompt } from "./prompts.js";
+import { renderCard } from "./render.js";
+import { isBuildManifest } from "./samples.js";
+import type { CardJson } from "./schema.js";
+import { type CardValidation, type CardValidationContext, validateCardText } from "./validate.js";
+
+export { type CardKeyInput, computeCardKey } from "./card-key.js";
+export { assembleCardInputs, type CardFacts, type CardInputs, cardTree } from "./inputs.js";
+export {
+  type CardLanguageModel,
+  type CardLlmConfig,
+  createCardModel,
+  type FetchFunction,
+} from "./llm.js";
+export { type CardPrompt, loadCardPrompt } from "./prompts.js";
+export { renderCard } from "./render.js";
+export { type CardJson, cardJsonSchemaFor } from "./schema.js";
+
+export type GenerateCardInput = {
+  /** `owner`, `scan.allow` of `askfolio.yaml`. */
+  readonly config: AskfolioConfig;
+  readonly project: ProjectConfig;
+  readonly facts: CardFacts;
+  /** The kept paths of the filtered set. */
+  readonly paths: readonly string[];
+  /** The filtered work directory the paths are relative to. */
+  readonly filesDir: string;
+  readonly model: CardLanguageModel;
+  /** `ASKFOLIO_LLM_PROVIDER_OPTIONS`, or `defaultProviderOptions(baseUrl)`. */
+  readonly providerOptions: Readonly<Record<string, unknown>>;
+  readonly output?: Output;
+  /** Waits between retries; injected by tests. */
+  readonly sleep?: (ms: number) => Promise<void>;
+};
+
+export type GeneratedCard = {
+  readonly card: CardJson;
+  /** The rendered `CARD.md`. */
+  readonly markdown: string;
+  readonly cardPromptVersion: string;
+  readonly inputs: CardInputs;
+  /** `1` without a repair, `2` with one. */
+  readonly attempts: number;
+  /** HTTP requests made, retries included. */
+  readonly calls: number;
+  readonly mode: ResponseMode;
+};
+
+function errorList(validation: Extract<CardValidation, { ok: false }>): string {
+  const listed = validation.errors.slice(0, CARD_MAX_LISTED_ERRORS).map((error) => `- ${error}`);
+  const more = validation.errors.length - listed.length;
+  if (more > 0) listed.push(`- and ${more} more`);
+  return listed.join("\n");
+}
+
+/** The user message of the repair call. */
+export function repairMessage(validation: Extract<CardValidation, { ok: false }>): string {
+  return [
+    `The card failed the ${validation.step} check:`,
+    errorList(validation),
+    "",
+    "Return the corrected card: one JSON object matching the card schema and nothing else, following every rule of the instructions.",
+  ].join("\n");
+}
+
+async function validationContext(
+  input: GenerateCardInput,
+  inputs: CardInputs,
+  read: (path: string) => Promise<string>,
+): Promise<CardValidationContext> {
+  const urlSources: string[] = [];
+  for (const path of inputs.paths) {
+    const name = path.slice(path.lastIndexOf("/") + 1);
+    if (path === inputs.readmePath || isBuildManifest(path) || isManifest(name)) {
+      urlSources.push(await read(path));
+    }
+  }
+  return {
+    projectId: input.project.id,
+    tier: input.project.tier,
+    ownerEmails: input.config.owner.emails,
+    allow: input.config.scan.allow,
+    paths: inputs.paths,
+    urlSources,
+    ownerLinks: (input.project.card?.links ?? []).map((link) => link.url),
+    inputText: inputs.text,
+    facts: input.facts,
+  };
+}
+
+/** Generates and renders the card of one project; throws `card_invalid` or `llm_unavailable`. */
+export async function generateCard(
+  input: GenerateCardInput,
+  prompt?: CardPrompt,
+): Promise<GeneratedCard> {
+  const { project } = input;
+  const cardPrompt = prompt ?? (await loadCardPrompt(project.tier));
+  const local = (path: string) => join(input.filesDir, ...path.split("/"));
+  const read = (path: string) => readFile(local(path), "utf8");
+  const size = async (path: string) => (await stat(local(path))).size;
+  const inputs = await assembleCardInputs({
+    project,
+    ownerName: input.config.owner.name,
+    facts: input.facts,
+    paths: input.paths,
+    files: { read, size },
+  });
+  const context = await validationContext(input, inputs, read);
+  const llm = new CardLlm({
+    model: input.model,
+    providerOptions: input.providerOptions,
+    ...(input.output === undefined ? {} : { output: input.output }),
+    ...(input.sleep === undefined ? {} : { sleep: input.sleep }),
+  });
+  const request = { projectId: project.id, tier: project.tier, instructions: cardPrompt.body };
+  const messages: ModelMessage[] = [{ role: "user", content: inputs.text }];
+
+  let validation: CardValidation | undefined;
+  for (let attempt = 1; attempt <= 2; attempt += 1) {
+    const text = await llm.complete({ ...request, messages });
+    validation = validateCardText(text, context);
+    if (validation.ok) {
+      const markdown = renderCard({
+        card: validation.card,
+        project,
+        facts: input.facts,
+        cardPromptVersion: cardPrompt.cardPromptVersion,
+      });
+      return {
+        card: validation.card,
+        markdown,
+        cardPromptVersion: cardPrompt.cardPromptVersion,
+        inputs,
+        attempts: attempt,
+        calls: llm.calls,
+        mode: llm.mode,
+      };
+    }
+    input.output?.debug(
+      `${project.id}: card attempt ${attempt} failed the ${validation.step} check (${validation.errors.length} errors)`,
+    );
+    messages.push(
+      { role: "assistant", content: text === "" ? "(empty answer)" : text },
+      { role: "user", content: repairMessage(validation) },
+    );
+  }
+  const failed = validation as Extract<CardValidation, { ok: false }>;
+  throw new CliError(
+    "card_invalid",
+    `card for ${project.id} failed the ${failed.step} check after one repair attempt:\n${errorList(failed)}`,
+  );
+}

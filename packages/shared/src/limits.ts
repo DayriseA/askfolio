@@ -141,3 +141,30 @@ export const SESSION_TOKEN_MAX_CHARS = 256;
 export const SOURCES_MAX_FILES = 50;
 /** Maximum size of `ASKFOLIO_LLM_PROVIDER_OPTIONS`, in UTF-8 bytes (docs/10 §7). */
 export const LLM_PROVIDER_OPTIONS_MAX_BYTES = 4096;
+
+// Card generation (docs/04-snapshot-and-manifest.md §6.1, §6.3): fixed by the document, without a
+// variable. `ASKFOLIO_LLM_TIMEOUT_MS` and `ASKFOLIO_LLM_MAX_RETRIES` do not apply to the card call.
+
+const KIB = 1024;
+/** Timeout of one card call (§6.3). */
+export const CARD_LLM_TIMEOUT_MS = 120_000;
+/** `max_tokens` of a `public` or `private` card call (§6.3). */
+export const CARD_MAX_OUTPUT_TOKENS = 4000;
+/** `max_tokens` of a `summary-only` card call (§6.3). */
+export const CARD_SUMMARY_ONLY_MAX_OUTPUT_TOKENS = 8000;
+/** Waits before the 3 retries of a card call answered with HTTP 429 or 5xx (§6.3). */
+export const CARD_RETRY_DELAYS_MS: readonly number[] = Object.freeze([1000, 4000, 16_000]);
+/** Each card sample holds at most the first 16 KiB of its file (§6.1). */
+export const CARD_SAMPLE_MAX_BYTES = 16 * KIB;
+/** Sample budget of a `public` or `private` card (§6.1). */
+export const CARD_SAMPLE_BUDGET_BYTES = 120 * KIB;
+/** Sample budget of a `summary-only` card (§6.1). */
+export const CARD_SUMMARY_ONLY_SAMPLE_BUDGET_BYTES = 240 * KIB;
+/** Above this many paths, the card tree is collapsed (§6.1). */
+export const CARD_TREE_COLLAPSE_THRESHOLD = 400;
+/** Directories deeper than this many levels are collapsed in the card tree (§6.1). */
+export const CARD_TREE_COLLAPSE_DEPTH = 3;
+/** The README given to the card model is truncated to 24 KiB (§6.1). */
+export const CARD_README_MAX_BYTES = 24 * KIB;
+/** Validation errors listed in a card repair message or a `card_invalid` message (S68). */
+export const CARD_MAX_LISTED_ERRORS = 50;
