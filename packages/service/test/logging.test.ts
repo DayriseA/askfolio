@@ -34,7 +34,7 @@ describe("request logs", () => {
         ASKFOLIO_LOG_LEVEL: "debug",
       }),
       {
-        // Convex out of reach (no network in tests), Siteverify stubbed.
+        // Convex out of reach (no network in tests): degraded mode; Siteverify stubbed.
         stateDeps: {
           fetch: async () => {
             throw new TypeError("fetch failed");
@@ -100,7 +100,8 @@ describe("request logs", () => {
           "time",
         ].sort(),
       );
-      expect(record.ipHash).toBeNull();
+      // The session request carries the hash of its address (degraded mode answers it).
+      expect(record.ipHash === null || /^[0-9a-f]{32}$/.test(String(record.ipHash))).toBe(true);
     }
     expect(records.map((record) => record.route)).toEqual([
       "/v1/sessions",

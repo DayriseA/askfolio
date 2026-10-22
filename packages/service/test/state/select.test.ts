@@ -8,11 +8,13 @@ import {
   MemoryStateStore,
   operationOf,
   type StateCaller,
+  StateFunctionError,
   StateUnavailableError,
 } from "@askfolio/state";
 import { makeConvex, SECRET, testCaller } from "@askfolio/state/testing";
 import { describe, expect, it, vi } from "vitest";
 import { createLogger } from "../../src/logger.js";
+import { BudgetMirror } from "../../src/state/budget-mirror.js";
 import { StateHolder } from "../../src/state/holder.js";
 import { selectStateStore } from "../../src/state/select.js";
 import { createServiceState, readStartupBudget } from "../../src/state/wiring.js";
@@ -146,7 +148,7 @@ describe("startup budget read", () => {
     expect(budgetState).toHaveBeenCalledTimes(1);
   });
 
-  it("logs an unreachable store at error, class only, and starts anyway", async () => {
+  it("starts degraded when the store is unreachable, logged at error with the class only", async () => {
     const store = new MemoryStateStore();
     vi.spyOn(store, "budgetState").mockRejectedValue(
       new StateUnavailableError("budgetState", "timeout", "TimeoutError"),
@@ -154,10 +156,28 @@ describe("startup budget read", () => {
     const { service, log } = await startedService(devEnv(), {
       stateDeps: { clock: fakeClock(), store: selectedStore(store, "convex") },
     });
-    expect(log.events("startup_budget_failed")).toMatchObject([
-      { level: "error", errorClass: "StateUnavailableError", unavailable: true },
+    expect(log.events("startup_budget_failed")).toEqual([]);
+    expect(log.events("state_degraded")).toMatchObject([
+      { level: "error", operation: "budgetState", reason: "timeout", errorClass: "TimeoutError" },
     ]);
-    expect((await send(service.port)).status).toBe(200);
+    const health = JSON.parse((await send(service.port)).body) as Record<string, unknown>;
+    expect(health).toMatchObject({ state: "degraded", budget: "ok" });
+  });
+
+  it("logs a function error of the startup read at error, class only, and starts on Convex", async () => {
+    const store = new MemoryStateStore();
+    vi.spyOn(store, "budgetState").mockRejectedValue(
+      new StateFunctionError("budgetState", "handler_error", "Error"),
+    );
+    const { service, log } = await startedService(devEnv(), {
+      stateDeps: { clock: fakeClock(), store: selectedStore(store, "convex") },
+    });
+    expect(log.events("startup_budget_failed")).toMatchObject([
+      { level: "error", errorClass: "StateFunctionError", unavailable: false },
+    ]);
+    expect(service.serviceState.holder.degraded).toBe(false);
+    const health = JSON.parse((await send(service.port)).body) as Record<string, unknown>;
+    expect(health).toMatchObject({ state: "ok" });
   });
 
   it("reads the budget through the Convex functions (convex-test caller)", async () => {
@@ -178,6 +198,13 @@ describe("startup budget read", () => {
 describe("state holder", () => {
   function holder(store: StateStore, log = new LogCapture()) {
     const budgets: BudgetState[] = [];
+    const clock = fakeClock();
+    const budget = new BudgetMirror({ clock, budgetUsd: 2 });
+    const observe = budget.observe.bind(budget);
+    budget.observe = (state) => {
+      budgets.push(state);
+      observe(state);
+    };
     return {
       budgets,
       log,
@@ -185,7 +212,11 @@ describe("state holder", () => {
         store,
         kind: "memory",
         logger: createLogger("debug", log),
-        onBudget: (state) => budgets.push(state),
+        clock,
+        budget,
+        budgetUsd: 2,
+        degradedBudgetFraction: 0.25,
+        retryMs: 30_000,
       }),
     };
   }
@@ -257,14 +288,16 @@ describe("state holder", () => {
     expect(log.text()).not.toContain("2026-10-24");
   });
 
-  it("moves to another store with replace (the seam of degraded mode)", async () => {
-    const first = new MemoryStateStore();
-    const second = new MemoryStateStore();
-    const ping = vi.spyOn(second, "ping");
-    const { holder: h } = holder(first);
-    h.replace(second, "memory");
-    await h.ping();
-    expect(ping).toHaveBeenCalledTimes(1);
-    expect(h.store).toBe(second);
+  it("never switches a development memory store: degraded mode applies to Convex only", async () => {
+    const inner = new MemoryStateStore();
+    vi.spyOn(inner, "ping").mockRejectedValue(
+      new StateUnavailableError("ping", "transport", "TypeError"),
+    );
+    const { holder: h, log } = holder(inner);
+    await expect(h.ping()).rejects.toBeInstanceOf(StateUnavailableError);
+    expect(h.degraded).toBe(false);
+    expect(h.store).toBe(inner);
+    expect(h.status.current()).toBe("ok");
+    expect(log.events("state_degraded")).toEqual([]);
   });
 });

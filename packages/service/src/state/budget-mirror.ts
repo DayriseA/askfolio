@@ -49,10 +49,20 @@ export class BudgetMirror implements BudgetStateProvider {
     this.#last = { ...state };
   }
 
-  /** The last state seen, when it is of the current UTC day (task 16 reads its total). */
-  today(): BudgetState | null {
+  /** The last state seen, of any day; `null` before the first one. */
+  latest(): BudgetState | null {
+    return this.#last === null ? null : { ...this.#last };
+  }
+
+  /** The last state seen of `day`; `null` when the state kept is of another day. */
+  stateOf(day: string): BudgetState | null {
     const last = this.#last;
-    return last !== null && last.day === utcDay(this.#clock()) ? { ...last } : null;
+    return last !== null && last.day === day ? { ...last } : null;
+  }
+
+  /** The last state seen, when it is of the current UTC day. */
+  today(): BudgetState | null {
+    return this.stateOf(utcDay(this.#clock()));
   }
 
   /** A provider HTTP 402: every request is refused with `budget_exhausted` until 00:00 UTC. */

@@ -1,6 +1,6 @@
 # 17 — Agent tools over the scope view
 **Status:** todo
-**Depends on:** 14
+**Depends on:** 14, 16a
 **Human required:** no
 **Size:** M
 ## Goal

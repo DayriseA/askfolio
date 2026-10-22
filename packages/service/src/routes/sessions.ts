@@ -9,6 +9,8 @@
 // 4. One `createSession` mutation: the per-IP hourly session quota, then the daily budget, then
 //    the insert and the increment, atomically. Its refusals are `429 rate_limited` and
 //    `503 budget_exhausted`, each with the store's `Retry-After`; a refusal consumes no counter.
+//    An unreachable Convex never fails the request: the holder switches to degraded mode and
+//    retries in memory, under the degraded budget (docs/05 §8.5); a function error is `500`.
 // 5. `201` with the signed `af1.` token, its expiry and the session limits.
 import {
   type CreateSessionRequest,
@@ -16,7 +18,6 @@ import {
   CreateSessionResponseSchema,
   type ServiceConfig,
 } from "@askfolio/shared";
-import { isStateUnavailableError } from "@askfolio/state";
 import type { Context } from "hono";
 import type { AppEnv, PostHandler } from "../app.js";
 import { jsonResponse, type Rejection } from "../http-errors.js";
@@ -88,50 +89,42 @@ export function sessionsHandler(deps: SessionsRouteDeps): PostHandler {
       return { code: "budget_exhausted", headers: retryAfter(provider.retryAfterSeconds) };
     }
 
-    try {
-      const ipHash = await state.ipHasher.hash(c.get("clientKey"));
-      c.set("ipHash", ipHash);
-      const now = state.clock();
-      const sessionId = newSessionId(state.random);
-      const issued = issueSessionToken(
-        config.sessionSecret,
-        sessionId,
-        now,
-        config.sessionTtlSeconds,
-      );
-      // One time for the record and the token: `iat` in milliseconds.
-      const admission = await state.holder.createSession({
-        now: issued.session.createdAt,
-        sessionId,
-        ipHash,
-        expiresAt: issued.session.expiresAt,
-        limits: { rateSessionsPerIpPerHour: config.rateSessionsPerIpPerHour },
-        budgetUsd: config.dailyBudgetUsd,
-        reservedUsd: state.slots.reservedUsd(),
-      });
-      if (!admission.ok) {
-        if (admission.code !== "rate_limited" && admission.code !== "budget_exhausted") {
-          throw new Error(`createSession refused with an unexpected code: ${admission.code}`);
-        }
-        return {
-          code: admission.code,
-          ...(admission.retryAfterSeconds === undefined
-            ? {}
-            : { headers: retryAfter(admission.retryAfterSeconds) }),
-        };
+    const ipHash = await state.ipHasher.hash(c.get("clientKey"));
+    c.set("ipHash", ipHash);
+    const now = state.clock();
+    const sessionId = newSessionId(state.random);
+    const issued = issueSessionToken(
+      config.sessionSecret,
+      sessionId,
+      now,
+      config.sessionTtlSeconds,
+    );
+    // One time for the record and the token: `iat` in milliseconds.
+    const admission = await state.holder.createSession({
+      now: issued.session.createdAt,
+      sessionId,
+      ipHash,
+      expiresAt: issued.session.expiresAt,
+      limits: { rateSessionsPerIpPerHour: config.rateSessionsPerIpPerHour },
+      budgetUsd: config.dailyBudgetUsd,
+      reservedUsd: state.slots.reservedUsd(),
+    });
+    if (!admission.ok) {
+      if (admission.code !== "rate_limited" && admission.code !== "budget_exhausted") {
+        throw new Error(`createSession refused with an unexpected code: ${admission.code}`);
       }
-      const body = CreateSessionResponseSchema.parse({
-        token: issued.token,
-        expiresAt: isoSeconds(issued.session.expiresAt),
-        limits: sessionLimitsOf(config),
-      } satisfies CreateSessionResponse);
-      return jsonResponse(201, body);
-    } catch (error) {
-      // Task 16 switches to degraded mode here; until then an unreachable store fails closed.
-      if (isStateUnavailableError(error)) {
-        return { code: "service_unavailable", message: "The state store is unavailable." };
-      }
-      throw error;
+      return {
+        code: admission.code,
+        ...(admission.retryAfterSeconds === undefined
+          ? {}
+          : { headers: retryAfter(admission.retryAfterSeconds) }),
+      };
     }
+    const body = CreateSessionResponseSchema.parse({
+      token: issued.token,
+      expiresAt: isoSeconds(issued.session.expiresAt),
+      limits: sessionLimitsOf(config),
+    } satisfies CreateSessionResponse);
+    return jsonResponse(201, body);
   };
 }

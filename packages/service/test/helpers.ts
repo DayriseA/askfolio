@@ -25,6 +25,7 @@ import type { BudgetStateProvider, StateStatusProvider } from "../src/health.js"
 import { createLogger } from "../src/logger.js";
 import { type RunningService, startService } from "../src/service.js";
 import type { SnapshotVersion } from "../src/snapshot/version.js";
+import type { ProbeScheduler } from "../src/state/recovery.js";
 import type { SelectedStore } from "../src/state/select.js";
 import { issueSessionToken, newSessionId } from "../src/state/token.js";
 import type { TurnstileVerifier } from "../src/state/turnstile.js";
@@ -148,15 +149,19 @@ export function testServiceState(
   options: {
     clock?: () => number;
     store?: StateStore;
+    /** The kind the store is selected as: `convex` makes degraded mode apply. */
+    kind?: "memory" | "convex";
     turnstileFetch?: typeof globalThis.fetch;
     turnstile?: TurnstileVerifier;
     log?: LogCapture;
+    probeScheduler?: ProbeScheduler;
   } = {},
 ): ServiceState {
   const clock = options.clock ?? fakeClock();
   return createServiceState(config, createLogger("debug", options.log ?? new LogCapture()), {
     clock,
-    store: selectedStore(options.store ?? new MemoryStateStore({ clock })),
+    store: selectedStore(options.store ?? new MemoryStateStore({ clock }), options.kind),
+    ...(options.probeScheduler === undefined ? {} : { probeScheduler: options.probeScheduler }),
     ...(options.turnstileFetch === undefined ? {} : { turnstileFetch: options.turnstileFetch }),
     ...(options.turnstile === undefined ? {} : { turnstile: options.turnstile }),
   });
