@@ -1,0 +1,4 @@
+# Written by the Convex CLI (`convex dev`): the deployment it last used. Listed here so the CLI
+# finds it ignored and leaves this file alone; never commit it (the root .gitignore ignores
+# `.env.*` too).
+.env.local

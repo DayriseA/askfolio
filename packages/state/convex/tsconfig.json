@@ -1,0 +1,6 @@
+{
+  // Read by the Convex CLI, which typechecks the functions before it deploys them
+  // (`convex dev --once`, `convex deploy`). Same options as the package's typecheck project.
+  "extends": "../tsconfig.json",
+  "include": ["./**/*"]
+}

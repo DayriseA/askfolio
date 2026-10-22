@@ -1,5 +1,5 @@
 # 06 — Convex backend and `ConvexStateStore`
-**Status:** todo
+**Status:** done
 **Depends on:** 05
 **Human required:** no (uses R8, the development deployment, for the live check)
 **Size:** L
@@ -66,3 +66,37 @@ git status --porcelain | grep -E '\.env' && echo LEAK || echo clean             
 - The smoke rows stay in the development deployment until retention removes them (30 days for the question log); never point the smoke script at the production deployment.
 - If the session runs out, split retention and crons (with criterion 4) into a follow-up task file inserted right after this one.
 ## Execution notes
+
+### What was done
+- Dependencies of `@askfolio/state`, pinned exactly: `convex` 1.47.0; dev `convex-test` 0.0.62, `@edge-runtime/vm` 5.0.0, `zod` 4.6.7 (schema tests). Root dev dependency `@askfolio/state` (for `scripts/dev/state-smoke.mjs`). `pnpm-workspace.yaml` `allowBuilds: esbuild: false` (pnpm 12 refuses unapproved build scripts; esbuild's binary comes from its platform package). No `convex.json`: the default functions directory `convex/` fits.
+- `convex/`: `schema.ts` (tables and indexes of docs/05 §8.1), `lib/validators.ts` (table fields, arguments, results; enumerations as unions of literals built from the shared constants), `lib/guard.ts` (`serviceQuery`, `serviceMutation`, hand-written constant-time `secretsEqual`, `functionError`), `lib/env.ts` (`parseConvexEnv`), `lib/parse.ts` (second Zod check inside the handlers), `lib/db.ts` (index lookups and writes around the rules), `salts.ts`, `sessions.ts`, `turns.ts`, `spend.ts`, `question_log.ts` (`observe`, `exportPage`), `health.ts`, `retention.ts` (internal, batches of 500, rescheduled with `runAfter(0)`, conversation sweep with a cursor), `crons.ts`, `tsconfig.json` (the Convex CLI's type check), committed `_generated/`. Every decision comes from `src/rules/` (one new helper there, `admissionRefusal`, now also used by `MemoryStateStore`).
+- `src/`: `convex-functions.ts` (function references by name, `StateCaller`), `convex-errors.ts` (`classifyStateError`), `http-caller.ts` (`createHttpCaller`: one `ConvexHttpClient` per call, `fetch` bounded by `AbortSignal.timeout` for request and body, body buffered), `convex-store.ts` (`ConvexStateStore`, `exportQuestionLogPage`), `question-log-columns.ts`; `errors.ts` gains `STATE_UNAUTHORIZED`, `FUNCTION_ERROR_CODES` and the `exportQuestionLog` operation.
+- `@askfolio/shared` exports its sources under the `convex` condition (the Convex bundler's), so `convex dev` bundles shared and zod 4 without a prior build. Confirmed live: zod 4 and everything `state` imports from `shared` bundle and run in the Convex runtime.
+- `scripts/check-deps.mjs`: scans `packages/state/convex/` (except `_generated/`) and every file it reaches through relative imports for `node:*` or bare built-in imports and `"use node"`. `biome.json` ignores `_generated/`.
+- Tests (`test/convex/*.test.ts` under `edge-runtime`, `test/http-caller.test.ts`): guard enumeration from `import.meta.glob` (minimal arguments generated from each function's exported validator; no secret, wrong secrets, invalid deployment environment; nothing written), the conformance suite through `ConvexStateStore` (harness as in the task 05 header), retention batches and sweep, cron, schema indexes, `QUESTION_LOG_COLUMNS`, `v` validators against the Zod schemas (JSON Schema comparison), handler re-checks, export pages, HTTP caller error mapping.
+- Docs: `docs/05` §8.2 (`exportPage` shape), §8.3 (layout, optional `secret`, arguments and function errors), §8.4 (cron call with `{}`, sweep), §8.5 (Decision: what counts as a refusal and as a function failure); `docs/10` §4 (Decision: invalid Convex environment).
+
+### Decisions and feedback items
+- S50 default (`QUESTION_LOG_COLUMNS`), S52 answer (Zod schemas in shared, `now` from the caller; server time only in retention), S54 answer (codegen and `convex dev --once` with the development key only), S27 default (`RETENTION_BATCH_SIZE`, `QUESTION_LOG_EXPORT_PAGE_SIZE`), S48 default (session counters purged with the session), S60 default (placeholder sessions; `exhausted_at` cleared by hand in the dashboard, not refined) applied.
+- S61 added, default applied: optional `secret`, handler-side Zod checks and `ConvexError` codes, invalid environment refuses everything, function failure versus refusal, `exportPage` shape.
+
+### Deviations
+- `crons.hourly(..., internal.retention.run, {})`: the installed types require the explicit empty arguments (docs/05 §8.4 updated).
+- `secret` is optional in the validators (S61), so a call without it gets `state_unauthorized`.
+- The race scenario passes trivially under convex-test (serialised calls); atomicity rests on one mutation per operation.
+
+### Verification
+- `pnpm install --frozen-lockfile && pnpm --filter @askfolio/state test && node scripts/check-deps.mjs`: 8 files, 256 tests passed; check passed.
+- Live, R8 development deployment: `convex dev --once` with the development key: "Convex functions ready"; `git diff --exit-code packages/state/convex/_generated`: clean. `.env.local` and the `.gitignore` the CLI writes in `packages/state` deleted after each run.
+- `state-smoke.mjs`: every step ok, wrong secret `state_unauthorized`. Extra live probes (not committed): a validator error, a missing field and a handler `not_found` come back as HTTP 200 with `status: "error"` (not 560): the first classification treated them as refusals, fixed before the commit; through `createHttpCaller` they map to `invalid_argument`, `invalid_argument`, `handler_error`, a Zod rule broken inside a handler to `invalid_argument`, a wrong or missing secret to `unauthorized`, an unknown deployment URL to `refused`, a 1 ms timeout to `timeout`; no error carried the secret. A Free plan cap could not be triggered: any non-success HTTP status other than a function failure is `refused`.
+- Criterion 6 by hand: a throwaway `import { randomBytes } from "node:crypto"` and a `"use node"` file in `convex/`, and `import "crypto"` in `src/rules/keys.ts`, each made `check-deps` exit 1 (removed).
+- Mutation spot checks: no guard call, a lenient length check, an inclusive retention bound: each fails the suites.
+- Baseline in the container: lint (biome 123 files, dependency check), typecheck, test (shared 270, state 256, service, cli, widget 1 each), build: all pass. Host: `pnpm install --frozen-lockfile && pnpm lint` passed. `git status --porcelain | grep .env`: clean.
+
+### Review
+The independent review approved with fixes; the supervisor accepted all five findings, applied in one extra commit: (1) an unknown function reference in the HTTP caller throws `TypeError("unknown state function")` (a programming error), not a `StateFunctionError`; (2) the validator comparison of `test/convex/schema.test.ts` is tighter: a Zod `z.custom` string (the scope) must be a Convex `string`, `z.instanceof(Uint8Array)` must be `v.bytes()` (both marked through the `override` hook of `z.toJSONSchema`), union members pair by kind in any order, argument objects must be strict on both sides (a strict Zod result needs a strict Convex one), with tests of the comparison itself; (3) `@askfolio/shared` `files` is `["dist", "src"]`, so its `convex` condition never dangles in a packed package, and bundling still needs no build; (4) `docs/06` §7.1 states that argument validation runs before the guard (`ArgumentValidationError` without the secret, nothing secret exposed, no handler run); (5) `packages/state/.gitignore` is committed with `.env.local`: the Convex CLI finds the file ignored and no longer writes a `.gitignore`, and `.env.local` itself is ignored (deleted after each run). A fresh `convex dev --once` with the development key then left `git status --porcelain` empty. Baseline re-run in the container after the fixes: lint (123 files, dependency check), typecheck, test (shared 270, state 259, service, cli, widget 1 each), build: all pass.
+
+### Follow-ups
+- Task 12: `push` runs the Convex CLI from the workspace `@askfolio/state`, whose `files` lists only `dist` (`convex/` must ship if the package is ever installed outside the workspace, S39).
+- Task 13: `exportQuestionLogPage(caller, secret, cursor)` and `QUESTION_LOG_COLUMNS` are exported; Convex returns document fields in its own key order, so the CSV must follow `QUESTION_LOG_COLUMNS`. `test/convex/harness.ts` shows the convex-test caller.
+- Tasks 15, 16: `createHttpCaller({ url, timeoutMs, fetch })` takes `resilientFetch`; switch on `isStateUnavailableError`.

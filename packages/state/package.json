@@ -21,6 +21,12 @@
     "build": "tsc -p tsconfig.build.json"
   },
   "dependencies": {
-    "@askfolio/shared": "workspace:*"
+    "@askfolio/shared": "workspace:*",
+    "convex": "1.47.0"
+  },
+  "devDependencies": {
+    "@edge-runtime/vm": "5.0.0",
+    "convex-test": "0.0.62",
+    "zod": "4.6.7"
   }
 }

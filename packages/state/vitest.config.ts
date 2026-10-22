@@ -8,5 +8,6 @@ export default defineConfig({
     // `fetch` throws in every test: no test may reach the network.
     setupFiles: ["./test/setup.ts"],
     unstubGlobals: true,
+    unstubEnvs: true,
   },
 });
