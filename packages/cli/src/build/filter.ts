@@ -126,7 +126,7 @@ export function filesKeyOf(config: AskfolioConfig, project: ProjectConfig, commi
 }
 
 /** Creates `dir` if needed (its parent must exist) and checks that it is a real directory. */
-async function realDirectory(dir: string): Promise<void> {
+export async function realDirectory(dir: string): Promise<void> {
   await mkdir(dir).catch((error: NodeJS.ErrnoException) => {
     if (error.code !== "EEXIST") throw error;
   });
@@ -162,7 +162,8 @@ function nameOf(path: string): string {
   return path.slice(path.lastIndexOf("/") + 1);
 }
 
-function byteOrder(a: string, b: string): number {
+/** Compares POSIX paths by their UTF-8 bytes (the order of every report). */
+export function byteOrder(a: string, b: string): number {
   return Buffer.compare(Buffer.from(a), Buffer.from(b));
 }
 

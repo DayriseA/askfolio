@@ -59,7 +59,7 @@ Task 02 provides every resource except the production ones: the R3 production pa
 | 06 | [Convex backend and `ConvexStateStore`](06-convex-backend.md) | 05 | no | L | done |
 | 07 | [CLI foundation, init and project commands](07-cli-foundation-and-project-commands.md) | 04 | no | L | done |
 | 08 | [CLI files stage: fetch and filter pipeline](08-cli-files-stage.md) | 07 | no | L | done |
-| 09 | [CLI secret and personal-data scan](09-cli-secret-scan.md) | 08 | no | M | todo |
+| 09 | [CLI secret and personal-data scan](09-cli-secret-scan.md) | 08 | no | M | done |
 | 10 | [CLI card generation](10-cli-card-generation.md) | 09 | no | L | todo |
 | 11 | [CLI build orchestration](11-cli-build-orchestration.md) | 10 | no | M | todo |
 | 12 | [CLI push: owner image, local target, Convex and Fly deploy](12-cli-push-owner-image.md) | 11, 06 | no | L | todo |
