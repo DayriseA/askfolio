@@ -1,5 +1,5 @@
 # 09 — CLI secret and personal-data scan
-**Status:** todo
+**Status:** in-progress
 **Depends on:** 08
 **Human required:** no
 **Size:** M

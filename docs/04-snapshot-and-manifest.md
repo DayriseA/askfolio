@@ -296,6 +296,7 @@ trufflehog filesystem <workdir> --results=verified --json --no-update --fail
 
 - `<tmp>/gitleaks.toml` contains only `[extend]\nuseDefault = true`. Passing `--config`, an empty ignore path and `--ignore-gitleaks-allow` prevents a `.gitleaks.toml`, `.gitleaksignore` or `gitleaks:allow` comment inside the scanned repository from silencing findings. Exit 0 is clean, 99 means findings, anything else is a scanner error.
 - trufflehog reports verified secrets only (`--results=verified`, the flag shown in the current README; older releases called it `--only-verified`). Verification calls the issuing provider's API with the candidate secret. Exit 0 is clean, 183 means findings (with `--fail`), anything else is an error.
+- Decision (this document): external findings get the fingerprint of section 5.4, so one allow entry format serves every scanner. For gitleaks (redacted) the matched span is read back from the file at the reported lines and 1-based byte columns, end inclusive, and must fit the redacted `Match`; when it does not, the span one byte to the left is tried, since releases differ on the start column of lines after the first. For trufflehog the reported `Raw` value (`RawV2` when `Raw` is empty) is hashed in memory and dropped. Scanners run on the filtered work directory of a project; `PROFILE.md`, a card or `index.md` is copied into a private temporary directory and scanned there. A scanner that exits with another code, writes a report or a line that does not parse, reports a count that disagrees with its exit code, or a finding outside the scanned set or that cannot be located, fails the scan; so does a `required` scanner missing from `PATH`. Either way the scan cannot pass and the target fails with `secrets_found` (exit 5). Scanner output is never printed.
 - Sources: gitleaks README (github.com/gitleaks/gitleaks) and trufflehog README (github.com/trufflesecurity/trufflehog), checked 2026-10-20.
 
 ### 5.3 Built-in rules
@@ -321,6 +322,8 @@ Always on, implemented in `packages/cli` (JavaScript `RegExp`, applied line by l
 | `postal-address` | Markdown and text files only: `\b\d{1,4}( bis\| ter)?,? (rue\|avenue\|boulevard\|bd\|allée\|chemin\|impasse\|place)\b` and `\b\d+ \w+ (Street\|St\|Avenue\|Ave\|Road\|Rd\|Lane\|Boulevard\|Blvd)\b`, case-insensitive |
 | `injection-phrase` | Warning only, never fails: `ignore (all )?previous instructions`, `you are now`, `system prompt` in prose files and cards |
 
+Decision (this document): lines are 1-based, split on LF with a trailing CR removed. "Markdown and text files" are `.md`, `.mdx` and `.txt`; prose files are those of section 4.2 stage 12 (`.md`, `.mdx`, `.txt`, `.rst`, `.adoc`), and a card is `CARD.md`. Three patterns are refined: the delimiter before an international `phone` number is a lookbehind, so the matched text is the number alone; the French street types of `postal-address` end with a Unicode-aware boundary, because `` never holds between `allée` and a space; `injection-phrase` is case-insensitive and bounded by ``. An address matches `owner.emails` case-insensitively and as a whole; "under" a domain means the domain itself or a subdomain.
+
 ### 5.4 Report and allowlist
 
 A finding is `{ target, path, line, rule, fingerprint }` where `fingerprint` is the first 16 hex chars of SHA-256 of the matched text; the secret itself is never printed (preview: first 4 chars then `…`). The report goes to stdout and to `.askfolio/reports/<target>.secrets.json`:
@@ -328,12 +331,15 @@ A finding is `{ target, path, line, rule, fingerprint }` where `fingerprint` is 
 ```
 ✖ secret scan failed for askfolio (2 findings)
   packages/cli/test/fixtures/fake-keys.ts:3  builtin:aws-access-key-id  3f9a1c0b2d4e5f61  AKIA…
-  src/config.ts:41                           gitleaks:generic-api-key  b07e55d1a9c3f240  9f2c…
+  src/config.ts:41                           gitleaks:generic-api-key   b07e55d1a9c3f240  9f2c…
 To accept a false positive, add to askfolio.yaml under scan.allow:
+  - { target: askfolio, path: packages/cli/test/fixtures/fake-keys.ts, rule: "builtin:aws-access-key-id", fingerprint: 3f9a1c0b2d4e5f61, reason: "<why>" }
   - { target: askfolio, path: src/config.ts, rule: "gitleaks:generic-api-key", fingerprint: b07e55d1a9c3f240, reason: "<why>" }
 ```
 
 The fix for a real secret is to remove it from the repository (and rotate it), commit, `project update`, `build`. Allow entries that match nothing are reported as warnings.
+
+Decision (this document): every column of a finding line is padded to its widest value, and one suggested entry is printed per finding and rule. Findings with the same path, line and fingerprint (one text matched by several rules or scanners, for example `openai-key` and `anthropic-key`) are one finding listing its rules joined with `,`; allow entries apply to each rule before that merge. Entries apply to `injection-phrase` warnings too. A card is scanned under its project id with path `CARD.md`; `index.md` findings cannot be allowlisted and print no suggestion (the owner fixes the title or card override that produced the line). A project scan leaves the entries with path `CARD.md` to the card scan, which reports only those as unused. The JSON file is `{ "target", "kind", "passed", "findings": [{ "path", "line", "rules", "fingerprint", "preview" }], "allowed": [{ "path", "line", "rule", "fingerprint", "entry" }], "warnings", "scanners": { "gitleaks", "trufflehog" } }`, rewritten by every scan of its target: `<id>.secrets.json` for a project's files, `profile.secrets.json`, `<id>.card.secrets.json` for a card and `index.md.secrets.json` for the index, names no project id can collide with.
 
 ## 6. Card generation
 
