@@ -274,10 +274,21 @@ export class StateHolder {
   #lease(admittedOn: StoreSide, end: () => void): TurnLease {
     let finishedOn = admittedOn;
     let finished = false;
+    let released = false;
+    let finishing = false;
+    // `release` during a finish leaves the count to the finish, which ends it once its rows landed.
+    const release = (): void => {
+      released = true;
+      if (!finishing) end();
+    };
     return {
       kind: admittedOn.kind,
       degraded: admittedOn.degraded,
       finish: async (input) => {
+        // A finish after `release` counts in flight again until its rows landed, so no recovery
+        // can export the memory store in between.
+        const again = released ? admittedOn.begin() : null;
+        finishing = true;
         try {
           if (finished) throw new Error("the turn was already finished");
           finished = true;
@@ -285,6 +296,8 @@ export class StateHolder {
             finishedOn = side;
           });
         } finally {
+          finishing = false;
+          again?.();
           end();
         }
       },
@@ -296,7 +309,7 @@ export class StateHolder {
           finishedOn,
         );
       },
-      release: end,
+      release,
     };
   }
 
@@ -406,22 +419,33 @@ export class StateHolder {
   /**
    * Runs `run` on `pinned` or on the side in use; a Convex failure that is an outage switches to
    * degraded mode and runs `run` once more, on the memory store. `run` is invoked synchronously
-   * once a side is chosen, so a memory call always applies before any recovery can export.
+   * once a side is chosen, so a memory call always applies before any recovery can export. An
+   * outage of a call that started before a recovery is stale: it is retried once on the side in
+   * use instead of switching (a fresh failure of that retry switches).
    */
   async #call<T>(
     operation: string,
     run: (side: StoreSide) => Promise<T>,
     pinned?: StoreSide,
+    staleRetried = false,
   ): Promise<Ran<T>> {
     let side = pinned ?? this.#switch.sideNow();
     while (side === null) {
       await this.#switch.gateOpened();
       side = this.#switch.sideNow();
     }
+    const generation = this.#switch.generation;
     try {
       return { value: await this.#timed(operation, side, run), side };
     } catch (error) {
       if (!switchesToDegraded(side, error)) throw error;
+      if (generation !== this.#switch.generation && !staleRetried) {
+        this.#logger.info(
+          { event: "state_stale_outage_retried", operation },
+          "an outage reported before the recovery: retrying on the store in use",
+        );
+        return this.#call(operation, run, undefined, true);
+      }
       let memory = this.#switch.degradeNow(operation, error);
       while (memory === null) {
         await this.#switch.gateOpened();

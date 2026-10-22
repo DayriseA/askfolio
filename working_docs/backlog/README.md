@@ -67,7 +67,8 @@ Task 02 provides every resource except the production ones: the R3 production pa
 | 14 | [Service skeleton: HTTP, CORS, health, snapshot loading](14-service-skeleton.md) | 13 | no | L | done |
 | 15 | [Service state wiring: store selection, IP hashing, sessions, Turnstile, budget](15-service-sessions-quotas-budget.md) | 14 | no | L | done |
 | 16 | [Degraded mode: store switch, counter cache, degraded budget, recovery](16-degraded-mode.md) | 15 | no | M | done |
-| 17 | [Agent tools over the scope view](17-agent-tools-scope-view.md) | 14 | no | M | todo |
+| 16a | [Chunked replay of degraded mode](16a-chunked-degraded-replay.md) | 16 | no | S | todo |
+| 17 | [Agent tools over the scope view](17-agent-tools-scope-view.md) | 14, 16a | no | M | todo |
 | 18 | [Agent runtime: prompt, LLM client, tool loop](18-agent-runtime-loop.md) | 17 | no | M | todo |
 | 19 | [Validation layer: pre-check, judge, rewrite loop](19-validation-layer.md) | 18 | no | M | todo |
 | 20 | [Chat endpoint and SSE protocol](20-chat-endpoint-sse.md) | 16, 19 | no | L | todo |

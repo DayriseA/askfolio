@@ -20,7 +20,13 @@
 // store in use once the replay settled. Each side counts the turns admitted on it and not finished
 // yet: recovery waits until the memory side has none, and the reservation passed to admissions
 // covers them.
-import type { CounterValue, StateStore, StateStoreState } from "@askfolio/shared";
+import {
+  type CounterValue,
+  CounterValueSchema,
+  SessionIdSchema,
+  type StateStore,
+  type StateStoreState,
+} from "@askfolio/shared";
 import {
   errorClassOf,
   isStateUnavailableError,
@@ -103,6 +109,7 @@ export class StoreSwitch implements StateStatusProvider {
   #memoryStore: MemoryStateStore | null = null;
   #memory: StoreSide | null = null;
   #gate: Gate | null = null;
+  #generation = 0;
 
   constructor(options: StoreSwitchOptions) {
     this.primary = new StoreSide(options.kind, options.primary, false);
@@ -122,6 +129,15 @@ export class StoreSwitch implements StateStatusProvider {
   /** Whether the process answers from the degraded memory store. */
   get degraded(): boolean {
     return this.#memory !== null;
+  }
+
+  /**
+   * Bumped by every return to Convex: a Convex call that started under an older generation and
+   * fails as an outage reports a state that is already over (the holder retries it on the store in
+   * use instead of switching).
+   */
+  get generation(): number {
+    return this.#generation;
   }
 
   /** The degraded memory side, `null` when not degraded. */
@@ -163,7 +179,7 @@ export class StoreSwitch implements StateStatusProvider {
     if (this.#gate !== null) return null;
     if (this.#memory !== null) return this.#memory;
     const now = this.#clock();
-    const store = new MemoryStateStore({ seed: this.#cache.seed(now), clock: this.#clock });
+    const store = new MemoryStateStore({ seed: this.#validSeed(now), clock: this.#clock });
     store.startRetention();
     this.#memoryStore = store;
     this.#memory = new StoreSide("memory", store, true);
@@ -219,12 +235,36 @@ export class StoreSwitch implements StateStatusProvider {
     this.#memoryStore.stopRetention();
     this.#memoryStore = null;
     this.#memory = null;
+    this.#generation += 1;
     this.#budget.reset();
     this.#logger.info(
       { event: "state_recovered", replayedSpendRows: recorded.spend.length },
       "state store reachable again: back on Convex",
     );
     this.#onRecovered();
+  }
+
+  /**
+   * The cache's seed, each entry checked on its own against the schemas the memory store applies,
+   * so that one bad entry never stops the switch; the number dropped is logged, never the values.
+   */
+  #validSeed(now: number) {
+    const seed = this.#cache.seed(now);
+    const counters = seed.counters.filter(
+      (counter) => CounterValueSchema.safeParse(counter).success,
+    );
+    const revokedSessions = seed.revokedSessions.filter(
+      (sessionId) => SessionIdSchema.safeParse(sessionId).success,
+    );
+    const dropped =
+      seed.counters.length - counters.length + seed.revokedSessions.length - revokedSessions.length;
+    if (dropped > 0) {
+      this.#logger.warn(
+        { event: "state_seed_entries_dropped", dropped },
+        "invalid counter cache entries left out of the memory seed",
+      );
+    }
+    return { now, counters, revokedSessions };
   }
 
   /** Stops the memory store's retention timer (shutdown). */

@@ -129,6 +129,34 @@ describe("turns in flight across a recovery (criterion 5)", () => {
     expect(await state.holder.probe()).toBe("recovered");
   });
 
+  it("a finish after release counts in flight again until its rows landed", async () => {
+    const setup = degradedSetup();
+    const { net, state } = setup;
+    net.down();
+    const { turn } = await state.holder.admitTurn(admitInput({ now: T0 }));
+    turn?.release();
+    expect(state.holder.inFlightTurns()).toBe(0);
+    const finishing = turn?.finish(finishInput({ now: T0, spend: [spendRow(T0, 0.125)] }));
+    expect(state.holder.inFlightTurns()).toBe(1);
+    await finishing;
+    expect(state.holder.inFlightTurns()).toBe(0);
+    net.up();
+    expect(await state.holder.probe()).toBe("recovered");
+    expect(await remoteTotal(setup)).toBe(0.125);
+  });
+
+  it("a release during a finish leaves the count to the finish", async () => {
+    const { net, state } = degradedSetup();
+    const { turn } = await state.holder.admitTurn(admitInput({ now: T0 }));
+    const release = net.hold("finishTurn");
+    const finishing = turn?.finish(finishInput({ now: T0 }));
+    turn?.release();
+    expect(state.holder.inFlightTurns()).toBe(1);
+    release();
+    await finishing;
+    expect(state.holder.inFlightTurns()).toBe(0);
+  });
+
   it("a released lease (a route's finally) unblocks recovery, once", async () => {
     const { net, state } = degradedSetup();
     net.down();

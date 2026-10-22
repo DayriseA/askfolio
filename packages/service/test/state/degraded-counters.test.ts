@@ -4,7 +4,7 @@
 // (a flapping deployment) never resets a quota.
 import type { CounterValue } from "@askfolio/shared";
 import { counterKeys, MemoryStateStore } from "@askfolio/state";
-import { admitInput, finishInput, ipHash, sessionId } from "@askfolio/state/testing";
+import { admitInput, finishInput, ipHash, sessionId, spendRow } from "@askfolio/state/testing";
 import { describe, expect, it } from "vitest";
 import { CounterCache } from "../../src/state/counter-cache.js";
 import { T0 } from "../helpers.js";
@@ -173,25 +173,64 @@ describe("recovery raises Convex to the memory values (criterion 3)", () => {
     expect(life?.count).toBe(6);
   });
 
-  it("a stale failure right after a recovery switches again, seeded with the merged counters", async () => {
+  it("a stale outage of a call sent before the recovery is retried on Convex, without switching", async () => {
+    const { net, state, log } = degradedSetup();
+    const limits = { sessionMaxMessages: 3 };
+    const { turn: lease } = await state.holder.admitTurn(admitInput({ now: T0, limits }));
+    const release = net.hold("finishTurn");
+    net.failNext("finishTurn", "connection");
+    const finishing = lease?.finish(finishInput({ now: T0, spend: [spendRow(T0, 0.25)] }));
+    net.down();
+    await state.holder.ping();
+    expect(await turn(state.holder, { now: T0 + 1, limits })).toBe("ok");
+    net.up();
+    expect(await state.holder.probe()).toBe("recovered");
+    // The finish sent before the recovery fails as an outage that is already over.
+    release();
+    await finishing;
+    expect(state.holder.degraded).toBe(false);
+    expect(log.events("state_degraded")).toHaveLength(1);
+    expect(log.events("state_stale_outage_retried")).toMatchObject([{ operation: "finishTurn" }]);
+    expect((await net.tables()).spend_ledger.map((row) => row.cost_usd)).toEqual([0.25]);
+    expect(await turn(state.holder, { now: T0 + 2, limits })).toBe("ok");
+    expect(await turn(state.holder, { now: T0 + 3, limits })).toBe("rate_limited");
+  });
+
+  it("a stale outage whose retry fails again switches, seeded with the merged counters", async () => {
     const { net, state } = degradedSetup();
     const limits = { sessionMaxMessages: 3 };
     const { turn: lease } = await state.holder.admitTurn(admitInput({ now: T0, limits }));
     const release = net.hold("finishTurn");
     net.failNext("finishTurn", "connection");
+    net.failNext("finishTurn", "timeout");
     const finishing = lease?.finish(finishInput({ now: T0, spend: [] }));
     net.down();
     await state.holder.ping();
     expect(await turn(state.holder, { now: T0 + 1, limits })).toBe("ok");
     net.up();
     expect(await state.holder.probe()).toBe("recovered");
-    // The finish sent before the recovery fails as an outage: the process switches again.
     release();
     await finishing;
     expect(state.holder.degraded).toBe(true);
     net.down();
     expect(await turn(state.holder, { now: T0 + 2, limits })).toBe("ok");
     expect(await turn(state.holder, { now: T0 + 3, limits })).toBe("rate_limited");
+  });
+
+  it("a bad cache entry never stops the switch: it is dropped, counted in the log, the rest kept", async () => {
+    const { net, state, log } = degradedSetup();
+    const limits = { sessionMaxMessages: 1 };
+    expect(await turn(state.holder, { now: T0, limits })).toBe("ok");
+    state.holder.counterCache.observeCounters(
+      [{ key: "ip:not-a-hash:msg", window: "hour", windowStart: T0 - (T0 % HOUR), count: 3 }],
+      T0,
+    );
+    state.holder.counterCache.observeRevocation("not a session id", T0);
+    net.down();
+    expect(await turn(state.holder, { now: T0 + 1, limits })).toBe("rate_limited");
+    expect(state.holder.degraded).toBe(true);
+    expect(log.events("state_seed_entries_dropped")).toMatchObject([{ level: "warn", dropped: 2 }]);
+    expect(log.text()).not.toContain("not-a-hash");
   });
 });
 
