@@ -1,5 +1,5 @@
 # 13 — CLI log export from the state store
-**Status:** in-progress
+**Status:** done
 **Depends on:** 12
 **Human required:** no (uses R8, the development deployment, for the live check)
 **Size:** S
@@ -43,3 +43,28 @@ node scripts/container.mjs -c 'pnpm lint && pnpm typecheck && pnpm test'
 - The question log is untrusted visitor input: write it out as data, never interpret it, and never log row content at any level.
 - Never point a verification command at the production deployment in this task; task 25 exports the production log once.
 ## Execution notes
+
+### What was done
+- `packages/cli/src/commands/log-export.ts`: `askfolio log export [--format json|csv]`, configuration through `parseCliConfig(env, "log export")` (exit 2 naming a missing variable), the HTTP caller of `@askfolio/state` (`createHttpCaller`, 30 s per call) or an injected caller, page-by-page output to stdout with backpressure (`drain`), error mapping (`StateUnavailableError` → exit 9 `state_unreachable`, `StateFunctionError` or a malformed page → exit 1), `EPIPE` from the reader ends the export quietly.
+- `packages/cli/src/log-export/pager.ts`: pages `exportQuestionLogPage` from `null` until `isDone`; each row reduced to `QUESTION_LOG_COLUMNS` and checked with `QuestionLogRowSchema` of `@askfolio/shared` (no undocumented field, no raw IP can be written); a page of another shape or a cursor that does not move is a handler error. `csv.ts`: RFC 4180 fields, header equal to `QUESTION_LOG_COLUMNS`, LF.
+- Dispatcher (`main.ts`): `log export` command, `--format` flag, `missing log subcommand`; a command can declare that `--json` has no effect (`Output.ignoreJson`). `RunServices` gains `stateCaller` and `stateFetch`.
+- `@askfolio/shared` `limits.ts`: `LOG_EXPORT_CALL_TIMEOUT_MS` (30 s).
+- Tests: `packages/cli/test/log-export.test.ts` (24 tests) against the convex-test deployment of `@askfolio/state` (its test harness, seeded with rows), scripted fake callers, and the real HTTP caller with a stubbed `fetch`. `test/helpers.ts` `cli()` accepts injected services; the CLI vitest config unstubs environment variables (the convex-test harness stubs its secret).
+- `docs/07` §1.1 (`--json` has no effect on `log export`) and §2.8 (Decision: output layout, paging and partial output, `EPIPE`, deadline, row checks, exit 1 cases, flags).
+
+### Decisions and feedback items
+- S02, S13, S50, S61 and S65 defaults applied (S27 for the named timeout constant).
+- Added S74 (output layout, partial output, `EPIPE`, 30 s deadline, exit 1 for function errors and malformed pages, `--json` and `--workspace` ignored, no spreadsheet-formula neutralisation), default applied and recorded in `docs/07` §1.1 and §2.8.
+
+### Deviations
+- The Verification command `test -- log-export` was run as `test log-export`, as in tasks 11 and 12.
+- The first live run with `| head -c 400` showed `unexpected error: write EPIPE` on stderr once the reader closed the pipe; the command now stops quietly on `EPIPE` (tests added).
+
+### Verification
+- Container: `test log-export` 1 file, 24 tests; `pnpm build` passes. Baseline: lint (biome, dependency check), typecheck, test (shared 270, state 259, cli 492, service 1, widget 1), build pass.
+- Live, R8 development deployment only, in the container: `log export --format json` prints an array holding the 3 `state-smoke` rows of task 06 (21 keys each, exit 0); `--format csv` 4 lines, header equal to `QUESTION_LOG_COLUMNS`; the wrong secret gives `state_unauthorized`, `state_unreachable`, exit 9, nothing on stdout; an unresolvable host gives exit 9.
+- Windows host, natively (after `pnpm install --frozen-lockfile && pnpm build`, from temporary directories): Git Bash, the same JSON command prints the array, the wrong secret exits 9, the CSV has LF only (0 CR bytes), a missing `ASKFOLIO_STATE_URL` exits 2 naming it; PowerShell, `log export --workspace C:\nowhere` exit 0 with 3 rows parsed by `ConvertFrom-Json`, `--json` with the wrong secret exit 9 with an empty stdout. `vitest run log-export contract` natively: 29 tests pass.
+- No secret was printed; production was not used.
+
+### Follow-ups
+- Task 25: export the production log once with the production values (`docs/07` §2.8).
