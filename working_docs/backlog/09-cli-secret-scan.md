@@ -1,5 +1,5 @@
 # 09 — CLI secret and personal-data scan
-**Status:** in-progress
+**Status:** done
 **Depends on:** 08
 **Human required:** no
 **Size:** M
@@ -44,7 +44,7 @@ A scan library in `packages/cli` checks a filtered file set, `PROFILE.md`, gener
 10. Every target kind is covered: a finding in `PROFILE.md` is reported with target `profile` and a workspace-relative path; a finding in a summary-only project's files fails like any other tier.
 ## Verification
 ```bash
-pnpm --filter @askfolio/cli test -- scan
+pnpm --filter @askfolio/cli test scan
 which gitleaks trufflehog || echo "external scanners absent: auto mode skips them"
 pnpm lint && pnpm typecheck && pnpm test && pnpm build
 ```
@@ -58,3 +58,24 @@ pnpm lint && pnpm typecheck && pnpm test && pnpm build
 - Line numbers are 1-based; read files as UTF-8 text line by line (the filtered set is text by construction).
 - Exit code 5 is produced by the `build` command in task 11; this module returns structured results.
 ## Execution notes
+
+### What was done
+- `packages/cli/src/scan/`: `rules.ts` (the 16 rules of docs/04 §5.3 in table order, email exceptions, ISO 13616 check, fingerprint and preview), `builtin.ts` (`scanText`, also for task 10's card validation), `external.ts` (shell-free runner where `ENOENT` means not installed, reported-path mapping, scanner errors), `gitleaks.ts` and `trufflehog.ts` (exact command lines, exit codes, report parsing, fingerprints), `allowlist.ts`, `report.ts` (§5.4 block, suggested entries, warnings, JSON file written atomically), `index.ts` (`scanTarget`, `reportScan`, `PROFILE_TARGET`, `INDEX_TARGET`).
+- `scanTarget({ target, root, files, kind }, { config, env, output, runner? })` returns `{ findings, warnings, allowed, scanners }`; it throws `secrets_found` on a scanner error. Order: built-in, gitleaks, trufflehog; allow entries per rule; then merge by `(path, line, fingerprint)` keeping every rule id. Externals scan a project's work directory in place; single-file targets are copied into a private temporary directory. No matched text is printed or stored; trufflehog's stdout stays in memory.
+- Reuse: `realDirectory` and `byteOrder` are now exported from `build/filter.ts`; `extensionOf` and `PROSE_EXTENSIONS` from `build/filter-rules.ts`; `writeFileAtomic`, `CliError`, `Output`, `AllowEntry`/`AskfolioConfig`/`DeclaredProjectIdSchema`/`codePointLength` from `@askfolio/shared`. The scan runs no git command. No new dependency.
+- Tests `test/scan/` (77): a positive and negative fixture per rule and the rule ids against the §5.3 table (rules), every target kind, allowlist cases, a summary-only project through the real files stage, and a run whose stdout, stderr and JSON hold no fixture secret (scan), exit codes, modes, parse errors, argument arrays, fingerprint equality, column tolerance, the default runner with an empty `PATH` and with stand-in executables (copies or links of the node binary with a preloaded script) first on `PATH` (external), the §5.4 example read from the docs as a golden (report). Fake secrets are assembled from fragments at runtime.
+
+### Decisions and feedback items
+- S33 default applied (email pattern; findings are the owner's allowlist work). S51 default applied (cards under the project id with path `CARD.md`; `index.md` findings cannot be allowlisted and print no suggestion).
+- Added S67 with its defaults applied and recorded in docs/04 §5.2-5.4: scanner errors and a missing `required` scanner are `secrets_found` (exit 5); gitleaks span re-read (1-based byte columns, end inclusive, one-byte-left fallback, else error); pattern refinements (`phone` lookbehind, Unicode boundary after `allée`, `injection-phrase` case-insensitive with ``); file classes; padded columns and one suggested entry per finding and rule (the §5.4 example now shows both entries and a padded rule column); JSON shape and file names (`<id>.card.secrets.json`, `index.md.secrets.json`); unused-entry scoping.
+- S02: the scan tests (77/77) and the whole CLI suite (229/229) pass natively on Windows (host, after `pnpm install --frozen-lockfile && pnpm build`), including the default runner with stand-in `.exe` files and an empty `PATH`.
+
+### Deviations
+- The Verification command `test -- scan` does not reach vitest's filter (it ran the whole CLI suite, 229 tests, all passing); it is now `test scan` as in task 08.
+- Deliverables: `external.ts` was added beside the listed files for what gitleaks and trufflehog share.
+
+### Verification
+- Container: `pnpm --filter @askfolio/cli test scan` 4 files, 77 tests passed; `which gitleaks trufflehog` finds neither (auto mode skips them). Baseline lint (biome, dependency check), typecheck, test (shared 270, state 259, cli 229, service 1, widget 1) and build: all pass.
+
+### Follow-ups
+- Task 10 uses `scanText(json, { path: "CARD.md", ownerEmails })` in the card validation. Task 11 calls `scanTarget` then `reportScan` per project (`kind: "project"`, `root` = `work/<id>/files`, `files` = `report.kept`), for `PROFILE.md` (`PROFILE_TARGET`, workspace root, `config.profile`), each card (`kind: "card"`) and `index.md` (`INDEX_TARGET`), maps findings and thrown `secrets_found` to exit 5, and prints the warnings.
