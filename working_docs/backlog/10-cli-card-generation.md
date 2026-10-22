@@ -1,5 +1,5 @@
 # 10 — CLI card generation
-**Status:** todo
+**Status:** done
 **Depends on:** 09
 **Human required:** no
 **Size:** L
@@ -49,7 +49,7 @@
 8. Retries: a mock returning 429 twice then success makes 3 calls; 5xx four times maps to `llm_unavailable`.
 ## Verification
 ```bash
-pnpm --filter @askfolio/cli test -- cards
+pnpm --filter @askfolio/cli test cards
 grep -rn "^version: 1" packages/cli/prompts/card-*.md      # three lines
 pnpm lint && pnpm typecheck && pnpm test && pnpm build
 ```
@@ -60,3 +60,27 @@ pnpm lint && pnpm typecheck && pnpm test && pnpm build
 - AI SDK 7 names (S28): verify `generateText` options and structured-output API against the installed `ai` package types; record any deviation.
 - For every tier, file content reaches the LLM only through the inputs of §6.1, from the owner's machine; `summary-only` files are dropped after card generation by task 11 and never enter the snapshot.
 ## Execution notes
+
+### What was done
+- `packages/cli/prompts/card-{public,private,summary-only}.md`: front matter `id` (file stem) and `version: 1`; bodies authored from §6.2 only (S03): the input description, the eight common rules, the field list of the schema, and the tier instructions. Listed for owner review in task 27.
+- `packages/cli/src/cards/`: `schema.ts` (`CardJsonSchema`, `SummaryOnlyCardJsonSchema`, strict objects, `LinkSchema` of `@askfolio/shared`, `cardResponseJsonSchema` through `z.toJSONSchema`), `prompts.ts` (front matter parser, `cardPromptVersion`), `samples.ts` (score table, ranking, 16 KiB truncation, budgets), `inputs.ts` (the §6.1 message, tree collapse, README), `llm.ts` (`createCardModel`: one `createOpenAICompatible({ name: "askfolio", baseURL, apiKey, includeUsage: true, supportsStructuredOutputs: true })`, `provider.chatModel(cardModel)`; `CardLlm`: `generateText` with temperature 0, `maxOutputTokens` 4,000/8,000, `timeout` 120 s, `maxRetries: 0`, provider options passthrough, 1/4/16 s backoff on 429 and 5xx, JSON object fallback), `validate.ts` (the six steps), `render.ts`, `card-key.ts` (`computeCardKey`), `index.ts` (`generateCard`: prompt, inputs, call, validation, one repair, render; nothing is written).
+- Reuse: `scanText`, `applyAllowlist` and `CARD_PATH` of task 09; `byteOrder`, `languageOf`, `isManifest` of task 08; `LinkSchema`, `codePointLength`, `toWellFormed`, `CARD_PROMPT_VERSIONS`, `parseCliConfig` (`cardModel`, `llmProviderOptions`) of `@askfolio/shared`. New exact dependencies of `@askfolio/cli`: `ai` 7.0.148, `@ai-sdk/openai-compatible` 3.0.75, `zod` 4.6.7 (the version of the lockfile).
+- Tests `test/cards/` (7 files, 149 tests), all with `MockLanguageModelV4` from `ai/test` or a stubbed `fetch` (no network): prompt front matter, S41 mirror, prompt and JSON Schema hashes per version and the one-character-edit failure (criterion 1); golden input message, byte-identical across runs and three file orders (2); score table and golden sample lists for both budgets (3); golden `CARD.md` for public and summary-only, byte-identical re-render (4); a fenced block, an invented URL, a missing evidence path, an invented number, an AWS key and invalid JSON each fail their step with one specific error, make exactly one repair call, and a second failure is `card_invalid` exit 6, the key never in the message (5); summary-only without modules, with 2 challenges, with a short architecture and unquantified metrics fail the schema (6); the request through the real provider instance (URL, bearer, model id, temperature, `max_tokens`, `response_format` `json_schema` non-strict, provider options, messages) and a source scan for bare model strings (7); 429 twice then success makes 3 calls with waits of 1 s and 4 s, 5xx four times is `llm_unavailable` after 1, 4 and 16 s (8). Also the JSON object fallback, 401 and unreachable endpoint, every validation detail, `cardKey` inputs, the renderer's layout rules, and a linear-time test of every card pattern on 21 adversarial 512 KiB lines (bound 5 s; the whole file runs in about 1 s).
+
+### Decisions and feedback items
+- S03 default applied (prompts authored from §6.2, version 1, owner review in task 27). S28 default applied: `instructions`, `messages`, `output`, `temperature`, `maxOutputTokens`, `timeout`, `maxRetries`, `providerOptions` exist in `ai` 7.0.148; structured output is `Output.object` / `Output.json`; the SDK's retries are off and the documented backoff is application code. S29 default applied (schema mode first, JSON object mode once after a 4xx naming `response_format`; provider options from `@askfolio/shared` `defaultProviderOptions`). S31 default applied and recorded in docs/04 §6.4. S32 default applied. S41 default applied (test asserts the shared constants equal the front matter). S51, S59 (`card-<tier>@<version>`), S66 and S67 respected.
+- Added S68 with its defaults applied and recorded in docs/04 §6.1, §6.3 and §6.4: message format and order, tree collapse at depth 4, score precedence (tests first), skip-and-continue budget, "quantified" = a digit in one value, non-strict JSON Schema, fixed timeout and retries (the agent's `ASKFOLIO_LLM_TIMEOUT_MS`/`MAX_RETRIES` do not apply), checks on decoded strings, operator set, URL matching, evidence directories, computed-fact equality, card allow entries applied during validation, repair message text in `cards/index.ts`.
+- `@ai-sdk/openai-compatible` ignores a per-model configuration (`languageModel(id, config)` drops `config`), so one provider instance with `supportsStructuredOutputs: true` serves both modes: JSON object mode is a call without a schema (`Output.json`).
+
+### Deviations
+- The Verification command `test -- cards` does not reach vitest's filter (it ran the whole CLI suite, 382 tests); it is now `test cards`, as in tasks 08 and 09.
+- The JSON Schema of each tier is hash-recorded per prompt version next to the prompt files (§6.2 requires a bump when the card schema changes).
+
+### Verification
+- Container: `pnpm --filter @askfolio/cli test cards` 7 files, 149 tests passed; `grep -rn "^version: 1" packages/cli/prompts/card-*.md` three lines. Baseline lint (biome, dependency check), typecheck, test (shared 270, state 259, cli 382, service 1, widget 1) and build: all pass. The built `dist/cards/` loads the three prompts from `prompts/`.
+- Windows host (S02, after `pnpm install --frozen-lockfile && pnpm build`): the whole CLI suite, 19 files and 382 tests, passes natively.
+- No live LLM call (none in this task's Verification; the first one is task 11).
+
+### Follow-ups
+- Task 11: per project needing a card, `createCardModel(config)` once per build, `generateCard({ config, project, facts: { stats, stack, committedAt }, paths: report.kept, filesDir, model, providerOptions: config.llmProviderOptions, output })`, write `markdown` atomically as `CARD.md`, scan it with `scanTarget` (`kind: "card"`), record `computeCardKey(...)`, `cardPromptVersion` and `cardModel`; `card.oneLiner` and `card.stack.frameworks` feed `index.md` (S31).
+- Task 26: changing a prompt, the card schema, the sample heuristic or the repair message bumps the affected prompt versions and runs `askfolio eval` (AGENTS.md step 6).
