@@ -5,21 +5,25 @@
 // the only function the command calls: no write. Each row is reduced to `QUESTION_LOG_COLUMNS`
 // (a field the deployment adds is dropped) and checked against `QuestionLogRowSchema` of
 // `@askfolio/shared`, so nothing but the documented columns, with an `ip_hash` and never a raw
-// address, is ever written out (AGENTS.md rule 9). A page of another shape is a handler error,
-// as for every other function result (`ConvexStateStore`), and names no row content.
+// address, is ever written out (AGENTS.md rule 9). A page or a row of another shape, or a cursor
+// that does not move, is an `UnexpectedPageError`, which names no row content.
 import { type QuestionLogRow, QuestionLogRowSchema, type RedactedString } from "@askfolio/shared";
-import {
-  exportQuestionLogPage,
-  QUESTION_LOG_COLUMNS,
-  type StateCaller,
-  StateFunctionError,
-} from "@askfolio/state";
+import { exportQuestionLogPage, QUESTION_LOG_COLUMNS, type StateCaller } from "@askfolio/state";
 
-function malformed(): StateFunctionError {
-  return new StateFunctionError("exportQuestionLog", "handler_error", "ZodError");
+/** The deployment answered a page that fails the client-side shape check. */
+export class UnexpectedPageError extends Error {
+  override readonly name = "UnexpectedPageError";
+
+  constructor() {
+    super("question_log.exportPage returned a page of an unexpected shape");
+  }
 }
 
-/** One row of a page, reduced to the documented columns and checked; a handler error otherwise. */
+function malformed(): UnexpectedPageError {
+  return new UnexpectedPageError();
+}
+
+/** One row of a page, reduced to the documented columns and checked; `UnexpectedPageError` otherwise. */
 function checkRow(raw: unknown): QuestionLogRow {
   if (typeof raw !== "object" || raw === null) throw malformed();
   const source = raw as Record<string, unknown>;

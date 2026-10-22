@@ -7,7 +7,7 @@ import type { CliCommand, CliConfig } from "@askfolio/shared";
 import type { BuildServices } from "./build/orchestrate.js";
 import { build } from "./commands/build.js";
 import { init } from "./commands/init.js";
-import { type LogExportServices, logExport } from "./commands/log-export.js";
+import { type LogExportServices, logExport, logExportFormat } from "./commands/log-export.js";
 import { projectAdd } from "./commands/project-add.js";
 import { projectRemove } from "./commands/project-remove.js";
 import { projectUpdate } from "./commands/project-update.js";
@@ -59,6 +59,8 @@ type CommandSpec = {
   readonly usage: string;
   /** `--json` has no effect: the command writes its own machine-readable output (`log export`). */
   readonly ignoresJson?: true;
+  /** Checks the flag values before the environment is read, so a usage error is reported first. */
+  readonly check?: (values: Values) => void;
   readonly run: (
     context: CliContext,
     values: Values,
@@ -201,6 +203,9 @@ const COMMANDS: readonly CommandSpec[] = [
     usage:
       "askfolio log export [--format json|csv]\n  (reads ASKFOLIO_STATE_URL and ASKFOLIO_STATE_SECRET; needs no workspace; --json has no effect)",
     ignoresJson: true,
+    check: (values) => {
+      logExportFormat(values.format);
+    },
     run: (context, values, _positionals, output, command) =>
       logExport(
         context,
@@ -306,6 +311,7 @@ export async function run(
       );
     }
 
+    spec.check?.(values);
     const config = loadCliConfig(context.env, spec.configCommand, output);
     if (config.logLevel === "debug") output.enableDebug();
     await spec.run(context, values, rest, output, { config, services });

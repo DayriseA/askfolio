@@ -15,6 +15,9 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./testing": {
+      "askfolio-source": "./test/testing.ts"
+    },
     "./package.json": "./package.json"
   },
   "scripts": {

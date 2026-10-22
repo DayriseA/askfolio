@@ -19,7 +19,7 @@ import {
 import type { CliContext } from "../environment.js";
 import { CliError, usageError } from "../errors.js";
 import { CSV_HEADER, csvRecord } from "../log-export/csv.js";
-import { questionLogPages } from "../log-export/pager.js";
+import { questionLogPages, UnexpectedPageError } from "../log-export/pager.js";
 import type { Output, TextSink } from "../output.js";
 
 export const LOG_EXPORT_FORMATS = ["json", "csv"] as const;
@@ -89,27 +89,35 @@ function isEventSink(sink: TextSink): sink is EventSink {
 /**
  * Writes the export to stdout. When stdout is a stream that asks the writer to wait (`write`
  * returned `false`), the next chunk waits for `drain`, so a slow reader never makes the export
- * buffer the whole log. A stream error stops the export: `EPIPE` (the reader closed the pipe, as
- * `head` does) ends it quietly, any other error fails it.
+ * buffer the whole log. A closed stream or a stream error stops the export, and nothing more is
+ * written: `EPIPE` (the reader closed the pipe, as `head` does) or a `close` without an error ends
+ * it quietly, any other error fails it.
  */
 class StdoutWriter {
   readonly #sink: TextSink;
   #error: unknown = null;
+  #closed = false;
 
   constructor(sink: TextSink) {
     this.#sink = sink;
     // Kept for the rest of the process: an error of the last chunk can arrive after the export.
-    if (isEventSink(sink)) sink.on("error", (error) => this.#record(error));
+    if (isEventSink(sink)) {
+      sink.on("error", (error) => this.#record(error));
+      sink.on("close", () => {
+        this.#closed = true;
+      });
+    }
   }
 
-  /** Whether the stream failed; nothing more is written then. */
+  /** Whether the stream failed or closed; nothing more is written then. */
   get stopped(): boolean {
-    return this.#error !== null;
+    return this.#error !== null || this.#closed;
   }
 
-  /** Whether the reader closed the pipe. */
+  /** Whether the reader closed the pipe: `EPIPE`, or a `close` without an error. */
   get closedByReader(): boolean {
-    return (this.#error as { code?: unknown } | null)?.code === "EPIPE";
+    if (this.#error === null) return this.#closed;
+    return (this.#error as { code?: unknown }).code === "EPIPE";
   }
 
   get error(): unknown {
@@ -123,13 +131,17 @@ class StdoutWriter {
     await new Promise<void>((resolve) => {
       const done = (error?: unknown): void => {
         sink.off("drain", done);
-        sink.off("close", done);
+        sink.off("close", closed);
         sink.off("error", done);
         this.#record(error);
         resolve();
       };
+      const closed = (): void => {
+        this.#closed = true;
+        done();
+      };
       sink.once("drain", done);
-      sink.once("close", done);
+      sink.once("close", closed);
       sink.once("error", done);
     });
   }
@@ -155,6 +167,12 @@ function exportError(error: unknown, origin: string, incomplete: boolean): unkno
     return new CliError(
       "state_unreachable",
       `the state store at ${origin} ${UNAVAILABLE[error.reason]}${suffix}`,
+    );
+  }
+  if (error instanceof UnexpectedPageError) {
+    return new CliError(
+      "internal_error",
+      `question_log.exportPage on ${origin} returned a page of an unexpected shape${suffix}`,
     );
   }
   if (isStateFunctionError(error)) {
