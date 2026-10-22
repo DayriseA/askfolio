@@ -1,0 +1,97 @@
+// Segment 1 (docs/05 §1.1; task 18 acceptance criterion 1; S41): the body of prompts/system.md
+// after loading equals the block of docs/05 §1.1 byte for byte, and its version is the shared one.
+import { readFile } from "node:fs/promises";
+import { SYSTEM_PROMPT_VERSION } from "@askfolio/shared";
+import { describe, expect, it } from "vitest";
+import {
+  buildInstructions,
+  EMPTY_ANSWER_SENTENCES,
+  FORCE_ANSWER_NOTE,
+  LENGTH_SUFFIX,
+  loadSystemPrompt,
+  parsePromptFile,
+} from "../../src/agent/prompts.js";
+
+const DOC = new URL("../../../../docs/05-agent-runtime.md", import.meta.url);
+
+/** The fenced `markdown` block of docs/05 §1.1, as the document holds it. */
+async function documentedPrompt(): Promise<string> {
+  const doc = (await readFile(DOC, "utf8")).replace(/\r\n?/g, "\n");
+  const start = doc.indexOf("\n```markdown\n");
+  if (start < 0) throw new Error("docs/05 has no markdown block");
+  const body = doc.slice(start + "\n```markdown\n".length);
+  const end = body.indexOf("\n```\n");
+  if (end < 0) throw new Error("the markdown block of docs/05 is not closed");
+  return body.slice(0, end);
+}
+
+describe("prompts/system.md", () => {
+  it("equals the block of docs/05 §1.1 byte for byte once loaded", async () => {
+    const prompt = await loadSystemPrompt();
+    const documented = await documentedPrompt();
+    expect(Buffer.from(prompt.text, "utf8").equals(Buffer.from(documented, "utf8"))).toBe(true);
+    expect(
+      prompt.text.startsWith("You are the AI assistant of a personal portfolio website."),
+    ).toBe(true);
+    expect(prompt.text.endsWith("No flattery, no filler, no closing offers of further help.")).toBe(
+      true,
+    );
+  });
+
+  it("has the front matter version the shared constant mirrors (S41)", async () => {
+    expect((await loadSystemPrompt()).version).toBe(SYSTEM_PROMPT_VERSION);
+    expect(SYSTEM_PROMPT_VERSION).toBe("system-v1");
+  });
+
+  it("holds nothing variable: no template, date or owner name", async () => {
+    const { text } = await loadSystemPrompt();
+    expect(text).not.toMatch(/\{\{|\$\{|\d{4}-\d{2}-\d{2}/);
+    expect(text).not.toContain("Jane");
+  });
+});
+
+describe("parsePromptFile", () => {
+  it("strips the front matter, normalises line endings and trims the trailing newline", () => {
+    const parsed = parsePromptFile(
+      "x.md",
+      "---\r\nversion: v9\r\n---\r\nline one\r\nline two\r\n\r\n",
+    );
+    expect(parsed).toEqual({ version: "v9", text: "line one\nline two" });
+  });
+
+  it("keeps leading text and inner blank lines verbatim", () => {
+    expect(parsePromptFile("x.md", "---\nversion: v1\n---\n  a\n\n\nb\n").text).toBe("  a\n\n\nb");
+  });
+
+  it("refuses a file without front matter, version or body", () => {
+    expect(() => parsePromptFile("x.md", "no front matter\n")).toThrow(/front matter/);
+    expect(() => parsePromptFile("x.md", "---\nid: x\n---\nbody\n")).toThrow(/version/);
+    expect(() => parsePromptFile("x.md", "---\nversion: v1\n---\n\n")).toThrow(/empty/);
+  });
+});
+
+describe("runtime texts", () => {
+  it("joins segment 1 and segment 2 with one blank line", () => {
+    expect(buildInstructions({ version: "v", text: "S1" }, "<scope>")).toBe("S1\n\n<scope>");
+  });
+
+  it("are the exact texts of docs/05 §4", () => {
+    expect(FORCE_ANSWER_NOTE).toBe(
+      "[Runtime] Tool budget reached. Answer the visitor now using only what you found. Say briefly what you could not verify.",
+    );
+    expect(LENGTH_SUFFIX).toBe(" …");
+    expect(EMPTY_ANSWER_SENTENCES.en).toBe(
+      "I couldn't produce an answer this time. Please rephrase your question.",
+    );
+    expect(EMPTY_ANSWER_SENTENCES.fr).toBe(
+      "Je n'ai pas pu produire de réponse cette fois. Pouvez-vous reformuler votre question ?",
+    );
+  });
+
+  it("appear in docs/05 §4 as written", async () => {
+    const doc = (await readFile(DOC, "utf8")).replace(/\r\n?/g, "\n");
+    for (const text of [FORCE_ANSWER_NOTE, EMPTY_ANSWER_SENTENCES.en, EMPTY_ANSWER_SENTENCES.fr]) {
+      expect(doc).toContain(text);
+    }
+  });
+});

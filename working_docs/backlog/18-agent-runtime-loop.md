@@ -1,5 +1,5 @@
 # 18 — Agent runtime: prompt, LLM client, tool loop
-**Status:** todo
+**Status:** done
 **Depends on:** 17
 **Human required:** no
 **Size:** M
@@ -58,3 +58,27 @@ pnpm lint && pnpm typecheck && pnpm test && pnpm build
 - Never put variable content before segment 2 (`AGENTS.md` rule 10).
 - S22: in streamed mode the ` …` suffix and the empty-answer sentence must also be emitted as `text-delta` events so that `message.text` equals the concatenated deltas (`docs/03` §8.3).
 ## Execution notes
+- `packages/service/prompts/system.md`: front matter `version: system-v1`, body extracted from the `markdown` block of `docs/05` §1.1 (the `.gitkeep` is gone). `src/agent/prompts.ts` loads it (front matter stripped, `\n` line endings, trailing newline trimmed, version from the front matter, S41) and holds `buildInstructions` (`segment1 + "\n\n" + segment2`), the `[Runtime]` note, the ` …` suffix and the EN/FR empty-answer sentences.
+- `src/agent/scope-block.ts`: `buildScopeBlock(version, scope)` memoised in `SnapshotVersion.scopeBlockCache`; files opened with `READ_FLAGS` (`O_NOFOLLOW`), `meta.json` checked with `ProjectMetaSchema`, summary `id`, `title`, `tier`, `commit` (12), `source` for public projects with a URL only.
+- `src/agent/provider.ts` (`createAgentModel`: one `createOpenAICompatible` instance named `askfolio`, `includeUsage`, `fetch: resilientFetch`, `metadataExtractor: openRouterCostExtractor`, `convertUsage` for cache writes; `llm(ASKFOLIO_LLM_MODEL)`), `provider-options.ts` (integrator fields or the host default, `cache_control` for `anthropic/` with `auto`, `session_id` = 32 hex of SHA-256 on `openrouter.ai`), `cost.ts` (extractor, call records through task 15's `modelCallCost`, estimates from streamed characters), `resilient-fetch.ts` (undici `Agent`, one retry on a fresh connection, gap detector, `resumed`), `history.ts`, `language.ts`, `events.ts` (the typed event union and `TurnResult`), `loop.ts` (`createAgentRuntime`: `buildRequest`, `runTurn` returning an async iterable of events plus its `TurnTrace`).
+- The loop calls `trace.startStep()` in `prepareStep` (task 17 requirement, S79 (g)); a two-step mock run asserts `trace.steps > 1`.
+- Service wiring: `service.ts` loads the system prompt at startup (fatal when unreadable), creates one `resilientFetch` (stopped at shutdown), passes it to the state wiring, so the Convex HTTP caller now wraps `resilientFetch` instead of the global `fetch` (task 15 placeholder, S76 (h)), and builds the agent runtime (`RunningService.agent`, `resilientFetch`); a provider 402 calls `BudgetMirror.setProviderExhausted`. `StartDeps.agentModel` lets tests plug the mock model.
+- `@askfolio/shared` `limits.ts`: `FETCH_KEEP_ALIVE_TIMEOUT_MS`, `FETCH_RESUME_CHECK_INTERVAL_MS`, `FETCH_RESUME_GAP_MS` (S27). The service gained `@ai-sdk/openai-compatible` 3.0.75 (same pin as the CLI) and `undici` 8.12.2 (the version Node 26 bundles), pinned exactly. `toolBudgetsFromConfig` and `llmPricesOf` take the fields they read instead of the whole `ServiceConfig` (same callers).
+- AI SDK 7 names checked against the installed `ai` 7.0.148 and `@ai-sdk/openai-compatible` 3.0.75 types (S28): `instructions`, `stopWhen` with `isStepCount`, `toolCallConcurrency`, the `timeout` object (`stepMs`, `firstChunkMs`, `chunkMs`, `totalMs`), typed tool context (`toolsContext`), `prepareStep` returning `toolChoice` and `messages`, `providerOptions`, `metadataExtractor`, `convertUsage`, `MockLanguageModelV4` (`ai/test`) and `simulateReadableStream` all exist; nothing had to be reimplemented in application code. A timeout surfaces as an `abort` stream part with a `TimeoutError` reason, told apart from a visitor abort by the caller's signal.
+- No docs change: every choice beyond the documents is in S80. The system prompt is new at `system-v1`; `askfolio eval` does not exist before task 26, so the eval run of `AGENTS.md` step 6 is pending (task 26).
+
+### Decisions and feedback items
+- S22 default applied: the ` …` suffix, the empty-answer sentence and the blank line between steps are emitted as `text-delta`, so the final text equals the concatenated deltas. S27 default applied (named constants). S28 default applied (all names present). S41 default applied (front matter authoritative, test against `SYSTEM_PROMPT_VERSION`). S60 default applied (`admitTurn` returns the whole history; the runtime keeps the turns that fit). S76 (h) completed.
+- Added S80, sub-questions (a) to (l), defaults applied: (a) finish values; (b) scope-block layout and `source` from `meta.json` `source.url`; (c) no `session_id` without a conversation id; (d) history cut by whole turns, code points; (e) `resilientFetch` details; (f) stopword word split; (g) text of several steps and the empty answer after streamed text; (h) one stream retry before any output, request retries by `maxRetries`; (i) estimated calls; (j) `tool-call` path only inside the view; (k) startup loading of the prompt; (l) `totalMs` covers the tool loop.
+
+### Deviations
+- `buildScopeBlock` reads its files synchronously: it keeps the documented signature (`string`), runs once per scope per process and reads small files.
+- A stream failure before any output is retried once, not `ASKFOLIO_LLM_MAX_RETRIES` times: the AI SDK's automatic stream retries would also retry after deltas, and its `onError` retry allows one (S80 (h)).
+
+### Verification
+- Container: `pnpm --filter @askfolio/service test agent` 8 files, 88 tests; the `diff` of `system.md` against the `docs/05` block prints `identical`; `pnpm lint && pnpm typecheck && pnpm test && pnpm build` pass (shared 276, state 273, cli 495, service 462, widget 1). No live LLM call: the Verification of this task has none.
+- Acceptance criteria: 1 (`prompts.test.ts`, reads `docs/05`), 2 (`request.test.ts`: byte-identical `instructions`, messages and tool JSON; segment 1 first for every scope; two turns with different dates, sessions and messages send the same system prompt through the real provider; `scope-block.test.ts`: no date, `builtAt` or private `source`), 3 and 4 (`loop.test.ts`), 5, 7 and 8 (`provider.test.ts`, real provider over a fake endpoint, source scan and type-level check), 6 (`resilient-fetch.test.ts`, real sockets on 127.0.0.1 with `resetAndDestroy`), 9 (`loop.test.ts`, abort with the first step's usage and the interrupted one estimated). `service-wiring.test.ts`: the Convex caller's `fetch` is the service's `resilientFetch`; a 402 makes health report `budget: "exhausted"`.
+
+### Follow-ups
+- Task 19: the rewrite call reuses `request.instructions` and `AGENT_TOOLS` with `toolChoice: "none"`; `fixedLanguageOf` picks the refusal language.
+- Task 20: map the runtime events to SSE (`tool-call` → `progress`, `tool-touch` → the streaming switch through `onTouch`), write `TurnResult.calls` as ledger rows (`spendRow`, `kind: "agent"`), issue the conversation id before the first turn if it should be sticky (S80 (c)).
