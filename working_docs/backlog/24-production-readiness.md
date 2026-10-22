@@ -1,5 +1,5 @@
 # 24 — Production readiness
-**Status:** todo
+**Status:** blocked
 **Depends on:** 23
 **Human required:** yes. Only the owner knows the portfolio's production domain and can create the Turnstile widget in their Cloudflare account. Owner decision of 2026-10-21: the production resources depend on the portfolio's domain, so they are collected in this human gate right before task 25 rather than in task 02.
 **Size:** S
@@ -60,3 +60,6 @@ git status --porcelain | grep -E '\.env|fly\.toml' && echo LEAK || echo clean   
 - Never print or log `.env.backlog` values; never write them into the task file. The site key is public, but the secret is not.
 - Variables prefixed `BACKLOG_` are backlog tooling only; product code never reads them. Task 25 copies them into the `fly.toml` of the owner workspace, Fly secrets and the one `CONVEX_DEPLOY_KEY` of its `push` command.
 ## Execution notes
+- Waiting for the human to complete Part 24 of readiness/checklist.md.
+- Part 24 refreshed after tasks 03 to 23: two owner decisions added, the address found by the task 11 scan (`pyproject.toml` exclusions) and the profile shipped by the first production deployment (synthetic or real). The R6, R3 production, R4 and R8 steps and `check.mjs` needed no change.
+- Pre-check before handing over: `node working_docs/backlog/readiness/check.mjs R4 R8 hygiene` gives 23 PASS, 0 FAIL, 0 SKIP (Fly app present, no volume, no machine; both Convex deployments, keys and state secrets valid).

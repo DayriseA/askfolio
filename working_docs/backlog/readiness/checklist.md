@@ -586,6 +586,10 @@ Nothing to obtain if nothing changed since task 02. Run `node working_docs/backl
 
 Nothing to obtain. During task 11 the scan found a personal address (rule `builtin:email`, fingerprint `cf8bb8e170ee0f60`) in `pyproject.toml` of `repos-backup` and in `backend/pyproject.toml` of `hg-poc`. To keep it out of the snapshot, the owner workspace's `askfolio.yaml` excludes these two files through each project's `exclude`. Decide whether this address may be published: if yes, add it to `owner.emails` and remove the two `exclude` entries, then run `askfolio build`; if not, leave the exclusion as it is.
 
+### Owner decision. Profile and sample job offers (task 02)
+
+Nothing to obtain. Task 02 set up the owner workspace with a synthetic `profile/PROFILE.md` and synthetic job offers (`job-offers/`). Task 25 deploys the snapshot built from this workspace to the Fly app, where it can be reached from the production origins of R6. Decide what the first production deployment ships: either replace `profile/PROFILE.md` with your real profile now (then run `askfolio build` in the workspace), or keep the synthetic profile for this first deployment and replace it later with `askfolio build` and `askfolio push`. The job offers are test inputs only and are never part of the snapshot.
+
 ### `.env.backlog` lines for task 24
 
 After this part, the R3 production and R6 lines of `.env.backlog` are uncommented and filled:
