@@ -1,0 +1,51 @@
+// CLI errors and exit codes (docs/07-maintainer-cli.md §1.2). `CLI_EXIT_CODES` is the single
+// mapping from an error code to the process exit code; every failure of a command is a `CliError`
+// and leaves the process with the code of its error code.
+
+/** Error code → exit code, the table of docs/07 §1.2. */
+export const CLI_EXIT_CODES = Object.freeze({
+  internal_error: 1,
+  invalid_request: 2,
+  invalid_config: 3,
+  workspace_not_found: 3,
+  source_unreachable: 4,
+  ref_not_found: 4,
+  secrets_found: 5,
+  card_invalid: 6,
+  llm_unavailable: 6,
+  project_too_large: 7,
+  snapshot_invalid: 8,
+  deploy_failed: 9,
+  state_unreachable: 9,
+  build_stale: 10,
+  card_pending: 10,
+  version_mismatch: 10,
+  target_not_snapshot: 10,
+  eval_failed: 11,
+  workspace_busy: 12,
+} as const);
+
+export type CliErrorCode = keyof typeof CLI_EXIT_CODES;
+export type ExitCode = 0 | (typeof CLI_EXIT_CODES)[CliErrorCode];
+
+/**
+ * A failure reported to the owner: printed as a message on stderr (human mode) or as
+ * `{ "error": { "code", "message" } }` on stdout (`--json`). The exit code follows from the code.
+ * A multi-line message holds one problem per line (for example one per `askfolio.yaml` issue).
+ */
+export class CliError extends Error {
+  readonly code: CliErrorCode;
+  readonly exitCode: ExitCode;
+
+  constructor(code: CliErrorCode, message: string, options?: { cause?: unknown }) {
+    super(message, options);
+    this.name = "CliError";
+    this.code = code;
+    this.exitCode = CLI_EXIT_CODES[code];
+  }
+}
+
+/** A usage error: unknown command or flag, missing or extra argument (exit 2). */
+export function usageError(message: string): CliError {
+  return new CliError("invalid_request", message);
+}

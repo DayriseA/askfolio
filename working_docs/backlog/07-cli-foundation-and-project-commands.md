@@ -1,5 +1,5 @@
 # 07 — CLI foundation, init and project commands
-**Status:** todo
+**Status:** in-progress
 **Depends on:** 04
 **Human required:** no
 **Size:** L

@@ -1,0 +1,239 @@
+// The command dispatcher of `askfolio` (docs/07-maintainer-cli.md §1, §2): global flags, argument
+// parsing with `node:util` `parseArgs` (S09), one handler per command, and the mapping of every
+// failure to its exit code (errors.ts). `run` never throws and never exits the process: it returns
+// the exit code, so tests run the CLI in-process with an injected context.
+import { parseArgs } from "node:util";
+import type { CliCommand } from "@askfolio/shared";
+import { init } from "./commands/init.js";
+import { projectAdd } from "./commands/project-add.js";
+import { projectRemove } from "./commands/project-remove.js";
+import { projectUpdate } from "./commands/project-update.js";
+import { type CliContext, loadCliConfig } from "./environment.js";
+import { CliError, type ExitCode, usageError } from "./errors.js";
+import { Output } from "./output.js";
+import { cliVersion } from "./version.js";
+
+/** Every flag of every command, with its type; each command accepts the global ones plus its own. */
+const OPTIONS = {
+  workspace: { type: "string" },
+  verbose: { type: "boolean" },
+  json: { type: "boolean" },
+  help: { type: "boolean", short: "h" },
+  version: { type: "boolean" },
+  "owner-name": { type: "string" },
+  "owner-email": { type: "string", multiple: true },
+  source: { type: "string" },
+  tier: { type: "string" },
+  ref: { type: "string" },
+  title: { type: "string" },
+  all: { type: "boolean" },
+} as const;
+
+type OptionName = keyof typeof OPTIONS;
+type Values = ReturnType<
+  typeof parseArgs<{ options: typeof OPTIONS; allowPositionals: true }>
+>["values"];
+
+const GLOBAL_OPTIONS: readonly OptionName[] = ["workspace", "verbose", "json", "help", "version"];
+
+type CommandSpec = {
+  readonly name: string;
+  /** The command name of `parseCliConfig` (S13). */
+  readonly configCommand: CliCommand;
+  readonly options: readonly OptionName[];
+  /** Positional arguments after the command words: names, and how many are required. */
+  readonly positionals: readonly string[];
+  readonly required: number;
+  readonly usage: string;
+  readonly run: (
+    context: CliContext,
+    values: Values,
+    positionals: readonly string[],
+    output: Output,
+  ) => Promise<void>;
+};
+
+function requireOption(values: Values, name: "source" | "tier", command: string): string {
+  const value = values[name];
+  if (value === undefined) throw usageError(`${command} needs --${name}`);
+  return value;
+}
+
+const COMMANDS: readonly CommandSpec[] = [
+  {
+    name: "init",
+    configCommand: "init",
+    options: ["owner-name", "owner-email"],
+    positionals: [],
+    required: 0,
+    usage: "askfolio init [--owner-name <name>] [--owner-email <email>]",
+    run: (context, values, _positionals, output) =>
+      init(
+        context,
+        {
+          workspace: values.workspace,
+          ownerName: values["owner-name"],
+          ownerEmails: values["owner-email"] ?? [],
+        },
+        output,
+      ),
+  },
+  {
+    name: "project add",
+    configCommand: "project",
+    options: ["source", "tier", "ref", "title"],
+    positionals: ["<id>"],
+    required: 1,
+    usage:
+      "askfolio project add <id> --source <url|path> --tier <public|private|summary-only> [--ref <ref>] [--title <title>]",
+    run: (context, values, positionals, output) =>
+      projectAdd(
+        context,
+        {
+          workspace: values.workspace,
+          id: positionals[0] ?? "",
+          source: requireOption(values, "source", "project add"),
+          tier: requireOption(values, "tier", "project add"),
+          ref: values.ref,
+          title: values.title,
+        },
+        output,
+      ),
+  },
+  {
+    name: "project update",
+    configCommand: "project",
+    options: ["ref", "all"],
+    positionals: ["<id>"],
+    required: 0,
+    usage: "askfolio project update (<id> | --all) [--ref <ref>]",
+    run: (context, values, positionals, output) =>
+      projectUpdate(
+        context,
+        {
+          workspace: values.workspace,
+          id: positionals[0],
+          all: values.all === true,
+          ref: values.ref,
+        },
+        output,
+      ),
+  },
+  {
+    name: "project remove",
+    configCommand: "project",
+    options: [],
+    positionals: ["<id>"],
+    required: 1,
+    usage: "askfolio project remove <id>",
+    run: (context, values, positionals, output) =>
+      projectRemove(context, { workspace: values.workspace, id: positionals[0] ?? "" }, output),
+  },
+];
+
+const GLOBAL_USAGE = [
+  "Usage: askfolio [--workspace <dir>] [--verbose] [--json] <command> [options]",
+  "",
+  "Commands:",
+  ...COMMANDS.map((command) => `  ${command.usage}`),
+  "",
+  "Global flags:",
+  "  --workspace <dir>  workspace root (default: nearest ancestor with askfolio.yaml; init: current directory)",
+  "  --verbose          debug logs on stderr",
+  "  --json             one JSON document on stdout instead of human output",
+  "  --help, --version",
+].join("\n");
+
+/** `--json` is known before parsing succeeds, so that a usage error is reported as JSON too. */
+function wantsJson(argv: readonly string[]): boolean {
+  const end = argv.indexOf("--");
+  return (end === -1 ? argv : argv.slice(0, end)).includes("--json");
+}
+
+function findCommand(positionals: readonly string[]): { spec: CommandSpec; rest: string[] } {
+  const [first, second] = positionals;
+  if (first === undefined) throw usageError(`missing command\n${GLOBAL_USAGE}`);
+  const words = first === "project" ? 2 : 1;
+  if (first === "project" && second === undefined) {
+    throw usageError("missing project subcommand: add, update or remove");
+  }
+  const name = positionals.slice(0, words).join(" ");
+  const spec = COMMANDS.find((command) => command.name === name);
+  if (spec === undefined) throw usageError(`unknown command ${JSON.stringify(name)}`);
+  return { spec, rest: positionals.slice(words) };
+}
+
+/** Runs `askfolio <argv>`; returns the exit code. */
+export async function run(argv: readonly string[], context: CliContext): Promise<ExitCode> {
+  const output = new Output({
+    json: wantsJson(argv),
+    verbose: argv.includes("--verbose"),
+    stdout: context.stdout,
+    stderr: context.stderr,
+  });
+  try {
+    let parsed: { values: Values; positionals: string[] };
+    try {
+      parsed = parseArgs({
+        args: [...argv],
+        options: OPTIONS,
+        allowPositionals: true,
+        strict: true,
+      });
+    } catch (error) {
+      throw usageError((error as Error).message);
+    }
+    const { values, positionals } = parsed;
+
+    if (values.version === true) {
+      output.line(cliVersion());
+      output.setResult({ version: cliVersion() });
+      output.finish();
+      return 0;
+    }
+    if (values.help === true && positionals.length === 0) {
+      output.line(GLOBAL_USAGE);
+      output.setResult({ usage: GLOBAL_USAGE });
+      output.finish();
+      return 0;
+    }
+
+    const { spec, rest } = findCommand(positionals);
+    if (values.help === true) {
+      output.line(`Usage: ${spec.usage}`);
+      output.setResult({ usage: spec.usage });
+      output.finish();
+      return 0;
+    }
+    for (const name of Object.keys(values) as OptionName[]) {
+      if (!GLOBAL_OPTIONS.includes(name) && !spec.options.includes(name)) {
+        throw usageError(`unknown flag --${name} for askfolio ${spec.name}\nUsage: ${spec.usage}`);
+      }
+    }
+    if (rest.length < spec.required) {
+      throw usageError(`missing argument ${spec.positionals[rest.length]}\nUsage: ${spec.usage}`);
+    }
+    if (rest.length > spec.positionals.length) {
+      throw usageError(
+        `unexpected argument ${JSON.stringify(rest[spec.positionals.length])}\nUsage: ${spec.usage}`,
+      );
+    }
+
+    const config = loadCliConfig(context.env, spec.configCommand, output);
+    if (config.logLevel === "debug") output.enableDebug();
+    await spec.run(context, values, rest, output);
+    output.finish();
+    return 0;
+  } catch (error) {
+    if (error instanceof CliError) {
+      output.fail(error.code, error.message);
+      return error.exitCode;
+    }
+    output.debug((error as Error)?.stack ?? String(error));
+    output.fail(
+      "internal_error",
+      `unexpected error: ${(error as Error)?.message ?? String(error)}`,
+    );
+    return 1;
+  }
+}

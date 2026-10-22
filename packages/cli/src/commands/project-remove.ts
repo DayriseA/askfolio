@@ -1,0 +1,88 @@
+// `askfolio project remove` (docs/07-maintainer-cli.md §2.4): removes the entry from
+// `askfolio.yaml` and `lock.json`, and deletes `.askfolio/snapshot/projects/<id>/` and
+// `.askfolio/cache/<id>.git` when present. Regenerating `index.md` and `manifest.json` in the local
+// snapshot arrives with the build orchestration (task 11). An unknown id exits 3. A `scan.allow`
+// entry that targets the project would leave `askfolio.yaml` invalid: the command refuses (exit 3)
+// and names the entries to remove first (S64).
+import { existsSync } from "node:fs";
+import { rm } from "node:fs/promises";
+import { join } from "node:path";
+import { writeFileAtomic } from "../atomic-write.js";
+import { checkEdit, configError, issueAt, loadConfig, removeProjectText } from "../config-file.js";
+import type { CliContext } from "../environment.js";
+import { CliError } from "../errors.js";
+import { readLockFile, writeLockFile } from "../lock-file.js";
+import type { Output } from "../output.js";
+import { CONFIG_FILE, findWorkspace, STATE_DIR, withWorkspaceLock } from "../workspace.js";
+
+export type ProjectRemoveOptions = {
+  readonly workspace: string | undefined;
+  readonly id: string;
+};
+
+export async function projectRemove(
+  context: CliContext,
+  options: ProjectRemoveOptions,
+  output: Output,
+): Promise<void> {
+  const paths = findWorkspace(context.cwd, options.workspace);
+  await withWorkspaceLock(paths, "project remove", context.now(), output, async () => {
+    const loaded = await loadConfig(paths, { env: context.env, output });
+    const { config } = loaded;
+    const { id } = options;
+    if (!config.projects.some((project) => project.id === id)) {
+      throw new CliError("invalid_config", `unknown project id ${JSON.stringify(id)}`);
+    }
+    const allowIssues = config.scan.allow.flatMap((entry, index) =>
+      entry.target === id
+        ? [
+            issueAt(
+              loaded,
+              ["scan", "allow", index, "target"],
+              `invalid allow entry #${index + 1}: target ${JSON.stringify(id)} is the project being removed; remove the entry first`,
+            ),
+          ]
+        : [],
+    );
+    if (allowIssues.length > 0) throw configError(allowIssues);
+    const lock = await readLockFile(paths);
+
+    const text = removeProjectText(loaded, id);
+    const edited = checkEdit(
+      text,
+      (next) =>
+        next.projects.length === config.projects.length - 1 &&
+        !next.projects.some((project) => project.id === id),
+    );
+    await writeFileAtomic(paths.config, text, output);
+
+    if (lock !== null && id in lock.projects) {
+      const projects = Object.fromEntries(
+        Object.entries(lock.projects).filter(([key]) => key !== id),
+      );
+      await writeLockFile(
+        paths,
+        { ...lock, projects },
+        edited.config.projects.map((project) => project.id),
+        output,
+      );
+    }
+
+    // The id follows the scope grammar, so these paths stay inside .askfolio/.
+    const deleted: string[] = [];
+    for (const [path, label] of [
+      [join(paths.snapshotDir, "projects", id), `${STATE_DIR}/snapshot/projects/${id}/`],
+      [join(paths.cacheDir, `${id}.git`), `${STATE_DIR}/cache/${id}.git`],
+    ] as const) {
+      if (existsSync(path)) {
+        await rm(path, { recursive: true, force: true, maxRetries: 3 });
+        deleted.push(label);
+      }
+    }
+
+    output.line(`✔ removed ${id} from ${CONFIG_FILE} and ${STATE_DIR}/lock.json`);
+    for (const label of deleted) output.line(`  deleted ${label}`);
+    output.line("Run askfolio build, then askfolio push, to remove it from the deployed snapshot.");
+    output.setResult({ removed: id, deleted });
+  });
+}
