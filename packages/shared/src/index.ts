@@ -17,4 +17,5 @@ export * from "./sse.js";
 export * from "./state-store.js";
 export * from "./text.js";
 export * from "./tier.js";
+export * from "./tools.js";
 export * from "./versions.js";

@@ -62,6 +62,8 @@ test("the root entry exports every module", () => {
     "snapshotVersionOf",
     "SNAPSHOT_VERSION_PATTERN",
     "PUSH_ID_PATTERN",
+    "ToolErrorCodeSchema",
+    "SearchFilesInputSchema",
   ]) {
     expect(shared, name).toHaveProperty(name);
   }

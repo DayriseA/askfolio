@@ -155,10 +155,12 @@ Three tools, defined with `tool({ description, inputSchema, execute })` and Zod 
 ```ts
 type Tier = "public" | "private" | "summary-only";
 interface Located { path: string; project?: string; tier?: Tier } // project/tier set for paths under projects/<id>/
-type ToolError = { error: { code: ToolErrorCode; message: string } };
+type ToolError = { error: { code: ToolErrorCode; message: string } } & Partial<Located>;
 type ToolErrorCode = "not_found" | "outside_scope" | "not_a_directory" | "not_a_file"
   | "invalid_input" | "invalid_pattern" | "search_timeout" | "budget_exhausted" | "too_many_calls";
 ```
+
+Decision (this document): an error about a path that resolved inside the view (`not_found`, `not_a_file`, `not_a_directory`) carries the path's `Located` fields; `outside_scope` and `invalid_input` carry none, so an error never tells what lies outside the view. An input that does not match the tool's schema is `invalid_input`.
 
 ### 3.1 Path resolution through the scope view
 
@@ -170,7 +172,7 @@ Virtual paths mirror the snapshot layout (`profile/PROFILE.md`, `projects/<id>/f
 4. `realpath` the target; reject unless it equals an allowed root or starts with it plus `/`. `lstat` and reject symlinks even though the build excludes them.
 5. Return `{ real, virtual, project?, tier? }`, tier read from the pinned version's manifest.
 
-Rejections return `outside_scope` with the message `Path is outside your file view. Use list_files on "" to see what exists.` Missing files return `not_found`: `No such file or directory in your view: <path>`.
+Rejections return `outside_scope` with the message `Path is outside your file view. Use list_files on "" to see what exists.` Missing files return `not_found`: `No such file or directory in your view: <path>`, with the normalised virtual path. Decision (this document): any `..` segment is refused in step 2, even one that normalisation would absorb (`profile/../index.md`); empty and `.` segments are dropped; after the leading `/` is stripped, an input still absolute on the host (`//x`, a drive letter such as `C:`) is refused; control characters and lone surrogates are refused like NUL and the backslash; nothing is decoded or folded, so `%2e%2e` and look-alike dots are literal names.
 
 ### 3.2 `list_files`
 
@@ -184,7 +186,7 @@ interface ListFilesOutput {
 }
 ```
 
-Entries are sorted by virtual path (byte order), depth-first. At most `ASKFOLIO_TOOL_LIST_MAX_ENTRIES` (default 200) per call; `nextOffset` pages the rest. Synthesised directories (`projects/` lists only the ids of the view) are returned with `type: "dir"`.
+Entries are sorted by virtual path (byte order), depth-first. At most `ASKFOLIO_TOOL_LIST_MAX_ENTRIES` (default 200) per call; `nextOffset` pages the rest. Synthesised directories (`projects/` lists only the ids of the view) are returned with `type: "dir"`. Decision (this document): directory paths end with `/` and entries are sorted by that path, which makes the byte order depth first; `path` in the output is the listed directory, also with a trailing `/` (`""` for the root); below an allowed root, entries that are neither regular files nor directories are left out.
 
 ### 3.3 `search_files`
 
@@ -217,7 +219,7 @@ rg --json --no-config --no-messages --no-ignore --hidden --line-number
 
 - Roots are the view's allowed roots intersected with `path`, as relative paths (`profile/PROFILE.md`, `projects/<id>/CARD.md`, `projects/<id>/files`, `index.md`), never a parent that contains `meta.json`. Symlinks are not followed (no `--follow`).
 - `--no-ignore` makes `.gitignore` files inside the snapshot irrelevant; the build already filtered content. `--max-columns` has no effect with `--json`, so line truncation is done by the service.
-- The service parses `match` messages line by line, keeps at most `ASKFOLIO_TOOL_SEARCH_MAX_MATCHES` (default 50) matches, then kills the process with `SIGKILL`. A timer of `ASKFOLIO_TOOL_SEARCH_TIMEOUT_MS` (default 3000) does the same and sets `truncated` and `note`. Every returned path is re-checked against the view (defence in depth).
+- The service parses `match` messages line by line, keeps at most `ASKFOLIO_TOOL_SEARCH_MAX_MATCHES` (default 50) matches, then kills the process with `SIGKILL`. A timer of `ASKFOLIO_TOOL_SEARCH_TIMEOUT_MS` (default 3000) does the same and sets `truncated` and `note`. Every returned path is re-checked against the view (defence in depth). Decision (this document): a search stopped by the match cap, the timer, the turn's abort signal or 8 MiB of ripgrep output returns its partial results, possibly none, with `truncated: true` and a `note`; `search_timeout` (`The search could not be completed. Retry with a narrower path, or use list_files and read_file.`) is returned when ripgrep cannot be started or fails without a result for a reason other than the pattern.
 - **Regex restrictions.** ripgrep's default engine is finite-automaton based with no backtracking, so catastrophic backtracking cannot occur; `--pcre2` and `--engine` are never passed. The query is passed after `-e`, so it can never be read as a flag. Look-around and back-references are unsupported by the default engine; ripgrep's error is returned as `invalid_pattern`: `The pattern is not a supported regular expression. Retry with regex=false for a literal search.` Size limits bound compiled automata.
 
 ### 3.4 `read_file`
@@ -236,7 +238,7 @@ interface ReadFileOutput extends Located {
 
 ### 3.5 Turn budgets and the turn trace
 
-- **Tool-result bytes per turn**: the JSON-serialised size of every tool output is added to the trace. When the next output would push the total above `ASKFOLIO_TOOL_RESULT_MAX_BYTES_PER_TURN` (default 131 072), the tool returns `budget_exhausted`: `Tool budget for this answer is exhausted. Answer now with what you have.` and the next step is forced to answer (section 4).
+- **Tool-result bytes per turn**: the JSON-serialised size of every tool output is added to the trace. When the next output would push the total above `ASKFOLIO_TOOL_RESULT_MAX_BYTES_PER_TURN` (default 131 072), the tool returns `budget_exhausted`: `Tool budget for this answer is exhausted. Answer now with what you have.` and the next step is forced to answer (section 4). Decision (this document): an output that does not fit is never returned, and every later call of the turn also gets `budget_exhausted`; `budget_exhausted` and `too_many_calls` are not counted in the total.
 - **Calls per step**: at most `ASKFOLIO_MAX_TOOL_CALLS_PER_STEP` (default 6); further calls in the same step return `too_many_calls`: `Too many tool calls in one step. Use the results you have, then continue.`
 - **Touched projects**: a project id is added to `touchedProjects` (with its tier) when `read_file` returns content under `projects/<id>/files/`, when `search_files` returns at least one match there, or when `list_files` returns entries under it. A search with no match in a project does not touch it. `CARD.md` never counts.
 - The trace also records every successful `read_file` (virtual path, line range), the number of tool calls and steps, and is the source for sources (section 7) and the question log.

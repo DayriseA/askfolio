@@ -241,3 +241,39 @@ export const PUSH_HEALTH_TIMEOUT_MS = 15_000;
 
 /** Deadline of one `question_log.exportPage` call (at most 500 rows) from the owner's machine. */
 export const LOG_EXPORT_CALL_TIMEOUT_MS = 30_000;
+
+// Agent tools (docs/05-agent-runtime.md §3): fixed by the document, without a variable. The
+// per-turn and per-call ceilings with a variable are in `LIMIT_SPECS` (§2.4 of docs/10).
+
+/** A tool path longer than this many UTF-8 bytes is refused (docs/05 §3.1). */
+export const TOOL_PATH_MAX_BYTES = 512;
+/** `list_files` `depth`: default and maximum (docs/05 §3.2). */
+export const LIST_FILES_DEFAULT_DEPTH = 1;
+export const LIST_FILES_MAX_DEPTH = 3;
+/** `search_files` `query` length, in characters (docs/05 §3.3). */
+export const SEARCH_QUERY_MAX_CHARS = 200;
+/** `search_files` `glob` length, in characters (docs/05 §3.3). */
+export const SEARCH_GLOB_MAX_CHARS = 100;
+/** A match line is cut to this many characters, then suffixed with `…` (docs/05 §3.3). */
+export const SEARCH_TEXT_MAX_CHARS = 300;
+/** ripgrep `--max-count`: matches per file (docs/05 §3.3). */
+export const SEARCH_MAX_COUNT_PER_FILE = 5;
+/** ripgrep `--max-filesize`: larger files are not searched (docs/05 §3.3, S47). */
+export const SEARCH_MAX_FILESIZE = "1M";
+/** ripgrep `--threads` (docs/05 §3.3). */
+export const SEARCH_THREADS = 2;
+/** ripgrep `--regex-size-limit` (docs/05 §3.3). */
+export const SEARCH_REGEX_SIZE_LIMIT = "1M";
+/** ripgrep `--dfa-size-limit` (docs/05 §3.3). */
+export const SEARCH_DFA_SIZE_LIMIT = "10M";
+/**
+ * ripgrep output read per search: past this many bytes of `--json` output the process is killed
+ * and the result is partial (S79). Bounds the memory of one search whatever the matched lines.
+ */
+export const SEARCH_MAX_OUTPUT_BYTES = 8 * 1024 * 1024;
+/** `read_file` `limit` when absent (docs/05 §3.4); capped at `ASKFOLIO_TOOL_READ_MAX_LINES`. */
+export const READ_FILE_DEFAULT_LIMIT = 200;
+/** A `read_file` line is cut to this many characters, then suffixed with `…` (docs/05 §3.4). */
+export const READ_FILE_LINE_MAX_CHARS = 500;
+/** A `read_file` window stops before its `content` passes this many UTF-8 bytes (docs/05 §3.4). */
+export const READ_FILE_MAX_CONTENT_BYTES = 32 * 1024;

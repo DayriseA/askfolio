@@ -1,5 +1,5 @@
 # 17 — Agent tools over the scope view
-**Status:** todo
+**Status:** done
 **Depends on:** 14, 16a
 **Human required:** no
 **Size:** M
@@ -58,3 +58,22 @@ pnpm lint && pnpm typecheck && pnpm test && pnpm build
 - Tool descriptions name the virtual root and example paths (`profile/PROFILE.md`, `projects/<id>/files/...`) consistently with the Tools section of `system.md` (`docs/05` §1.1).
 - Keep tool definitions (names, descriptions, schemas) module constants: byte stability of the cached prefix (`docs/05` §1.3).
 ## Execution notes
+- `@askfolio/shared`: `tools.ts` (root entry) holds the tool contracts: `TOOL_ERROR_CODES` and `ToolErrorCodeSchema`, the exact messages (`TOOL_ERROR_MESSAGES`, `notFoundMessage`), `LocatedSchema`, `ToolErrorSchema` (optional location), the input schemas (`ListFilesInputSchema`, `SearchFilesInputSchema` with `SEARCH_GLOB_PATTERN`, `ReadFileInputSchema`) and the output schemas. `limits.ts` gained the fixed tool values of `docs/05` §3 (`TOOL_PATH_MAX_BYTES`, depth, query and glob lengths, the ripgrep flag values, the 300/500-character cuts, the 32 KiB stop, `READ_FILE_DEFAULT_LIMIT`) and `SEARCH_MAX_OUTPUT_BYTES` (8 MiB, S79 (e)).
+- `packages/service/src/tools/`: `scope-view.ts` (`createScopeView`, placement segment by segment, synthesised directories, allowed roots), `resolve.ts` (the one resolver, steps 1 to 7, `realpath` containment against the allowed real root and the canonical version directory, `lstat` of every component), `list-files.ts`, `search-files.ts` (`spawn("rg", args)` without a shell, `ripgrepArgs`, `SIGKILL` at the cap, the timer, the abort signal or the output cap, every path resolved again), `read-file.ts` (`READ_FLAGS` open), `budgets.ts` (`ToolBudgets` from the config, `too_many_calls`, byte charge), `trace.ts` (`TurnTrace`: reads, calls, steps, bytes, budget flag, `touchedProjects`, awaited `onTouch`), `index.ts` (`ToolContext`, the three `tool()` constants with `contextSchema`, `AGENT_TOOLS`, `agentToolsContext`, `createToolContext`, `TOOL_DESCRIPTIONS`). The service gained the `ai` dependency (7.0.148, already in the lockfile for the CLI).
+- `docs/05` §3, §3.1, §3.2, §3.3, §3.5: "Decision (this document):" sentences for the choices of S79 (b) to (e) and (g); `ToolError` is `{ error } & Partial<Located>`. No new variable, no change to `docs/02`. The changed documents hold no raw control byte.
+- Tests (`packages/service/test/tools/`, 6 files, 75 tests, fixtures from `writeFixtureSnapshot` under `os.tmpdir()`, the read-only one loaded through `loadSnapshot` with the image modes): `resolve.test.ts` (path resolution: 51 hostile paths in the three scopes, the host's absolute path of a real file, CVE-2025-53110 with `app` and `app-secret`, another project and tier, summary-only, 512/513 bytes, literal encoded and look-alike dots, planted symbolic links to outside, to another project, inside the same root and in place of an allowed root, through every tool), `list-files.test.ts`, `read-file.test.ts` (golden windows), `search-files.test.ts` (argument array asserted through a `spawn` spy, flag-like queries searched literally, globs, `invalid_pattern`, cap and timeout with `SIGKILL` asserted on the child, abort, missing `rg`), `budgets-trace.test.ts` (validation-policy input: touched projects, `onTouch` ordering), `tools.test.ts` (definitions byte-stable, never throws, no write and read-only `O_NOFOLLOW` opens through a `node:fs/promises` spy, a `generateText` run with `MockLanguageModelV4` and `toolsContext`). `packages/shared/test/tools.test.ts` checks the codes, messages and glob class against `docs/05` §3. Symbolic-link tests skip with a logged reason only on Windows hosts that refuse links; the container runs them. `rg` missing fails the search tests with a message.
+
+### Decisions and feedback items
+- S34 default applied (strip exactly one leading `/`, then refuse anything still absolute). S47 default applied (`--max-filesize 1M` kept).
+- Added S79, sub-questions (a) to (h), defaults applied: (a) model-facing JSON Schema derived from the shared Zod schemas with a pass-through validator, validation in `execute`, so every invalid input is `invalid_input`; (b) resolver details (any `..` segment refused, `\p{Cc}` and lone surrogates refused, every file-system error `not_found`); (c) locations on errors and the messages the documents leave open; (d) `list_files` order by the path with its trailing `/`; (e) partial results on every early stop, `search_timeout` for a ripgrep that cannot run, the 8 MiB output cap; (f) `read_file` window details; (g) steps through `TurnTrace.startStep()` (called by the loop in task 18), check order, sticky budget exhaustion; (h) `onTouch` once per project after the byte charge.
+
+### Deviations
+- `ToolContext` is defined in `tools/index.ts` and the implementations take the view and their ceilings explicitly, which keeps the files of the deliverables list without an import cycle.
+- `TurnTrace.startStep()` must be called by the tool loop of task 18 (`prepareStep`); without it every call of the turn counts in one step.
+
+### Verification
+- Container: `rg --version` (ripgrep 13.0.0); `pnpm --filter @askfolio/service test tools` 6 files, 75 tests; `pnpm lint && pnpm typecheck && pnpm test && pnpm build` pass (shared 276, state 273, cli 495, service 371, widget 1). The search and budget files ran six times in a row without a failure (kill timing).
+- Acceptance criteria: 1 (`resolve.test.ts`), 2 (`search-files.test.ts`), 3 (`list-files.test.ts`), 4 (`read-file.test.ts`), 5 and 6 (`budgets-trace.test.ts`), 7 (`tools.test.ts`, every failure parsed with `ToolErrorSchema`).
+
+### Follow-ups
+- Task 18: call `trace.startStep()` in `prepareStep`, pass `toolsContext: agentToolsContext(context)`, read `trace.budgetExhausted` to force the answer.
