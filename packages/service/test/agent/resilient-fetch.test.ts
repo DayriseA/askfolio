@@ -5,6 +5,7 @@
 
 import type { AddressInfo } from "node:net";
 import { createServer, type Server, type Socket } from "node:net";
+import { FETCH_RETRY_WINDOW_MS } from "@askfolio/shared";
 import type { Dispatcher } from "undici";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -122,13 +123,17 @@ describe("which failures are retried", () => {
   const failure = (cause: Record<string, unknown>) =>
     Object.assign(new TypeError("fetch failed"), { cause: Object.assign(new Error("x"), cause) });
 
-  function stubbed(errors: unknown[]) {
+  /** `failAfterMs`: how long the stubbed request runs, on the injected clock, before it fails. */
+  function stubbed(errors: unknown[], failAfterMs = 0) {
     let calls = 0;
+    let clock = 1_000_000;
     const fetch = resilient({
+      now: () => clock,
       createAgent: () => ({ close: async () => undefined }) as unknown as Dispatcher,
       fetch: async () => {
         const error = errors[calls];
         calls += 1;
+        clock += failAfterMs;
         if (error !== undefined) throw error;
         return new Response("ok");
       },
@@ -158,6 +163,27 @@ describe("which failures are retried", () => {
     const { fetch, calls } = stubbed([error]);
     await expect(fetch.fetch("http://x/", { method: "POST", body: "{}" })).rejects.toBe(error);
     expect(calls()).toBe(1);
+  });
+
+  it("retries a dead connection that failed within FETCH_RETRY_WINDOW_MS of the start", async () => {
+    expect(FETCH_RETRY_WINDOW_MS).toBe(2000);
+    const { fetch, calls } = stubbed([failure({ code: "ECONNRESET" })], FETCH_RETRY_WINDOW_MS);
+    expect((await fetch.fetch("http://x/", { method: "POST", body: "{}" })).status).toBe(200);
+    expect(calls()).toBe(2);
+  });
+
+  it("never resends a request whose connection died after the window: the upstream may be processing it", async () => {
+    const error = failure({ code: "ECONNRESET" });
+    const { fetch, calls } = stubbed([error], FETCH_RETRY_WINDOW_MS + 1);
+    await expect(fetch.fetch("http://x/", { method: "POST", body: "{}" })).rejects.toBe(error);
+    expect(calls()).toBe(1);
+    expect(fetch.agentsCreated).toBe(1);
+  });
+
+  it("retries a connect timeout whatever its duration: the request was never sent", async () => {
+    const { fetch, calls } = stubbed([failure({ code: "UND_ERR_CONNECT_TIMEOUT" })], 10_000);
+    expect((await fetch.fetch("http://x/", { method: "POST", body: "{}" })).status).toBe(200);
+    expect(calls()).toBe(2);
   });
 
   it("does not retry an aborted request or a stream body", async () => {

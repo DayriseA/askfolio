@@ -14,12 +14,16 @@
 //
 // Decision (S80 (e)): a request whose body cannot be sent twice (a stream), or whose signal is
 // already aborted, is not retried; a replaced agent is closed gracefully, so requests still in
-// flight on it finish there.
+// flight on it finish there. Decision (S80 (m)): a dead pooled socket fails at once, so a
+// connection error is retried only when it comes within `FETCH_RETRY_WINDOW_MS` of the start of
+// the request; a later one may have reached an upstream that is already processing (and billing)
+// it, and is never resent. A connect timeout is exempt: the request was never sent.
 
 import {
   FETCH_KEEP_ALIVE_TIMEOUT_MS,
   FETCH_RESUME_CHECK_INTERVAL_MS,
   FETCH_RESUME_GAP_MS,
+  FETCH_RETRY_WINDOW_MS,
 } from "@askfolio/shared";
 import { Agent, type Dispatcher } from "undici";
 import type { Logger } from "../logger.js";
@@ -43,6 +47,15 @@ type ErrorLike = { code?: unknown; syscall?: unknown; cause?: unknown; errors?: 
 
 /** `true` for the connection-level failures that the retry covers (§2.4). */
 export function isConnectionFailure(error: unknown): boolean {
+  return connectionFailureOf(error) !== null;
+}
+
+/**
+ * The kind of connection-level failure in `error`: `connect` for a connect that timed out (the
+ * request was never sent), `connection` for a connection that died, `null` for anything else.
+ */
+export function connectionFailureOf(error: unknown): "connect" | "connection" | null {
+  let found: "connect" | "connection" | null = null;
   const pending: { value: unknown; depth: number }[] = [{ value: error, depth: 0 }];
   while (pending.length > 0) {
     const { value, depth } = pending.pop() as { value: unknown; depth: number };
@@ -50,15 +63,20 @@ export function isConnectionFailure(error: unknown): boolean {
     const candidate = value as ErrorLike;
     const code = typeof candidate.code === "string" ? candidate.code : undefined;
     if (code !== undefined) {
-      if (CONNECTION_CODES.has(code) || CONNECT_TIMEOUT_CODES.has(code)) return true;
-      if (code === "ETIMEDOUT" && candidate.syscall === "connect") return true;
+      if (
+        CONNECT_TIMEOUT_CODES.has(code) ||
+        (code === "ETIMEDOUT" && candidate.syscall === "connect")
+      ) {
+        return "connect";
+      }
+      if (CONNECTION_CODES.has(code)) found = "connection";
     }
     if (candidate.cause !== undefined) pending.push({ value: candidate.cause, depth: depth + 1 });
     if (Array.isArray(candidate.errors)) {
       for (const inner of candidate.errors) pending.push({ value: inner, depth: depth + 1 });
     }
   }
-  return false;
+  return found;
 }
 
 /** `true` when the request can be sent again as it is (no stream body). */
@@ -89,7 +107,7 @@ export type ResilientFetchOptions = {
     input: Parameters<FetchFunction>[0],
     init: RequestInit & { dispatcher: Dispatcher },
   ) => Promise<Response>;
-  /** Wall clock of the gap detector (`Date.now`). */
+  /** Wall clock of the gap detector and of the retry window (`Date.now`). */
   readonly now?: () => number;
   /** Starts the detector's interval timer; returns its stop function (unref'd `setInterval`). */
   readonly every?: (ms: number, tick: () => void) => () => void;
@@ -142,10 +160,14 @@ export function createResilientFetch(options: ResilientFetchOptions = {}): Resil
 
   const fetch: FetchFunction = async (input, init) => {
     const used = agent;
+    const startedAt = now();
     try {
       return await baseFetch(input, { ...init, dispatcher: used });
     } catch (error) {
-      if (!isConnectionFailure(error) || init?.signal?.aborted === true) throw error;
+      const failure = connectionFailureOf(error);
+      if (failure === null || init?.signal?.aborted === true) throw error;
+      // A late connection error may come from an upstream already processing the request.
+      if (failure === "connection" && now() - startedAt > FETCH_RETRY_WINDOW_MS) throw error;
       if (!isReplayable(input, init)) throw error;
       if (agent === used) renewAgent("connection_error");
       return await baseFetch(input, { ...init, dispatcher: agent });

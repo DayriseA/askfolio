@@ -111,3 +111,17 @@ export function buildScopeBlock(version: SnapshotVersion, scope: Scope): string 
   version.scopeBlockCache.set(scope, built);
   return built;
 }
+
+/** The scopes of a snapshot version: `profile`, `all` and one per project. */
+export function scopesOf(version: SnapshotVersion): Scope[] {
+  return [
+    "profile",
+    "all",
+    ...version.manifest.projects.map((project): Scope => `project:${project.id}`),
+  ];
+}
+
+/** Builds every scope block of `version` into its cache; throws on the first that cannot be built. */
+export function warmScopeBlocks(version: SnapshotVersion): void {
+  for (const scope of scopesOf(version)) buildScopeBlock(version, scope);
+}

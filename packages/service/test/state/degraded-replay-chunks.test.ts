@@ -38,6 +38,11 @@ const HOUR_START = T0 - (T0 % HOUR_MS);
 /** A dyadic cost: sums of thousands of rows stay exact, and far under the budget. */
 const COST = 2 ** -20;
 const SLOW = 180_000;
+/**
+ * Timeout of a test that replays at least a full chunk through convex-test: a few seconds alone,
+ * past the 5 s default when every package suite runs in parallel (task 18 review).
+ */
+const LARGE_REPLAY = 60_000;
 
 /** The most ledger rows one chunk holds. */
 const ROWS_PER_CHUNK = Math.min(
@@ -252,7 +257,7 @@ describe("the chunk plan", () => {
   });
 });
 
-describe("replay in chunks (criterion 1)", () => {
+describe("replay in chunks (criterion 1)", { timeout: LARGE_REPLAY }, () => {
   it("exactly one chunk's worth of ledger rows replays in one call", async () => {
     const { setup, memory } = await degradedWith({ spend: rows(ROWS_PER_CHUNK) });
     expect(await setup.state.holder.probe()).toBe("recovered");
@@ -306,7 +311,7 @@ describe("replay in chunks (criterion 1)", () => {
   );
 });
 
-describe("a replay failing at chunk k of n (criterion 2)", () => {
+describe("a replay failing at chunk k of n (criterion 2)", { timeout: LARGE_REPLAY }, () => {
   const FAILURES: Fault[] = ["connection", "http503", "timeout", "validator", "handler"];
 
   it.each(FAILURES)(
@@ -367,7 +372,7 @@ describe("a replay failing at chunk k of n (criterion 2)", () => {
   });
 });
 
-describe("a chunk that commits and then times out (criterion 3)", () => {
+describe("a chunk that commits and then times out (criterion 3)", { timeout: LARGE_REPLAY }, () => {
   it("is sent again: the total is at most one chunk above the memory spend, never below; counters equal", async () => {
     const revoked = Array.from({ length: 20 }, (_, i) => sessionId(500 + i));
     const { setup, memory } = await degradedWith({
@@ -402,7 +407,9 @@ describe("a chunk that commits and then times out (criterion 3)", () => {
   });
 });
 
-describe("a chunk too large to commit within the deadline (review of task 16a)", () => {
+describe("a chunk too large to commit within the deadline (review of task 16a)", {
+  timeout: LARGE_REPLAY,
+}, () => {
   it(
     "commits then times out at every size above a quarter chunk: the replay completes through smaller chunks",
     async () => {
@@ -481,7 +488,7 @@ describe("a chunk too large to commit within the deadline (review of task 16a)",
   });
 });
 
-describe("calls between two chunks (criterion 4)", () => {
+describe("calls between two chunks (criterion 4)", { timeout: LARGE_REPLAY }, () => {
   async function heldBetweenChunks(setup: Setup) {
     const first = setup.net.hold("replayDegraded");
     const second = setup.net.hold("replayDegraded");

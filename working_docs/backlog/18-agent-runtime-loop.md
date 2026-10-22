@@ -48,7 +48,7 @@ The service can run one agent turn independently of HTTP: it assembles the byte-
 9. Aborting the signal stops the stream and the event iterator ends with an abort result that still carries usage seen so far.
 ## Verification
 ```bash
-pnpm --filter @askfolio/service test -- agent
+pnpm --filter @askfolio/service test agent
 diff <(sed '1,/^---$/d' packages/service/prompts/system.md) <(awk '/^```markdown$/{f=1;next} f&&/^```$/{exit} f' docs/05-agent-runtime.md) && echo identical
 pnpm lint && pnpm typecheck && pnpm test && pnpm build
 ```
@@ -69,7 +69,7 @@ pnpm lint && pnpm typecheck && pnpm test && pnpm build
 
 ### Decisions and feedback items
 - S22 default applied: the ` …` suffix, the empty-answer sentence and the blank line between steps are emitted as `text-delta`, so the final text equals the concatenated deltas. S27 default applied (named constants). S28 default applied (all names present). S41 default applied (front matter authoritative, test against `SYSTEM_PROMPT_VERSION`). S60 default applied (`admitTurn` returns the whole history; the runtime keeps the turns that fit). S76 (h) completed.
-- Added S80, sub-questions (a) to (l), defaults applied: (a) finish values; (b) scope-block layout and `source` from `meta.json` `source.url`; (c) no `session_id` without a conversation id; (d) history cut by whole turns, code points; (e) `resilientFetch` details; (f) stopword word split; (g) text of several steps and the empty answer after streamed text; (h) one stream retry before any output, request retries by `maxRetries`; (i) estimated calls; (j) `tool-call` path only inside the view; (k) startup loading of the prompt; (l) `totalMs` covers the tool loop.
+- Added S80, sub-questions (a) to (m), defaults applied: (a) finish values; (b) scope-block layout and `source` from `meta.json` `source.url`; (c) no `session_id` without a conversation id; (d) history cut by whole turns, code points; (e) `resilientFetch` details; (f) stopword word split; (g) text of several steps and the empty answer after streamed text; (h) one stream retry before any output, request retries by `maxRetries`; (i) estimated calls; (j) `tool-call` path only inside the view; (k) startup loading of the prompt; (l) `totalMs` covers the tool loop.
 
 ### Deviations
 - `buildScopeBlock` reads its files synchronously: it keeps the documented signature (`string`), runs once per scope per process and reads small files.
@@ -82,3 +82,6 @@ pnpm lint && pnpm typecheck && pnpm test && pnpm build
 ### Follow-ups
 - Task 19: the rewrite call reuses `request.instructions` and `AGENT_TOOLS` with `toolChoice: "none"`; `fixedLanguageOf` picks the refusal language.
 - Task 20: map the runtime events to SSE (`tool-call` → `progress`, `tool-touch` → the streaming switch through `onTouch`), write `TurnResult.calls` as ledger rows (`spendRow`, `kind: "agent"`), issue the conversation id before the first turn if it should be sticky (S80 (c)).
+
+### Review
+The independent review approved; its live R1 run confirmed that OpenRouter accepts the request shape and that cost and cache tokens are read correctly. Accepted and fixed: (1) `resilientFetch` resends a dead connection only when it failed within `FETCH_RETRY_WINDOW_MS` (2 s, `limits.ts`) of the start of the request, so a request an upstream may already be processing is never sent twice; connect timeouts stay retried (the request was never sent); tests on each side of the window and for a long connect timeout, S80 (m). (2) The Verification command reads `test agent`. (3) `service.ts` builds the scope blocks of `profile`, `all` and every project right after the snapshot loads; a block that cannot be built makes the snapshot invalid at startup (`startup-scope-blocks.test.ts`, S80 (k)). (4) Fix to a task 16a test: the large-replay tests of `test/state/degraded-replay-chunks.test.ts` (every suite that replays a full chunk or more through convex-test) get an explicit 60 s timeout (`LARGE_REPLAY`), since "exactly one chunk's worth of ledger rows replays in one call" passed the 5 s default when every package suite ran in parallel. Baseline re-run twice in the container after the fixes, both green: lint, typecheck, test (shared 276, state 273, cli 495, service 467, widget 1) and build.

@@ -24,6 +24,7 @@ import { type AgentRuntime, createAgentRuntime } from "./agent/loop.js";
 import { loadSystemPrompt, type SystemPrompt } from "./agent/prompts.js";
 import { type AgentLanguageModel, createAgentModel } from "./agent/provider.js";
 import { createResilientFetch, type ResilientFetch } from "./agent/resilient-fetch.js";
+import { warmScopeBlocks } from "./agent/scope-block.js";
 import { type AppEnv, createApp } from "./app.js";
 import {
   type BudgetStateProvider,
@@ -77,6 +78,30 @@ export type StartResult =
   | { readonly ok: true; readonly service: RunningService }
   | { readonly ok: false; readonly exitCode: 1 };
 
+/**
+ * Builds the scope block of every scope of the snapshot once, so that a snapshot whose blocks
+ * cannot be built (a malformed `meta.json`, an unreadable card) fails at startup, like any other
+ * invalid snapshot (docs/05 §10: health `snapshot: null`, chat and job-offer 503), rather than on a
+ * visitor's request (S80 (k)).
+ */
+function warmedSnapshot(
+  snapshot: SnapshotVersion | null,
+  dir: string,
+  logger: Logger,
+): SnapshotVersion | null {
+  if (snapshot === null) return null;
+  try {
+    warmScopeBlocks(snapshot);
+    return snapshot;
+  } catch (error) {
+    logger.error(
+      { event: "snapshot_invalid", dir, reason: "scope_block", errorClass: (error as Error).name },
+      "no snapshot: a scope block cannot be built; chat and job-offer answer 503",
+    );
+    return null;
+  }
+}
+
 /** Sets the timeouts of docs/06 §4.7 on the Node server. */
 export function applyServerTimeouts(server: Server): void {
   server.headersTimeout = HTTP_HEADERS_TIMEOUT_MS;
@@ -115,7 +140,7 @@ export async function startService(
 
   const loaded = await loadStartupSnapshot(config.snapshotDir, config.judgeApiKey !== null, logger);
   if (!loaded.ok) return { ok: false, exitCode: 1 };
-  const { snapshot } = loaded;
+  const snapshot = warmedSnapshot(loaded.snapshot, config.snapshotDir, logger);
 
   let systemPrompt: SystemPrompt;
   try {
