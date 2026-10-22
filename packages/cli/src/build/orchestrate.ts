@@ -20,7 +20,7 @@
 // hand-modification check whenever a part of the previous directory is reused, the card of a
 // pending project, which failures update `configSha256`, exit codes and output).
 import { existsSync } from "node:fs";
-import { cp, readFile, rm } from "node:fs/promises";
+import { cp, readdir, readFile, rm } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
 import {
   type AskfolioConfig,
@@ -618,6 +618,18 @@ async function restoreInterrupted(
   }
 }
 
+/**
+ * Deletes what a crashed build left in `work/` (a summary-only project's files among them), keeping
+ * the `<id>.previous` backups, which `restoreInterrupted` handles first.
+ */
+async function clearWork(paths: WorkspacePaths, output: Output): Promise<void> {
+  for (const name of await readdir(paths.workDir)) {
+    if (name.endsWith(".previous")) continue;
+    output.debug(`deleting ${STATE_DIR}/work/${name}, left by an interrupted build`);
+    await rm(join(paths.workDir, name), { recursive: true, force: true, maxRetries: 3 });
+  }
+}
+
 function priority(error: CliError): number {
   const index = EXIT_PRIORITY.indexOf(CLI_EXIT_CODES[error.code]);
   return index === -1 ? EXIT_PRIORITY.length : index;
@@ -648,6 +660,7 @@ export async function runBuild(input: BuildInput): Promise<BuildResult> {
       : config.projects.filter((project) => options.projects.includes(project.id));
 
   await restoreInterrupted(paths, config, output);
+  await clearWork(paths, output);
   const builder = new Builder(input);
   const previous = input.lock;
   const lock: LockFile = { ...previous, projects: { ...previous.projects } };
@@ -675,7 +688,9 @@ export async function runBuild(input: BuildInput): Promise<BuildResult> {
     }
   }
 
-  for (const id of await removeUndeclaredProjects(paths, config)) {
+  const warnRemoval = (id: string) =>
+    output.warn(`deleting projects/${id}/ of the snapshot: ${id} is not in askfolio.yaml`);
+  for (const id of await removeUndeclaredProjects(paths, config, warnRemoval)) {
     output.line(`removed projects/${id}/ (not in askfolio.yaml)`);
   }
   for (const id of Object.keys(lock.projects)) {

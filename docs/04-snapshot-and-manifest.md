@@ -127,7 +127,7 @@ Globs use picomatch semantics, case-sensitive, `dot: true`, matched against POSI
 
 ## 2. `lock.json`
 
-`.askfolio/lock.json` pins what was built. It is written atomically at the end of every successful `build` and by `project add|update|remove`. `build` never moves a pin, except to create a missing one or when `ref` in `askfolio.yaml` differs from the `ref` recorded in the lock (it then re-resolves and says so).
+`.askfolio/lock.json` pins what was built. It is written atomically at the end of every `build` (a project that failed keeps its previous entry, and `configSha256` changes only when the snapshot is complete for the configuration, `docs/07-maintainer-cli.md` section 2.5) and by `project add|update|remove`. `build` never moves a pin, except to create a missing one or when the `ref` or the source in `askfolio.yaml` differs from the lock (it then re-resolves and says so).
 
 ```ts
 interface LockFile {
@@ -414,7 +414,7 @@ Decision (this document): every text, the model's and the owner's, is written wi
 
 ### 6.5 Review workflow
 
-`build` prints a unified diff of every changed `CARD.md` against the previous snapshot, and new cards in full, then a summary (`3 cards changed, review them before askfolio push`). The owner does not edit `CARD.md` by hand (project directories are immutable, D3): corrections go into `card` overrides or `hints`, which change `cardKey` and regenerate the card. `build` refuses to reuse a project directory whose tree hash differs from `lock.json` (`projects/<id> was modified by hand; run askfolio build --project <id> --force`). Nothing reaches the host until the owner runs `askfolio push`.
+`build` prints a unified diff of every changed `CARD.md` against the previous snapshot, and new cards in full, then a summary (`3 cards changed. Review them, then run: askfolio push --target <target>`, `docs/07-maintainer-cli.md` section 2.5). The owner does not edit `CARD.md` by hand (project directories are immutable, D3): corrections go into `card` overrides or `hints`, which change `cardKey` and regenerate the card. `build` refuses to reuse a project directory, or any part of it, whose tree hash differs from `lock.json` (`projects/<id> was modified by hand; run askfolio build --project <id> --force`). Nothing reaches the host until the owner runs `askfolio push`.
 
 ### 6.6 What triggers a card rebuild
 

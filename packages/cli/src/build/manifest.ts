@@ -64,11 +64,13 @@ export async function snapshotProjects(
 
 /**
  * Deletes the directories of `projects/` whose name is not a project of `askfolio.yaml` (a
- * project removed from the file by hand); returns their names.
+ * project removed from the file by hand), calling `beforeRemoval` first for each; returns their
+ * names.
  */
 export async function removeUndeclaredProjects(
   paths: WorkspacePaths,
   config: AskfolioConfig,
+  beforeRemoval: (id: string) => void = () => {},
 ): Promise<string[]> {
   const root = join(paths.snapshotDir, "projects");
   if (!existsSync(root)) return [];
@@ -76,6 +78,7 @@ export async function removeUndeclaredProjects(
   const removed: string[] = [];
   for (const entry of await readdir(root, { withFileTypes: true })) {
     if (entry.isDirectory() && !declared.has(entry.name)) {
+      beforeRemoval(entry.name);
       await rm(join(root, entry.name), { recursive: true, force: true, maxRetries: 3 });
       removed.push(entry.name);
     }

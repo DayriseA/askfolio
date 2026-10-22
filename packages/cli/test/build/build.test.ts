@@ -4,7 +4,7 @@
 // (no test reaches a provider) and the external scanners off. Everything lives under os.tmpdir().
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { LockFile, ProjectMeta, ResolvedManifest } from "@askfolio/shared";
 import { validateSnapshot, walk } from "@askfolio/shared/node";
@@ -667,6 +667,87 @@ describe("askfolio build (docs/07 §2.5)", () => {
     const result = await cliRun(fx, ["build", "--project", "nope"], cardModel().model);
     expect(result.code).toBe(3);
     expect(result.stderr).toContain('unknown project id "nope"');
+  });
+});
+
+describe("askfolio build: reuse paths and recovery (review)", () => {
+  test("a filesKey change that keeps the files keeps every card (card · unchanged)", async () => {
+    const fx = await fixture();
+    await firstBuild(fx);
+    const yaml = await readFile(join(fx.ws, "askfolio.yaml"), "utf8");
+    await writeFile(
+      join(fx.ws, "askfolio.yaml"),
+      yaml.replace("scan:\n", 'defaults:\n  exclude: ["**/*.matches-nothing"]\nscan:\n'),
+    );
+    const { model, calls } = cardModel();
+    const result = await cliRun(fx, ["build"], model, T2);
+    expect(result.code, result.stderr).toBe(0);
+    expect(calls()).toEqual([]);
+    expect(result.stdout).toMatch(/^demo-public +files ✔ \d+ files, .* {3}card · unchanged$/m);
+    expect(result.stdout).toMatch(
+      /^demo-summary +files ✔ \(dropped, summary-only\) {3}card · unchanged$/m,
+    );
+    expect(result.stdout).toContain("0 cards changed.");
+    await expectNoSummaryContent(fx);
+    await expectValid(fx);
+  });
+
+  test("a deleted card record makes that card be generated again", async () => {
+    const fx = await fixture();
+    await firstBuild(fx);
+    await rm(join(fx.ws, ".askfolio", "reports", "demo-public.card.json"));
+    const { model, calls } = cardModel();
+    const result = await cliRun(fx, ["build"], model, T2);
+    expect(result.code, result.stderr).toBe(0);
+    expect(calls()).toEqual(["demo-public"]);
+    expect(existsSync(join(fx.ws, ".askfolio", "reports", "demo-public.card.json"))).toBe(true);
+    await expectValid(fx);
+  });
+
+  test("a directory left at its backup path by an interrupted build is restored", async () => {
+    const fx = await fixture();
+    await firstBuild(fx);
+    await rename(
+      projectPath(fx, "demo-public"),
+      join(fx.ws, ".askfolio", "work", "demo-public.previous"),
+    );
+    const { model, calls } = cardModel();
+    const result = await cliRun(fx, ["build"], model, T2);
+    expect(result.code, result.stderr).toBe(0);
+    expect(result.stderr).toContain("restoring projects/demo-public/ after an interrupted build");
+    expect(calls()).toEqual([]);
+    expect(result.stdout).toMatch(/^demo-public +reused$/m);
+    expect(existsSync(join(fx.ws, ".askfolio", "work", "demo-public.previous"))).toBe(false);
+    await expectValid(fx);
+  });
+
+  test("a project directory not declared in askfolio.yaml is announced, then deleted", async () => {
+    const fx = await fixture();
+    await firstBuild(fx);
+    await writeTree(projectPath(fx, "stray"), { "CARD.md": "# Stray\n" });
+    const result = await cliRun(fx, ["build"], cardModel().model, T2);
+    expect(result.code, result.stderr).toBe(0);
+    expect(result.stderr).toContain(
+      "warning: deleting projects/stray/ of the snapshot: stray is not in askfolio.yaml",
+    );
+    expect(result.stdout).toContain("removed projects/stray/ (not in askfolio.yaml)");
+    expect(existsSync(projectPath(fx, "stray"))).toBe(false);
+    await expectValid(fx);
+  });
+
+  test("what a crashed build left in work/ is deleted at the start, backups aside", async () => {
+    const fx = await fixture();
+    await firstBuild(fx);
+    const work = join(fx.ws, ".askfolio", "work");
+    // A summary-only build interrupted after its files stage, and a stray index draft.
+    await writeTree(join(work, "demo-summary"), {
+      "files/src/secret-sauce.ts": SUMMARY_FILES["src/secret-sauce.ts"] ?? "",
+    });
+    await writeTree(work, { "index.md": "# draft\n" });
+    const result = await cliRun(fx, ["build", "--project", "demo-public"], cardModel().model, T2);
+    expect(result.code, result.stderr).toBe(0);
+    await expectNoSummaryContent(fx);
+    await expectValid(fx);
   });
 });
 
