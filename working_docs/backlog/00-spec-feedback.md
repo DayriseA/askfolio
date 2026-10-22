@@ -2,7 +2,7 @@
 
 Everything found while planning that the documentation does not answer, contradicts, or leaves to the implementer. Each item names the documents, the question, and the default the backlog applies if nobody answers. Items whose "Blocks autonomy" line says yes must be answered by the human in task 02. To answer, write after `Answer:`; an answer overrides the default, and the agent executing the affected task records which one it applied.
 
-Counts: 67 items; 47 answered, S55, S56, S57, S58, S59, S60, S61, S62, S63, S64, S65, S66, S67, S68, S69, S70, S71, S72, S73 and S74 open (their defaults apply until answered); 1 blocked autonomy until answered (S01, answered in task 02); 12 are contradictions between or within documents (S06, S07, S10, S11, S14, S17, S20, S21, S34, S43, S45, S49); the rest are gaps or unnamed choices. The ids are stable references cited by the task files, not a continuous sequence.
+Counts: 68 items; 47 answered, S55, S56, S57, S58, S59, S60, S61, S62, S63, S64, S65, S66, S67, S68, S69, S70, S71, S72, S73, S74 and S75 open (their defaults apply until answered); 1 blocked autonomy until answered (S01, answered in task 02); 12 are contradictions between or within documents (S06, S07, S10, S11, S14, S17, S20, S21, S34, S43, S45, S49); the rest are gaps or unnamed choices. The ids are stable references cited by the task files, not a continuous sequence.
 
 ## Execution environment and platform
 
@@ -393,6 +393,25 @@ Counts: 67 items; 47 answered, S55, S56, S57, S58, S59, S60, S61, S62, S63, S64,
 - Default if unanswered: `QUESTION_LOG_COLUMNS` exported by `@askfolio/state`, kept equal to the field order of the Convex `question_log` table by a test (task 06).
 - Blocks autonomy: no. Affects tasks: 06, 13.
 - Answer: default accepted
+
+### S75 — HTTP details of the service the documents leave open
+- Docs: `docs/03` §1 (`405` "with an `Allow` header", JSON bodies are UTF-8), §2.1 (order of checks; body size "rejected while reading"), §3 (CORS table), §7 (multipart only on job-offer), §11 (shutdown: new POSTs `503`), `docs/06` §4.5 (client IP header), §4.7 (server timeouts "for non-SSE routes"), §9 (request log fields), `docs/05` §10 (no valid snapshot), S09 answer (Hono's CORS middleware).
+- Questions and defaults, each answerable on its own:
+  - (a) Which `Allow` values does each known path send, and is `HEAD` served on health? Default: health answers `GET` and `HEAD` (`HEAD` like `GET` without a body) and any other method, `OPTIONS` included, with `405` `Allow: GET, HEAD`; the three POST paths answer any other method with `405` `Allow: POST, OPTIONS`.
+  - (b) Which `Content-Type` values pass? Default: `application/json` with no `charset` or `charset=utf-8` (case-insensitive, quoted or not); any other `charset`, media type or a missing header is `415`; `multipart/form-data` passes on `/v1/job-offer` only, with the limit `ASKFOLIO_PDF_MAX_BYTES` + 65536 (`JOB_OFFER_MULTIPART_OVERHEAD_BYTES`).
+  - (c) How is a body over its limit refused on the wire? Default: a declared `Content-Length` over the limit is refused before any byte is read, a longer stream as soon as the limit is passed, and the `413` carries `Connection: close`, so the rest of the upload is never drained.
+  - (d) What does a body that cannot be read (connection error) give? Default: `400 invalid_request` with `Connection: close`.
+  - (e) Where does the shutdown refusal sit in the order of checks? Default: right after the origin check, so an allowed origin gets `503 service_unavailable` with the POST CORS headers and an unlisted one `403`; every response sent while draining carries `Connection: close`.
+  - (f) Which responses carry the POST CORS headers? Default: every response to a POST whose origin passed, errors included; `404`, `405` and refused preflights carry none.
+  - (g) What if the trusted client-IP header holds something that is not one address? Default: the socket address is used (a list or a name is ignored); an IPv6 zone index is dropped, the /64 key is written `xxxx:xxxx:xxxx:xxxx::/64`, and IPv4-mapped addresses are unwrapped in any spelling (S44).
+  - (h) Which fields does the request log line hold, at which level? Default: `event`, `requestId` (a random UUID, not sent to the client), `method`, `route` (the route pattern, `null` for an unknown path, never the raw path or query), `status`, `latencyMs`, `scope`, `errorCode` and `ipHash` (`null` until task 15); health at `debug`, every other request at `info`.
+  - (i) What does an unreadable snapshot directory give? Default: an `EACCES` or other I/O error is treated as no valid snapshot (the service starts with `snapshot: null`, the error is logged with its error code only).
+  - (j) Is `index.md` read again after validation? Default: it is read once at startup, checked again against `manifest.json` `index.sha256`, and kept in `SnapshotVersion.index`.
+  - (k) How is `requestTimeout` applied "for non-SSE routes" when Node sets it per server? Default: it bounds the receipt of a request, never its response, so the 30 s value is set on the whole server without cutting an SSE stream; `connectionsCheckingInterval` is 1 s so the timeouts are enforced promptly (named constants, S27).
+  - (l) Can Hono's `cors` middleware produce the §3 table? Default: no: it joins lists without a space, adds `Vary: Access-Control-Request-Headers` and `Access-Control-Expose-Headers` to preflights and refuses no origin, so the service writes the §3 headers itself (`src/cors.ts`).
+- Applied in task 14 (`packages/service/src/`).
+- Blocks autonomy: no. Affects tasks: 14, 15, 20, 21, 22.
+- Answer:
 
 ## Deployment and local development
 

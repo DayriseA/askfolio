@@ -141,6 +141,24 @@ export const SESSION_TOKEN_MAX_CHARS = 256;
 export const SOURCES_MAX_FILES = 50;
 /** Maximum size of `ASKFOLIO_LLM_PROVIDER_OPTIONS`, in UTF-8 bytes (docs/10 §7). */
 export const LLM_PROVIDER_OPTIONS_MAX_BYTES = 4096;
+/** A multipart job-offer body may exceed `ASKFOLIO_PDF_MAX_BYTES` by this many bytes (docs/03 §7). */
+export const JOB_OFFER_MULTIPART_OVERHEAD_BYTES = 65_536;
+/** `Access-Control-Max-Age` of an allowed preflight, in seconds (docs/03 §3). */
+export const CORS_MAX_AGE_SECONDS = 600;
+
+// HTTP server of the service (docs/06-security-and-abuse.md §4.7): fixed, without a variable.
+
+/** Node `server.headersTimeout`: time allowed to receive the request headers. */
+export const HTTP_HEADERS_TIMEOUT_MS = 10_000;
+/**
+ * Node `server.requestTimeout`: time allowed to receive a whole request, body included. It does
+ * not bound the response, so an SSE stream is not cut by it.
+ */
+export const HTTP_REQUEST_TIMEOUT_MS = 30_000;
+/** Node `server.keepAliveTimeout`: how long an idle kept-alive connection stays open. */
+export const HTTP_KEEP_ALIVE_TIMEOUT_MS = 5000;
+/** Node `connectionsCheckingInterval`: how often the two request timeouts are checked. */
+export const HTTP_CONNECTIONS_CHECK_INTERVAL_MS = 1000;
 
 // Card generation (docs/04-snapshot-and-manifest.md §6.1, §6.3): fixed by the document, without a
 // variable. `ASKFOLIO_LLM_TIMEOUT_MS` and `ASKFOLIO_LLM_MAX_RETRIES` do not apply to the card call.
