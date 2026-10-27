@@ -164,15 +164,10 @@ export function parseModelJson<T>(
   try {
     value = JSON.parse(json);
   } catch (error) {
-    // The parser's message may quote the input: only the position it names is kept, a number.
-    const position = /\bposition (\d+)\b/.exec(error instanceof Error ? error.message : "")?.[1];
+    const offset = parseErrorOffset(json, error instanceof Error ? error.message : "");
     return {
       ok: false,
-      issues: [
-        position === undefined
-          ? "the JSON does not parse"
-          : `the JSON does not parse at character ${position} of ${json.length}`,
-      ],
+      issues: [`the JSON does not parse at character ${offset} of ${json.length}`],
     };
   }
   const parsed = schema.safeParse(value);
@@ -181,6 +176,52 @@ export function parseModelJson<T>(
     ok: false,
     issues: parsed.error.issues.slice(0, MAX_LISTED_ISSUES).map(issueText),
   };
+}
+
+const POSITION = /\bposition (\d+)\b/;
+const LINE_COLUMN = /\bline (\d+) column (\d+)\b/;
+const END_OF_INPUT = /\bUnexpected end of JSON input\b/;
+
+/** `true` when `prefix` is the start of a JSON text: it parses, or fails only at its end. */
+function isJsonPrefix(prefix: string): boolean {
+  try {
+    JSON.parse(prefix);
+    return true;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "";
+    if (END_OF_INPUT.test(message)) return true;
+    const position = POSITION.exec(message)?.[1];
+    return position !== undefined && Number(position) >= prefix.length;
+  }
+}
+
+/**
+ * Where `JSON.parse` stopped on `json`, as a 0-based character offset. The parser's message may
+ * quote the input, so only the numbers it names are read: `position N`, else `line N column M`.
+ * V8's `Unexpected token 'x', "…" is not valid JSON` names neither: the offset is then the length
+ * of the longest prefix that is still the start of a JSON text, found by bisection (the property
+ * holds for every shorter prefix too). The message itself is never returned.
+ */
+export function parseErrorOffset(json: string, message: string): number {
+  const position = POSITION.exec(message)?.[1];
+  if (position !== undefined) return Math.min(Number(position), json.length);
+  const lineColumn = LINE_COLUMN.exec(message);
+  if (lineColumn !== null) {
+    const line = Number(lineColumn[1]);
+    const column = Number(lineColumn[2]);
+    const before = json.split("\n").slice(0, Math.max(0, line - 1));
+    const start = before.reduce((sum, text) => sum + text.length + 1, 0);
+    return Math.min(start + Math.max(0, column - 1), json.length);
+  }
+  if (isJsonPrefix(json)) return json.length;
+  let low = 0; // a JSON prefix
+  let high = json.length; // not one
+  while (high - low > 1) {
+    const middle = Math.floor((low + high) / 2);
+    if (isJsonPrefix(json.slice(0, middle))) low = middle;
+    else high = middle;
+  }
+  return low;
 }
 
 /**

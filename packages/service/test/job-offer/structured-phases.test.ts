@@ -13,7 +13,13 @@ import {
 } from "@askfolio/shared";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { loggedIssues, PHASE_C_NOTE, parseModelJson } from "../../src/job-offer/phases.js";
+import {
+  loggedIssues,
+  PHASE_C_NOTE,
+  PhaseASchema,
+  parseErrorOffset,
+  parseModelJson,
+} from "../../src/job-offer/phases.js";
 import { useAgentSnapshot } from "../agent/helpers.js";
 import { eventOf, shapeOf } from "../chat/helpers.js";
 import {
@@ -307,5 +313,33 @@ describe("issues as the log lists them", () => {
       "object: unrecognized keys",
     ]);
     expect(issues.join("\n")).not.toContain(ANSWER_MARKER);
+  });
+
+  it("locates a JSON that does not parse by offset only, also when the parser names no position", () => {
+    const json = `{"language":"en","summary":${ANSWER_MARKER}}`;
+    // V8's message for this input quotes it and names no position or line.
+    let message = "";
+    try {
+      JSON.parse(json);
+    } catch (error) {
+      message = (error as Error).message;
+    }
+    expect(message).toContain(ANSWER_MARKER.slice(0, 6));
+    expect(message).not.toMatch(/position|line \d+ column/);
+    const parsed = parseModelJson(json, PhaseASchema);
+    expect(parsed).toEqual({
+      ok: false,
+      issues: [`the JSON does not parse at character 27 of ${json.length}`],
+    });
+    expect(JSON.stringify(parsed)).not.toContain(ANSWER_MARKER.slice(0, 6));
+    // A truncated literal and a stray character inside a nested array, by bisection too.
+    expect(parseErrorOffset('{"a":[1,2,tru}', "Unexpected token")).toBe(13);
+    expect(parseErrorOffset('{"a":[1,2,x]}', "Unexpected token")).toBe(10);
+  });
+
+  it("reads the position, or else the line and column, that a parser message names", () => {
+    expect(parseErrorOffset('{"a":1,}', "Expected property name in JSON at position 7")).toBe(7);
+    expect(parseErrorOffset('{\n"a":x}', "Unexpected token at line 2 column 5")).toBe(6);
+    expect(parseErrorOffset('{"a":1}', "at position 999")).toBe(7);
   });
 });
