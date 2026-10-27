@@ -61,7 +61,7 @@ git status --porcelain | grep -E '\.env|fly\.toml' && echo LEAK || echo clean   
 - Variables prefixed `BACKLOG_` are backlog tooling only; product code never reads them. Task 25 copies them into the `fly.toml` of the owner workspace, Fly secrets and the one `CONVEX_DEPLOY_KEY` of its `push` command.
 ## Execution notes
 - The owner completed Part 24 (2026-10-27).
-- Part 24 refreshed after tasks 03 to 23: two owner decisions added, the address found by the task 11 scan (`pyproject.toml` exclusions) and the profile shipped by the first production deployment (synthetic or real). The R6, R3 production, R4 and R8 steps and `check.mjs` needed no change.
+- Part 24 refreshed after tasks 03 to 23: one owner decision added, the profile shipped by the first production deployment (synthetic or real); the decision on the address found by the task 11 scan was already there. The R6, R3 production, R4 and R8 steps and `check.mjs` needed no change.
 - Pre-check before handing over: `node working_docs/backlog/readiness/check.mjs R4 R8 hygiene` gives 23 PASS, 0 FAIL, 0 SKIP (Fly app present, no volume, no machine; both Convex deployments, keys and state secrets valid).
 - First full run: one FAIL, `R6/allowed-origins`, because the origin was written with a trailing slash. The trailing slash was removed in `.env.backlog` (one origin, the portfolio's GitHub Pages host); the next run passed. `check.mjs` was not changed.
 - Acceptance criterion 3: the hostnames of the production Turnstile widget were read in the Cloudflare dashboard (widget `askfolio`, mode Managed, no pre-clearance, read only, nothing edited): exactly one hostname, equal to the host of `BACKLOG_PROD_ALLOWED_ORIGINS`, no `localhost`. The owner confirmed the widget is theirs and asked for this check.
@@ -119,3 +119,4 @@ PASS  hygiene/not-tracked          .env, .env.backlog, deploy/fly.toml, snapshot
 
 39 PASS, 0 FAIL, 2 SKIP
 ```
+- Review: independent reviewer approved (no blocker or major). Its three NITs are applied: the note above says only the profile decision was added on this branch; Part 24 of the checklist no longer says "not now" (heading anchor and every link updated) and its contents entry lists the owner decisions; task 25's header points to the two owner decisions.

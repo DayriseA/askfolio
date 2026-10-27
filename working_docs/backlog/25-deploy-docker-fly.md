@@ -1,7 +1,7 @@
 # 25 — Generic image, compose, Convex and Fly production deployment
 **Status:** todo
 **Depends on:** 24
-**Human required:** no (uses R1, R2, R4, R5 and R8 from task 02, and R3 production and R6 from task 24, which also re-checked R4 and R8)
+**Human required:** no (uses R1, R2, R4, R5 and R8 from task 02, and R3 production and R6 from task 24, which also re-checked R4 and R8 and recorded two owner decisions: the first deployment ships the synthetic profile, and the `pyproject.toml` exclusions of the owner workspace stay)
 **Size:** L
 ## Goal
 The deployment kit is complete and proven: a hardened generic service image that contains no owner content and no CLI and carries its version label; a docker compose setup that runs it with the local snapshot mounted read-only and the demo page; `deploy/.env.example` and `deploy/fly.toml.example` final, without volume; and a real production deployment: the Convex functions deployed to the R8 production deployment and the owner image deployed to the owner's Fly app, both by one `askfolio push --target fly:<app>`, whose first deploy creates the single stateless machine. Health, refusals, the machine and its metadata, suspend and resume, and `log export` from production are checked.
