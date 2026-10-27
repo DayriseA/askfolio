@@ -83,7 +83,7 @@ Task 02 provides every resource except the production ones: the R3 production pa
 | 27 | [End-to-end local run and acceptance checklist](27-e2e-acceptance.md) | 26a | no | M | done |
 | 27a | [Card evidence paths from collapsed tree entries](27a-card-evidence-collapsed-paths.md) | 27 | no | S | done |
 | 27b | [Job-offer report parse failures that end with `stop`](27b-job-offer-report-parse-failures.md) | 27a | no | S | todo |
-| 27c | [The provider's key-limit refusal is a 403](27c-provider-key-limit-403.md) | 27a | no | S | in-progress |
+| 27c | [The provider's key-limit refusal is a 403](27c-provider-key-limit-403.md) | 27a | no | S | done |
 | 28 | [Production deployment: Convex and Fly](28-production-deployment.md) | 27a, 27b, 27c | yes | M | todo |
 
 Sizes: S fits easily in one session; M is one full session; L is one long session and the task file lists what may be split off as `NNa` if the session runs out.
