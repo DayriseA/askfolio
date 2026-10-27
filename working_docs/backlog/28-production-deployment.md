@@ -1,6 +1,6 @@
 # 28 — Production deployment: Convex and Fly
 **Status:** todo
-**Depends on:** 27
+**Depends on:** 27a, 27b
 **Human required:** yes, only for the owner's go-ahead right before the first production command runs, and for the browser checks and the manual Fly trial, which the owner does or watches. Everything else runs as for an agent task. Uses R1, R2, R4, R5 and R8 from task 02 and R3 production and R6 from task 24; the first deployment ships the synthetic profile (task 24 owner decision).
 **Size:** M
 ## Goal
