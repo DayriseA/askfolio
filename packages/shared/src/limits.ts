@@ -267,10 +267,15 @@ export const JOB_OFFER_REPORT_MAX_OUTPUT_TOKENS = 4000;
  */
 export const JOB_OFFER_REQUIREMENTS_MAX_OUTPUT_TOKENS = 4000;
 /**
- * `maxOutputTokens` of the one retry of a phase A or C call that hit its cap without any text
- * (`finishReason: "length"`): a length failure, not a schema failure.
+ * `maxOutputTokens` of the one retry of a phase A or C call that hit its cap
+ * (`finishReason: "length"`) with an answer that does not parse, empty or truncated, be it the
+ * first call or its schema repair: a length failure, not a schema failure (docs/09 §4.3).
  */
 export const JOB_OFFER_LENGTH_RETRY_MAX_OUTPUT_TOKENS = 8000;
+/** At most this many schema issues of one phase call are listed in a log line (S83 (k)). */
+export const JOB_OFFER_LOGGED_ISSUES_MAX = 10;
+/** Each logged schema issue (a path and a rule, never a value) is cut at this many characters. */
+export const JOB_OFFER_LOGGED_ISSUE_MAX_CHARS = 160;
 /**
  * Resident memory a PDF extraction child may use beyond its heap ceiling
  * (`ASKFOLIO_PDF_MAX_MEMORY_MB`), in MiB: the heap flag does not bound array buffers, which a

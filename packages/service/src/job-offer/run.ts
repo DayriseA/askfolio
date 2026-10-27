@@ -10,9 +10,10 @@
 //
 // - Nothing but `progress` is sent before the outcome: the report is never streamed (rule 6), and a
 //   refused analysis is never sent as `result`.
-// - A phase output that fails its schema twice ends the stream with `error internal_error`; a
-//   provider failure or the deadline (`ASKFOLIO_JOB_OFFER_TIMEOUT_MS`, from the opening of the
-//   stream) with `error service_unavailable`; then `done { status: "error" }`. A disconnect aborts
+// - A phase output that fails its schema twice ends the stream with `error internal_error`; one
+//   cut at its output cap twice (`runStructuredPhase`), a provider failure or the deadline
+//   (`ASKFOLIO_JOB_OFFER_TIMEOUT_MS`, from the opening of the stream) with
+//   `error service_unavailable`; then `done { status: "error" }`. A disconnect aborts
 //   the model calls, a running search and the judge, and nothing more is written.
 // - `turns.finish` runs exactly once, `saved: false` (an analysis is never part of a
 //   conversation), with every ledger row of the analysis (`job_offer` for each model call,
@@ -69,12 +70,14 @@ import {
   PHASE_B_NOTE,
   PHASE_C_NOTE,
   PhaseASchema,
+  type PhaseAttempt,
   type PhaseDeps,
   REPORT_MAX_OUTPUT_TOKENS,
   REQUIREMENTS_MAX_OUTPUT_TOKENS,
   reportRewriteNote,
   runStructuredPhase,
   type StructuredFailure,
+  type StructuredResult,
 } from "./phases.js";
 import { postprocessReport } from "./postprocess.js";
 import { refusalLanguageOf, validateReport } from "./validate.js";
@@ -251,8 +254,14 @@ export async function runJobOffer(
   let failure: StreamErrorCode | null = null;
   let phase = "requirements";
 
-  // Why a phase stopped, logged with classes only (never a text, S83 (k)); the stream error it gives.
-  const stopped = (structured: StructuredFailure | string, errorClass?: string): AnalysisStop => {
+  // Why a phase stopped, logged with classes, finish reasons and schema issue paths only (never a
+  // text, S83 (k)); the stream error it gives. `attempts` lists the calls of a structured phase.
+  const stopped = (
+    structured: StructuredFailure | string,
+    errorClass?: string,
+    attempts: readonly PhaseAttempt[] = [],
+  ): AnalysisStop => {
+    const last = attempts.at(-1);
     logger.warn(
       {
         event: "job_offer_failed",
@@ -260,11 +269,31 @@ export async function runJobOffer(
         phase,
         failure: structured,
         errorClass: errorClass ?? null,
+        finishReason: last?.finishReason ?? null,
+        issues: last?.issues ?? null,
+        attempts,
       },
       "the job-offer analysis stopped",
     );
     if (structured === "schema") return new AnalysisStop("internal_error");
     return new AnalysisStop(writer.disconnected ? null : "service_unavailable");
+  };
+  // A structured phase that needed more than one call and did not stop the analysis (S83 (k)).
+  const retried = <T>(name: string, result: StructuredResult<T>): StructuredResult<T> => {
+    if (result.attempts.length > 1) {
+      logger.info(
+        {
+          event: "job_offer_phase_retried",
+          requestId: input.requestId,
+          phase: name,
+          ok: result.ok,
+          failure: result.ok ? null : result.failure,
+          attempts: result.attempts,
+        },
+        "a job-offer phase needed more than one call",
+      );
+    }
+    return result;
   };
 
   try {
@@ -291,7 +320,10 @@ export async function runJobOffer(
         abortSignal: stop,
         onCall: recordCall,
       });
-      if (!requirements.ok) throw stopped(requirements.failure, requirements.errorClass);
+      if (!requirements.ok) {
+        throw stopped(requirements.failure, requirements.errorClass, requirements.attempts);
+      }
+      retried("requirements", requirements);
       const language = requirements.value.language;
       const kept = {
         ...requirements.value,
@@ -358,7 +390,8 @@ export async function runJobOffer(
         },
       };
       const draft = await draftPhase(reportMessages, stop);
-      if (!draft.ok) throw stopped(draft.failure, draft.errorClass);
+      if (!draft.ok) throw stopped(draft.failure, draft.errorClass, draft.attempts);
+      retried("report", draft);
       let lastAnswer = draft.answer;
       const report = postprocessReport(draft.value, context);
 
@@ -376,13 +409,16 @@ export async function runJobOffer(
         },
         onCall: (call) => validationCalls.push(call),
         regenerate: async ({ reason, privateIds, abortSignal }) => {
-          const next = await draftPhase(
-            [
-              ...reportMessages,
-              { role: "assistant", content: lastAnswer },
-              { role: "user", content: reportRewriteNote(reason, privateIds) },
-            ],
-            abortSignal ?? stop,
+          const next = retried(
+            "report_rewrite",
+            await draftPhase(
+              [
+                ...reportMessages,
+                { role: "assistant", content: lastAnswer },
+                { role: "user", content: reportRewriteNote(reason, privateIds) },
+              ],
+              abortSignal ?? stop,
+            ),
           );
           if (!next.ok) return { ok: false, errorClass: `report_${next.failure}` };
           lastAnswer = next.answer;

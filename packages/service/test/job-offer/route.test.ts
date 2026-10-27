@@ -317,7 +317,21 @@ describe("failures after the stream opened", () => {
       phase: "requirements",
       failure: "provider",
       errorClass: "Error",
+      finishReason: null,
+      issues: null,
     });
+    // The failed call is one attempt without a finish reason, tokens or issues.
+    const attempts = harness.log.events("job_offer_failed")[0]?.attempts;
+    expect(attempts).toEqual([
+      {
+        kind: "first",
+        maxOutputTokens: 4000,
+        finishReason: null,
+        outputTokens: 0,
+        reasoningTokens: 0,
+        durationMs: expect.any(Number),
+      },
+    ]);
     // The failed call is estimated from the request's characters (rule 12).
     expect(harness.tables().spend_ledger[0]).toMatchObject({
       kind: "job_offer",
