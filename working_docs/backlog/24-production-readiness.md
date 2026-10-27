@@ -1,5 +1,5 @@
 # 24 — Production readiness
-**Status:** blocked
+**Status:** done
 **Depends on:** 23
 **Human required:** yes. Only the owner knows the portfolio's production domain and can create the Turnstile widget in their Cloudflare account. Owner decision of 2026-10-21: the production resources depend on the portfolio's domain, so they are collected in this human gate right before task 25 rather than in task 02.
 **Size:** S
@@ -60,6 +60,62 @@ git status --porcelain | grep -E '\.env|fly\.toml' && echo LEAK || echo clean   
 - Never print or log `.env.backlog` values; never write them into the task file. The site key is public, but the secret is not.
 - Variables prefixed `BACKLOG_` are backlog tooling only; product code never reads them. Task 25 copies them into the `fly.toml` of the owner workspace, Fly secrets and the one `CONVEX_DEPLOY_KEY` of its `push` command.
 ## Execution notes
-- Waiting for the human to complete Part 24 of readiness/checklist.md.
+- The owner completed Part 24 (2026-10-27).
 - Part 24 refreshed after tasks 03 to 23: two owner decisions added, the address found by the task 11 scan (`pyproject.toml` exclusions) and the profile shipped by the first production deployment (synthetic or real). The R6, R3 production, R4 and R8 steps and `check.mjs` needed no change.
 - Pre-check before handing over: `node working_docs/backlog/readiness/check.mjs R4 R8 hygiene` gives 23 PASS, 0 FAIL, 0 SKIP (Fly app present, no volume, no machine; both Convex deployments, keys and state secrets valid).
+- First full run: one FAIL, `R6/allowed-origins`, because the origin was written with a trailing slash. The trailing slash was removed in `.env.backlog` (one origin, the portfolio's GitHub Pages host); the next run passed. `check.mjs` was not changed.
+- Acceptance criterion 3: the hostnames of the production Turnstile widget were read in the Cloudflare dashboard (widget `askfolio`, mode Managed, no pre-clearance, read only, nothing edited): exactly one hostname, equal to the host of `BACKLOG_PROD_ALLOWED_ORIGINS`, no `localhost`. The owner confirmed the widget is theirs and asked for this check.
+- Owner decisions (2026-10-27): the address found by the task 11 scan stays excluded (the two `pyproject.toml` exclusions in the owner workspace stay); the first production deployment (task 25) ships the synthetic profile of task 02, the real profile comes later through `askfolio build` and `askfolio push`.
+- Verification:
+  - `check.mjs tools env R3 R4 R8 prod hygiene`: exit 0, 39 PASS, 0 FAIL, 2 SKIP (`tools/gitleaks`, `tools/trufflehog`, optional, not installed).
+  - `check.mjs prod | grep -c '^PASS'`: 3.
+  - `git check-ignore .env .env.backlog`: both printed. `git status --porcelain | grep -E '\.env|fly\.toml'`: clean.
+- Script output, masked by the script itself:
+
+```text
+Askfolio readiness check (tasks 02 and 24), repository C:\Users\dayri\Repos\askfolio, Node v26.12.1, win32
+Groups: tools, env, R3, R4, R8, hygiene, prod
+PASS  tools/node                   node --version is v26.12.1
+PASS  tools/pnpm                   pnpm --version is 12.11.2 (packageManager)
+PASS  tools/git                    git version 2.53.0.windows.1
+PASS  tools/docker-compose         Docker Compose version v5.6.1
+PASS  tools/ripgrep                ripgrep 15.2.0 (rev e89fff89ac)
+PASS  tools/flyctl                 fly.EXE v0.4.111 windows/amd64 Commit: 95b7f3e777a4c685599b6b75cfcfc0d8cbbd9fd9 BuildDate: 2026-09-30T17:26:04Z
+SKIP  tools/gitleaks               optional, not on PATH
+SKIP  tools/trufflehog             optional, not on PATH
+PASS  env/.env                     13 variables, parses cleanly (LF, bash-safe)
+PASS  env/.env.backlog             14 variables, parses cleanly (LF, bash-safe)
+PASS  env/ASKFOLIO_ENV             development (S04)
+PASS  env/daily-budget             ASKFOLIO_DAILY_BUDGET_USD=2.00 (S04)
+PASS  env/session-rate             ASKFOLIO_RATE_SESSIONS_PER_IP_PER_HOUR=200 (S04, eval)
+PASS  R3/local-test-keys           .env uses the documented always-pass test site key and secret
+PASS  R3/siteverify-test           test secret + dummy token: success true
+PASS  R4/region                    BACKLOG_FLY_REGION=cdg (primary_region)
+PASS  R4/region-expression         BACKLOG_FLY_REGION_EXPRESSION=cdg,eu (default, D18)
+PASS  R4/public-url                ASKFOLIO_PUBLIC_URL=https://redacted-fly-app.fly.dev
+PASS  R4/whoami                    logged in as adri…
+PASS  R4/app-status                fly status -a redacted-fly-app succeeded
+PASS  R4/no-volume                 the app has no volume (D18: stateless machine)
+PASS  R4/machines                  no machine yet (task 25 creates it with the first deploy)
+PASS  R8/prod-url                  BACKLOG_CONVEX_PROD_URL=https://redacted-convex-prod.eu-west-1.convex.cloud
+PASS  R8/prod-deploy-key           prod deploy key for redacted-convex-prod (prod…)
+PASS  R8/prod-deployment           answers, least-privilege prod key accepted (deployment_info needs a permission this key lacks; checked through list_environment_variables), deployment named by the prod: key (region: confirm in the dashboard)
+PASS  R8/prod-state-secret         Convex ASKFOLIO_STATE_SECRET equals BACKLOG_PROD_STATE_SECRET (64 characters)
+PASS  R8/dev-url                   BACKLOG_CONVEX_DEV_URL=https://redacted-convex-dev.eu-west-1.convex.cloud
+PASS  R8/dev-deploy-key            dev deploy key for redacted-convex-dev (dev:…)
+PASS  R8/dev-deployment            answers, key accepted, cloud dev deployment of project askfolio (region: confirm in the dashboard)
+PASS  R8/dev-state-secret          Convex ASKFOLIO_STATE_SECRET equals BACKLOG_DEV_STATE_SECRET (64 characters)
+PASS  R8/separation                production and development deployments and secrets are distinct
+PASS  R8/local-env                 .env leaves ASKFOLIO_STATE_URL empty: local services keep state in memory
+PASS  R3/prod-site-key             set (0x4A…), not a test key
+PASS  R3/siteverify-prod           prod secret + dummy token: success false, error-codes [invalid-input-response] (secret is valid)
+PASS  R6/allowed-origins           1 origin(s): https://dayrisea.github.io
+PASS  hygiene/ignored .env         git check-ignore: ignored
+PASS  hygiene/ignored .env.backlog git check-ignore: ignored
+PASS  hygiene/ignored snapshot/manifest.json git check-ignore: ignored
+PASS  hygiene/ignored packages/state/.env.local git check-ignore: ignored
+PASS  hygiene/git-status           git status --porcelain lists neither .env nor .env.backlog
+PASS  hygiene/not-tracked          .env, .env.backlog, deploy/fly.toml, snapshot, packages/state/.env.local are not tracked
+
+39 PASS, 0 FAIL, 2 SKIP
+```
