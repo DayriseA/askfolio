@@ -32,19 +32,19 @@ Sources of truth, in order: `docs/02-architecture.md`, the owning document of th
 
 ## External resources (provided in tasks 02 and 24)
 
-Task 02 provides every resource except the production ones: the R3 production part and R6 depend on the portfolio's domain and are provided in task 24; task 28 is the first task that uses them. Task 24 also re-checks R4 and R8. The checklist is `readiness/checklist.md` (its "Part 24" for task 24), and `readiness/check.mjs` verifies the resources (default groups for task 02, opt-in group `prod` for task 24).
+Task 02 provides every resource except the production ones: the R3 production part and R6 depend on the portfolio's domain and are provided in task 24; task 25 uses them only to write the owner workspace's `fly.toml`, and task 28 is the first task that deploys with them. Task 24 also re-checks R4 and R8. The checklist is `readiness/checklist.md` (its "Part 24" for task 24), and `readiness/check.mjs` verifies the resources (default groups for task 02, opt-in group `prod` for task 24).
 
 | Id | Resource | Lives in | Provided in | First used by |
 |---|---|---|---|---|
 | R1 | LLM key for the OpenAI-compatible endpoint (`ASKFOLIO_LLM_*`) | `.env` | 02 | 11 |
 | R2 | OpenAI key for the Decisions API (`ASKFOLIO_JUDGE_API_KEY`) | `.env` | 02 | 19 |
 | R3 | Cloudflare Turnstile: documented test keys (local part) | `.env` | 02 | 15 |
-| R3 | Cloudflare Turnstile production site key and secret (production part) | `.env.backlog` | 24 | 28 |
+| R3 | Cloudflare Turnstile production site key and secret (production part) | `.env.backlog` | 24 | 25 (fly.toml), 28 |
 | R4 | Fly.io account, `flyctl` logged in, app created **without volume** (D18) and without machine (task 28's first deploy creates it), primary region `cdg`, region expression `cdg,eu` | flyctl login state, `.env.backlog` | 02 (re-checked in 24) | 12 (dry run), 28 |
 | R5 | Owner workspace: `askfolio.yaml`, `profile/PROFILE.md`, 2-3 real repositories of different tiers, sample job offers | outside the repository, path in `.env.backlog` | 02 | 11 |
-| R6 | Production allowed origins | `.env.backlog` | 24 | 28 |
+| R6 | Production allowed origins | `.env.backlog` | 24 | 25 (fly.toml), 28 |
 | R7 | Local tools: Node 26, pnpm, git, Docker with compose, ripgrep, flyctl, optional gitleaks and trufflehog | the machine | 01 (checked in 02) | 01 |
-| R8 | Convex (D19): Free plan account, project in `aws-eu-west-1`; production deployment with its deploy key and state secret; development deployment with its deploy key and state secret; each secret set in its deployment as `ASKFOLIO_STATE_SECRET` | Convex dashboard, `.env.backlog` (`BACKLOG_CONVEX_*`, `BACKLOG_*_STATE_SECRET`) | 02 (re-checked in 24) | 06 (development), 28 (production) |
+| R8 | Convex (D19): Free plan account, project in `aws-eu-west-1`; production deployment with its deploy key and state secret; development deployment with its deploy key and state secret; each secret set in its deployment as `ASKFOLIO_STATE_SECRET` | Convex dashboard, `.env.backlog` (`BACKLOG_CONVEX_*`, `BACKLOG_*_STATE_SECRET`) | 02 (re-checked in 24) | 06 (development), 25 (fly.toml), 28 (production) |
 
 ## Sequence
 
@@ -77,7 +77,8 @@ Task 02 provides every resource except the production ones: the R3 production pa
 | 23 | [Widget job-offer view, accessibility, demo page](23-widget-job-offer-a11y-demo.md) | 21, 22 | no | M | done |
 | 24 | [Production readiness](24-production-readiness.md) | 23 | yes | S | done |
 | 25 | [Generic image, compose and local deployment kit](25-deploy-docker-fly.md) | 24 | no | L | done |
-| 26 | [Eval command and built-in cases](26-eval-command.md) | 25 | no | M | todo |
+| 25a | [Job-offer report reliability](25a-job-offer-report-reliability.md) | 25 | no | S | todo |
+| 26 | [Eval command and built-in cases](26-eval-command.md) | 25a | no | M | todo |
 | 27 | [End-to-end local run and acceptance checklist](27-e2e-acceptance.md) | 26 | no | M | todo |
 | 28 | [Production deployment: Convex and Fly](28-production-deployment.md) | 27 | yes | M | todo |
 

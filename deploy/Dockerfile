@@ -66,13 +66,18 @@ LABEL org.opencontainers.image.title="askfolio" \
 # snapshot mount point, empty, root-owned, mode 0555: the owner image's `ADD snapshot.tar
 # /snapshot/` keeps an existing directory's mode and owner (the archive has no root entry, and
 # BuildKit would otherwise create the directory 0755), and the compose bind mount covers it.
+# On Fly the root file system is writable: the only directory uid 1000 may write is /tmp (the
+# service writes nothing to disk), so the home of `node` (empty, kept as HOME) and the other
+# world-writable directories of the base image, /var/tmp and /run/lock, become root-owned 0555.
 RUN apt-get update \
   && apt-get install --yes --no-install-recommends ripgrep \
   && rm -rf /var/lib/apt/lists/* \
   && rm -rf /usr/local/lib/node_modules /usr/local/bin/npm /usr/local/bin/npx \
      /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg /opt/yarn-* \
      /usr/local/bin/docker-entrypoint.sh \
-  && mkdir -m 0555 /snapshot
+  && mkdir -m 0555 /snapshot \
+  && rm -rf /home/node && mkdir -m 0555 /home/node \
+  && chmod 0555 /var/tmp /run/lock
 # Memory (docs/06 section 7): the service's V8 heap ceiling, old space 160 MiB plus a young
 # generation of 3 x 8 MiB (184 MiB in all), the PDF worker at its kill ceiling (about 200 MiB) and
 # Node's memory outside the heap fit the 512 MB VM; the arithmetic is in docs/06 section 7.

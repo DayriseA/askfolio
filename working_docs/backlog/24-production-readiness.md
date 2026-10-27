@@ -18,11 +18,11 @@ The production resources that task 28 needs and task 02 did not collect are pres
 - Refresh "Part 24" of the checklist if tasks 03 to 23 changed anything it relies on (variable names, origin rules, Turnstile hostname rule); keep the `.env.backlog` lines of the checklist in line with it. Fix `check.mjs` only if it disagrees with the documents, never weakening a check.
 - Set the task `blocked` with a message to the human; resume when the human has completed "Part 24"; run the checks; mark `done` only when every check below passes.
 ### Out (explicitly deferred to which task)
-- Writing the `fly.toml` of the owner workspace, setting Fly secrets, generating `ASKFOLIO_SESSION_SECRET` for production, deploying: 25.
+- Writing the `fly.toml` of the owner workspace: 25. Setting Fly secrets, generating `ASKFOLIO_SESSION_SECRET` for production, deploying: 28.
 - Browser checks of the widget with the real Turnstile keys on the portfolio origin: 28 (S38).
 - Building the portfolio site or making its domain serve anything: never part of the backlog. The domain does not need to serve a site yet.
 - Any R1, R2 or R5 check: done in task 02, not repeated (paid calls for R1 and R2).
-- Deploying Convex functions to production, creating the Fly machine: 25.
+- Deploying Convex functions to production, creating the Fly machine: 28.
 ## Deliverables
 - Human-owned, never committed: in `.env.backlog`, `BACKLOG_PROD_ALLOWED_ORIGINS`, `BACKLOG_PROD_TURNSTILE_SITE_KEY`, `BACKLOG_PROD_TURNSTILE_SECRET` (uncommented and filled); the Turnstile widget in the owner's Cloudflare account; the Fly app of task 02, still present and still without volume or machine; the Convex deployments and keys of task 02 (R8), still valid.
 - Committed: "Part 24" of `readiness/checklist.md` and `readiness/check.mjs`, only if they needed a refresh; this task file with its execution notes; the README status.

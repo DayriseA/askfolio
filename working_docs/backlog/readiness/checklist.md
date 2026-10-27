@@ -156,7 +156,7 @@ The local `.env` is the development and evaluation configuration (S04, accepted)
 
 ## R1. LLM key (OpenRouter)
 
-**What to obtain:** an OpenRouter account with prepaid credits, and one **dedicated** API key for Askfolio with a **daily** credit limit of 3 USD (1.5 × `ASKFOLIO_DAILY_BUDGET_USD` = 1.5 × 2.00, `docs/06` §4.1). Past the limit OpenRouter returns HTTP 402, which the service treats as "budget exhausted": the limit is the hard backstop. The same key serves local development, card generation by the CLI, and later production (task 25 sets it as a Fly secret).
+**What to obtain:** an OpenRouter account with prepaid credits, and one **dedicated** API key for Askfolio with a **daily** credit limit of 3 USD (1.5 × `ASKFOLIO_DAILY_BUDGET_USD` = 1.5 × 2.00, `docs/06` §4.1). Past the limit OpenRouter returns HTTP 402, which the service treats as "budget exhausted": the limit is the hard backstop. The same key serves local development, card generation by the CLI, and later production (task 28 sets it as a Fly secret).
 
 **Steps:**
 
@@ -235,7 +235,7 @@ The production checks `R3/prod-site-key` and `R3/siteverify-prod` belong to the 
 
 ## R4. Fly.io account and app, no volume
 
-**What to obtain:** a Fly.io account with a payment method, flyctl logged in on the Windows host, and an app with **no volume** and no machine yet. The service runs on one stateless machine (D18): the snapshot ships inside the image (D3) and the state lives in Convex (D19, R8), so nothing needs a volume, and `deploy/fly.toml.example` has no `[[mounts]]`. The machine is created by the first `askfolio push --target fly` of task 25 in the primary region `cdg` (`docs/07` §3.1 step 9); the region expression `cdg,eu` (Paris, else anywhere in Europe) is the setting of the region-outage runbook (`docs/07` §3.10). Cost before deployment: nothing.
+**What to obtain:** a Fly.io account with a payment method, flyctl logged in on the Windows host, and an app with **no volume** and no machine yet. The service runs on one stateless machine (D18): the snapshot ships inside the image (D3) and the state lives in Convex (D19, R8), so nothing needs a volume, and `deploy/fly.toml.example` has no `[[mounts]]`. The machine is created by the first `askfolio push --target fly` of task 28 in the primary region `cdg` (`docs/07` §3.1 step 9); the region expression `cdg,eu` (Paris, else anywhere in Europe) is the setting of the region-outage runbook (`docs/07` §3.10). Cost before deployment: nothing.
 
 **Steps:**
 
@@ -268,7 +268,7 @@ Do not deploy, do not set Fly secrets, do not generate `ASKFOLIO_SESSION_SECRET`
 
 **Never commit:** Fly tokens, `~/.fly/config.yml`, any output of `fly tokens …` or `fly auth token`.
 
-**How it is verified:** `tools/flyctl` (`fly version`), `R4/whoami` (`fly auth whoami --json` succeeds), `R4/region` (`BACKLOG_FLY_REGION=cdg`, the `primary_region`), `R4/region-expression` (comma-separated 3-letter region codes or the aliases `eu`, `na`, `sa`, `us`, `apac`, starting with `cdg`, no duplicate), `R4/public-url` (an exact `https` origin), `R4/app-status` (`fly status -a $BACKLOG_FLY_APP` succeeds), `R4/no-volume` (`fly volumes list --json` lists no live volume: FAIL otherwise, because D18 requires none and a volume is billed and never mounted), `R4/machines` (`fly machine list --json` lists no machine before task 25, because a machine made by hand would not be managed by `fly deploy`).
+**How it is verified:** `tools/flyctl` (`fly version`), `R4/whoami` (`fly auth whoami --json` succeeds), `R4/region` (`BACKLOG_FLY_REGION=cdg`, the `primary_region`), `R4/region-expression` (comma-separated 3-letter region codes or the aliases `eu`, `na`, `sa`, `us`, `apac`, starting with `cdg`, no duplicate), `R4/public-url` (an exact `https` origin), `R4/app-status` (`fly status -a $BACKLOG_FLY_APP` succeeds), `R4/no-volume` (`fly volumes list --json` lists no live volume: FAIL otherwise, because D18 requires none and a volume is billed and never mounted), `R4/machines` (`fly machine list --json` lists no machine before task 28, because a machine made by hand would not be managed by `fly deploy`).
 
 ## R5. Owner workspace
 
@@ -366,7 +366,7 @@ A deployment's region is fixed at creation (moving means an export and an import
    node -e "console.log(require('node:crypto').randomBytes(48).toString('base64url'))"
    ```
 
-6. Set each secret in its deployment: **Settings → Environment Variables → Add**, name `ASKFOLIO_STATE_SECRET`, value the secret of that deployment (production secret in production, development secret in development). Leave `ASKFOLIO_LOG_RETENTION_DAYS` unset (default 30 days). Deploy nothing: task 06 deploys the functions to the development deployment, task 25 to production.
+6. Set each secret in its deployment: **Settings → Environment Variables → Add**, name `ASKFOLIO_STATE_SECRET`, value the secret of that deployment (production secret in production, development secret in development). Leave `ASKFOLIO_LOG_RETENTION_DAYS` unset (default 30 days). Deploy nothing: task 06 deploys the functions to the development deployment, task 28 to production.
 7. Fill `.env.backlog` in the editor. The deploy keys contain `|`: wrap them in **single quotes**.
 
    ```dotenv
@@ -378,13 +378,13 @@ A deployment's region is fixed at creation (moving means an export and an import
    BACKLOG_DEV_STATE_SECRET=<development secret>
    ```
 
-8. Keep `ASKFOLIO_STATE_URL` and `ASKFOLIO_STATE_SECRET` **empty** in `.env`: local services then keep their state in memory (`docs/10` §7), and agents point a local service at the development deployment explicitly when a task says so. Never set `CONVEX_DEPLOY_KEY` or `CONVEX_DEPLOYMENT` in `.env` or `.env.backlog`: both files are sourced into every verification command (and `.env` into the compose service), and the Convex CLI would then target that deployment from any command. Agents pass the development key to the Convex CLI explicitly, and the production key to `askfolio push` in task 25 only.
+8. Keep `ASKFOLIO_STATE_URL` and `ASKFOLIO_STATE_SECRET` **empty** in `.env`: local services then keep their state in memory (`docs/10` §7), and agents point a local service at the development deployment explicitly when a task says so. Never set `CONVEX_DEPLOY_KEY` or `CONVEX_DEPLOYMENT` in `.env` or `.env.backlog`: both files are sourced into every verification command (and `.env` into the compose service), and the Convex CLI would then target that deployment from any command. Agents pass the development key to the Convex CLI explicitly, and the production key to `askfolio push` in task 28 only.
 9. Run `node working_docs/backlog/readiness/check.mjs R8` (free: read-only calls).
 10. Tell the agent which region the dashboard shows for both deployments and that the team is on the Free plan: the script cannot read them, and the agent records your confirmation in the task 02 execution notes.
 
 **Where it goes:** the Convex dashboard (project, deployments, environment variables); `.env.backlog` (URLs, deploy keys, secrets).
 
-**Variables:** `BACKLOG_CONVEX_PROD_URL`, `BACKLOG_CONVEX_PROD_DEPLOY_KEY`, `BACKLOG_PROD_STATE_SECRET`, `BACKLOG_CONVEX_DEV_URL`, `BACKLOG_CONVEX_DEV_DEPLOY_KEY`, `BACKLOG_DEV_STATE_SECRET`. How later tasks use them: in task 25, `BACKLOG_CONVEX_PROD_URL` becomes `ASKFOLIO_STATE_URL` in the `[env]` of the deployment's `fly.toml`, `BACKLOG_PROD_STATE_SECRET` becomes the Fly secret `ASKFOLIO_STATE_SECRET`, and `BACKLOG_CONVEX_PROD_DEPLOY_KEY` is passed as `CONVEX_DEPLOY_KEY` to `askfolio push --target fly` only (`docs/07` §1.3, §2.6); both production values also serve `askfolio log export` (`docs/07` §2.8). The development values are passed the same way, explicitly, by the live verification steps of tasks 06, 13, 15, 16 and 27 (`docs/10` §6: "To develop against Convex, set both state variables to a development deployment").
+**Variables:** `BACKLOG_CONVEX_PROD_URL`, `BACKLOG_CONVEX_PROD_DEPLOY_KEY`, `BACKLOG_PROD_STATE_SECRET`, `BACKLOG_CONVEX_DEV_URL`, `BACKLOG_CONVEX_DEV_DEPLOY_KEY`, `BACKLOG_DEV_STATE_SECRET`. How later tasks use them: in task 25, `BACKLOG_CONVEX_PROD_URL` becomes `ASKFOLIO_STATE_URL` in the `[env]` of the deployment's `fly.toml`; in task 28, `BACKLOG_PROD_STATE_SECRET` becomes the Fly secret `ASKFOLIO_STATE_SECRET`, and `BACKLOG_CONVEX_PROD_DEPLOY_KEY` is passed as `CONVEX_DEPLOY_KEY` to `askfolio push --target fly` only (`docs/07` §1.3, §2.6); both production values also serve `askfolio log export` (`docs/07` §2.8). The development values are passed the same way, explicitly, by the live verification steps of tasks 06, 13, 15, 16 and 27 (`docs/10` §6: "To develop against Convex, set both state variables to a development deployment").
 
 **Never commit:** the deploy keys, the state secrets, `packages/state/.env.local` (the Convex CLI may write one; ignored by `.env.*`), any `npx convex export` archive.
 
@@ -576,7 +576,7 @@ The hostnames of the widget cannot be checked by the script: make sure they equa
 
 ### R4 re-check. Fly app still present, still without volume or machine
 
-Nothing to obtain if nothing changed since task 02. Run `node working_docs/backlog/readiness/check.mjs R4`. If a check fails, fix it with the steps of [R4](#r4-flyio-account-and-app-no-volume): `fly auth login` when the login expired, recreate the app if it was deleted, destroy any volume or machine that appeared, and keep `BACKLOG_FLY_APP`, `BACKLOG_FLY_REGION_EXPRESSION` and `ASKFOLIO_PUBLIC_URL` in `.env.backlog` in line with the app. Do not deploy: task 25 does it.
+Nothing to obtain if nothing changed since task 02. Run `node working_docs/backlog/readiness/check.mjs R4`. If a check fails, fix it with the steps of [R4](#r4-flyio-account-and-app-no-volume): `fly auth login` when the login expired, recreate the app if it was deleted, destroy any volume or machine that appeared, and keep `BACKLOG_FLY_APP`, `BACKLOG_FLY_REGION_EXPRESSION` and `ASKFOLIO_PUBLIC_URL` in `.env.backlog` in line with the app. Do not deploy: task 28 does it.
 
 ### R8 re-check. Convex deployments, keys and secrets still valid
 

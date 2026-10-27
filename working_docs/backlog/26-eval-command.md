@@ -1,6 +1,6 @@
 # 26 — Eval command and built-in cases
 **Status:** todo
-**Depends on:** 25
+**Depends on:** 25a
 **Human required:** no (uses R1, R2, R5)
 **Size:** M
 ## Goal

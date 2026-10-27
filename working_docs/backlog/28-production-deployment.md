@@ -40,17 +40,52 @@ The deployment kit proven locally in tasks 25 to 27 is run against production on
 6. The owner's browser checks and the manual Fly trial items of Scope are each recorded as done, with their outcome.
 7. No secret value appears in `fly.toml`, the repository, or command output pasted into execution notes; `git status --porcelain` shows no `fly.toml`, `.env*` or `snapshot/`.
 ## Verification
-All on the host (Docker, flyctl, owner workspace), after `pnpm install --frozen-lockfile && pnpm build`, and only after the owner's go-ahead:
+All on the host (Docker, flyctl, owner workspace), after `pnpm install --frozen-lockfile && pnpm build`, and only after the owner's go-ahead. Never print a secret: the values come from `.env` and `.env.backlog`, and the session secret is generated inline and never echoed.
 ```bash
 set -a; . ./.env; . ./.env.backlog; set +a
 node working_docs/backlog/readiness/check.mjs R4 R8 prod
 version=$(node -p "require('./packages/cli/package.json').version") && docker build -f deploy/Dockerfile -t "askfolio:$version" .
-node packages/cli/dist/bin.js push --target "fly:$BACKLOG_FLY_APP" --workspace "$BACKLOG_OWNER_WORKSPACE" --dry-run
-# fly secrets set --stage … (values from .env and .env.backlog, the session secret generated inline; never printed)
-CONVEX_DEPLOY_KEY="$BACKLOG_CONVEX_PROD_DEPLOY_KEY" node packages/cli/dist/bin.js push --target "fly:$BACKLOG_FLY_APP" --workspace "$BACKLOG_OWNER_WORKSPACE"; echo "exit=$?"   # 0
-curl -s "$ASKFOLIO_PUBLIC_URL/v1/health"
-fly machine list -a "$BACKLOG_FLY_APP"; fly volumes list -a "$BACKLOG_FLY_APP"; fly releases -a "$BACKLOG_FLY_APP" --image
-ASKFOLIO_STATE_URL="$BACKLOG_CONVEX_PROD_URL" ASKFOLIO_STATE_SECRET="$BACKLOG_PROD_STATE_SECRET" node packages/cli/dist/bin.js log export --format json | head -c 400
+node packages/cli/dist/bin.js push --target "fly:$BACKLOG_FLY_APP" --workspace "$BACKLOG_OWNER_WORKSPACE" --dry-run; echo "exit=$?"   # 0
+
+# Secrets, staged (the app has no machine yet; applied by the first deploy). Output names only.
+fly secrets set --stage -a "$BACKLOG_FLY_APP" \
+  ASKFOLIO_LLM_API_KEY="$ASKFOLIO_LLM_API_KEY" \
+  ASKFOLIO_JUDGE_API_KEY="$ASKFOLIO_JUDGE_API_KEY" \
+  ASKFOLIO_TURNSTILE_SECRET="$BACKLOG_PROD_TURNSTILE_SECRET" \
+  ASKFOLIO_SESSION_SECRET="$(node -e 'process.stdout.write(require("node:crypto").randomBytes(48).toString("base64"))')" \
+  ASKFOLIO_STATE_SECRET="$BACKLOG_PROD_STATE_SECRET" >/dev/null && echo "secrets staged"
+fly secrets list -a "$BACKLOG_FLY_APP"   # names and digests only
+
+# The production push: the deploy key is set for this one command only.
+CONVEX_DEPLOY_KEY="$BACKLOG_CONVEX_PROD_DEPLOY_KEY" node packages/cli/dist/bin.js push --target "fly:$BACKLOG_FLY_APP" --workspace "$BACKLOG_OWNER_WORKSPACE"; echo "exit=$?"   # 0, state step before image step
+
+# Criterion 1: health and the two refusals.
+curl -s "$ASKFOLIO_PUBLIC_URL/v1/health"   # pushed version, budget ok, state ok
+origin="${BACKLOG_PROD_ALLOWED_ORIGINS%%,*}"
+curl -s -w ' %{http_code}\n' -X POST "$ASKFOLIO_PUBLIC_URL/v1/sessions" -H "Origin: $origin" -H 'Content-Type: application/json' -d '{"turnstileToken":"XXXX.DUMMY.TOKEN.XXXX"}'   # 403 turnstile_failed
+curl -s -w ' %{http_code}\n' -X POST "$ASKFOLIO_PUBLIC_URL/v1/sessions" -H 'Origin: https://not-allowed.example' -H 'Content-Type: application/json' -d '{"turnstileToken":"XXXX.DUMMY.TOKEN.XXXX"}'   # 403 origin_not_allowed
+
+# Criterion 2: one machine, no volume, managed by fly deploy, release image.
+fly machine list -a "$BACKLOG_FLY_APP"; fly volumes list -a "$BACKLOG_FLY_APP"
+id=$(fly machine list -a "$BACKLOG_FLY_APP" --json | node -e 'const m=JSON.parse(require("fs").readFileSync(0,"utf8"));if(m.length!==1)process.exit(1);console.log(m[0].id)')
+fly machine status "$id" -d -a "$BACKLOG_FLY_APP" | grep -E 'fly_platform_version|fly_process_group'
+fly releases -a "$BACKLOG_FLY_APP" --image   # registry.fly.io/<app>:<pushId>
+
+# Criterion 3: suspend, resume latency, restart.
+fly machine suspend "$id" -a "$BACKLOG_FLY_APP" && sleep 10 && fly machine status "$id" -a "$BACKLOG_FLY_APP" | grep -i state   # suspended
+curl -s -o /dev/null -w 'resume: %{http_code} in %{time_total} s\n' "$ASKFOLIO_PUBLIC_URL/v1/health"
+fly machine restart "$id" -a "$BACKLOG_FLY_APP" && sleep 10 && curl -s "$ASKFOLIO_PUBLIC_URL/v1/health"   # same snapshot version, state ok
+
+# Criterion 4: production log and an unchanged second push.
+ASKFOLIO_STATE_URL="$BACKLOG_CONVEX_PROD_URL" ASKFOLIO_STATE_SECRET="$BACKLOG_PROD_STATE_SECRET" node packages/cli/dist/bin.js log export --format json | head -c 400; echo " exit=${PIPESTATUS[0]}"
+CONVEX_DEPLOY_KEY="$BACKLOG_CONVEX_PROD_DEPLOY_KEY" node packages/cli/dist/bin.js push --target "fly:$BACKLOG_FLY_APP" --workspace "$BACKLOG_OWNER_WORKSPACE"   # nothing to push
+
+# Criterion 5: snapshot modes and memory on the machine (after one PDF analysis from the portfolio).
+fly ssh console -a "$BACKLOG_FLY_APP" -C "stat -c '%a %U %n' /snapshot /snapshot/index.md /snapshot/projects"
+fly ssh console -a "$BACKLOG_FLY_APP" -C "grep -E 'MemTotal|MemAvailable' /proc/meminfo"
+fly ssh console -a "$BACKLOG_FLY_APP" -C "sh -c 'for p in /proc/[0-9]*; do grep -q \"dist/main.js\" \$p/cmdline 2>/dev/null && grep -E \"VmRSS|VmHWM|RssAnon|RssFile\" \$p/status; done'"
+
+# Criterion 7
 git status --porcelain | grep -E '\.env|fly\.toml|^.. snapshot/' && echo LEAK || echo clean
 ```
 ## Notes for the implementer

@@ -135,7 +135,15 @@ describe("deploy/Dockerfile", () => {
 
   test("creates /snapshot empty, root-owned and 0555", () => {
     const runs = finalOf("RUN").map((ins) => ins.args);
-    expect(runs.some((args) => /&& mkdir -m 0555 \/snapshot$/.test(args))).toBe(true);
+    expect(runs.some((args) => /&& mkdir -m 0555 \/snapshot(\s|$)/.test(args))).toBe(true);
+  });
+
+  test("leaves uid 1000 no writable directory but /tmp", () => {
+    const runs = finalOf("RUN")
+      .map((ins) => ins.args)
+      .join(" ");
+    expect(runs).toContain("rm -rf /home/node && mkdir -m 0555 /home/node");
+    expect(runs).toContain("chmod 0555 /var/tmp /run/lock");
   });
 
   test("runs the service entry point as node, without an entrypoint script", () => {
@@ -168,7 +176,7 @@ describe("deploy/Dockerfile", () => {
     // The budget of docs/06 §7, in MiB, with the values measured in the image (task 25). V8's
     // heap ceiling is the old space plus a young generation of three semi-spaces.
     const v8Heap = Number(oldSpace) + 3 * Number(semiSpace);
-    const kernel = 32; // guest kernel and init of the VM (assumed; measured on Fly in task 25)
+    const kernel = 32; // guest kernel and init of the VM (assumed; measured on Fly in task 28)
     const nodeFiles = 60; // node binary and libraries, file-backed, shared with the worker
     const serviceNative = 31; // the service's anonymous memory outside the V8 heap
     const workerShared = 34; // the worker's file-backed pages, the same as the service's

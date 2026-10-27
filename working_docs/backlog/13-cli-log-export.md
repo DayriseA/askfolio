@@ -18,7 +18,7 @@
 - Output: JSON array (default) of the rows with the fields of `QUESTION_LOG_COLUMNS` (task 06), `_id` and `_creationTime` omitted; CSV (`--format csv`): one header row equal to `QUESTION_LOG_COLUMNS`, RFC 4180 quoting (fields with comma, quote, CR or LF quoted, quotes doubled), `null` as an empty field, booleans `true`/`false`, LF line endings; streamed page by page, never buffering the whole log.
 - `--workspace` accepted and ignored; `--json` has no extra effect (the output is already JSON with the default format).
 ### Out (explicitly deferred to which task)
-- Exporting the production log: 25 (live) and the owner afterwards.
+- Exporting the production log: 28 (live) and the owner afterwards.
 - Analysing the log: never part of the CLI (`docs/06` §9).
 ## Deliverables
 - `packages/cli/src/commands/log-export.ts`, `packages/cli/src/log-export/{csv,pager}.ts`

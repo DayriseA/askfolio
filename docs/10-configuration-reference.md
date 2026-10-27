@@ -182,6 +182,7 @@ services:
     env_file: ../.env
     ports: ["8787:8787"]
     volumes: ["../snapshot:/snapshot:ro"]
+    user: "1000:1000"
     read_only: true
     tmpfs: ["/tmp:size=64m,noexec,nosuid"]
     cap_drop: [ALL]

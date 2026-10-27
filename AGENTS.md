@@ -39,6 +39,7 @@ askfolio/
     askfolio.example.yaml        example manifest
   deploy/
     Dockerfile                   generic service image; ripgrep, no owner content, no CLI
+    Dockerfile.dockerignore      build-context allowlist of the generic image
     docker-compose.yml           local development
     fly.toml.example             reference Fly configuration
     .env.example
