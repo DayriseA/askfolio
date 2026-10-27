@@ -342,6 +342,32 @@ export const PUSH_HEALTH_TIMEOUT_MS = 15_000;
 /** Deadline of one `question_log.exportPage` call (at most 500 rows) from the owner's machine. */
 export const LOG_EXPORT_CALL_TIMEOUT_MS = 30_000;
 
+// `askfolio eval` (docs/07-maintainer-cli.md §2.7, S04, S88): fixed by the CLI, without a variable.
+
+/** `--service-url` default (docs/07 §2.7). */
+export const EVAL_DEFAULT_SERVICE_URL = "http://localhost:8787";
+/** `--min-score` default (docs/07 §2.7). */
+export const EVAL_DEFAULT_MIN_SCORE = 0.9;
+/** `Origin` of every request when `ASKFOLIO_ALLOWED_ORIGINS` is not set in the CLI environment (S04). */
+export const EVAL_DEFAULT_ORIGIN = "http://localhost:5173";
+/** Deadline of `GET /v1/health` and of `POST /v1/sessions`. */
+export const EVAL_REQUEST_TIMEOUT_MS = 30_000;
+/**
+ * Deadline of one chat or job-offer request, its whole stream included: above the service's own
+ * deadlines (`ASKFOLIO_TURN_TIMEOUT_MS`, `ASKFOLIO_JOB_OFFER_TIMEOUT_MS`) and their stream grace.
+ */
+export const EVAL_TURN_TIMEOUT_MS = 300_000;
+/** Timeout of one grader call. */
+export const EVAL_GRADER_TIMEOUT_MS = 120_000;
+/** `max_tokens` of one grader call; room for a reasoning model's reasoning tokens. */
+export const EVAL_GRADER_MAX_OUTPUT_TOKENS = 4000;
+/** Grader calls per check: a call that fails (HTTP 429, 5xx, network) or answers off schema is retried once. */
+export const EVAL_GRADER_ATTEMPTS = 2;
+/** Wait before the grader retry. */
+export const EVAL_GRADER_RETRY_DELAY_MS = 2000;
+/** Characters of the NOTES column of the scorecard; the report keeps the whole notes. */
+export const EVAL_NOTES_MAX_CHARS = 120;
+
 // Agent tools (docs/05-agent-runtime.md §3): fixed by the document, without a variable. The
 // per-turn and per-call ceilings with a variable are in `LIMIT_SPECS` (§2.4 of docs/10).
 
