@@ -19,7 +19,14 @@ import type { CardJson } from "./schema.js";
 import { type CardValidation, type CardValidationContext, validateCardText } from "./validate.js";
 
 export { type CardKeyInput, computeCardKey } from "./card-key.js";
-export { assembleCardInputs, type CardFacts, type CardInputs, cardTree } from "./inputs.js";
+export {
+  assembleCardInputs,
+  type CardFacts,
+  type CardInputs,
+  type CollapsedTree,
+  cardTree,
+  collapseTree,
+} from "./inputs.js";
 export {
   type CardLanguageModel,
   type CardLlmConfig,
@@ -95,6 +102,7 @@ async function validationContext(
     ownerEmails: input.config.owner.emails,
     allow: input.config.scan.allow,
     paths: inputs.paths,
+    collapsed: inputs.collapsed,
     urlSources,
     ownerLinks: (input.project.card?.links ?? []).map((link) => link.url),
     inputText: inputs.text,

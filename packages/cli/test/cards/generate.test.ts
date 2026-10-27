@@ -2,7 +2,7 @@
 // the golden CARD.md; each kind of invalid output fails its validation step with a specific error,
 // triggers exactly one repair call, and a second failure is `card_invalid` (exit 6).
 import { readFile } from "node:fs/promises";
-import type { AskfolioConfig, Tier } from "@askfolio/shared";
+import { type AskfolioConfig, CARD_TREE_COLLAPSE_THRESHOLD, type Tier } from "@askfolio/shared";
 import { describe, expect, it } from "vitest";
 import { generateCard } from "../../src/cards/index.js";
 import { renderCard } from "../../src/cards/render.js";
@@ -24,16 +24,17 @@ const golden = (name: string) => readFile(new URL(`./golden/${name}`, import.met
 
 async function generate(
   answers: readonly MockAnswer[],
-  options: { tier?: Tier; config?: AskfolioConfig } = {},
+  options: { tier?: Tier; config?: AskfolioConfig; files?: Readonly<Record<string, string>> } = {},
 ) {
   const config = options.config ?? fixtureConfig(options.tier ?? "public");
   const model = mockModel(answers);
-  const filesDir = await writeFiles(FIXTURE_FILES);
+  const files = options.files ?? FIXTURE_FILES;
+  const filesDir = await writeFiles(files);
   const run = generateCard({
     config,
     project: fixtureProject(config),
     facts: FIXTURE_FACTS,
-    paths: Object.keys(FIXTURE_FILES),
+    paths: Object.keys(files),
     filesDir,
     model,
     providerOptions: {},
@@ -233,5 +234,59 @@ describe("summary-only schema refinements (criterion 6)", () => {
     const { modules: _, ...card } = validSummaryOnlyCard();
     const { run } = await generate([json({ ...card, architecture: "Short." })]);
     expect((await run).attempts).toBe(1);
+  });
+});
+
+describe("a project of more than 400 paths (S92)", () => {
+  const LARGE_FILES: Readonly<Record<string, string>> = Object.freeze({
+    ...FIXTURE_FILES,
+    "apps/api/src/queue/jobs.ts": "export const jobs = [];\n",
+    "apps/api/src/queue/retry.ts": "export const retry = 3;\n",
+    "apps/api/src/queue/workers/pool.ts": "export const pool = 2;\n",
+    ...Object.fromEntries(
+      Array.from({ length: CARD_TREE_COLLAPSE_THRESHOLD }, (_, i) => [
+        `lib/f${String(i).padStart(3, "0")}.txt`,
+        "filler\n",
+      ]),
+    ),
+  });
+  const COLLAPSED = "apps/api/src/queue/ (3 files)";
+  const withEvidence = (card: CardJson, ...paths: string[]) => ({
+    ...card,
+    evidence: [...card.evidence, { claim: "Jobs are queued.", paths }],
+  });
+
+  it.each(["public", "private", "summary-only"] as const)(
+    "%s: an evidence path copied from a collapsed entry passes and is kept as the directory",
+    async (tier) => {
+      const base = tier === "summary-only" ? validSummaryOnlyCard() : validCard();
+      const { run, model } = await generate([json(withEvidence(base, COLLAPSED))], {
+        tier,
+        files: LARGE_FILES,
+      });
+      const result = await run;
+      expect(result.inputs.message.tree).toContain(COLLAPSED);
+      expect(result.inputs.message.tree).not.toContain("apps/api/src/queue/jobs.ts");
+      expect(model.doGenerateCalls).toHaveLength(1);
+      expect(result.attempts).toBe(1);
+      expect(result.card.evidence.at(-1)?.paths).toEqual(["apps/api/src/queue/"]);
+      expect(result.markdown).not.toContain("apps/api/src/queue");
+      expect(result.cardPromptVersion).toBe(`card-${tier}@1`);
+    },
+  );
+
+  it("a wrong count fails the evidence check with the usual repair message", async () => {
+    const bad = json(withEvidence(validCard(), "apps/api/src/queue/ (4 files)"));
+    const { run, model } = await generate([bad, bad], { files: LARGE_FILES });
+    const error = (await run.catch((caught: unknown) => caught)) as CliError;
+    expect(error.code).toBe("card_invalid");
+    const expected = [
+      "The card failed the evidence check:",
+      '- evidence[2].paths[0]: "apps/api/src/queue/ (4 files)" is not a path of the filtered tree',
+      "",
+      "Return the corrected card: one JSON object matching the card schema and nothing else, following every rule of the instructions.",
+    ].join("\n");
+    const repair = model.doGenerateCalls[1]?.prompt.at(-1)?.content;
+    expect(repair).toEqual([{ type: "text", text: expected }]);
   });
 });
