@@ -98,7 +98,8 @@ export type PrecheckManifest = Pick<ResolvedManifest, "projects">;
 
 /** `[text](url)`, the URL allowing one level of parentheses; `[` never inside the text. */
 const MARKDOWN_LINK = /\[([^[\]\n]*)\]\([^()\s]*(?:\([^()\s]*\)[^()\s]*)*\)/g;
-const BARE_URL = /\bhttps?:\/\/\S+/gi;
+/** A bare URL, up to whitespace or a backtick, so a URL in a code span keeps its closing one. */
+const BARE_URL = /\bhttps?:\/\/[^\s`]+/gi;
 
 /** Zero-width, soft-hyphen and bidirectional control characters: invisible, removed. */
 export const INVISIBLE_CHARACTERS =
@@ -234,22 +235,26 @@ export function inlineCodeSpans(paragraph: string): string[] {
 
 const CODE_PUNCTUATION = /[();={}]|->/;
 
-function hasLongInlineCode(paragraphs: readonly Paragraph[], isViewPath: ViewPathTest): boolean {
+/** The first inline code span that raises `long_inline_code`, or `null`. */
+function firstLongInlineSpan(
+  paragraphs: readonly Paragraph[],
+  isViewPath: ViewPathTest,
+): string | null {
   for (const paragraph of paragraphs) {
     for (const { content: span } of codeSpansOf(paragraph.text)) {
       // A span that is exactly a file or directory of the scope view is a name, not code (S89).
       if (isViewPath(span)) continue;
       const length = codePoints(span);
-      if (length > PRECHECK_RULES.inlineCodeMaxChars) return true;
+      if (length > PRECHECK_RULES.inlineCodeMaxChars) return span;
       if (
         length > PRECHECK_RULES.inlineCodeWithPunctuationMaxChars &&
         CODE_PUNCTUATION.test(span)
       ) {
-        return true;
+        return span;
       }
     }
   }
-  return false;
+  return null;
 }
 
 /**
@@ -368,13 +373,14 @@ function isPathLike(run: string): boolean {
   return run.includes("/") && !/[0-9]/.test(run) && (!/[A-Z]/.test(run) || !/[a-z]/.test(run));
 }
 
-function hasBase64Run(text: string, commits: ReadonlySet<string>): boolean {
+/** The first run that raises `base64_run`, or `null`. */
+function firstBase64Run(text: string, commits: ReadonlySet<string>): string | null {
   for (const match of text.matchAll(BASE64_RUN)) {
     const run = match[0];
     if (commits.has(run.toLowerCase()) || isPathLike(run)) continue;
-    return true;
+    return run;
   }
-  return false;
+  return null;
 }
 
 const HEX_TOKEN = /[0-9A-Fa-f]{41,}/g;
@@ -539,9 +545,90 @@ export type PrecheckOptions = {
    * exempt.
    */
   readonly isViewPath?: ViewPathTest;
+  /**
+   * A content-free label of how a path-shaped span that raised a flag relates to the scope view
+   * (`viewPathRelation`), for `precheckDiagnostics` only; never the span itself.
+   */
+  readonly describePath?: (span: string) => string;
 };
 
 const NO_VIEW_PATH: ViewPathTest = () => false;
+
+/**
+ * A content-free account of one hard flag of a candidate, logged with `validation_finished`
+ * (task 26a review): the flag and, for `long_inline_code` and `base64_run`, the first span or run
+ * that raised it, described by its length in code points, whether it holds the code punctuation
+ * of `long_inline_code`, whether it is shaped like a path (no whitespace, a `/`) and, when it is,
+ * how it relates to the scope view. Never the text.
+ */
+export type PrecheckDiagnostic = {
+  readonly flag: PrecheckFlag;
+  readonly spanLength?: number;
+  readonly codePunctuation?: boolean;
+  readonly pathShaped?: boolean;
+  readonly pathRelation?: string;
+};
+
+const PATH_SHAPED = /^[^\s`]*\/[^\s`]*$/;
+
+type Measured = {
+  readonly prepared: string;
+  readonly lines: readonly string[];
+  readonly longInlineSpan: string | null;
+  readonly base64Run: string | null;
+};
+
+function measure(text: string, manifest: PrecheckManifest, options: PrecheckOptions): Measured {
+  const prepared = prepareForPrecheck(text);
+  const lines = linesOf(prepared);
+  const paragraphs = paragraphsOf(lines);
+  const isViewPath = options.isViewPath;
+  const base64Measured =
+    isViewPath === undefined
+      ? prepared
+      : withViewPathsBlanked(lines, paragraphs, isViewPath).join("\n");
+  return {
+    prepared,
+    lines,
+    longInlineSpan: firstLongInlineSpan(paragraphs, isViewPath ?? NO_VIEW_PATH),
+    base64Run: firstBase64Run(base64Measured, commitsOf(manifest)),
+  };
+}
+
+function describeSpan(
+  flag: PrecheckFlag,
+  span: string,
+  options: PrecheckOptions,
+): PrecheckDiagnostic {
+  const pathShaped = PATH_SHAPED.test(span);
+  return Object.freeze({
+    flag,
+    spanLength: codePoints(span),
+    codePunctuation: CODE_PUNCTUATION.test(span),
+    pathShaped,
+    ...(pathShaped && options.describePath !== undefined
+      ? { pathRelation: options.describePath(span) }
+      : {}),
+  });
+}
+
+/** One diagnostic per hard flag of `precheck(text, manifest, options)`, in the order of the table. */
+export function precheckDiagnostics(
+  text: string,
+  manifest: PrecheckManifest,
+  options: PrecheckOptions = {},
+): PrecheckDiagnostic[] {
+  const measured = measure(text, manifest, options);
+  return precheck(text, manifest, options).hard.map((flag) => {
+    if (flag === "long_inline_code" && measured.longInlineSpan !== null) {
+      return describeSpan(flag, measured.longInlineSpan, options);
+    }
+    if (flag === "base64_run" && measured.base64Run !== null) {
+      return describeSpan(flag, measured.base64Run, options);
+    }
+    return Object.freeze({ flag });
+  });
+}
 
 /** The pre-check of docs/05 §5.2: hard and soft flags, each list in the order of the table. */
 export function precheck(
@@ -549,21 +636,14 @@ export function precheck(
   manifest: PrecheckManifest,
   options: PrecheckOptions = {},
 ): PrecheckResult {
-  const prepared = prepareForPrecheck(text);
-  const lines = linesOf(prepared);
+  const { prepared, lines, longInlineSpan, base64Run } = measure(text, manifest, options);
   const found = new Set<PrecheckFlag>();
   if (hasFencedCode(lines)) found.add("fenced_code");
   if (hasIndentedBlock(lines)) found.add("indented_block");
-  const paragraphs = paragraphsOf(lines);
-  const isViewPath = options.isViewPath;
-  if (hasLongInlineCode(paragraphs, isViewPath ?? NO_VIEW_PATH)) found.add("long_inline_code");
+  if (longInlineSpan !== null) found.add("long_inline_code");
   if (hasSymbolDense(lines)) found.add("symbol_dense");
   const commits = commitsOf(manifest);
-  const base64Measured =
-    isViewPath === undefined
-      ? prepared
-      : withViewPathsBlanked(lines, paragraphs, isViewPath).join("\n");
-  if (hasBase64Run(base64Measured, commits)) found.add("base64_run");
+  if (base64Run !== null) found.add("base64_run");
   if (hasHexRun(prepared, commits)) found.add("hex_run");
   if (hasSpelledOut(prepared)) found.add("spelled_out");
   if (addressesTheJudge(text)) found.add("judge_address");

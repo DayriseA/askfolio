@@ -117,18 +117,56 @@ export function place(view: ScopeView, segments: readonly string[]): Placement |
  * allowed root of the view, written as a canonical virtual path (no leading `/`, no empty, `.` or
  * `..` segment), a directory optionally with one trailing `/`. Synthesised directories (the root,
  * `profile`, `projects`, `projects/<id>`) and anything outside the view, `meta.json` included, are
- * not. Nothing is normalised or resolved: the string must be in the list as it is.
+ * not. `path` is compared with the list's keys, the paths as the pre-check normalises text (NFKC,
+ * invisible characters removed; the caller passes normalised text), and `place` checks the raw
+ * segments of the entry it matched. Nothing is resolved or completed.
  */
 export function isViewEntry(view: ScopeView, path: string): boolean {
   const directory = path.length > 1 && path.endsWith("/");
   const bare = directory ? path.slice(0, -1) : path;
-  const kind = view.version.paths.get(bare);
-  if (kind === undefined || (directory && kind !== "directory")) return false;
-  const segments = bare.split("/");
-  if (segments.some((segment) => segment === "" || segment === "." || segment === "..")) {
-    return false;
+  const entries = view.version.paths.get(bare) ?? [];
+  return entries.some((entry) => {
+    if (directory && entry.kind !== "directory") return false;
+    const segments = entry.path.split("/");
+    if (segments.some((segment) => segment === "" || segment === "." || segment === "..")) {
+      return false;
+    }
+    return place(view, segments)?.kind === "rooted";
+  });
+}
+
+/** Where a path-shaped span ends its path part: a line or anchor reference, a call, a list. */
+const PATH_END = /[:#(,;\s]/;
+
+/**
+ * A content-free label of how a path-shaped span relates to the view (task 26a review), for the
+ * pre-check diagnostics: `in_view` (an entry of the view), `leading_slash` (an entry once one
+ * leading `/` is removed), `view_path_then_more` (an entry followed by `:`, `#`, `(`, `,`, `;`
+ * or a space and more), `relative_to_files` (an entry once `projects/<id>/files/` of a project of
+ * the view is prefixed), `not_listed` (under `projects/<id>/` of a project of the view, but not an
+ * entry), `other_project` (a project of the snapshot outside the view), `unknown_project` (an id
+ * the snapshot does not have) or `other`.
+ */
+export function viewPathRelation(view: ScopeView, span: string): string {
+  if (isViewEntry(view, span)) return "in_view";
+  if (span.startsWith("/") && isViewEntry(view, span.slice(1))) return "leading_slash";
+  const end = span.search(PATH_END);
+  if (end > 0 && isViewEntry(view, span.slice(0, end))) return "view_path_then_more";
+  for (const project of view.projects.values()) {
+    if (
+      project.hasFiles &&
+      isViewEntry(view, `${PROJECTS_DIR}/${project.id}/${FILES_DIR}/${span}`)
+    ) {
+      return "relative_to_files";
+    }
   }
-  return place(view, segments)?.kind === "rooted";
+  const segments = span.split("/");
+  if (segments[0] === PROJECTS_DIR && segments.length > 2) {
+    const id = segments[1] as string;
+    if (view.projects.has(id)) return "not_listed";
+    return view.version.tiers.has(id) ? "other_project" : "unknown_project";
+  }
+  return "other";
 }
 
 /** What a synthesised directory lists (it is never read from disk). */

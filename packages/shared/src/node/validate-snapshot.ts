@@ -30,7 +30,12 @@ export type SnapshotViolation = {
 };
 
 export type SnapshotValidation =
-  | { readonly ok: true; readonly manifest: ResolvedManifest }
+  | {
+      readonly ok: true;
+      readonly manifest: ResolvedManifest;
+      /** The entries of the validated walk, so a caller need not walk the snapshot again. */
+      readonly entries: readonly WalkEntry[];
+    }
   | { readonly ok: false; readonly violations: readonly SnapshotViolation[] };
 
 export type ValidateSnapshotOptions = {
@@ -373,7 +378,7 @@ export async function validateSnapshot(
   }
 
   return violations.length === 0
-    ? { ok: true, manifest }
+    ? { ok: true, manifest, entries }
     : { ok: false, violations: sorted(violations) };
 }
 

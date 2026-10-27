@@ -43,7 +43,13 @@ import { type ToolOutcome, TurnTrace } from "./trace.js";
 
 export { type ToolBudgets, toolBudgetsFromConfig } from "./budgets.js";
 export { type Resolved, resolvePath } from "./resolve.js";
-export { createScopeView, isViewEntry, type ScopeView, type ViewProject } from "./scope-view.js";
+export {
+  createScopeView,
+  isViewEntry,
+  type ScopeView,
+  type ViewProject,
+  viewPathRelation,
+} from "./scope-view.js";
 export { ripgrepArgs } from "./search-files.js";
 export { type ReadRecord, type TouchListener, TurnTrace } from "./trace.js";
 

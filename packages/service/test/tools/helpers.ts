@@ -6,7 +6,12 @@ import { chmod, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Scope, ToolError } from "@askfolio/shared";
-import { FIXTURE_PROJECTS, type FixtureProject, writeFixtureSnapshot } from "@askfolio/shared/node";
+import {
+  FIXTURE_PROJECTS,
+  type FixtureProject,
+  walk,
+  writeFixtureSnapshot,
+} from "@askfolio/shared/node";
 import type { Tool } from "ai";
 import { afterAll, beforeAll } from "vitest";
 import { loadSnapshot, snapshotPaths } from "../../src/snapshot/load.js";
@@ -148,7 +153,7 @@ export async function toolSnapshot(
       dir,
       manifest,
       await readFile(join(dir, "index.md"), "utf8"),
-      await snapshotPaths(dir),
+      snapshotPaths(await walk(dir)),
     );
   }
   await makeReadOnly(dir);

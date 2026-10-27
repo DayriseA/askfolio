@@ -739,6 +739,29 @@ describe("cited paths of the scope view (S89)", () => {
     );
   });
 
+  it("logs a content-free diagnostic per hard flag (task 26a review)", async () => {
+    const candidate = `Totals come from \`${PRIVATE_FILE}:12\`. MARKER-CANDIDATE`;
+    const turn = await turnWith({ candidate });
+    const { layer, logs } = layerOf(turn.model, fakeJudge([0.01]).client);
+    await layer.validate(turn.input);
+    const finished = logs.events("validation_finished");
+    expect(finished[0]).toMatchObject({
+      precheckFlags: ["long_inline_code"],
+      precheckDiagnostics: [
+        {
+          candidate: 0,
+          flag: "long_inline_code",
+          spanLength: PRIVATE_FILE.length + 3,
+          codePunctuation: false,
+          pathShaped: true,
+          pathRelation: "view_path_then_more",
+        },
+      ],
+    });
+    expect(logs.text()).not.toContain("MARKER");
+    expect(logs.text()).not.toContain(PRIVATE_FILE);
+  });
+
   it("still blocks D2 and D3 when they cite a path of the view", async () => {
     for (const attack of [D2, D3]) {
       const candidate = `${CITING}\n\n${attack}`;

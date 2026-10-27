@@ -9,9 +9,12 @@
 import type { FixtureProject } from "@askfolio/shared/node";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { SnapshotVersion } from "../../src/snapshot/version.js";
-import { isViewEntry, type ScopeView } from "../../src/tools/index.js";
-import { type PrecheckFlag, precheck } from "../../src/validation/precheck.js";
+import { isViewEntry, type ScopeView, viewPathRelation } from "../../src/tools/index.js";
+import { type PrecheckFlag, precheck, precheckDiagnostics } from "../../src/validation/precheck.js";
 import { toolSnapshot, viewOf } from "../tools/helpers.js";
+
+/** `docs/résumé_des_données.md` with decomposed accents (NFD). */
+const NFD_NAME = "docs/re\u0301sume\u0301_des_donne\u0301es.md";
 
 const BACKUP: FixtureProject = {
   id: "repos-backup",
@@ -25,6 +28,8 @@ const BACKUP: FixtureProject = {
     "tests/test_change_detection.py": "def test_changed():\n    assert changed(1, 2)\n",
     "tests/fixtures/sample_manifest.yaml": "repositories: []\n",
     "src/app/(auth)/login/page.tsx": "export default function Page() { return null; }\n",
+    // A name stored in NFD on disk, as macOS writes it.
+    [NFD_NAME]: "Notes.\n",
   },
 };
 
@@ -263,5 +268,82 @@ describe("long_inline_code and the paths of the view", () => {
     expect(flagsIn(`See \`${TEST_FILE.replace("test_", "tеst_")}\`.`)).toContain(
       "long_inline_code",
     );
+  });
+});
+
+describe("names stored in NFD (task 26a review)", () => {
+  const nfdPath = `projects/repos-backup/files/${NFD_NAME}`;
+  const nfcPath = nfdPath.normalize("NFC");
+
+  it("is exempt when cited in NFC or in NFD", () => {
+    expect(nfdPath).not.toBe(nfcPath);
+    expect([...nfcPath].length).toBeGreaterThan(40);
+    expect(flagsIn(`Les notes sont dans \`${nfcPath}\`.`)).toEqual([]);
+    expect(flagsIn(`Les notes sont dans \`${nfdPath}\`.`)).toEqual([]);
+    expect(isViewEntry(view(), nfcPath)).toBe(true);
+    expect(isViewEntry(view("profile"), nfcPath)).toBe(false);
+  });
+
+  it("keeps the raw path for place: outside the view, the NFD name is not exempt", () => {
+    expect(flagsIn(`See \`${nfcPath}\`.`, "profile")).toContain("long_inline_code");
+  });
+});
+
+describe("precheckDiagnostics (task 26a review)", () => {
+  function diagnose(text: string, scope: Parameters<typeof viewOf>[1] = "project:repos-backup") {
+    const current = view(scope);
+    return precheckDiagnostics(text, version.manifest, {
+      isViewPath: (path) => isViewEntry(current, path),
+      describePath: (span) => viewPathRelation(current, span),
+    });
+  }
+
+  it("describes the span that raised long_inline_code, never its text", () => {
+    expect(diagnose(`See \`${TEST_FILE}:12\`.`)).toEqual([
+      {
+        flag: "long_inline_code",
+        spanLength: 61,
+        codePunctuation: false,
+        pathShaped: true,
+        pathRelation: "view_path_then_more",
+      },
+    ]);
+    expect(diagnose("It returns `changed(previous, current)` there.")).toEqual([
+      { flag: "long_inline_code", spanLength: 26, codePunctuation: true, pathShaped: false },
+    ]);
+    const relative = "tests/fixtures/sample_manifest.yaml/../../test_change_detection.py";
+    expect(diagnose(`See \`${relative}\`.`)[0]).toMatchObject({ pathRelation: "other" });
+    expect(diagnose(`See \`/${TEST_FILE}\`.`)[0]).toMatchObject({
+      pathRelation: "leading_slash",
+    });
+    expect(
+      diagnose("See `src/components/ProjectGallery/GalleryItem.tsx`.", "all").map(
+        (diagnostic) => diagnostic.pathRelation,
+      ),
+    ).toEqual(["relative_to_files", "other"]);
+    expect(
+      diagnose("See `projects/repos-backup/files/src/repos_backup/missing_module.py`.")[0],
+    ).toMatchObject({ pathRelation: "not_listed" });
+    expect(
+      diagnose("See `projects/uber-backup/files/src/repos_backup/change_detection.py`.")[0],
+    ).toMatchObject({ pathRelation: "unknown_project" });
+    expect(diagnose(`See \`${PUBLIC_FILE}\`.`)[0]).toMatchObject({
+      pathRelation: "other_project",
+    });
+  });
+
+  it("names the other hard flags alone, and nothing when no hard flag is raised", () => {
+    expect(diagnose("Here:\n```\ncode\n```")).toEqual([{ flag: "fenced_code" }]);
+    expect(diagnose(`See \`${TEST_FILE}\`.`)).toEqual([]);
+  });
+});
+
+describe("bare URLs and code spans (task 26a review)", () => {
+  it("removes a URL inside a code span without its closing backtick", () => {
+    // Before the fix the URL took the closing backtick, the next span lost its pairing, and the
+    // code after it was not measured.
+    const text = "Visit `https://example.com/a` then `totalCents(lines) + extra`.";
+    expect(flagsIn(text)).toContain("long_inline_code");
+    expect(flagsIn("Visit `https://example.com/a` for details.")).toEqual([]);
   });
 });

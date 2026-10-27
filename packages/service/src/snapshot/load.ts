@@ -13,12 +13,18 @@ import { createHash } from "node:crypto";
 import { open, readdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { INDEX_PATH, type ResolvedManifest } from "@askfolio/shared";
-import { READ_FLAGS, type SnapshotViolation, validateSnapshot, walk } from "@askfolio/shared/node";
+import {
+  READ_FLAGS,
+  type SnapshotViolation,
+  validateSnapshot,
+  type WalkEntry,
+} from "@askfolio/shared/node";
 import type { Logger } from "../logger.js";
+import { normaliseForPrecheck } from "../validation/precheck.js";
 import {
   createSnapshotVersion,
   privateProjectIds,
-  type SnapshotEntryKind,
+  type SnapshotEntry,
   type SnapshotVersion,
 } from "./version.js";
 
@@ -72,13 +78,15 @@ async function readIndex(
 const strictUtf8 = new TextDecoder("utf-8", { fatal: true });
 
 /**
- * The regular files and directories of a snapshot by virtual path (`SnapshotVersion.paths`),
- * walked without following links; links and special entries are left out (the validator already
- * refused them), and so is a name that is not UTF-8.
+ * The regular files and directories of a snapshot (`SnapshotVersion.paths`), from the entries of
+ * a walk that followed no link (the validator's): keyed by the virtual path as the pre-check
+ * normalises text (`normaliseForPrecheck`, so a name stored in NFD on disk matches its citation),
+ * each key holding the raw path and kind of every entry that normalises to it. Links and special
+ * entries are left out (the validator already refused them), and so is a name that is not UTF-8.
  */
-export async function snapshotPaths(dir: string): Promise<Map<string, SnapshotEntryKind>> {
-  const paths = new Map<string, SnapshotEntryKind>();
-  for (const entry of await walk(dir)) {
+export function snapshotPaths(entries: readonly WalkEntry[]): Map<string, SnapshotEntry[]> {
+  const paths = new Map<string, SnapshotEntry[]>();
+  for (const entry of entries) {
     if (entry.kind !== "file" && entry.kind !== "directory") continue;
     let path: string;
     try {
@@ -86,7 +94,11 @@ export async function snapshotPaths(dir: string): Promise<Map<string, SnapshotEn
     } catch {
       continue;
     }
-    paths.set(path, entry.kind);
+    const key = normaliseForPrecheck(path);
+    const same = paths.get(key);
+    const value: SnapshotEntry = Object.freeze({ path, kind: entry.kind });
+    if (same === undefined) paths.set(key, [value]);
+    else same.push(value);
   }
   return paths;
 }
@@ -116,7 +128,7 @@ export async function loadSnapshot(dir: string): Promise<SnapshotLoad> {
         root,
         validation.manifest,
         index.text,
-        await snapshotPaths(root),
+        snapshotPaths(validation.entries),
       ),
     };
   } catch (error) {
