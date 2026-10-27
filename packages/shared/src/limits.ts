@@ -272,6 +272,11 @@ export const JOB_OFFER_REQUIREMENTS_MAX_OUTPUT_TOKENS = 4000;
  * first call or its schema repair: a length failure, not a schema failure (docs/09 §4.3).
  */
 export const JOB_OFFER_LENGTH_RETRY_MAX_OUTPUT_TOKENS = 8000;
+/**
+ * Model calls of one phase A or C at most (docs/09 §4.3, task 27b): the first, one length retry,
+ * one retry of an answer that stopped before its object closed, one repair, never more than this.
+ */
+export const JOB_OFFER_PHASE_MAX_CALLS = 3;
 /** At most this many schema issues of one phase call are listed in a log line (S83 (k)). */
 export const JOB_OFFER_LOGGED_ISSUES_MAX = 10;
 /** Each logged schema issue (a path and a rule, never a value) is cut at this many characters. */
