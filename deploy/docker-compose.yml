@@ -1,10 +1,25 @@
-# Local development (docs/10-configuration-reference.md section 6). Task 25 adds the hardening details.
+# Local stack (docs/10-configuration-reference.md section 6, docs/06-security-and-abuse.md
+# section 7): the generic service image with the local snapshot mounted read-only, and the demo
+# page. Not the development container (deploy/dev/compose.yml).
+#
+#   askfolio push --target local:<askfolio checkout>/snapshot     (from the owner workspace)
+#   docker compose -f deploy/docker-compose.yml up -d --build
+#   docker compose -f deploy/docker-compose.yml restart askfolio  (after each new push)
+#
+# `../snapshot` must exist before the first `up` (create it empty if nothing was pushed yet: the
+# service then reports `snapshot: null`). `../.env` is the repository's development environment
+# (template: deploy/.env.example); with `ASKFOLIO_STATE_URL` empty the service keeps its state in
+# memory. The demo page loads the widget from examples/portfolio-demo/assets/, written by
+# `pnpm --filter ./examples/portfolio-demo prepare-assets` after `pnpm build` (S17).
 services:
   askfolio:
     build: { context: .., dockerfile: deploy/Dockerfile }
+    image: askfolio:local
     env_file: ../.env
     ports: ["8787:8787"]
+    # The snapshot, read-only; nothing else is mounted and nothing is writable but /tmp.
     volumes: ["../snapshot:/snapshot:ro"]
+    user: "1000:1000"
     read_only: true
     tmpfs: ["/tmp:size=64m,noexec,nosuid"]
     cap_drop: [ALL]
