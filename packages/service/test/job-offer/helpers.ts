@@ -295,7 +295,12 @@ export async function jobOfferHarness(
     serviceState,
     log,
     chat: engine,
-    jobOffer: testJobOfferEngine(config, { prompt: jobOfferPrompt, ...options.jobOffer }),
+    jobOffer: testJobOfferEngine(config, {
+      prompt: jobOfferPrompt,
+      // As the service wires it (phases A and C): provider exhaustion sets the budget flag.
+      onProviderExhausted: () => serviceState.budget.setProviderExhausted(),
+      ...options.jobOffer,
+    }),
     ...(options.options === undefined ? {} : { jobOfferOptions: options.options }),
   });
   return {

@@ -14,7 +14,12 @@ import { MockLanguageModelV4 } from "ai/test";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { extractPdfText } from "../../src/job-offer/pdf-worker.js";
 import { REFUSAL_TEXTS } from "../../src/validation/index.js";
-import { useAgentSnapshot } from "../agent/helpers.js";
+import {
+  KEY_LIMIT_403_BODY,
+  MODERATION_403_BODY,
+  providerRefusal,
+  useAgentSnapshot,
+} from "../agent/helpers.js";
 import { eventOf, shapeOf } from "../chat/helpers.js";
 import { ALLOWED_ORIGIN, TEST_IP, testApp } from "../helpers.js";
 import {
@@ -337,6 +342,53 @@ describe("failures after the stream opened", () => {
       kind: "job_offer",
       cost_source: "configured",
     });
+  });
+
+  it.each([
+    ["phase A", { generations: [{ throws: providerRefusal(403, KEY_LIMIT_403_BODY) }] }],
+    [
+      "phase B",
+      {
+        steps: [{ throws: providerRefusal(403, KEY_LIMIT_403_BODY) }],
+        generations: [phaseA(), phaseC()],
+      },
+    ],
+    ["phase C", { generations: [phaseA(), { throws: providerRefusal(403, KEY_LIMIT_403_BODY) }] }],
+  ] as const)(
+    "the provider's key-limit 403 in %s exhausts the budget, like a 402 (task 27c)",
+    async (_, options) => {
+      const harness = await jobOfferHarness(snapshot(), options);
+      const health = async () =>
+        ((await (await harness.app.request("/v1/health")).json()) as { budget: string }).budget;
+      expect(await health()).toBe("ok");
+      const response = await postText(harness);
+      expect(eventOf(response.events, "error").data.code).toBe("service_unavailable");
+      expect(await health()).toBe("exhausted");
+      const calls = harness.generateCalls.length;
+      const refused = await postText(harness);
+      expect(refused.status).toBe(503);
+      expect(refused.error?.code).toBe("budget_exhausted");
+      expect(refused.headers.get("retry-after")).toMatch(/^\d+$/);
+      expect(harness.generateCalls).toHaveLength(calls);
+    },
+  );
+
+  it("a generic provider 403 stays service_unavailable and leaves the budget ok (task 27c)", async () => {
+    const harness = await jobOfferHarness(snapshot(), {
+      generations: [{ throws: providerRefusal(403, MODERATION_403_BODY) }, ...HAPPY],
+    });
+    const response = await postText(harness);
+    expect(eventOf(response.events, "error").data.code).toBe("service_unavailable");
+    expect(harness.log.events("job_offer_failed")[0]).toMatchObject({
+      phase: "requirements",
+      failure: "provider",
+      errorClass: "AI_APICallError",
+    });
+    const health = (await (await harness.app.request("/v1/health")).json()) as { budget: string };
+    expect(health.budget).toBe("ok");
+    const next = await postText(harness);
+    expect(next.status).toBe(200);
+    expect(JobOfferReportSchema.safeParse(resultOf(next.events)).success).toBe(true);
   });
 
   it("past ASKFOLIO_JOB_OFFER_TIMEOUT_MS: error service_unavailable, then done", async () => {

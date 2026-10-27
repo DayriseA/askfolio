@@ -43,7 +43,6 @@ import {
 import { generateText, isStepCount, type ModelMessage } from "ai";
 import { z } from "zod";
 import { callRecordFromUsage, type ModelCallRecord } from "../agent/cost.js";
-import { isProvider402 } from "../agent/loop.js";
 import {
   buildInstructions,
   PROMPTS_DIR,
@@ -51,6 +50,7 @@ import {
   type SystemPrompt,
 } from "../agent/prompts.js";
 import type { AgentLanguageModel } from "../agent/provider.js";
+import { isProviderExhausted } from "../agent/provider-exhaustion.js";
 import { buildProviderOptions } from "../agent/provider-options.js";
 import { buildScopeBlock } from "../agent/scope-block.js";
 import type { SnapshotVersion } from "../snapshot/version.js";
@@ -605,7 +605,7 @@ export type PhaseConfig = Pick<
 export type PhaseDeps = {
   readonly config: PhaseConfig;
   readonly model: AgentLanguageModel;
-  /** A provider HTTP 402: sets the provider-402 budget flag. */
+  /** Provider exhaustion (402, key-limit 403): sets the budget flag. */
   readonly onProviderExhausted?: () => void;
 };
 
@@ -693,7 +693,7 @@ export async function runPhaseCall(
       durationMs: Date.now() - started,
     };
   } catch (error) {
-    if (isProvider402(error)) deps.onProviderExhausted?.();
+    if (isProviderExhausted(error)) deps.onProviderExhausted?.();
     const requestChars = input.instructions.length + JSON.stringify(input.messages).length;
     const usage: TokenUsage = {
       inputTokens: estimateTokens(requestChars),

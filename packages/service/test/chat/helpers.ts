@@ -105,7 +105,13 @@ export async function chatEngineOf(
       systemPrompt: await testSystemPrompt(),
       ...(onProviderExhausted === undefined ? {} : { onProviderExhausted }),
     }),
-    validation: createValidationLayer({ config, model, judge, clock }),
+    validation: createValidationLayer({
+      config,
+      model,
+      judge,
+      clock,
+      ...(onProviderExhausted === undefined ? {} : { onProviderExhausted }),
+    }),
     judge,
     rubricVersion: "rubric-v1",
   };

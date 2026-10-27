@@ -229,6 +229,7 @@ export async function startService(
     judge,
     clock: serviceState.clock,
     logger,
+    onProviderExhausted: () => serviceState.budget.setProviderExhausted(),
   });
 
   const jobOffer: JobOfferEngine = {

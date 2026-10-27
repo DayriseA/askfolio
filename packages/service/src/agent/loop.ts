@@ -20,7 +20,8 @@
 // - Retries: request failures are retried by the AI SDK (`maxRetries`, 429 and 5xx); the
 //   dead-socket retry is `resilientFetch`'s. A step whose response stream fails before it produced
 //   any output is retried once (`streamRetries: 0` with `onError`), never once text was produced.
-// - A provider HTTP 402 sets the provider-402 budget flag (task 15) and ends the turn.
+// - Provider exhaustion (an HTTP 402, or a 403 with the key-limit marker, `provider-exhaustion.ts`)
+//   sets the provider-exhaustion budget flag (task 15) and ends the turn.
 // - Aborting the signal stops the stream; the turn ends with `client_abort` and the calls seen so
 //   far, the interrupted one estimated from its streamed characters (§9.1). A timeout ends it with
 //   `error` (`timeout`).
@@ -69,6 +70,7 @@ import {
   type SystemPrompt,
 } from "./prompts.js";
 import type { AgentLanguageModel } from "./provider.js";
+import { isProviderExhausted } from "./provider-exhaustion.js";
 import { buildProviderOptions } from "./provider-options.js";
 import { buildScopeBlock } from "./scope-block.js";
 
@@ -77,9 +79,6 @@ export const STEP_TEXT_SEPARATOR = "\n\n";
 
 /** Stream failures retried before any output, at most (the AI SDK's `onError` retry). */
 const STREAM_RETRIES = 1;
-
-/** Error causes inspected for an HTTP 402 below an error. */
-const MAX_CAUSE_DEPTH = 6;
 
 export type AgentRuntimeConfig = Pick<
   ServiceConfig,
@@ -173,30 +172,10 @@ export type AgentRuntimeDeps = {
   /** The explicit provider model (`createAgentModel`), or the AI SDK mock model in tests. */
   readonly model: AgentLanguageModel;
   readonly systemPrompt: SystemPrompt;
-  /** A provider HTTP 402: sets the provider-402 budget flag (`BudgetMirror`). */
+  /** Provider exhaustion (402, key-limit 403): sets the budget flag (`BudgetMirror`). */
   readonly onProviderExhausted?: () => void;
   readonly logger?: Pick<Logger, "warn">;
 };
-
-type ErrorLike = { statusCode?: unknown; cause?: unknown; errors?: unknown; lastError?: unknown };
-
-/** `true` when an HTTP 402 is in `error`, a `RetryError`'s errors or a `cause` chain. */
-export function isProvider402(error: unknown): boolean {
-  const pending: { value: unknown; depth: number }[] = [{ value: error, depth: 0 }];
-  while (pending.length > 0) {
-    const { value, depth } = pending.pop() as { value: unknown; depth: number };
-    if (typeof value !== "object" || value === null || depth > MAX_CAUSE_DEPTH) continue;
-    const candidate = value as ErrorLike;
-    if (APICallError.isInstance(value) && value.statusCode === 402) return true;
-    for (const inner of [candidate.cause, candidate.lastError]) {
-      if (inner !== undefined) pending.push({ value: inner, depth: depth + 1 });
-    }
-    if (Array.isArray(candidate.errors)) {
-      for (const inner of candidate.errors) pending.push({ value: inner, depth: depth + 1 });
-    }
-  }
-  return false;
-}
 
 function endsWithWhitespace(text: string): boolean {
   const last = text.at(-1);
@@ -210,7 +189,7 @@ function errorClassOf(error: unknown): string {
 
 /** `true` for an error the AI SDK already retried, or one no retry can fix. */
 function isFinalError(error: unknown): boolean {
-  if (isProvider402(error)) return true;
+  if (isProviderExhausted(error)) return true;
   if (typeof error === "object" && error !== null && "lastError" in error) return true;
   return APICallError.isInstance(error) && !error.isRetryable;
 }
@@ -361,7 +340,7 @@ export function createAgentRuntime(deps: AgentRuntimeDeps): AgentRuntime {
       };
       const fail = (error: unknown, kind?: RuntimeError["kind"]): void => {
         if (failure !== undefined) return;
-        const exhausted = isProvider402(error);
+        const exhausted = isProviderExhausted(error);
         if (exhausted) deps.onProviderExhausted?.();
         failure = {
           kind: kind ?? (exhausted ? "provider_exhausted" : "provider"),

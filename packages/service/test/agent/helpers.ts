@@ -3,7 +3,7 @@
 // Snapshots come from the tool fixtures (`../tools/helpers.ts`), under os.tmpdir().
 import type { Scope } from "@askfolio/shared";
 import { FIXTURE_PROJECTS } from "@askfolio/shared/node";
-import { simulateReadableStream } from "ai";
+import { APICallError, simulateReadableStream } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import { beforeAll } from "vitest";
 import type { RuntimeEvent, TurnResult } from "../../src/agent/events.js";
@@ -248,4 +248,64 @@ export function fakeProvider(
       : answer;
   };
   return { fetch, requests };
+}
+
+/**
+ * The body of OpenRouter's key-limit refusal (`403 Forbidden`), as recorded live in task 27c with
+ * the key hash in the URL replaced and the dates moved to the fixture day.
+ */
+export const KEY_LIMIT_403_BODY = JSON.stringify({
+  error: {
+    message:
+      "Key limit exceeded (daily limit). Manage it using https://openrouter.ai/workspaces/default/keys/<key-hash> $3.02 of $3.00 used; resets 2026-10-23T00:00:00.000Z.",
+    code: 403,
+    metadata: {
+      limit_source: "openrouter_key_limit",
+      remedy_hint:
+        "Raise or remove this API key's usage limit at https://openrouter.ai/settings/keys, or use a key without a limit.",
+      scope: "key_limit",
+      limit_usd: 3,
+      spend_usd: 3.0175,
+      resets_at: "2026-10-23T00:00:00.000Z",
+    },
+  },
+});
+
+/** A 403 that is not exhaustion: a moderation refusal, in OpenRouter's error shape. */
+export const MODERATION_403_BODY = JSON.stringify({
+  error: {
+    message: "openai/gpt-oss-120b requires moderation on OpenRouter. Your input was flagged.",
+    code: 403,
+    metadata: { reasons: ["harassment"], flagged_input: "…", provider_name: "OpenAI" },
+  },
+});
+
+/**
+ * An `APICallError` as `@ai-sdk/openai-compatible` builds it from an error response: the body's
+ * `error.message` as the message, the raw body, not retryable below 500 (except 408, 409, 429).
+ */
+export function providerRefusal(statusCode: number, body: string): APICallError {
+  let message = `HTTP ${statusCode}`;
+  try {
+    const parsed = JSON.parse(body) as { error?: { message?: unknown } };
+    if (typeof parsed.error?.message === "string") message = parsed.error.message;
+  } catch {
+    // Not JSON: the status line stands for the message.
+  }
+  return new APICallError({
+    message,
+    url: "https://openrouter.ai/api/v1/chat/completions",
+    requestBodyValues: {},
+    statusCode,
+    responseBody: body,
+    isRetryable: false,
+  });
+}
+
+/** A JSON error `Response` of the fake endpoint. */
+export function errorResponse(statusCode: number, body: string): Response {
+  return new Response(body, {
+    status: statusCode,
+    headers: { "content-type": "application/json" },
+  });
 }
