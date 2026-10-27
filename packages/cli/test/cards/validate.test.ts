@@ -1,7 +1,9 @@
 // The validation steps of docs/04 §6.3 one by one (S32, S68), and linear running time of every
 // pattern of the card module on long adversarial lines.
+
+import { CARD_TREE_COLLAPSE_THRESHOLD } from "@askfolio/shared";
 import { describe, expect, it } from "vitest";
-import { cardTree } from "../../src/cards/inputs.js";
+import { cardTree, collapseTree } from "../../src/cards/inputs.js";
 import { parseCardPrompt } from "../../src/cards/prompts.js";
 import { renderCard } from "../../src/cards/render.js";
 import { sampleScore } from "../../src/cards/samples.js";
@@ -14,7 +16,13 @@ import {
   validateCard,
   validateCardText,
 } from "../../src/cards/validate.js";
-import { FIXTURE_FACTS, fixtureConfig, fixtureProject, validCard } from "./fixture.js";
+import {
+  FIXTURE_FACTS,
+  fixtureConfig,
+  fixtureProject,
+  validCard,
+  validSummaryOnlyCard,
+} from "./fixture.js";
 
 const CONTEXT: CardValidationContext = {
   projectId: "demo",
@@ -22,6 +30,7 @@ const CONTEXT: CardValidationContext = {
   ownerEmails: ["jane@janedoe.dev"],
   allow: [],
   paths: ["README.md", "src/parser.ts", "src/render/html.ts"],
+  collapsed: new Map(),
   urlSources: ["See https://docs.example.dev/guide/."],
   ownerLinks: ["https://demo.example.dev"],
   inputText: '{"readme":"It handles 120 requests per second."}',
@@ -153,6 +162,101 @@ describe("evidence", () => {
     expect(errorsOf(card)?.errors).toEqual([
       'evidence[0].paths[0]: "src/rend" is not a path of the filtered tree',
     ]);
+  });
+
+  it("refuses an annotation below the collapse threshold", () => {
+    const card = { ...validCard(), evidence: [{ claim: "x", paths: ["src/render/ (1 file)"] }] };
+    expect(errorsOf(card)?.errors).toEqual([
+      'evidence[0].paths[0]: "src/render/ (1 file)" is not a path of the filtered tree',
+    ]);
+  });
+});
+
+describe("evidence above the collapse threshold (S92)", () => {
+  const filler = Array.from(
+    { length: CARD_TREE_COLLAPSE_THRESHOLD },
+    (_, i) => `src/f${String(i).padStart(3, "0")}.ts`,
+  );
+  const deep = [
+    "apps/api/src/queue/jobs.ts",
+    "apps/api/src/queue/retry.ts",
+    "apps/api/src/queue/workers/pool.ts",
+    "apps/web/src/pages/home.tsx",
+    "apps/web/src/main.tsx",
+  ];
+  const paths = [...CONTEXT.paths, ...deep, ...filler].sort();
+  const tree = collapseTree(paths);
+  const context: CardValidationContext = { ...CONTEXT, paths, collapsed: tree.collapsed };
+  const withEvidence = (...evidencePaths: string[]) => ({
+    ...validCard(),
+    evidence: [{ claim: "x", paths: evidencePaths }],
+  });
+
+  it("collapses the deep directories of a project of more than 400 paths", () => {
+    expect(paths.length).toBeGreaterThan(CARD_TREE_COLLAPSE_THRESHOLD);
+    expect(tree.entries).toContain("apps/api/src/queue/ (3 files)");
+    expect(tree.entries).toContain("apps/web/src/pages/ (1 file)");
+    expect(tree.entries).toContain("apps/web/src/main.tsx");
+    expect([...tree.collapsed]).toEqual([
+      ["apps/api/src/queue/ (3 files)", "apps/api/src/queue/"],
+      ["apps/web/src/pages/ (1 file)", "apps/web/src/pages/"],
+    ]);
+    expect(tree.entries).toEqual(cardTree(paths));
+  });
+
+  it("accepts an entry copied from the tree and keeps the directory path in the card", () => {
+    const result = validateCard(
+      withEvidence(
+        "apps/api/src/queue/ (3 files)",
+        "src/parser.ts",
+        "apps/web/src/pages/ (1 file)",
+        "./src/render/",
+        "apps/api/src/queue/workers",
+      ),
+      context,
+    );
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.card.evidence).toEqual([
+      {
+        claim: "x",
+        paths: [
+          "apps/api/src/queue/",
+          "src/parser.ts",
+          "apps/web/src/pages/",
+          "./src/render/",
+          "apps/api/src/queue/workers",
+        ],
+      },
+    ]);
+  });
+
+  it.each([
+    ["a wrong count", "apps/api/src/queue/ (99 files)"],
+    ["a wrong noun", "apps/web/src/pages/ (1 files)"],
+    ["an annotation on a directory that is not collapsed", "src/render/ (1 file)"],
+    ["an annotation on a file", "src/parser.ts (1 file)"],
+    ["a collapsed entry with a ./ prefix", "./apps/api/src/queue/ (3 files)"],
+    ["a collapsed entry without its slash", "apps/api/src/queue (3 files)"],
+    ["a collapsed entry with a changed space", "apps/api/src/queue/  (3 files)"],
+    ["a path that is not in the tree", "apps/api/src/billing/"],
+    ["a well-formed collapsed entry of another tree", "apps/web/src/other/ (2 files)"],
+  ])("refuses %s", (_, path) => {
+    expect(errorsOf(withEvidence("apps/api/src/queue/ (3 files)", path), context)).toEqual({
+      step: "evidence",
+      errors: [`evidence[0].paths[1]: "${path}" is not a path of the filtered tree`],
+    });
+  });
+
+  it("accepts a collapsed entry in a summary-only card, whose evidence is never rendered", () => {
+    const result = validateCard(
+      {
+        ...validSummaryOnlyCard(),
+        evidence: [{ claim: "x", paths: ["apps/api/src/queue/ (3 files)"] }],
+      },
+      { ...context, tier: "summary-only" },
+    );
+    expect(result.ok && result.card.evidence[0]?.paths).toEqual(["apps/api/src/queue/"]);
   });
 });
 

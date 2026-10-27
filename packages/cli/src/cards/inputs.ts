@@ -8,7 +8,9 @@
 // Decisions (S68): above `CARD_TREE_COLLAPSE_THRESHOLD` paths, every directory at a depth of 4 or
 // more (`a/b/c/d/`) is written as one entry `a/b/c/d/ (N files)` in place of the files under it; the
 // README is the first of the four names at the root, truncated to 24 KiB at a character boundary;
-// the message is `JSON.stringify` with a two-space indent.
+// the message is `JSON.stringify` with a two-space indent. Decision (S92): the collapsed entries are
+// also returned, each mapped to its directory, so that the evidence check accepts an entry copied
+// exactly as written and records it as the directory path.
 import {
   CARD_README_MAX_BYTES,
   CARD_TREE_COLLAPSE_DEPTH,
@@ -83,6 +85,16 @@ export type CardInputs = {
   readonly paths: readonly string[];
   /** The README path, or `null`. */
   readonly readmePath: string | null;
+  /** Every collapsed entry of `message.tree`, as written, mapped to its directory (`a/b/c/d/`). */
+  readonly collapsed: ReadonlyMap<string, string>;
+};
+
+/** The tree of §6.1 item 3 and its collapsed entries. */
+export type CollapsedTree = {
+  /** The entries sent to the model, in byte order. */
+  readonly entries: string[];
+  /** Every collapsed entry, as written (`a/b/c/d/ (N files)`), mapped to its directory. */
+  readonly collapsed: ReadonlyMap<string, string>;
 };
 
 /** An owner text: `null` when absent or blank. */
@@ -92,7 +104,14 @@ export function ownerText(value: string | undefined): string | null {
 
 /** The tree of §6.1 item 3: sorted paths, collapsed above the threshold. */
 export function cardTree(sortedPaths: readonly string[]): string[] {
-  if (sortedPaths.length <= CARD_TREE_COLLAPSE_THRESHOLD) return [...sortedPaths];
+  return collapseTree(sortedPaths).entries;
+}
+
+/** The tree of §6.1 item 3 with the directory of each collapsed entry. */
+export function collapseTree(sortedPaths: readonly string[]): CollapsedTree {
+  if (sortedPaths.length <= CARD_TREE_COLLAPSE_THRESHOLD) {
+    return { entries: [...sortedPaths], collapsed: new Map() };
+  }
   const entries: string[] = [];
   const counts = new Map<string, number>();
   for (const path of sortedPaths) {
@@ -106,12 +125,15 @@ export function cardTree(sortedPaths: readonly string[]): string[] {
     if (count === undefined) entries.push(dir);
     counts.set(dir, (count ?? 0) + 1);
   }
-  return entries
-    .map((entry) => {
-      const count = counts.get(entry);
-      return count === undefined ? entry : `${entry} (${count} ${count === 1 ? "file" : "files"})`;
-    })
-    .sort(byteOrder);
+  const collapsed = new Map<string, string>();
+  const written = entries.map((entry) => {
+    const count = counts.get(entry);
+    if (count === undefined) return entry;
+    const annotated = `${entry} (${count} ${count === 1 ? "file" : "files"})`;
+    collapsed.set(annotated, entry);
+    return annotated;
+  });
+  return { entries: written.sort(byteOrder), collapsed };
 }
 
 /** Assembles the user message of a project's card call. */
@@ -128,6 +150,7 @@ export async function assembleCardInputs(source: CardInputSource): Promise<CardI
     );
     readme = { path: readmePath, content: text, truncated };
   }
+  const tree = collapseTree(paths);
   const samples = (await selectSamples(paths, project.tier, source.files)).sort((a, b) =>
     byteOrder(a.path, b.path),
   );
@@ -168,7 +191,7 @@ export async function assembleCardInputs(source: CardInputSource): Promise<CardI
       },
       committedAt: source.facts.committedAt,
     },
-    tree: cardTree(paths),
+    tree: tree.entries,
     readme,
     samples: samples.map((sample) => ({
       path: sample.path,
@@ -176,5 +199,11 @@ export async function assembleCardInputs(source: CardInputSource): Promise<CardI
       truncated: sample.truncated,
     })),
   };
-  return { message, text: JSON.stringify(message, null, 2), paths, readmePath };
+  return {
+    message,
+    text: JSON.stringify(message, null, 2),
+    paths,
+    readmePath,
+    collapsed: tree.collapsed,
+  };
 }

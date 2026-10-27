@@ -1,5 +1,5 @@
 # 27a — Card evidence paths from collapsed tree entries
-**Status:** todo
+**Status:** done
 **Depends on:** 27
 **Human required:** no (uses R1, R5)
 **Size:** S
@@ -35,3 +35,27 @@ pnpm lint && pnpm typecheck && pnpm test                                       #
 ## Notes for the implementer
 - Task 27 diagnosis: `e2e-27-build-2.txt` in the owner workspace's `.askfolio/reports/` lists the eight refused paths; all are directories at depth 4 under `apps/`, each followed by ` (N files)`.
 ## Execution notes
+
+### What was done
+- `packages/cli/src/cards/inputs.ts`: `collapseTree` returns the tree entries and a map of every collapsed entry, as written (`a/b/c/d/ (N files)`), to its directory (`a/b/c/d/`); `cardTree` is its `entries`, so the message bytes are unchanged. `CardInputs.collapsed` carries the map.
+- `packages/cli/src/cards/validate.ts`: `CardValidationContext.collapsed` (set by `generateCard` from the inputs). The evidence step resolves each path: a file or directory of the filtered set stays as written (current rule); otherwise a path that is exactly a collapsed entry of the tree sent in this call passes and the validated card holds the directory; anything else fails with the unchanged error. The card record `.askfolio/reports/<id>.card.json` therefore holds `dir/`; `CARD.md` never renders `evidence` (`docs/04` §6.4).
+- Tests (mock model only): `validate.test.ts` collapses a project of more than 400 paths and checks the map, accepts copied entries for public and summary-only and keeps the directory, refuses a wrong count, a wrong noun, an annotation on a directory that is not collapsed or on a file, a `./` prefix, a missing `/`, a doubled space, a path not in the tree, and any annotation below the threshold. `generate.test.ts` runs `generateCard` on a 413-file project for the three tiers (one call, directory kept, prompt `@1`, nothing in `CARD.md`) and checks that a wrong count fails the evidence step with the exact usual repair message, then `card_invalid`.
+- Docs: `docs/04` §6.1 (pointer) and §6.3 ("Decision (this document):" paragraph); S68 extended; new S92 with (a) to (f).
+
+### Decisions and feedback items
+- S92 defaults applied: (a) validator fix, not a tree-format or prompt change; (b) exact entry only, count included; (c) the card keeps the directory; (d) no prompt, schema, sample heuristic or repair-message change, so every card prompt stays at version 1, `cardPromptVersion` and `cardKey` are unchanged and no card is rebuilt by this change (no `askfolio eval` needed, `AGENTS.md` step 6); (e) the same for every tier, summary-only schema rules unchanged, rule 8 unaffected; (f) the file and directory rule is tried first. S68 respected and extended.
+- The supervisor's first direction (normalise when `dir/` is a real directory) was narrowed to the exact entry of this call, as the task file asks, so a made-up count still fails.
+
+### Deviations
+- The live push: the repository-root target `local:$PWD/snapshot` was last pushed on 2026-10-22, before task 27, whose pushes went to a short-path clone's target (S91 (c)), now deleted. A real push to `local:$PWD/snapshot` (exit 0) therefore showed all three projects `changed`; `push --dry-run` against task 27's target `local:C:\Users\dayri\AppData\Local\Temp\af27\snapshot` showed `changed checkout-surge (dirHash 6c81… ≠ 75aa…)`, `unchanged repos-backup`, `unchanged hg-poc`, nothing written.
+
+### Verification
+- Container: `pnpm --filter @askfolio/cli test cards` 7 files, 190 tests passed; `pnpm build` passes. Baseline lint (biome, dependency check), typecheck, test (shared 279, state 273, widget 197, cli 551, service 769) and build: all pass.
+- Host (after `pnpm install --frozen-lockfile && pnpm build`, R1 from `.env`): five `build --project checkout-surge --force`, all exit 0, `card ✔ regenerated (card-public@1)`, no `card_invalid`; the card records hold 18 to 30 evidence paths each, none annotated, 4 to 11 of them directories at depth 4 (the collapsed directories). `askfolio build` on the whole workspace: exit 0, the three projects `reused`, 0 cards changed. Outputs kept in the owner workspace as `.askfolio/reports/e2e-27a-*.txt`.
+- No container or background process left running; nothing deployed.
+
+### Follow-ups
+- None.
+
+### Review
+The independent review approved with fixes (one minor, one nit), both fixed in one commit: row 41 of `acceptance/roadmap-evidence.md` is `met` with this task's five forced builds as evidence (counts 65 `met`, 3 `partial`); `validate.test.ts` also refuses a well-formed collapsed entry of another tree (`apps/web/src/other/ (2 files)`). After the fixes: container `pnpm --filter @askfolio/cli test` 28 files, 552 tests passed; lint passes.

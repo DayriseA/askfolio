@@ -21,6 +21,11 @@
 // `stats.fileCount`, `stats.lines`, `stats.bytes`, a language's files or lines, or the number of
 // languages or dependencies; the scan runs as for `CARD.md`, and the card entries of `scan.allow`
 // apply (S51), so a false positive the owner accepted in the card does not fail its generation.
+//
+// Decision (S92): an evidence path that is not a file or a directory of the filtered set passes
+// when it is exactly a collapsed entry of the tree sent to the model (`a/b/c/d/ (N files)`, as
+// written, count included), and the validated card holds the directory (`a/b/c/d/`) in its place.
+// Every other path keeps the rule above, unchanged in the card.
 import { type AllowEntry, codePointLength, type Tier } from "@askfolio/shared";
 import { applyAllowlist } from "../scan/allowlist.js";
 import { CARD_PATH, scanText } from "../scan/index.js";
@@ -46,6 +51,8 @@ export type CardValidationContext = {
   readonly allow: readonly AllowEntry[];
   /** Every POSIX path of the filtered set. */
   readonly paths: readonly string[];
+  /** Every collapsed entry of the tree sent to the model, as written, mapped to its directory. */
+  readonly collapsed: ReadonlyMap<string, string>;
   /** Full texts of the README and of the manifests, where card URLs may come from. */
   readonly urlSources: readonly string[];
   /** `card.links[].url` of the project. */
@@ -216,27 +223,55 @@ function urlErrors(leaves: readonly Leaf[], context: CardValidationContext): str
   return errors;
 }
 
-function evidenceErrors(card: CardJson, paths: readonly string[]): string[] {
-  const files = new Set(paths);
+/**
+ * Resolves the evidence paths of a card: each path as the card keeps it, or `null` when it names
+ * nothing of the filtered set. A file or directory stays as written; an exact collapsed entry of the
+ * tree becomes its directory.
+ */
+function resolveEvidencePaths(
+  card: CardJson,
+  context: Pick<CardValidationContext, "paths" | "collapsed">,
+): (string | null)[][] {
+  const files = new Set(context.paths);
   const dirs = new Set<string>();
-  for (const path of paths) {
+  for (const path of context.paths) {
     let slash = path.lastIndexOf("/");
     while (slash > 0) {
       dirs.add(path.slice(0, slash));
       slash = path.lastIndexOf("/", slash - 1);
     }
   }
+  return card.evidence.map((evidence) =>
+    evidence.paths.map((raw) => {
+      let path = raw.startsWith("./") ? raw.slice(2) : raw;
+      if (path.endsWith("/")) path = path.slice(0, -1);
+      if (files.has(path) || dirs.has(path)) return raw;
+      return context.collapsed.get(raw) ?? null;
+    }),
+  );
+}
+
+function evidenceErrors(card: CardJson, resolved: readonly (string | null)[][]): string[] {
   const errors: string[] = [];
   card.evidence.forEach((evidence, i) => {
     evidence.paths.forEach((raw, j) => {
-      let path = raw.startsWith("./") ? raw.slice(2) : raw;
-      if (path.endsWith("/")) path = path.slice(0, -1);
-      if (!files.has(path) && !dirs.has(path)) {
+      if (resolved[i]?.[j] === null) {
         errors.push(`evidence[${i}].paths[${j}]: "${raw}" is not a path of the filtered tree`);
       }
     });
   });
   return errors;
+}
+
+/** The card with its evidence paths as resolved, collapsed entries replaced by their directory. */
+function withResolvedEvidence(card: CardJson, resolved: readonly (string | null)[][]): CardJson {
+  return {
+    ...card,
+    evidence: card.evidence.map((evidence, i) => ({
+      ...evidence,
+      paths: evidence.paths.map((raw, j) => resolved[i]?.[j] ?? raw),
+    })),
+  };
 }
 
 function numberErrors(card: CardJson, context: CardValidationContext): string[] {
@@ -291,6 +326,7 @@ export function validateCard(value: unknown, context: CardValidationContext): Ca
   const card = schemaErrors(value, context.tier);
   if (Array.isArray(card)) return { ok: false, step: "schema", errors: card };
   const leaves = stringLeaves(card);
+  const resolved = resolveEvidencePaths(card, context);
   const steps: [ValidationStep, () => string[]][] = [
     [
       "no-code",
@@ -302,7 +338,7 @@ export function validateCard(value: unknown, context: CardValidationContext): Ca
           ),
     ],
     ["urls", () => urlErrors(leaves, context)],
-    ["evidence", () => evidenceErrors(card, context.paths)],
+    ["evidence", () => evidenceErrors(card, resolved)],
     ["numbers", () => numberErrors(card, context)],
     ["scan", () => scanErrors(leaves, context)],
   ];
@@ -310,5 +346,5 @@ export function validateCard(value: unknown, context: CardValidationContext): Ca
     const errors = check();
     if (errors.length > 0) return { ok: false, step, errors };
   }
-  return { ok: true, card };
+  return { ok: true, card: withResolvedEvidence(card, resolved) };
 }

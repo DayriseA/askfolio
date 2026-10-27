@@ -81,7 +81,7 @@ Task 02 provides every resource except the production ones: the R3 production pa
 | 26 | [Eval command and built-in cases](26-eval-command.md) | 25a | no | M | done |
 | 26a | [False refusals from cited private file paths](26a-inline-path-false-refusals.md) | 26 | no | S | done |
 | 27 | [End-to-end local run and acceptance checklist](27-e2e-acceptance.md) | 26a | no | M | done |
-| 27a | [Card evidence paths from collapsed tree entries](27a-card-evidence-collapsed-paths.md) | 27 | no | S | todo |
+| 27a | [Card evidence paths from collapsed tree entries](27a-card-evidence-collapsed-paths.md) | 27 | no | S | done |
 | 27b | [Job-offer report parse failures that end with `stop`](27b-job-offer-report-parse-failures.md) | 27a | no | S | todo |
 | 28 | [Production deployment: Convex and Fly](28-production-deployment.md) | 27a, 27b | yes | M | todo |
 
