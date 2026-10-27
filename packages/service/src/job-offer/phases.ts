@@ -377,6 +377,9 @@ export type ParsedModelJson<T> =
       readonly diagnosis?: ParseDiagnosis;
     };
 
+/** The issue of an answer with two objects that both pass the schema (task 27b review). */
+export const TWO_OBJECTS_ISSUE = "two JSON objects; answer with one";
+
 /**
  * The top-level `{…}` spans of `text`, in order: braces balanced, strings (inside an object
  * only, so prose quotes do not count) skipped with their escapes. An object left open at the end
@@ -407,9 +410,10 @@ export function topLevelObjects(text: string): { start: number; end: number }[] 
 
 /**
  * The JSON object of a model answer (docs/09 §4.3: a code fence or text around the object is
- * ignored). Fences are stripped, then each top-level object of the answer is tried in order and
- * the first one that parses and passes `schema` is the answer: text after the object, even with
- * braces, or a second object, no longer hides a valid one (task 27b). When none passes, the
+ * ignored). Fences are stripped, then each top-level object of the answer is tried in order; the
+ * one object that parses and passes `schema` is the answer: text after the object, even with
+ * braces, or a second object that does not pass, no longer hides a valid one (task 27b). Two
+ * objects that both pass are a schema failure (`TWO_OBJECTS_ISSUE`). When none passes, the
  * issues are those of the first object that parses, else the parse failure of the longest object
  * (from the first `{` to the last `}`, or to the end, when no object closes).
  */
@@ -423,6 +427,7 @@ export function parseModelJson<T>(text: string, schema: z.ZodType<T>): ParsedMod
   if (first === -1) return { ok: false, issues: ["no JSON object"], incomplete: trimmed === "" };
   const spans = topLevelObjects(trimmed);
   let schemaIssues: string[] | null = null;
+  let accepted: { readonly value: T; readonly extraction: Extraction } | null = null;
   for (const [index, span] of spans.entries()) {
     let value: unknown;
     try {
@@ -432,17 +437,28 @@ export function parseModelJson<T>(text: string, schema: z.ZodType<T>): ParsedMod
     }
     const parsed = schema.safeParse(value);
     if (parsed.success) {
-      const extraction: Extraction = {
-        fenced,
-        before: span.start,
-        after: trimmed.length - span.end,
-        objects: spans.length,
-        chosen: index,
+      // Two objects that both pass: which one the model meant is unknown, so it answers again.
+      if (accepted !== null) {
+        return { ok: false, issues: [TWO_OBJECTS_ISSUE], incomplete: false };
+      }
+      accepted = {
+        value: parsed.data,
+        extraction: {
+          fenced,
+          before: span.start,
+          after: trimmed.length - span.end,
+          objects: spans.length,
+          chosen: index,
+        },
       };
-      const plain = !fenced && extraction.before === 0 && extraction.after === 0;
-      return { ok: true, value: parsed.data, ...(plain ? {} : { extraction }) };
+      continue;
     }
     schemaIssues ??= parsed.error.issues.slice(0, MAX_LISTED_ISSUES).map(issueText);
+  }
+  if (accepted !== null) {
+    const { extraction } = accepted;
+    const plain = !fenced && extraction.before === 0 && extraction.after === 0;
+    return { ok: true, value: accepted.value, ...(plain ? {} : { extraction }) };
   }
   if (schemaIssues !== null) return { ok: false, issues: schemaIssues, incomplete: false };
   // The longest object is the one the answer meant (braces in prose make short ones).
@@ -468,7 +484,9 @@ export function parseModelJson<T>(text: string, schema: z.ZodType<T>): ParsedMod
   return {
     ok: false,
     issues: [parseIssueText(diagnosis)],
-    incomplete: spans.length === 0,
+    // From the parser, not the brace count: one stray quote leaves every object open to the
+    // scanner, but the parser stops at the letter after it, a mistake the repair can name.
+    incomplete: spans.length === 0 && diagnosis.at === "end",
     diagnosis,
   };
 }
@@ -846,7 +864,7 @@ export async function runStructuredPhase<T>(
       continue;
     }
     if (parsed.incomplete && callsLeft && !stopRetried) {
-      // Stopped before the object closed (empty, prose only, or cut): the same messages again.
+      // Stopped before the object closed (empty, or cut): the same messages again.
       stopRetried = true;
       kind = "retry";
       continue;

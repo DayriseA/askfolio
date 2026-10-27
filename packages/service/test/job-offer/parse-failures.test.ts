@@ -17,6 +17,7 @@ import {
   PhaseASchema,
   parseModelJson,
   ReportDraftSchema,
+  TWO_OBJECTS_ISSUE,
   topLevelObjects,
 } from "../../src/job-offer/phases.js";
 import { useAgentSnapshot } from "../agent/helpers.js";
@@ -53,7 +54,18 @@ function userTexts(prompt: unknown): string[] {
   return texts;
 }
 
-/** A phase C answer whose first requirement holds a double quote that is not escaped. */
+/**
+ * A phase C answer whose first requirement holds one double quote that is not escaped, the live
+ * shape: the quote flips the parity of every later quote, so no object closes for a brace count.
+ */
+function strayQuote(): string {
+  return phaseC({ summary: `A backend role (${ANSWER_MARKER}).` }).replace(
+    '"requirement":"Five years',
+    `"requirement":"Five "${ANSWER_MARKER} years`,
+  );
+}
+
+/** A phase C answer whose first requirement holds a pair of double quotes that are not escaped. */
 function unescapedQuote(): string {
   return phaseC({ summary: `A backend role (${ANSWER_MARKER}).` }).replace(
     '"requirement":"Five years',
@@ -90,7 +102,7 @@ describe("extracting the object of an answer", () => {
     });
   });
 
-  it("takes the first object that passes when a second object follows", () => {
+  it("takes the one object that passes when another object comes with it", () => {
     // The phase A object written again before the report: the report passes, the other does not.
     const answer = `${JSON.stringify(PHASE_A_VALUE)}\n${phaseC()}`;
     const parsed = parseModelJson(answer, ReportDraftSchema);
@@ -98,6 +110,15 @@ describe("extracting the object of an answer", () => {
     expect(parsed.ok && parsed.extraction).toMatchObject({ objects: 2, chosen: 1 });
     // A plain answer reports no extraction.
     expect(parseModelJson(phaseC(), ReportDraftSchema)).toEqual({ ok: true, value: draft() });
+  });
+
+  it("refuses two objects that both pass: the model answers again with one", () => {
+    const parsed = parseModelJson(
+      `${phaseC()}
+${phaseC({ summary: "Another." })}`,
+      ReportDraftSchema,
+    );
+    expect(parsed).toEqual({ ok: false, issues: [TWO_OBJECTS_ISSUE], incomplete: false });
   });
 
   it("gives the schema issues of the first object that parses when none passes", () => {
@@ -189,6 +210,53 @@ describe("a JSON that does not parse", () => {
 });
 
 describe("a phase C answer that ends with stop and does not parse", () => {
+  it("gets the repair, not the retry, for one stray quote: the parser names the mistake", async () => {
+    const answer = strayQuote();
+    const parsed = parseModelJson(answer, ReportDraftSchema);
+    expect(parsed.ok || [parsed.incomplete, parsed.diagnosis?.objects]).toEqual([false, 0]);
+    const harness = await jobOfferHarness(snapshot(), {
+      generations: [phaseA(), answer, phaseC()],
+    });
+    const response = await postText(harness);
+    expect(shapeOf(response.events)).toEqual(RESULT_SHAPE);
+    const repair = userTexts(harness.generateCalls[2]?.prompt).at(-1) ?? "";
+    expect(repair).toMatch(REPAIR);
+    expect(repair).toContain("(in requirements.0.requirement)");
+    expect(repair).toContain("a double quote that is not escaped");
+    expect(repair).not.toContain(ANSWER_MARKER);
+    expect(harness.tables().spend_ledger).toHaveLength(5);
+    const [retried] = harness.log.events("job_offer_phase_retried");
+    const attempts = (retried?.attempts ?? []) as Record<string, unknown>[];
+    expect(attempts.map((attempt) => attempt.kind)).toEqual(["first", "repair"]);
+    expect(attempts[0]).toMatchObject({
+      parse: { at: "letter", previous: "quote", path: "requirements.0.requirement", objects: 0 },
+    });
+    expect(harness.log.text()).not.toContain(ANSWER_MARKER);
+  });
+
+  it("repairs an answer with two passing reports, naming the issue only", async () => {
+    const harness = await jobOfferHarness(snapshot(), {
+      generations: [
+        phaseA(),
+        `${phaseC({ summary: `One (${ANSWER_MARKER}).` })}
+${phaseC()}`,
+        phaseC(),
+      ],
+    });
+    const response = await postText(harness);
+    expect(shapeOf(response.events)).toEqual(RESULT_SHAPE);
+    const repair = userTexts(harness.generateCalls[2]?.prompt).at(-1) ?? "";
+    expect(repair).toMatch(REPAIR);
+    expect(repair).toContain(TWO_OBJECTS_ISSUE);
+    expect(harness.tables().spend_ledger).toHaveLength(5);
+    const [retried] = harness.log.events("job_offer_phase_retried");
+    expect(retried?.attempts).toEqual([
+      expect.objectContaining({ kind: "first", issues: [TWO_OBJECTS_ISSUE] }),
+      expect.objectContaining({ kind: "repair" }),
+    ]);
+    expect(harness.log.text()).not.toContain(ANSWER_MARKER);
+  });
+
   it("is accepted without a repair when a valid report is followed by more text", async () => {
     const answer = `${phaseC({ summary: `A backend role (${ANSWER_MARKER}).` })}\n\nI also noted {"${ANSWER_MARKER}": "x"} in the offer.`;
     const harness = await jobOfferHarness(snapshot(), { generations: [phaseA(), answer] });
