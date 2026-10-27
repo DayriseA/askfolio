@@ -1,10 +1,10 @@
 # 24 — Production readiness
 **Status:** done
 **Depends on:** 23
-**Human required:** yes. Only the owner knows the portfolio's production domain and can create the Turnstile widget in their Cloudflare account. Owner decision of 2026-10-21: the production resources depend on the portfolio's domain, so they are collected in this human gate right before task 25 rather than in task 02.
+**Human required:** yes. Only the owner knows the portfolio's production domain and can create the Turnstile widget in their Cloudflare account. Owner decision of 2026-10-21: the production resources depend on the portfolio's domain, so they are collected in this human gate ahead of the production deployment (task 28) rather than in task 02.
 **Size:** S
 ## Goal
-The production resources that task 25 needs and task 02 did not collect are present, stored in `.env.backlog`, never committed, and proven to work: the production allowed origins (R6), the production Turnstile widget with its site key and secret (R3, production part), a re-check that the Fly app of task 02 (R4) is still present, still without volume and without machine, and a re-check that the Convex deployments, deploy keys and state secrets of task 02 (R8) still work. After this task, agents run tasks 25 to 27 without a human.
+The production resources that task 28 needs and task 02 did not collect are present, stored in `.env.backlog`, never committed, and proven to work: the production allowed origins (R6), the production Turnstile widget with its site key and secret (R3, production part), a re-check that the Fly app of task 02 (R4) is still present, still without volume and without machine, and a re-check that the Convex deployments, deploy keys and state secrets of task 02 (R8) still work. After this task, agents run tasks 25 to 27 locally without a human; task 28 needs only the owner's go-ahead.
 ## Governing documents
 - `docs/10-configuration-reference.md` §2.1 (`ASKFOLIO_ALLOWED_ORIGINS`, Turnstile variables), §2.7 (state store variables), §4 (Convex environment, region expression), §6 (Fly `[env]` example), §7 (production rules: `https` origins normalised to `scheme://host[:port]`, real Turnstile keys required, test keys rejected, `ASKFOLIO_STATE_URL` required)
 - `docs/03-api-contract.md` §3 (CORS and origin allowlist), §4.3 (Turnstile siteverify, test keys, dummy token)
@@ -19,7 +19,7 @@ The production resources that task 25 needs and task 02 did not collect are pres
 - Set the task `blocked` with a message to the human; resume when the human has completed "Part 24"; run the checks; mark `done` only when every check below passes.
 ### Out (explicitly deferred to which task)
 - Writing the `fly.toml` of the owner workspace, setting Fly secrets, generating `ASKFOLIO_SESSION_SECRET` for production, deploying: 25.
-- Browser checks of the widget with the real Turnstile keys on the portfolio origin: 27 (human checklist, S38).
+- Browser checks of the widget with the real Turnstile keys on the portfolio origin: 28 (S38).
 - Building the portfolio site or making its domain serve anything: never part of the backlog. The domain does not need to serve a site yet.
 - Any R1, R2 or R5 check: done in task 02, not repeated (paid calls for R1 and R2).
 - Deploying Convex functions to production, creating the Fly machine: 25.
@@ -39,7 +39,7 @@ The production resources that task 25 needs and task 02 did not collect are pres
    - R6: `R6/allowed-origins`, every origin in `BACKLOG_PROD_ALLOWED_ORIGINS` is exactly `https://host[:port]` with no path, wildcard or trailing slash.
    - R3 (production): `R3/prod-site-key`, the site key is set and is not a Cloudflare test key; `R3/siteverify-prod`, Siteverify with `BACKLOG_PROD_TURNSTILE_SECRET` and the dummy token returns `success: false` **without** `invalid-input-secret` in `error-codes` (proves the secret is valid).
    - R3 (local): `R3/local-test-keys` and `R3/siteverify-test` still pass (`.env` was not switched to production keys).
-   - R4: `R4/whoami`, `R4/region`, `R4/region-expression`, `R4/public-url`, `R4/app-status`, `R4/no-volume` (no live volume, D18), `R4/machines` (no machine before task 25).
+   - R4: `R4/whoami`, `R4/region`, `R4/region-expression`, `R4/public-url`, `R4/app-status`, `R4/no-volume` (no live volume, D18), `R4/machines` (no machine before task 28).
    - R8: `R8/prod-url`, `R8/prod-deploy-key`, `R8/prod-deployment`, `R8/prod-state-secret`, the same four for `dev`, `R8/separation`, `R8/local-env`.
    - hygiene: `.env` and `.env.backlog` ignored, untracked, absent from `git status --porcelain`.
 3. The owner confirms that the hostnames of the Turnstile widget equal the hosts of `BACKLOG_PROD_ALLOWED_ORIGINS` (the script cannot check it); the confirmation is recorded in "Execution notes".
@@ -65,7 +65,7 @@ git status --porcelain | grep -E '\.env|fly\.toml' && echo LEAK || echo clean   
 - Pre-check before handing over: `node working_docs/backlog/readiness/check.mjs R4 R8 hygiene` gives 23 PASS, 0 FAIL, 0 SKIP (Fly app present, no volume, no machine; both Convex deployments, keys and state secrets valid).
 - First full run: one FAIL, `R6/allowed-origins`, because the origin was written with a trailing slash. The trailing slash was removed in `.env.backlog` (one origin, the portfolio's GitHub Pages host); the next run passed. `check.mjs` was not changed.
 - Acceptance criterion 3: the hostnames of the production Turnstile widget were read in the Cloudflare dashboard (widget `askfolio`, mode Managed, no pre-clearance, read only, nothing edited): exactly one hostname, equal to the host of `BACKLOG_PROD_ALLOWED_ORIGINS`, no `localhost`. The owner confirmed the widget is theirs and asked for this check.
-- Owner decisions (2026-10-27): the address found by the task 11 scan stays excluded (the two `pyproject.toml` exclusions in the owner workspace stay); the first production deployment (task 25) ships the synthetic profile of task 02, the real profile comes later through `askfolio build` and `askfolio push`.
+- Owner decisions (2026-10-27): the address found by the task 11 scan stays excluded (the two `pyproject.toml` exclusions in the owner workspace stay); the first production deployment (task 28) ships the synthetic profile of task 02, the real profile comes later through `askfolio build` and `askfolio push`.
 - Verification:
   - `check.mjs tools env R3 R4 R8 prod hygiene`: exit 0, 39 PASS, 0 FAIL, 2 SKIP (`tools/gitleaks`, `tools/trufflehog`, optional, not installed).
   - `check.mjs prod | grep -c '^PASS'`: 3.

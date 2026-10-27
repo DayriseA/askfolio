@@ -41,7 +41,7 @@ node scripts/container.mjs -c 'pnpm lint && pnpm typecheck && pnpm test'
 ## Notes for the implementer
 - S50: the column list is `QUESTION_LOG_COLUMNS` of `@askfolio/state`, kept equal to the Convex schema by a test in 06.
 - The question log is untrusted visitor input: write it out as data, never interpret it, and never log row content at any level.
-- Never point a verification command at the production deployment in this task; task 25 exports the production log once.
+- Never point a verification command at the production deployment in this task; task 28 exports the production log once.
 ## Execution notes
 
 ### What was done

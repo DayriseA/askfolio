@@ -22,7 +22,7 @@ When Convex is out of reach or refuses the service as a whole, the service keeps
 - In-flight tracking per store, used by recovery and by `reservedUsd`.
 ### Out (explicitly deferred to which task)
 - Using admission and end-of-turn writes in chat and job-offer routes: 20, 21 (they call the holder; this task makes the holder switch).
-- The manual degraded-mode trial against production: task 27 checklist (`docs/11` §1.6).
+- The manual degraded-mode trial against production: task 28 (`docs/11` §1.6).
 ## Deliverables
 - `packages/service/src/state/{degraded,counter-cache,degraded-budget,recovery}.ts`, updates to `holder.ts`, `health.ts`
 - `packages/service/test/state/degraded*.test.ts`, using `ConvexStateStore` over the `convex-test` caller wrapped in a fault-injecting caller (connection error, HTTP 503, timeout, `state_unauthorized`, validator error), and a fake clock

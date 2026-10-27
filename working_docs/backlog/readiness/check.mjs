@@ -855,7 +855,7 @@ async function checkTurnstileProduction() {
 }
 
 /**
- * Group `R4`: Fly.io account, app, no volume (D18), no machine before task 25, region settings.
+ * Group `R4`: Fly.io account, app, no volume (D18), no machine before task 28, region settings.
  * Read-only flyctl commands only; nothing is created, changed or deployed.
  */
 function checkFly() {
@@ -953,7 +953,7 @@ function checkFly() {
   }
 
   // docs/07 section 3.1 step 9: the single machine is created by the first `fly deploy` of
-  // task 25 (a machine made with `fly machine create`/`run` would not be managed by deploy).
+  // task 28 (a machine made with `fly machine create`/`run` would not be managed by deploy).
   const machines = flyJsonList(fly, ["machine", "list", "-a", app, "--json"]);
   if (machines.error) fail("R4/machines", `fly machine list -a ${app} --json: ${machines.error}`);
   else {
@@ -961,11 +961,11 @@ function checkFly() {
       (machine) => !/destroy/i.test(String(machine?.state ?? machine?.State ?? "")),
     );
     if (live.length === 0)
-      pass("R4/machines", "no machine yet (task 25 creates it with the first deploy)");
+      pass("R4/machines", "no machine yet (task 28 creates it with the first deploy)");
     else
       fail(
         "R4/machines",
-        `found ${live.length} machine(s) (${live.map((m) => `${m?.id ?? "?"} in ${m?.region ?? "?"}`).join("; ")}); before task 25 the app has none: destroy them with fly machine destroy <id> --force -a ${app} (docs/07 section 3.1)`,
+        `found ${live.length} machine(s) (${live.map((m) => `${m?.id ?? "?"} in ${m?.region ?? "?"}`).join("; ")}); before task 28 the app has none: destroy them with fly machine destroy <id> --force -a ${app} (docs/07 section 3.1)`,
       );
   }
 }

@@ -1,6 +1,6 @@
 # Askfolio V1 implementation backlog
 
-Sequential backlog that turns the specification in `docs/` into the V1 implementation defined by the checklist of `docs/11-roadmap.md`. It is written for autonomous AI coding agents executing one task per working session, mostly without a human present. Two tasks need a human by design: 02 (readiness: accounts, keys, tools, owner content) and 24 (production readiness: production allowed origins and Turnstile keys, right before the Fly deployment of task 25). Tasks 03 to 23 and 25 to 27 run without a human.
+Sequential backlog that turns the specification in `docs/` into the V1 implementation defined by the checklist of `docs/11-roadmap.md`. It is written for autonomous AI coding agents executing one task per working session, mostly without a human present. Three tasks need a human by design: 02 (readiness: accounts, keys, tools, owner content), 24 (production readiness: production allowed origins and Turnstile keys, collected ahead of the production deployment) and 28 (production deployment: only the owner's go-ahead, right before it runs). Tasks 03 to 23 and 25 to 27 run without a human and never touch production: everything is proven locally first.
 
 Sources of truth, in order: `docs/02-architecture.md`, the owning document of the area (`docs/02-architecture.md` §13), the decision records in `docs/decisions/`, `AGENTS.md`. This backlog never overrides them; when a task file and a document disagree, the document wins and the task file is fixed.
 
@@ -26,25 +26,25 @@ Sources of truth, in order: `docs/02-architecture.md`, the owning document of th
 - If blocked (a failing external dependency, a contradiction with no default in `00-spec-feedback.md`, a secret finding in the owner's content, a missing resource from task 02): write the blocker in "Execution notes", set the status to `blocked` in both places, commit, and stop. Never guess on a contract.
 - `working_docs/` is temporary work material (plans, notes, this backlog); `docs/` is the persistent specification. Nothing in `working_docs/` is a contract.
 - Never commit secrets or local material: `.env`, `.env.backlog`, `deploy/fly.toml`, `snapshot/` (local target of `askfolio push`), `data/`, `packages/state/.env.local`, `examples/portfolio-demo/assets/`, the owner's workspace (including its `fly.toml`). `git status --porcelain` is checked before every commit.
-- Automated tests never call a real LLM provider, the Decisions API, Cloudflare or a real Convex deployment (`AGENTS.md`): they use the mock model, stubbed clients, `MemoryStateStore` and `convex-test`. Live calls happen only in the "Verification" commands that say so, with the resources of task 02; live Convex calls use the development deployment of R8, except the production deployment in task 25.
-- Convex deploy keys are never exported by `.env` or `.env.backlog`. A command that needs one sets `CONVEX_DEPLOY_KEY` for that command only: `CONVEX_DEPLOY_KEY="$BACKLOG_CONVEX_DEV_DEPLOY_KEY"` for the development deployment (06 onward), `CONVEX_DEPLOY_KEY="$BACKLOG_CONVEX_PROD_DEPLOY_KEY"` for `askfolio push --target fly` in task 25 only. No task deploys Convex functions to production except through `push` in task 25.
-- Shell: commands are written for bash and run from the repository root inside the development container (S01, `AGENTS.md` "Development environment", task 02a): `node scripts/container.mjs <command>`, with `-c '<script>'` or a script on stdin for compound commands and Verification blocks. The Convex CLI with the development deploy key (`pnpm --filter @askfolio/state exec convex …`) runs in the container too. Run on the host instead (the container has no docker, no flyctl, no owner credentials and no Windows paths): git; `node working_docs/backlog/readiness/check.mjs` (02, 24); every `docker`, `docker compose` and `fly`/`flyctl` command, including `askfolio push --target fly` (25-27); every command that uses `$BACKLOG_OWNER_WORKSPACE` or the owner's git credentials (11, 12, 21, 25, 26, 27); the S02 Windows CLI checks (07, 08, 12, 13, 26, 27). Host-side CLI runs need their own `pnpm install --frozen-lockfile && pnpm build` on the host first (the host has separate `node_modules`). Load configuration with `set -a; . ./.env; . ./.env.backlog; set +a` where the command runs. POSIX-dependent tests use `os.tmpdir()`, never the repository.
+- Automated tests never call a real LLM provider, the Decisions API, Cloudflare or a real Convex deployment (`AGENTS.md`): they use the mock model, stubbed clients, `MemoryStateStore` and `convex-test`. Live calls happen only in the "Verification" commands that say so, with the resources of task 02; live Convex calls use the development deployment of R8, except the production deployment in task 28.
+- Convex deploy keys are never exported by `.env` or `.env.backlog`. A command that needs one sets `CONVEX_DEPLOY_KEY` for that command only: `CONVEX_DEPLOY_KEY="$BACKLOG_CONVEX_DEV_DEPLOY_KEY"` for the development deployment (06 onward), `CONVEX_DEPLOY_KEY="$BACKLOG_CONVEX_PROD_DEPLOY_KEY"` for `askfolio push --target fly` in task 28 only. No task deploys Convex functions to production except through `push` in task 28.
+- Shell: commands are written for bash and run from the repository root inside the development container (S01, `AGENTS.md` "Development environment", task 02a): `node scripts/container.mjs <command>`, with `-c '<script>'` or a script on stdin for compound commands and Verification blocks. The Convex CLI with the development deploy key (`pnpm --filter @askfolio/state exec convex …`) runs in the container too. Run on the host instead (the container has no docker, no flyctl, no owner credentials and no Windows paths): git; `node working_docs/backlog/readiness/check.mjs` (02, 24); every `docker`, `docker compose` and `fly`/`flyctl` command, including `askfolio push --target fly` (`--dry-run` in 25, the real push in 28); every command that uses `$BACKLOG_OWNER_WORKSPACE` or the owner's git credentials (11, 12, 21, 25, 26, 27, 28); the S02 Windows CLI checks (07, 08, 12, 13, 26, 27). Host-side CLI runs need their own `pnpm install --frozen-lockfile && pnpm build` on the host first (the host has separate `node_modules`). Load configuration with `set -a; . ./.env; . ./.env.backlog; set +a` where the command runs. POSIX-dependent tests use `os.tmpdir()`, never the repository.
 
 ## External resources (provided in tasks 02 and 24)
 
-Task 02 provides every resource except the production ones: the R3 production part and R6 depend on the portfolio's domain and are provided in task 24, right before task 25, the first task that uses them. Task 24 also re-checks R4 and R8. The checklist is `readiness/checklist.md` (its "Part 24" for task 24), and `readiness/check.mjs` verifies the resources (default groups for task 02, opt-in group `prod` for task 24).
+Task 02 provides every resource except the production ones: the R3 production part and R6 depend on the portfolio's domain and are provided in task 24; task 28 is the first task that uses them. Task 24 also re-checks R4 and R8. The checklist is `readiness/checklist.md` (its "Part 24" for task 24), and `readiness/check.mjs` verifies the resources (default groups for task 02, opt-in group `prod` for task 24).
 
 | Id | Resource | Lives in | Provided in | First used by |
 |---|---|---|---|---|
 | R1 | LLM key for the OpenAI-compatible endpoint (`ASKFOLIO_LLM_*`) | `.env` | 02 | 11 |
 | R2 | OpenAI key for the Decisions API (`ASKFOLIO_JUDGE_API_KEY`) | `.env` | 02 | 19 |
 | R3 | Cloudflare Turnstile: documented test keys (local part) | `.env` | 02 | 15 |
-| R3 | Cloudflare Turnstile production site key and secret (production part) | `.env.backlog` | 24 | 25 |
-| R4 | Fly.io account, `flyctl` logged in, app created **without volume** (D18) and without machine (task 25's first deploy creates it), primary region `cdg`, region expression `cdg,eu` | flyctl login state, `.env.backlog` | 02 (re-checked in 24) | 12 (dry run), 25 |
+| R3 | Cloudflare Turnstile production site key and secret (production part) | `.env.backlog` | 24 | 28 |
+| R4 | Fly.io account, `flyctl` logged in, app created **without volume** (D18) and without machine (task 28's first deploy creates it), primary region `cdg`, region expression `cdg,eu` | flyctl login state, `.env.backlog` | 02 (re-checked in 24) | 12 (dry run), 28 |
 | R5 | Owner workspace: `askfolio.yaml`, `profile/PROFILE.md`, 2-3 real repositories of different tiers, sample job offers | outside the repository, path in `.env.backlog` | 02 | 11 |
-| R6 | Production allowed origins | `.env.backlog` | 24 | 25 |
+| R6 | Production allowed origins | `.env.backlog` | 24 | 28 |
 | R7 | Local tools: Node 26, pnpm, git, Docker with compose, ripgrep, flyctl, optional gitleaks and trufflehog | the machine | 01 (checked in 02) | 01 |
-| R8 | Convex (D19): Free plan account, project in `aws-eu-west-1`; production deployment with its deploy key and state secret; development deployment with its deploy key and state secret; each secret set in its deployment as `ASKFOLIO_STATE_SECRET` | Convex dashboard, `.env.backlog` (`BACKLOG_CONVEX_*`, `BACKLOG_*_STATE_SECRET`) | 02 (re-checked in 24) | 06 (development), 25 (production) |
+| R8 | Convex (D19): Free plan account, project in `aws-eu-west-1`; production deployment with its deploy key and state secret; development deployment with its deploy key and state secret; each secret set in its deployment as `ASKFOLIO_STATE_SECRET` | Convex dashboard, `.env.backlog` (`BACKLOG_CONVEX_*`, `BACKLOG_*_STATE_SECRET`) | 02 (re-checked in 24) | 06 (development), 28 (production) |
 
 ## Sequence
 
@@ -76,9 +76,10 @@ Task 02 provides every resource except the production ones: the R3 production pa
 | 22 | [Widget core: element, session, chat stream](22-widget-core-chat.md) | 20 | no | L | done |
 | 23 | [Widget job-offer view, accessibility, demo page](23-widget-job-offer-a11y-demo.md) | 21, 22 | no | M | done |
 | 24 | [Production readiness](24-production-readiness.md) | 23 | yes | S | done |
-| 25 | [Generic image, compose, Convex and Fly production deployment](25-deploy-docker-fly.md) | 24 | no | L | todo |
+| 25 | [Generic image, compose and local deployment kit](25-deploy-docker-fly.md) | 24 | no | L | in-progress |
 | 26 | [Eval command and built-in cases](26-eval-command.md) | 25 | no | M | todo |
 | 27 | [End-to-end local run and acceptance checklist](27-e2e-acceptance.md) | 26 | no | M | todo |
+| 28 | [Production deployment: Convex and Fly](28-production-deployment.md) | 27 | yes | M | todo |
 
 Sizes: S fits easily in one session; M is one full session; L is one long session and the task file lists what may be split off as `NNa` if the session runs out.
 
@@ -89,7 +90,7 @@ Sizes: S fits easily in one session; M is one full session; L is one long sessio
 - A task is merged into `dev` only when it is finished and validated: every "Verification" command and the baseline pass, an independent reviewer (a separate agent that did not write the change) reviewed the diff against the task and its governing documents, and the supervising agent arbitrated the findings: each finding is fixed on the task branch or rejected with a reason in "Execution notes". This double review is sufficient for tasks marked "Human required: no"; for a task marked "Human required: yes", the human also validates. Merge with `git merge --no-ff backlog/NN-<slug>` so that each task stays one revertible unit, then delete the task branch.
 - A blocked task stays on its branch, unmerged, until it is unblocked; the next task does not start (tasks are sequential).
 - No rebase or force-push on `dev` or `main`. A merged task that must be undone is reverted on `dev` with `git revert -m 1 <merge commit>`, and its status goes back to `todo`.
-- The human merges `dev` into `main` after reviewing task 27's acceptance checklist, or at intermediate review points they choose (natural points: after 12, after 23).
+- The human merges `dev` into `main` after task 28 (the production deployment that follows task 27's local acceptance checklist), or at intermediate review points they choose (natural points: after 12, after 23).
 
 Rationale: `main` keeps the reviewed specification stable while the backlog runs; a branch per task isolates unfinished or unvalidated work from `dev`, and a `--no-ff` merge keeps each validated task one reviewable, revertible unit; there is no CI in V1 (D8, `AGENTS.md`), so the branch history and the per-task verification are the review trail.
 

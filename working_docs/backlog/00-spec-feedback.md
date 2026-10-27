@@ -547,8 +547,8 @@ Counts: 78 items; 47 answered, S55, S56, S57, S58, S59, S60, S61, S62, S63, S64,
 ### S38 — Testing production before the portfolio integrates the widget
 - Docs: `docs/10` §7 (production origins must be `https`), `docs/06` §4.3 (Turnstile hostname must match an allowed origin), `docs/07` §3.7 step 4 ("open the portfolio").
 - Question: the local demo page cannot reach the Fly app; is there a staging origin for end-to-end browser checks of production?
-- Default if unanswered: agents verify production through health (including `state`), the session refusal with the dummy token, `fly releases --image`, the machine metadata and `log export` from the production Convex deployment (task 25); browser checks of production and the manual Fly trial are in the human checklist of task 27.
-- Blocks autonomy: no. Affects tasks: 25, 27.
+- Default if unanswered: agents verify production through health (including `state`), the session refusal with the dummy token, `fly releases --image`, the machine metadata and `log export` from the production Convex deployment (task 28); browser checks of production and the manual Fly trial are steps of task 28, run with the owner.
+- Blocks autonomy: no. Affects tasks: 28.
 - Answer: default accepted
 
 ### S39 — License and publication
@@ -628,14 +628,14 @@ Counts: 78 items; 47 answered, S55, S56, S57, S58, S59, S60, S61, S62, S63, S64,
 - Docs: `AGENTS.md` ("State store": functions reach the production deployment only from the owner's machine, through `askfolio push --target fly`), `docs/05` §8.3 (`_generated/` committed; tests with `convex-test`, never a real deployment), `docs/10` §6 (developing against a development deployment of `packages/state`).
 - Question: may backlog agents deploy the functions to a development deployment to verify them in the real Convex runtime, and how is `_generated/` produced if code generation needs a deployment?
 - Default if unanswered: yes, to the owner's development deployment of R8 only, with its development deploy key (`npx convex dev --once`, which deploys to that deployment only), in the verification steps of tasks 06, 13, 15, 16 and 27; `_generated/` from `convex codegen`, run with the development key if it needs a deployment. Production receives functions only through `askfolio push --target fly` (task 25).
-- Blocks autonomy: no. Affects tasks: 02, 06, 13, 15, 16, 25, 27.
-- Answer: (supervisor arbitration, 2026-10-21) the production deployment receives functions only through `askfolio push --target fly` (task 25); the development deployment of R8 may be deployed by backlog verification steps with the development deploy key (`npx convex dev --once`), and `_generated/` may be produced the same way when code generation needs a deployment. Automated tests never call a deployment. `AGENTS.md` ("State store") and `docs/10` §6 state it.
+- Blocks autonomy: no. Affects tasks: 02, 06, 13, 15, 16, 27, 28.
+- Answer: (supervisor arbitration, 2026-10-21) the production deployment receives functions only through `askfolio push --target fly` (task 28); the development deployment of R8 may be deployed by backlog verification steps with the development deploy key (`npx convex dev --once`), and `_generated/` may be produced the same way when code generation needs a deployment. Automated tests never call a deployment. `AGENTS.md` ("State store") and `docs/10` §6 state it.
 
 ### S55 — How `push` runs the Convex CLI
 - Docs: `docs/07` §2.6 step 2 ("runs the Convex CLI's `convex deploy` from its bundled `@askfolio/state` package", marked "Not verified yet"), §1.3 (`askfolio` never reads `CONVEX_DEPLOY_KEY`; the Convex CLI runs with the owner's environment).
 - Question: how does the CLI locate and run the Convex CLI without a shell or an `npx` download?
-- Default if unanswered: resolve the installed `@askfolio/state` directory with `import.meta.resolve("@askfolio/state/package.json")`, run the `convex` binary of that package's own dependency with `process.execPath` and an argument array, environment passed through unchanged; checked offline in task 12 (`--version` from the resolved directory) and live in task 25.
-- Blocks autonomy: no. Affects tasks: 12, 25.
+- Default if unanswered: resolve the installed `@askfolio/state` directory with `import.meta.resolve("@askfolio/state/package.json")`, run the `convex` binary of that package's own dependency with `process.execPath` and an argument array, environment passed through unchanged; checked offline in task 12 (`--version` from the resolved directory) and live in task 28.
+- Blocks autonomy: no. Affects tasks: 12, 28.
 - Answer:
 
 ### S60 — `StateStore` details the documents leave open
