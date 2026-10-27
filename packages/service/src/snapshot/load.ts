@@ -13,9 +13,20 @@ import { createHash } from "node:crypto";
 import { open, readdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { INDEX_PATH, type ResolvedManifest } from "@askfolio/shared";
-import { READ_FLAGS, type SnapshotViolation, validateSnapshot } from "@askfolio/shared/node";
+import {
+  READ_FLAGS,
+  type SnapshotViolation,
+  validateSnapshot,
+  type WalkEntry,
+} from "@askfolio/shared/node";
 import type { Logger } from "../logger.js";
-import { createSnapshotVersion, privateProjectIds, type SnapshotVersion } from "./version.js";
+import { normaliseForPrecheck } from "../validation/precheck.js";
+import {
+  createSnapshotVersion,
+  privateProjectIds,
+  type SnapshotEntry,
+  type SnapshotVersion,
+} from "./version.js";
 
 /** Violations written to the log line of an invalid snapshot; the count is always logged. */
 export const LOGGED_VIOLATIONS = 20;
@@ -64,6 +75,34 @@ async function readIndex(
   return { text: lossy.decode(bytes) };
 }
 
+const strictUtf8 = new TextDecoder("utf-8", { fatal: true });
+
+/**
+ * The regular files and directories of a snapshot (`SnapshotVersion.paths`), from the entries of
+ * a walk that followed no link (the validator's): keyed by the virtual path as the pre-check
+ * normalises text (`normaliseForPrecheck`, so a name stored in NFD on disk matches its citation),
+ * each key holding the raw path and kind of every entry that normalises to it. Links and special
+ * entries are left out (the validator already refused them), and so is a name that is not UTF-8.
+ */
+export function snapshotPaths(entries: readonly WalkEntry[]): Map<string, SnapshotEntry[]> {
+  const paths = new Map<string, SnapshotEntry[]>();
+  for (const entry of entries) {
+    if (entry.kind !== "file" && entry.kind !== "directory") continue;
+    let path: string;
+    try {
+      path = strictUtf8.decode(entry.relative);
+    } catch {
+      continue;
+    }
+    const key = normaliseForPrecheck(path);
+    const same = paths.get(key);
+    const value: SnapshotEntry = Object.freeze({ path, kind: entry.kind });
+    if (same === undefined) paths.set(key, [value]);
+    else same.push(value);
+  }
+  return paths;
+}
+
 /** Reads and validates the snapshot at `dir`. Never throws for a problem of the directory. */
 export async function loadSnapshot(dir: string): Promise<SnapshotLoad> {
   const root = resolve(dir);
@@ -85,7 +124,12 @@ export async function loadSnapshot(dir: string): Promise<SnapshotLoad> {
     if ("violation" in index) return { status: "invalid", violations: [index.violation] };
     return {
       status: "loaded",
-      snapshot: createSnapshotVersion(root, validation.manifest, index.text),
+      snapshot: createSnapshotVersion(
+        root,
+        validation.manifest,
+        index.text,
+        snapshotPaths(validation.entries),
+      ),
     };
   } catch (error) {
     return { status: "unreadable", errorCode: errorCode(error) };

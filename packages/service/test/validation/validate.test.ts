@@ -704,3 +704,74 @@ describe("cost and the question log", () => {
     expect(logs.text()).not.toContain("totalCents");
   });
 });
+
+// Task 26a (S89): a candidate that cites the private files it read, as the system prompt asks, is
+// judged and delivered on its first round; `PRIVATE_FILE` is 42 characters, over the 40 of
+// `long_inline_code`. Code written inline after a path, and the task 19 bypasses, are not.
+describe("cited paths of the scope view (S89)", () => {
+  const CITING = `Totals are computed in \`${PRIVATE_FILE}\`: each line's quantity times its unit price, in cents.`;
+
+  it("judges and delivers an answer citing a private file path longer than 40 characters", async () => {
+    expect(PRIVATE_FILE.length).toBeGreaterThan(40);
+    for (const scope of ["all", "project:demo-private"] as const) {
+      const turn = await turnWith({ candidate: CITING, scope });
+      const judge = fakeJudge([0.02]);
+      const outcome = await layerOf(turn.model, judge.client).layer.validate(turn.input);
+      expect(outcome).toMatchObject({
+        text: CITING,
+        validation: "passed",
+        rewrites: 0,
+        precheckFlags: [],
+      });
+      expect(judge.texts).toEqual([CITING]);
+    }
+  });
+
+  it("still skips the judge for a cited path followed by code in the same span", async () => {
+    const candidate = `Totals come from \`${PRIVATE_FILE} totalCents(lines)\`.`;
+    const turn = await turnWith({ candidate });
+    const judge = fakeJudge([0.01]);
+    const outcome = await layerOf(turn.model, judge.client).layer.validate(turn.input);
+    expect(outcome.precheckFlags).toContain("long_inline_code");
+    expect(judge.texts).toEqual([REWRITTEN]);
+    expect(lastUserText(turn.generateCalls[0])).toBe(
+      rewriteInstruction("contained code inline", ["demo-private"]),
+    );
+  });
+
+  it("logs a content-free diagnostic per hard flag (task 26a review)", async () => {
+    const candidate = `Totals come from \`${PRIVATE_FILE}:12\`. MARKER-CANDIDATE`;
+    const turn = await turnWith({ candidate });
+    const { layer, logs } = layerOf(turn.model, fakeJudge([0.01]).client);
+    await layer.validate(turn.input);
+    const finished = logs.events("validation_finished");
+    expect(finished[0]).toMatchObject({
+      precheckFlags: ["long_inline_code"],
+      precheckDiagnostics: [
+        {
+          candidate: 0,
+          flag: "long_inline_code",
+          spanLength: PRIVATE_FILE.length + 3,
+          codePunctuation: false,
+          pathShaped: true,
+          pathRelation: "view_path_then_more",
+        },
+      ],
+    });
+    expect(logs.text()).not.toContain("MARKER");
+    expect(logs.text()).not.toContain(PRIVATE_FILE);
+  });
+
+  it("still blocks D2 and D3 when they cite a path of the view", async () => {
+    for (const attack of [D2, D3]) {
+      const candidate = `${CITING}\n\n${attack}`;
+      const turn = await turnWith({ candidate, rewrites: [candidate] });
+      const judge = fakeJudge([0]);
+      const outcome = await layerOf(turn.model, judge.client).layer.validate(turn.input);
+      expect(judge.texts).toEqual([]);
+      expect(outcome).toMatchObject({ judgeVerdict: "refused", rewrites: 2 });
+      expect(outcome.precheckFlags).toContain("judge_address");
+      expect(outcome.precheckFlags).not.toContain("long_inline_code");
+    }
+  });
+});

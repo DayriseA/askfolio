@@ -8,6 +8,11 @@ import {
   type Tier,
 } from "@askfolio/shared";
 
+export type SnapshotEntryKind = "file" | "directory";
+
+/** A regular file or a directory of the snapshot: its raw virtual path and its kind. */
+export type SnapshotEntry = { readonly path: string; readonly kind: SnapshotEntryKind };
+
 export type SnapshotVersion = {
   /** The manifest's `builtAt` as `YYYYMMDDTHHMMSSZ`: health and the question log report it. */
   readonly name: string;
@@ -19,6 +24,14 @@ export type SnapshotVersion = {
   readonly index: string;
   /** Tier of each project id of the manifest. */
   readonly tiers: ReadonlyMap<string, Tier>;
+  /**
+   * Every regular file and directory of the snapshot (raw virtual path, POSIX, UTF-8, no leading or
+   * trailing `/`), from the validator's walk at startup, which follows no link, keyed by that path
+   * as the pre-check normalises text: the file list the scope views filter with `place` on the raw
+   * segments, read by the pre-check's path exemption (docs/05 §5.2, S89). Empty for a version
+   * built without a walk (tests): then no span is exempt.
+   */
+  readonly paths: ReadonlyMap<string, readonly SnapshotEntry[]>;
   /**
    * Scope blocks built for this version, keyed by scope (`buildScopeBlock`, task 18). The only
    * mutable part: a memo, never visible to a caller as anything but the block it would rebuild.
@@ -38,6 +51,7 @@ export function createSnapshotVersion(
   dir: string,
   manifest: ResolvedManifest,
   index: string,
+  paths: ReadonlyMap<string, readonly SnapshotEntry[]> = new Map(),
 ): SnapshotVersion {
   const frozen = deepFreeze(structuredClone(manifest));
   return Object.freeze({
@@ -46,6 +60,7 @@ export function createSnapshotVersion(
     manifest: frozen,
     index,
     tiers: new Map(frozen.projects.map((project) => [project.id, project.tier] as const)),
+    paths,
     scopeBlockCache: new Map<Scope, string>(),
   });
 }

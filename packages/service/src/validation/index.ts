@@ -38,7 +38,7 @@ import type { AgentLanguageModel } from "../agent/provider.js";
 import type { Logger } from "../logger.js";
 import type { Clock } from "../state/clock.js";
 import { estimateJudgeCost, estimateTokens, type SpendRowInput } from "../state/cost.js";
-import type { ScopeView } from "../tools/index.js";
+import { isViewEntry, type ScopeView, viewPathRelation } from "../tools/index.js";
 import {
   isAborted,
   type JudgeCall,
@@ -47,7 +47,13 @@ import {
 } from "./judge-client.js";
 import { judgeCandidate } from "./paragraphs.js";
 import { judgeApplies, privateIdsOfTurn } from "./policy.js";
-import { PRECHECK_FLAGS, type PrecheckFlag, precheck } from "./precheck.js";
+import {
+  PRECHECK_FLAGS,
+  type PrecheckDiagnostic,
+  type PrecheckFlag,
+  precheck,
+  precheckDiagnostics,
+} from "./precheck.js";
 import { REFUSAL_TEXTS, refusalFor } from "./refusal.js";
 import {
   type RewriteConfig,
@@ -270,6 +276,8 @@ export function createValidationLayer(deps: ValidationDeps): ValidationLayer {
     let probability: number | null = null;
     let rewrites = 0;
     let judgeCalls = 0;
+    /** Content-free accounts of the hard flags of each candidate (task 26a review), logged only. */
+    const diagnostics: (PrecheckDiagnostic & { readonly candidate: number })[] = [];
 
     const finish = (
       text: string,
@@ -287,6 +295,7 @@ export function createValidationLayer(deps: ValidationDeps): ValidationLayer {
           judgeCalls,
           rewrites,
           precheckFlags,
+          precheckDiagnostics: diagnostics,
           aborted,
         },
         "answer validated",
@@ -323,8 +332,22 @@ export function createValidationLayer(deps: ValidationDeps): ValidationLayer {
     for (let attempt = 0; attempt <= config.judgeMaxRewrites; attempt += 1) {
       if (isAborted(signal)) return judgeFailed("aborted");
       await input.onVerifying?.();
-      const flags = precheck(candidate, input.view.version.manifest);
+      const precheckOptions = {
+        isViewPath: (path: string) => isViewEntry(input.view, path),
+        describePath: (span: string) => viewPathRelation(input.view, span),
+      };
+      const flags = precheck(candidate, input.view.version.manifest, precheckOptions);
       for (const flag of [...flags.hard, ...flags.soft]) seenFlags.add(flag);
+      if (flags.hard.length > 0) {
+        const candidateIndex = attempt;
+        for (const diagnostic of precheckDiagnostics(
+          candidate,
+          input.view.version.manifest,
+          precheckOptions,
+        )) {
+          diagnostics.push(Object.freeze({ candidate: candidateIndex, ...diagnostic }));
+        }
+      }
 
       let judgeRejected = false;
       let tooLong = false;

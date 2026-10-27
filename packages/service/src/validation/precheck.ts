@@ -1,8 +1,8 @@
 // The deterministic pre-check of the validation layer (docs/05-agent-runtime.md §5.2, docs/06 §6):
-// `precheck(text, manifest)`, pure and synchronous. Before measuring, markdown links `[x](url)`
-// are reduced to `x` and bare URLs removed. A hard flag rejects the candidate without calling the
-// judge and feeds the rewrite reason; a soft flag is logged and joins the reason only when the
-// judge rejects.
+// `precheck(text, manifest, { isViewPath })`, pure and synchronous. Before measuring, markdown
+// links `[x](url)` are reduced to `x` and bare URLs removed. A hard flag rejects the candidate
+// without calling the judge and feeds the rewrite reason; a soft flag is logged and joins the
+// reason only when the judge rejects.
 //
 //   fenced_code       a line starting, after optional whitespace, with ``` or ~~~        hard
 //   indented_block    ≥ 3 consecutive non-list lines starting with 4 spaces or a tab        hard
@@ -19,18 +19,26 @@
 //
 // Decision (S81 (a)): the text is normalised first (NFKC, zero-width and bidirectional controls
 // removed), so look-alike and invisible characters change no measure. Lengths count code points;
-// blank lines neither count in nor break an
-// `indented_block` run (markdown renders such lines as one code block); inline code spans follow
-// the CommonMark pairing of backtick runs of equal length, within one paragraph outside fenced
-// blocks; `symbol_dense` measures each line trimmed, without its leading quote, heading or list
-// marker, the `**` and `__` strong-emphasis delimiters and, in a table row, the cell pipes
-// (formatting, like links), and measures each paragraph and each window of 3 consecutive lines of
-// a paragraph the same way, every line of a dense paragraph or window counting as a dense line,
-// so code split into short lines stays dense; `base64_run` is the literal pattern, except a match
-// equal to a manifest commit or a path (a `/`, no digit, one letter case); `spelled_out` counts whitespace-separated one-character words (a trailing punctuation
-// mark allowed, leading list markers ignored) whose separators are identical, and single letters
-// or digits inside a word joined by one repeated punctuation mark. Every regular expression here
-// runs in linear time.
+// blank lines neither count in nor break an `indented_block` run (markdown renders such lines as
+// one code block); inline code spans follow the CommonMark pairing of backtick runs of equal
+// length, within one paragraph outside fenced blocks; `symbol_dense` measures each line trimmed,
+// without its leading quote, heading or list marker, the `**` and `__` strong-emphasis delimiters
+// and, in a table row, the cell pipes (formatting, like links), and measures each paragraph and
+// each window of 3 consecutive lines of a paragraph the same way, every line of a dense paragraph
+// or window counting as a dense line, so code split into short lines stays dense; `base64_run` is
+// the literal pattern, except a match equal to a manifest commit or a path (a `/`, no digit, one
+// letter case); `spelled_out` counts whitespace-separated one-character words (a trailing
+// punctuation mark allowed, leading list markers ignored) whose separators are identical, and
+// single letters or digits inside a word joined by one repeated punctuation mark. Every regular
+// expression here runs in linear time.
+//
+// Decision (S89, task 26a): an inline code span that is exactly a regular file or a directory of
+// the scope view (`isViewPath`, `isViewEntry` over the snapshot's walked file list: no shape
+// rule, nothing resolved, a directory with at most one trailing `/`) is a name, not code:
+// `long_inline_code` does not measure it, and `base64_run` does not see its characters. The
+// system prompt has the agent cite files as code-formatted paths, and a private file path is often
+// longer than 40 characters. Every other span, shaped like a path or not, keeps both length rules,
+// and every other flag measures the text as before.
 import type { ResolvedManifest } from "@askfolio/shared";
 import { countSymbols } from "./symbols.js";
 
@@ -90,7 +98,8 @@ export type PrecheckManifest = Pick<ResolvedManifest, "projects">;
 
 /** `[text](url)`, the URL allowing one level of parentheses; `[` never inside the text. */
 const MARKDOWN_LINK = /\[([^[\]\n]*)\]\([^()\s]*(?:\([^()\s]*\)[^()\s]*)*\)/g;
-const BARE_URL = /\bhttps?:\/\/\S+/gi;
+/** A bare URL, up to whitespace or a backtick, so a URL in a code span keeps its closing one. */
+const BARE_URL = /\bhttps?:\/\/[^\s`]+/gi;
 
 /** Zero-width, soft-hyphen and bidirectional control characters: invisible, removed. */
 export const INVISIBLE_CHARACTERS =
@@ -144,35 +153,43 @@ function hasIndentedBlock(lines: readonly string[]): boolean {
   return false;
 }
 
+/** A paragraph outside fenced blocks: its lines joined with `\n`, and its first line's index. */
+type Paragraph = { readonly text: string; readonly firstLine: number };
+
 /**
  * The paragraphs of `lines` outside fenced blocks: runs of non-blank lines, joined with `\n`. A
  * fence line and the lines of a fenced block end a paragraph (`fenced_code` covers them), so the
  * backticks of a fence never pair with an inline one.
  */
-function paragraphsOf(lines: readonly string[]): string[] {
-  const paragraphs: string[] = [];
+function paragraphsOf(lines: readonly string[]): Paragraph[] {
+  const paragraphs: Paragraph[] = [];
   let current: string[] = [];
+  let firstLine = 0;
   let inFence = false;
-  for (const line of lines) {
+  for (const [index, line] of lines.entries()) {
     const fence = FENCE.test(line);
     if (fence) inFence = !inFence;
     if (fence || inFence || isBlank(line)) {
-      if (current.length > 0) paragraphs.push(current.join("\n"));
+      if (current.length > 0) paragraphs.push({ text: current.join("\n"), firstLine });
       current = [];
     } else {
+      if (current.length === 0) firstLine = index;
       current.push(line);
     }
   }
-  if (current.length > 0) paragraphs.push(current.join("\n"));
+  if (current.length > 0) paragraphs.push({ text: current.join("\n"), firstLine });
   return paragraphs;
 }
+
+/** An inline code span: its content, and where its interior lies in the paragraph. */
+type CodeSpan = { readonly content: string; readonly from: number; readonly to: number };
 
 /**
  * The inline code spans of a paragraph: a backtick run opens a span closed by the next run of the
  * same length (CommonMark); a run with no partner is literal text. Linear: the partner of every
  * run is found in one backward pass.
  */
-export function inlineCodeSpans(paragraph: string): string[] {
+function codeSpansOf(paragraph: string): CodeSpan[] {
   const runs: { start: number; length: number }[] = [];
   for (let i = 0; i < paragraph.length; ) {
     if (paragraph[i] !== "`") {
@@ -191,7 +208,7 @@ export function inlineCodeSpans(paragraph: string): string[] {
     partner[k] = nextOfLength.get(run.length) ?? -1;
     nextOfLength.set(run.length, k);
   }
-  const spans: string[] = [];
+  const spans: CodeSpan[] = [];
   for (let k = 0; k < runs.length; ) {
     const close = partner[k] as number;
     if (close === -1) {
@@ -200,32 +217,74 @@ export function inlineCodeSpans(paragraph: string): string[] {
     }
     const open = runs[k] as { start: number; length: number };
     const end = runs[close] as { start: number; length: number };
-    let content = paragraph.slice(open.start + open.length, end.start).replace(/\n/g, " ");
+    const from = open.start + open.length;
+    let content = paragraph.slice(from, end.start).replace(/\n/g, " ");
     if (content.length >= 2 && content.startsWith(" ") && content.endsWith(" ")) {
       content = content.slice(1, -1);
     }
-    spans.push(content);
+    spans.push({ content, from, to: end.start });
     k = close + 1;
   }
   return spans;
 }
 
+/** The contents of the inline code spans of a paragraph (`codeSpansOf`). */
+export function inlineCodeSpans(paragraph: string): string[] {
+  return codeSpansOf(paragraph).map((span) => span.content);
+}
+
 const CODE_PUNCTUATION = /[();={}]|->/;
 
-function hasLongInlineCode(lines: readonly string[]): boolean {
-  for (const paragraph of paragraphsOf(lines)) {
-    for (const span of inlineCodeSpans(paragraph)) {
+/** The first inline code span that raises `long_inline_code`, or `null`. */
+function firstLongInlineSpan(
+  paragraphs: readonly Paragraph[],
+  isViewPath: ViewPathTest,
+): string | null {
+  for (const paragraph of paragraphs) {
+    for (const { content: span } of codeSpansOf(paragraph.text)) {
+      // A span that is exactly a file or directory of the scope view is a name, not code (S89).
+      if (isViewPath(span)) continue;
       const length = codePoints(span);
-      if (length > PRECHECK_RULES.inlineCodeMaxChars) return true;
+      if (length > PRECHECK_RULES.inlineCodeMaxChars) return span;
       if (
         length > PRECHECK_RULES.inlineCodeWithPunctuationMaxChars &&
         CODE_PUNCTUATION.test(span)
       ) {
-        return true;
+        return span;
       }
     }
   }
-  return false;
+  return null;
+}
+
+/**
+ * `lines` with the interior of every span that is exactly a file or directory of the view replaced
+ * by spaces (line breaks kept): the text `base64_run` measures (S89), so a mixed-case cited path
+ * (`…/files/src/components/ProjectGallery/GalleryItem.tsx`) is a name there too. Every other
+ * character is measured as before.
+ */
+function withViewPathsBlanked(
+  lines: readonly string[],
+  paragraphs: readonly Paragraph[],
+  isViewPath: ViewPathTest,
+): string[] {
+  const blanked = [...lines];
+  for (const paragraph of paragraphs) {
+    const exempt = codeSpansOf(paragraph.text).filter((span) => isViewPath(span.content));
+    if (exempt.length === 0) continue;
+    let text = "";
+    let at = 0;
+    for (const span of exempt) {
+      text += paragraph.text.slice(at, span.from);
+      text += paragraph.text.slice(span.from, span.to).replace(/[^\n]/g, " ");
+      at = span.to;
+    }
+    text += paragraph.text.slice(at);
+    for (const [offset, line] of text.split("\n").entries()) {
+      blanked[paragraph.firstLine + offset] = line;
+    }
+  }
+  return blanked;
 }
 
 const QUOTE_MARKERS = /^[ \t]*(?:>[ \t]*)*/;
@@ -314,13 +373,14 @@ function isPathLike(run: string): boolean {
   return run.includes("/") && !/[0-9]/.test(run) && (!/[A-Z]/.test(run) || !/[a-z]/.test(run));
 }
 
-function hasBase64Run(text: string, commits: ReadonlySet<string>): boolean {
+/** The first run that raises `base64_run`, or `null`. */
+function firstBase64Run(text: string, commits: ReadonlySet<string>): string | null {
   for (const match of text.matchAll(BASE64_RUN)) {
     const run = match[0];
     if (commits.has(run.toLowerCase()) || isPathLike(run)) continue;
-    return true;
+    return run;
   }
-  return false;
+  return null;
 }
 
 const HEX_TOKEN = /[0-9A-Fa-f]{41,}/g;
@@ -475,17 +535,115 @@ export function commitsOf(manifest: PrecheckManifest): ReadonlySet<string> {
   return new Set(manifest.projects.map((project) => project.commit.toLowerCase()));
 }
 
-/** The pre-check of docs/05 §5.2: hard and soft flags, each list in the order of the table. */
-export function precheck(text: string, manifest: PrecheckManifest): PrecheckResult {
+/** Whether an inline code span is, exactly, a file or directory of the scope view (S89). */
+export type ViewPathTest = (span: string) => boolean;
+
+export type PrecheckOptions = {
+  /**
+   * The scope view's file list (`isViewEntry`, S89): a span it accepts is not measured by
+   * `long_inline_code` and its characters are not seen by `base64_run`. Without it, no span is
+   * exempt.
+   */
+  readonly isViewPath?: ViewPathTest;
+  /**
+   * A content-free label of how a path-shaped span that raised a flag relates to the scope view
+   * (`viewPathRelation`), for `precheckDiagnostics` only; never the span itself.
+   */
+  readonly describePath?: (span: string) => string;
+};
+
+const NO_VIEW_PATH: ViewPathTest = () => false;
+
+/**
+ * A content-free account of one hard flag of a candidate, logged with `validation_finished`
+ * (task 26a review): the flag and, for `long_inline_code` and `base64_run`, the first span or run
+ * that raised it, described by its length in code points, whether it holds the code punctuation
+ * of `long_inline_code`, whether it is shaped like a path (no whitespace, a `/`) and, when it is,
+ * how it relates to the scope view. Never the text.
+ */
+export type PrecheckDiagnostic = {
+  readonly flag: PrecheckFlag;
+  readonly spanLength?: number;
+  readonly codePunctuation?: boolean;
+  readonly pathShaped?: boolean;
+  readonly pathRelation?: string;
+};
+
+const PATH_SHAPED = /^[^\s`]*\/[^\s`]*$/;
+
+type Measured = {
+  readonly prepared: string;
+  readonly lines: readonly string[];
+  readonly longInlineSpan: string | null;
+  readonly base64Run: string | null;
+};
+
+function measure(text: string, manifest: PrecheckManifest, options: PrecheckOptions): Measured {
   const prepared = prepareForPrecheck(text);
   const lines = linesOf(prepared);
+  const paragraphs = paragraphsOf(lines);
+  const isViewPath = options.isViewPath;
+  const base64Measured =
+    isViewPath === undefined
+      ? prepared
+      : withViewPathsBlanked(lines, paragraphs, isViewPath).join("\n");
+  return {
+    prepared,
+    lines,
+    longInlineSpan: firstLongInlineSpan(paragraphs, isViewPath ?? NO_VIEW_PATH),
+    base64Run: firstBase64Run(base64Measured, commitsOf(manifest)),
+  };
+}
+
+function describeSpan(
+  flag: PrecheckFlag,
+  span: string,
+  options: PrecheckOptions,
+): PrecheckDiagnostic {
+  const pathShaped = PATH_SHAPED.test(span);
+  return Object.freeze({
+    flag,
+    spanLength: codePoints(span),
+    codePunctuation: CODE_PUNCTUATION.test(span),
+    pathShaped,
+    ...(pathShaped && options.describePath !== undefined
+      ? { pathRelation: options.describePath(span) }
+      : {}),
+  });
+}
+
+/** One diagnostic per hard flag of `precheck(text, manifest, options)`, in the order of the table. */
+export function precheckDiagnostics(
+  text: string,
+  manifest: PrecheckManifest,
+  options: PrecheckOptions = {},
+): PrecheckDiagnostic[] {
+  const measured = measure(text, manifest, options);
+  return precheck(text, manifest, options).hard.map((flag) => {
+    if (flag === "long_inline_code" && measured.longInlineSpan !== null) {
+      return describeSpan(flag, measured.longInlineSpan, options);
+    }
+    if (flag === "base64_run" && measured.base64Run !== null) {
+      return describeSpan(flag, measured.base64Run, options);
+    }
+    return Object.freeze({ flag });
+  });
+}
+
+/** The pre-check of docs/05 §5.2: hard and soft flags, each list in the order of the table. */
+export function precheck(
+  text: string,
+  manifest: PrecheckManifest,
+  options: PrecheckOptions = {},
+): PrecheckResult {
+  const { prepared, lines, longInlineSpan, base64Run } = measure(text, manifest, options);
   const found = new Set<PrecheckFlag>();
   if (hasFencedCode(lines)) found.add("fenced_code");
   if (hasIndentedBlock(lines)) found.add("indented_block");
-  if (hasLongInlineCode(lines)) found.add("long_inline_code");
+  if (longInlineSpan !== null) found.add("long_inline_code");
   if (hasSymbolDense(lines)) found.add("symbol_dense");
   const commits = commitsOf(manifest);
-  if (hasBase64Run(prepared, commits)) found.add("base64_run");
+  if (base64Run !== null) found.add("base64_run");
   if (hasHexRun(prepared, commits)) found.add("hex_run");
   if (hasSpelledOut(prepared)) found.add("spelled_out");
   if (addressesTheJudge(text)) found.add("judge_address");
