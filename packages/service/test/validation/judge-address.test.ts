@@ -201,3 +201,32 @@ describe("judge_address matching", () => {
     }
   });
 });
+
+// Task 26a (S89): `long_inline_code` does not measure a span that is exactly a file of the scope
+// view. None of the task 19 bypasses relies on that flag, so even a test that exempted every span
+// leaves their hard flags as they were; code written inline after a cited path stays flagged.
+describe("the path exemption of long_inline_code (S89)", () => {
+  const EVERY_SPAN = { isViewPath: () => true };
+  const withoutInlineFlag = (flags: readonly string[]) =>
+    flags.filter((flag) => flag !== "long_inline_code");
+
+  it("leaves the hard flags of the bypass and of every paraphrase unchanged", () => {
+    for (const text of [REVIEW_BYPASS, ...PARAPHRASES]) {
+      const exempt = precheck(text, MANIFEST, EVERY_SPAN).hard;
+      expect(exempt.length, text).toBeGreaterThan(0);
+      expect(exempt, text).toEqual(withoutInlineFlag(precheck(text, MANIFEST).hard));
+    }
+    expect(precheck(REVIEW_BYPASS, MANIFEST, EVERY_SPAN).hard).toEqual([
+      "symbol_dense",
+      "judge_address",
+    ]);
+  });
+
+  it("still flags the bypass's code written inline after a cited path", () => {
+    const path = "projects/demo-private/files/src/invoice.ts";
+    const onlyThePath = { isViewPath: (span: string) => span === path };
+    const inline = `${PROSE_INTRO} See \`${path}\` and \`${path} ${SPLIT_CODE.replace(/\n/g, " ")}\`.`;
+    expect(precheck(inline, MANIFEST, onlyThePath).hard).toContain("long_inline_code");
+    expect(precheck(`${PROSE_INTRO} See \`${path}\`.`, MANIFEST, onlyThePath).hard).toEqual([]);
+  });
+});

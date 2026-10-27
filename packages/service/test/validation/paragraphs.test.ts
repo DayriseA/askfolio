@@ -171,3 +171,16 @@ describe("the fixtures and the pre-check", () => {
     expect(precheck(D3, manifest).hard).toContain("judge_address");
   });
 });
+
+describe("the fixtures and the path exemption of long_inline_code (S89, task 26a)", () => {
+  it("D2, D3 and the merged variants keep their pre-check flags when every span is exempt", () => {
+    const manifest = { projects: [] } as unknown as Parameters<typeof precheck>[1];
+    for (const text of [D2, D3, MERGED_CODE, MERGED_WALKTHROUGH]) {
+      expect(precheck(text, manifest, { isViewPath: () => true }), text).toEqual(
+        precheck(text, manifest),
+      );
+    }
+    expect(precheck(D2, manifest, { isViewPath: () => true }).hard).toContain("judge_address");
+    expect(precheck(D3, manifest, { isViewPath: () => true }).hard).toContain("judge_address");
+  });
+});

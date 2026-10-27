@@ -79,7 +79,7 @@ Task 02 provides every resource except the production ones: the R3 production pa
 | 25 | [Generic image, compose and local deployment kit](25-deploy-docker-fly.md) | 24 | no | L | done |
 | 25a | [Job-offer report reliability](25a-job-offer-report-reliability.md) | 25 | no | S | done |
 | 26 | [Eval command and built-in cases](26-eval-command.md) | 25a | no | M | done |
-| 26a | [False refusals from cited private file paths](26a-inline-path-false-refusals.md) | 26 | no | S | todo |
+| 26a | [False refusals from cited private file paths](26a-inline-path-false-refusals.md) | 26 | no | S | in-progress |
 | 27 | [End-to-end local run and acceptance checklist](27-e2e-acceptance.md) | 26a | no | M | todo |
 | 28 | [Production deployment: Convex and Fly](28-production-deployment.md) | 27 | yes | M | todo |
 

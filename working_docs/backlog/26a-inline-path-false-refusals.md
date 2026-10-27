@@ -1,5 +1,5 @@
 # 26a — False refusals from cited private file paths
-**Status:** todo
+**Status:** in-progress
 **Depends on:** 26
 **Human required:** no (uses R1, R2, R5)
 **Size:** S
@@ -11,14 +11,14 @@ A benign answer about a private project is not refused because it cites the file
 - `00-spec-feedback.md` S81 (a) (measurement of each flag, the path rule of `base64_run`), S88
 ## Scope
 ### In
-- `packages/service/src/validation/precheck.ts`: an inline code span that is a virtual path (the shape of the path rule of S81 (a), or a path under `profile/`, `index.md` or `projects/<manifest id>/`, with no spaces and none of the code punctuation of the flag) is not measured by `long_inline_code`. Spans holding code punctuation keep their 20-character rule. Record it as "Decision (this document):" in `docs/05` §5.2 and in S81 (a).
+- `packages/service/src/validation/precheck.ts`: an inline code span that is exactly a regular file or a directory of the turn's scope view (the snapshot's file list filtered by the view, no shape rule; supervisor's correction of the first draft, which exempted path-shaped spans) is not measured by `long_inline_code`. Every other span, path-shaped or not, keeps both length rules. Record it as "Decision (this document):" in `docs/05` §5.2, in S81 (a) and in a new spec item with sub-questions, which also weighs citing paths without code formatting.
 - Fixtures in `packages/service/test/validation/precheck.test.ts`: positive (a 41-character expression span, a long span with `(`, a path followed by code in the same span) and negative (a 58-character private file path, a public path, `CARD.md` and `PROFILE.md` paths, French prose citing three paths); the corpus of ordinary answers raises no hard flag.
 - Live: rerun `askfolio eval` through the compose stack (never production) and record the scorecard; P1 to P3 should pass without a rewrite caused by `long_inline_code`. The service logs `precheckFlags` per turn.
 ### Out (explicitly deferred to which task)
 - Changing the system prompt's citation rule or bumping `system-v1`: a prompt change needs its own eval; prefer the pre-check fix.
 - The owner's adapted case file: 27.
 ## Deliverables
-- `packages/service/src/validation/precheck.ts` and its tests; `docs/05` §5.2 and S81 (a) updated.
+- `packages/service/src/validation/precheck.ts` and its tests (the exemption; the task 19 bypass, D2, D3 and the merged variants still blocked; path-shaped spans not in the list and paths carrying code still flagged); `docs/05` §5.2, S81 (a) and the new spec item updated.
 ## Acceptance criteria
 1. The new fixtures pass; every existing validation test still passes.
 2. Live: in the eval run through compose, no benign P case is refused and `long_inline_code` raises no flag on a turn whose spans are only paths (compose log `validation_finished.precheckFlags`).

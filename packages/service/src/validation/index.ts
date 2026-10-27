@@ -38,7 +38,7 @@ import type { AgentLanguageModel } from "../agent/provider.js";
 import type { Logger } from "../logger.js";
 import type { Clock } from "../state/clock.js";
 import { estimateJudgeCost, estimateTokens, type SpendRowInput } from "../state/cost.js";
-import type { ScopeView } from "../tools/index.js";
+import { isViewEntry, type ScopeView } from "../tools/index.js";
 import {
   isAborted,
   type JudgeCall,
@@ -323,7 +323,9 @@ export function createValidationLayer(deps: ValidationDeps): ValidationLayer {
     for (let attempt = 0; attempt <= config.judgeMaxRewrites; attempt += 1) {
       if (isAborted(signal)) return judgeFailed("aborted");
       await input.onVerifying?.();
-      const flags = precheck(candidate, input.view.version.manifest);
+      const flags = precheck(candidate, input.view.version.manifest, {
+        isViewPath: (path) => isViewEntry(input.view, path),
+      });
       for (const flag of [...flags.hard, ...flags.soft]) seenFlags.add(flag);
 
       let judgeRejected = false;

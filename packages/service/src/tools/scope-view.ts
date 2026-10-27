@@ -111,6 +111,26 @@ export function place(view: ScopeView, segments: readonly string[]): Placement |
   return null;
 }
 
+/**
+ * `true` when `path` is, exactly, a regular file or a directory of the view (S89, docs/05 §5.2):
+ * an entry of the snapshot's walked file list (`SnapshotVersion.paths`) that `place` puts under an
+ * allowed root of the view, written as a canonical virtual path (no leading `/`, no empty, `.` or
+ * `..` segment), a directory optionally with one trailing `/`. Synthesised directories (the root,
+ * `profile`, `projects`, `projects/<id>`) and anything outside the view, `meta.json` included, are
+ * not. Nothing is normalised or resolved: the string must be in the list as it is.
+ */
+export function isViewEntry(view: ScopeView, path: string): boolean {
+  const directory = path.length > 1 && path.endsWith("/");
+  const bare = directory ? path.slice(0, -1) : path;
+  const kind = view.version.paths.get(bare);
+  if (kind === undefined || (directory && kind !== "directory")) return false;
+  const segments = bare.split("/");
+  if (segments.some((segment) => segment === "" || segment === "." || segment === "..")) {
+    return false;
+  }
+  return place(view, segments)?.kind === "rooted";
+}
+
 /** What a synthesised directory lists (it is never read from disk). */
 export function syntheticChildren(view: ScopeView, segments: readonly string[]): SyntheticChild[] {
   const [first, second] = segments;

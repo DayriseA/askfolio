@@ -13,9 +13,14 @@ import { createHash } from "node:crypto";
 import { open, readdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { INDEX_PATH, type ResolvedManifest } from "@askfolio/shared";
-import { READ_FLAGS, type SnapshotViolation, validateSnapshot } from "@askfolio/shared/node";
+import { READ_FLAGS, type SnapshotViolation, validateSnapshot, walk } from "@askfolio/shared/node";
 import type { Logger } from "../logger.js";
-import { createSnapshotVersion, privateProjectIds, type SnapshotVersion } from "./version.js";
+import {
+  createSnapshotVersion,
+  privateProjectIds,
+  type SnapshotEntryKind,
+  type SnapshotVersion,
+} from "./version.js";
 
 /** Violations written to the log line of an invalid snapshot; the count is always logged. */
 export const LOGGED_VIOLATIONS = 20;
@@ -64,6 +69,28 @@ async function readIndex(
   return { text: lossy.decode(bytes) };
 }
 
+const strictUtf8 = new TextDecoder("utf-8", { fatal: true });
+
+/**
+ * The regular files and directories of a snapshot by virtual path (`SnapshotVersion.paths`),
+ * walked without following links; links and special entries are left out (the validator already
+ * refused them), and so is a name that is not UTF-8.
+ */
+export async function snapshotPaths(dir: string): Promise<Map<string, SnapshotEntryKind>> {
+  const paths = new Map<string, SnapshotEntryKind>();
+  for (const entry of await walk(dir)) {
+    if (entry.kind !== "file" && entry.kind !== "directory") continue;
+    let path: string;
+    try {
+      path = strictUtf8.decode(entry.relative);
+    } catch {
+      continue;
+    }
+    paths.set(path, entry.kind);
+  }
+  return paths;
+}
+
 /** Reads and validates the snapshot at `dir`. Never throws for a problem of the directory. */
 export async function loadSnapshot(dir: string): Promise<SnapshotLoad> {
   const root = resolve(dir);
@@ -85,7 +112,12 @@ export async function loadSnapshot(dir: string): Promise<SnapshotLoad> {
     if ("violation" in index) return { status: "invalid", violations: [index.violation] };
     return {
       status: "loaded",
-      snapshot: createSnapshotVersion(root, validation.manifest, index.text),
+      snapshot: createSnapshotVersion(
+        root,
+        validation.manifest,
+        index.text,
+        await snapshotPaths(root),
+      ),
     };
   } catch (error) {
     return { status: "unreadable", errorCode: errorCode(error) };
