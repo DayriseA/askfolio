@@ -54,7 +54,7 @@ Read each file in full; they ship publicly with Askfolio.
 
 - [ ] `packages/service/prompts/system.md` (`system-v1`): rules, grounding, refusal and off-topic sentences, language rule.
 - [ ] `packages/service/prompts/judge-rubric.md` (`rubric-v1`): what counts as private code.
-- [ ] `packages/service/prompts/job-offer.md` (`job-offer-v1`): no score, no commitment, gaps and questions.
+- [ ] `packages/service/prompts/job-offer.md` (`job-offer-v2`): no score, no commitment, gaps and questions.
 - [ ] `packages/cli/prompts/card-public.md`, `card-private.md`, `card-summary-only.md` (`card-*@1`).
 - [ ] `packages/cli/prompts/eval-grader.md` (`eval-grader@1`).
 - [ ] Every generated card, regenerated in this run: `$BACKLOG_OWNER_WORKSPACE/.askfolio/snapshot/projects/{checkout-surge,repos-backup,hg-poc}/CARD.md`. The diffs are in `.askfolio/reports/e2e-27-build.txt` (all three) and `e2e-27-build-3.txt` (`checkout-surge` again). The private and summary-only cards must describe, never reproduce; the summary-only card is fully public. To change one: `card` overrides in `askfolio.yaml`, then `askfolio build --project <id>` (or `--force` to regenerate).
