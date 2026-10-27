@@ -4,7 +4,7 @@
 **Human required:** no
 **Size:** L
 ## Goal
-`askfolio push --target (local:<dir> | fly:<app>) [--dry-run] [--force] [--base-image <ref>] [--fly-config <path>]` implements `docs/07-maintainer-cli.md` §2.6: preconditions, validation, the informational plan against `push-state.json`, the reproducible `snapshot.tar` with the generated owner Dockerfile and `push.json` of `docs/04-snapshot-and-manifest.md` §9.1, the `local:` target (a validated copy into a directory that docker compose mounts read-only), and the `fly:` target (base image version check, Convex functions deployed from the bundled `@askfolio/state` package, then `fly deploy --local-only` of the owner image, then the health check). The `local:` target is verified for real, natively on Windows (S02) and in the container; the `fly:` target is implemented and tested against fake `docker`, Convex CLI and `fly` runners (real use in task 25).
+`askfolio push --target (local:<dir> | fly:<app>) [--dry-run] [--force] [--base-image <ref>] [--fly-config <path>]` implements `docs/07-maintainer-cli.md` §2.6: preconditions, validation, the informational plan against `push-state.json`, the reproducible `snapshot.tar` with the generated owner Dockerfile and `push.json` of `docs/04-snapshot-and-manifest.md` §9.1, the `local:` target (a validated copy into a directory that docker compose mounts read-only), and the `fly:` target (base image version check, Convex functions deployed from the bundled `@askfolio/state` package, then `fly deploy --local-only` of the owner image, then the health check). The `local:` target is verified for real, natively on Windows (S02) and in the container; the `fly:` target is implemented and tested against fake `docker`, Convex CLI and `fly` runners (real use in task 28).
 ## Governing documents
 - `docs/07-maintainer-cli.md` §2.6 (push: preconditions, plan, packaging, targets, steps 1-4 of the Fly target, output, exit codes, command reference), §1.2 (exit codes 8, 9, 10: `deploy_failed`, `version_mismatch`, `target_not_snapshot`), §1.3 (environment: Docker, flyctl, `CONVEX_DEPLOY_KEY` never read by `askfolio`), §1.4 (`push-state.json` fields), §3.1 steps 5-9, §3.7, §3.8 (rollback with `--force`), §4 (troubleshooting rows)
 - `docs/04-snapshot-and-manifest.md` §9.1 (packaging rules 1-6), §9.2 (local target), §3.3 (validation)
@@ -28,7 +28,7 @@
   On success `push-state.json[target]` records `pushId`, `pushedAt`, `snapshotVersion`, `manifestSha256`, `baseImage`, `image` (`registry.fly.io/<app>:<pushId>`) and the project `dirHash` map.
 - Output and `--json` as in §2.6; `@askfolio/cli` gains the dependency `@askfolio/state: workspace:*` (allowed by `AGENTS.md`, `cli` uses it only to locate the Convex functions here and for `log export` in 13).
 ### Out (explicitly deferred to which task)
-- The generic image (`deploy/Dockerfile` with its OCI version label), a real Convex production deploy, a real `fly deploy`, `fly.toml` and Fly secrets: 25.
+- The generic image (`deploy/Dockerfile` with its OCI version label), a real Convex production deploy, a real `fly deploy`, `fly.toml` and Fly secrets: 25 (the generic image and `fly.toml`) and 28 (the deploys and the secrets).
 - `log export`: 13.
 ## Deliverables
 - `packages/cli/src/push/{preconditions,plan,package,tar,dockerfile,push-state,target-local,target-fly,runner,health}.ts`, `packages/cli/src/commands/push.ts`
@@ -53,9 +53,9 @@ node packages/cli/dist/bin.js push --target "fly:$BACKLOG_FLY_APP" --dry-run --w
 node scripts/container.mjs -c 'pnpm lint && pnpm typecheck && pnpm test'
 ```
 ## Notes for the implementer
-- S55 default: resolve the package directory with `import.meta.resolve("@askfolio/state/package.json")` and run the `convex` binary of that package's own dependency with `process.execPath` and an argument array (no shell, no `npx` download); add `--yes` only if the installed Convex CLI prompts without it. `docs/07` §2.6 marks "the Convex CLI deploys correctly from an installed `@askfolio/state` package directory" as not verified: here, check that the resolved directory contains `convex/` and that `<convex bin> --version` runs from it (no network, no key); the real deploy is verified in task 25.
+- S55 default: resolve the package directory with `import.meta.resolve("@askfolio/state/package.json")` and run the `convex` binary of that package's own dependency with `process.execPath` and an argument array (no shell, no `npx` download); add `--yes` only if the installed Convex CLI prompts without it. `docs/07` §2.6 marks "the Convex CLI deploys correctly from an installed `@askfolio/state` package directory" as not verified: here, check that the resolved directory contains `convex/` and that `<convex bin> --version` runs from it (no network, no key); the real deploy is verified in task 28.
 - The CLI deploys the Convex functions of its own version, hence the `version_mismatch` check against the base image label (`docs/04` §9.1 rule 4). Read the CLI version from its `package.json`, once.
-- Docker's `ADD` of a local tar keeps the archive's modes and ownership (`docs/04` §9.1 rule 2, to check against the Docker documentation): if it does not, use the documented fallback and record it as a follow-up for task 25, which builds the first real owner image.
+- Docker's `ADD` of a local tar keeps the archive's modes and ownership (`docs/04` §9.1 rule 2, to check against the Docker documentation): if it does not, use the documented fallback and record it as a follow-up for task 25, which builds the first owner image locally.
 - S15: the local target in development is `<askfolio checkout>/snapshot`, gitignored (`/snapshot/`), mounted read-only by `deploy/docker-compose.yml` (`../snapshot:/snapshot:ro`).
 - `fly deploy` restarts the machine whatever its state; no wake-up call is needed before the deploy.
 - `.env.backlog` holds `ASKFOLIO_PUBLIC_URL`: `push --target local:` must not call it, and `--dry-run` must not either.

@@ -1,6 +1,6 @@
 // S55, checked offline: the installed `@askfolio/state` package is resolved at run time, holds
 // `convex/`, and the Convex CLI of its own dependency runs from that directory with
-// `process.execPath` (`--version`: no network, no deploy key). The real deploy is task 25.
+// `process.execPath` (`--version`: no network, no deploy key). The real deploy is task 28.
 import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";

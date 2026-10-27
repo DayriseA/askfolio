@@ -2,7 +2,7 @@
 
 Everything found while planning that the documentation does not answer, contradicts, or leaves to the implementer. Each item names the documents, the question, and the default the backlog applies if nobody answers. Items whose "Blocks autonomy" line says yes must be answered by the human in task 02. To answer, write after `Answer:`; an answer overrides the default, and the agent executing the affected task records which one it applied.
 
-Counts: 78 items; 47 answered, S55, S56, S57, S58, S59, S60, S61, S62, S63, S64, S65, S66, S67, S68, S69, S70, S71, S72, S73, S74, S75, S76, S77, S78, S79, S80, S81, S82, S83, S84 and S85 open (their defaults apply until answered); 1 blocked autonomy until answered (S01, answered in task 02); 12 are contradictions between or within documents (S06, S07, S10, S11, S14, S17, S20, S21, S34, S43, S45, S49); the rest are gaps or unnamed choices. The ids are stable references cited by the task files, not a continuous sequence.
+Counts: 79 items; 47 answered, S55, S56, S57, S58, S59, S60, S61, S62, S63, S64, S65, S66, S67, S68, S69, S70, S71, S72, S73, S74, S75, S76, S77, S78, S79, S80, S81, S82, S83, S84, S85 and S86 open (their defaults apply until answered); 1 blocked autonomy until answered (S01, answered in task 02); 12 are contradictions between or within documents (S06, S07, S10, S11, S14, S17, S20, S21, S34, S43, S45, S49); the rest are gaps or unnamed choices. The ids are stable references cited by the task files, not a continuous sequence.
 
 ## Execution environment and platform
 
@@ -547,8 +547,8 @@ Counts: 78 items; 47 answered, S55, S56, S57, S58, S59, S60, S61, S62, S63, S64,
 ### S38 — Testing production before the portfolio integrates the widget
 - Docs: `docs/10` §7 (production origins must be `https`), `docs/06` §4.3 (Turnstile hostname must match an allowed origin), `docs/07` §3.7 step 4 ("open the portfolio").
 - Question: the local demo page cannot reach the Fly app; is there a staging origin for end-to-end browser checks of production?
-- Default if unanswered: agents verify production through health (including `state`), the session refusal with the dummy token, `fly releases --image`, the machine metadata and `log export` from the production Convex deployment (task 25); browser checks of production and the manual Fly trial are in the human checklist of task 27.
-- Blocks autonomy: no. Affects tasks: 25, 27.
+- Default if unanswered: agents verify production through health (including `state`), the session refusal with the dummy token, `fly releases --image`, the machine metadata and `log export` from the production Convex deployment (task 28); browser checks of production and the manual Fly trial are steps of task 28, run with the owner.
+- Blocks autonomy: no. Affects tasks: 28.
 - Answer: default accepted
 
 ### S39 — License and publication
@@ -557,6 +557,20 @@ Counts: 78 items; 47 answered, S55, S56, S57, S58, S59, S60, S61, S62, S63, S64,
 - Default if unanswered: `"license": "UNLICENSED"`; no publication in this backlog; listed for the human in task 27.
 - Blocks autonomy: no. Affects tasks: 01, 27.
 - Answer: the license is MIT (LICENSE file at the repository root, README updated). `"license": "MIT"` in every package.json from task 01. Publication to npm and GitHub releases stays out of the backlog and in the task 27 human checklist.
+
+### S86 — Generic image details the documents leave open
+- Docs: `docs/06` §7 (image, user, memory), `docs/04` §9.1 rule 2 (`ADD` and `/snapshot`), `docs/07` §2.6 step 1 (version label), `docs/10` §6, task 25 Scope ("nothing at `/snapshot`", `node packages/service/dist/main.js`, `--max-old-space-size=384`).
+- Questions and defaults, each answerable on its own:
+  - (a) How does the version label come "from a build argument read from `package.json`", when a Dockerfile cannot read a file into a label? Default: `ARG ASKFOLIO_VERSION` with the workspace version as its default, so a plain `docker build -f deploy/Dockerfile .` labels the image correctly; the build stage fails when it differs from the version of `packages/cli`, `service`, `state` or `shared`, and `packages/service/test/image.test.ts` fails when the default lags the manifests. The same for `ARG PNPM_VERSION` against `packageManager`.
+  - (b) What is at `/snapshot` in the generic image? Default: an empty directory, root-owned, `0555`: without it BuildKit's `ADD` creates the directory `0755` (the archive has no root entry), and with it the owner image's `/snapshot` is `0555` like every directory under it. Empty, so "no owner content" holds.
+  - (c) Which heap flags fit the 512 MB VM? Default: `--max-old-space-size=160 --max-semi-space-size=8` (V8 heap ceiling 184 MiB) instead of `--max-old-space-size=384`, from the budget measured in the image (`docs/06` §7): Node's default 32 MiB semi-space adds 96 MiB of young generation beyond the old-space flag, and the service's memory outside its heap is about 90 MiB (60 file-backed, 31 anonymous), so 224 or 256 MiB of old space with a worker at its ceiling would not fit. The working heap measured is about 43 MiB.
+  - (d) Where does the service live in the image, and what does it start? Default: `/app` is the output of `pnpm --filter @askfolio/service deploy --prod` (the service package with `dist/`, `prompts/` and its production `node_modules`, the workspace packages `@askfolio/state` and `@askfolio/shared` injected), so the command is `node dist/main.js` in `/app`, the service's `start` script, rather than `node packages/service/dist/main.js`. Only the service and the packages it depends on are built.
+  - (e) What else leaves the final stage? Default: the base image's package managers (`npm`, `npx`, `corepack`, `yarn`) and its `docker-entrypoint.sh`; `ENTRYPOINT []`. The `esbuild` and `prettier` packages that `convex` depends on stay (production dependencies of `@askfolio/state`), their files `0444` like every application file, so no binary under `/app` is executable.
+  - (f) How is the build context kept clean? Default: `deploy/Dockerfile.dockerignore` (read by BuildKit next to the Dockerfile) is an allowlist: the root manifests, `packages/` and the demo's `package.json`, without `node_modules`, `dist` or `.env*`.
+  - (g) Which `ASKFOLIO_LLM_PROVIDER_OPTIONS` does the owner workspace's `fly.toml` carry? Default: the value of `docs/10` §6, as in `deploy/fly.toml.example` (local runs use the default of `docs/05` §2.2); task 28 checks the first production turn.
+- Applied in task 25 (`deploy/`, `packages/service/test/image.test.ts`, `docs/06` §7, `docs/04` §9.1, `docs/10` §2.6).
+- Blocks autonomy: no. Affects tasks: 25, 28.
+- Answer:
 
 ## Widget
 
@@ -627,15 +641,15 @@ Counts: 78 items; 47 answered, S55, S56, S57, S58, S59, S60, S61, S62, S63, S64,
 ### S54 — Convex code generation and a development deployment for the backlog
 - Docs: `AGENTS.md` ("State store": functions reach the production deployment only from the owner's machine, through `askfolio push --target fly`), `docs/05` §8.3 (`_generated/` committed; tests with `convex-test`, never a real deployment), `docs/10` §6 (developing against a development deployment of `packages/state`).
 - Question: may backlog agents deploy the functions to a development deployment to verify them in the real Convex runtime, and how is `_generated/` produced if code generation needs a deployment?
-- Default if unanswered: yes, to the owner's development deployment of R8 only, with its development deploy key (`npx convex dev --once`, which deploys to that deployment only), in the verification steps of tasks 06, 13, 15, 16 and 27; `_generated/` from `convex codegen`, run with the development key if it needs a deployment. Production receives functions only through `askfolio push --target fly` (task 25).
-- Blocks autonomy: no. Affects tasks: 02, 06, 13, 15, 16, 25, 27.
-- Answer: (supervisor arbitration, 2026-10-21) the production deployment receives functions only through `askfolio push --target fly` (task 25); the development deployment of R8 may be deployed by backlog verification steps with the development deploy key (`npx convex dev --once`), and `_generated/` may be produced the same way when code generation needs a deployment. Automated tests never call a deployment. `AGENTS.md` ("State store") and `docs/10` §6 state it.
+- Default if unanswered: yes, to the owner's development deployment of R8 only, with its development deploy key (`npx convex dev --once`, which deploys to that deployment only), in the verification steps of tasks 06, 13, 15, 16 and 27; `_generated/` from `convex codegen`, run with the development key if it needs a deployment. Production receives functions only through `askfolio push --target fly` (task 28).
+- Blocks autonomy: no. Affects tasks: 02, 06, 13, 15, 16, 27, 28.
+- Answer: (supervisor arbitration, 2026-10-21) the production deployment receives functions only through `askfolio push --target fly` (task 28); the development deployment of R8 may be deployed by backlog verification steps with the development deploy key (`npx convex dev --once`), and `_generated/` may be produced the same way when code generation needs a deployment. Automated tests never call a deployment. `AGENTS.md` ("State store") and `docs/10` §6 state it.
 
 ### S55 — How `push` runs the Convex CLI
 - Docs: `docs/07` §2.6 step 2 ("runs the Convex CLI's `convex deploy` from its bundled `@askfolio/state` package", marked "Not verified yet"), §1.3 (`askfolio` never reads `CONVEX_DEPLOY_KEY`; the Convex CLI runs with the owner's environment).
 - Question: how does the CLI locate and run the Convex CLI without a shell or an `npx` download?
-- Default if unanswered: resolve the installed `@askfolio/state` directory with `import.meta.resolve("@askfolio/state/package.json")`, run the `convex` binary of that package's own dependency with `process.execPath` and an argument array, environment passed through unchanged; checked offline in task 12 (`--version` from the resolved directory) and live in task 25.
-- Blocks autonomy: no. Affects tasks: 12, 25.
+- Default if unanswered: resolve the installed `@askfolio/state` directory with `import.meta.resolve("@askfolio/state/package.json")`, run the `convex` binary of that package's own dependency with `process.execPath` and an argument array, environment passed through unchanged; checked offline in task 12 (`--version` from the resolved directory) and live in task 28.
+- Blocks autonomy: no. Affects tasks: 12, 28.
 - Answer:
 
 ### S60 — `StateStore` details the documents leave open
