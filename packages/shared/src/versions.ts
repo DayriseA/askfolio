@@ -13,7 +13,7 @@ export const SYSTEM_PROMPT_VERSION = "system-v1";
 export const RUBRIC_VERSION = "rubric-v1";
 
 /** `packages/service/prompts/job-offer.md` (docs/09 §4.1). */
-export const JOB_OFFER_PROMPT_VERSION = "job-offer-v1";
+export const JOB_OFFER_PROMPT_VERSION = "job-offer-v2";
 
 /** `packages/cli/prompts/eval-grader.md`, the grader of `askfolio eval` (docs/07 §2.7, S03). */
 export const EVAL_GRADER_PROMPT_VERSION = "eval-grader@1";

@@ -181,7 +181,7 @@ export const TEST_SYSTEM_PROMPT = Object.freeze({ version: "system-v1", text: "T
 
 /** The job-offer prompt (segment 3) of tests that do not exercise the prompt itself. */
 export const TEST_JOB_OFFER_PROMPT = Object.freeze({
-  version: "job-offer-v1",
+  version: "job-offer-v2",
   text: "Test job-offer prompt.",
 });
 

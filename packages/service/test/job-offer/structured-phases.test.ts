@@ -107,7 +107,11 @@ describe("a phase C answer cut at its output cap", () => {
         kind: "first",
         maxOutputTokens: CAP,
         finishReason: "length",
-        issues: [expect.stringMatching(/^the JSON does not parse at character \d+ of \d+$/)],
+        issues: [
+          expect.stringMatching(
+            /^the JSON does not parse at character \d+ of \d+ \(in requirements\.0\): the object is not complete/,
+          ),
+        ],
       }),
       expect.objectContaining({
         kind: "length_retry",
@@ -164,7 +168,11 @@ describe("a phase C answer cut at its output cap", () => {
       failure: "length",
       errorClass: null,
       finishReason: "length",
-      issues: [expect.stringMatching(/^the JSON does not parse at character \d+ of \d+$/)],
+      issues: [
+        expect.stringMatching(
+          /^the JSON does not parse at character \d+ of \d+ \(in requirements\.0\): the object is not complete/,
+        ),
+      ],
     });
     expect(attemptsOf(failed).map((attempt) => attempt.kind)).toEqual(["first", "length_retry"]);
     // The phase that stopped the analysis is logged once, as `job_offer_failed`.
@@ -327,9 +335,9 @@ describe("issues as the log lists them", () => {
     expect(message).toContain(ANSWER_MARKER.slice(0, 6));
     expect(message).not.toMatch(/position|line \d+ column/);
     const parsed = parseModelJson(json, PhaseASchema);
-    expect(parsed).toEqual({
+    expect(parsed).toMatchObject({
       ok: false,
-      issues: [`the JSON does not parse at character 27 of ${json.length}`],
+      issues: [`the JSON does not parse at character 27 of ${json.length} (in summary)`],
     });
     expect(JSON.stringify(parsed)).not.toContain(ANSWER_MARKER.slice(0, 6));
     // A truncated literal and a stray character inside a nested array, by bisection too.

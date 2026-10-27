@@ -293,6 +293,20 @@ export async function runJobOffer(
         "a job-offer phase needed more than one call",
       );
     }
+    // An answer that passed once the text around its object was ignored (task 27b): counts only.
+    const accepted = result.ok ? result.attempts.at(-1) : undefined;
+    if (accepted?.extraction !== undefined) {
+      logger.info(
+        {
+          event: "job_offer_answer_extracted",
+          requestId: input.requestId,
+          phase: name,
+          kind: accepted.kind,
+          ...accepted.extraction,
+        },
+        "a job-offer answer passed once the text around its object was ignored",
+      );
+    }
     return result;
   };
 

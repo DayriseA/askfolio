@@ -86,7 +86,11 @@ describe("validation ledger rows", () => {
   });
 });
 
-describe("hard stream bound", () => {
+// Real time on purpose: the bound is the route's own timers over a real response stream that
+// nobody reads, and fake timers would also stall the harness's I/O. So these tests get an explicit
+// timeout well above their usual run time instead of the 5 s default (task 27b review: the slot
+// test timed out at 5 s under full-suite load).
+describe("hard stream bound", { timeout: 30_000 }, () => {
   it("the writer aborts a sink that never drains, settling every pending write", async () => {
     const sink = new StalledSink();
     const writer = new SseWriter(sink);
@@ -113,9 +117,11 @@ describe("hard stream bound", () => {
     expect(response.status).toBe(200);
     // The body is never read.
     await vi.waitFor(async () => expect((await harness.tables()).question_log).toHaveLength(1), {
-      timeout: 3000,
+      timeout: 20_000,
     });
-    await vi.waitFor(() => expect(harness.serviceState.slots.inFlight()).toBe(0));
+    await vi.waitFor(() => expect(harness.serviceState.slots.inFlight()).toBe(0), {
+      timeout: 5000,
+    });
     expect(harness.serviceState.holder.inFlightTurns()).toBe(0);
     const tables = await harness.tables();
     expect(tables.question_log[0]).toMatchObject({ finish: "error" });

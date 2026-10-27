@@ -145,7 +145,7 @@ describe("a pasted offer", () => {
       touched_private: false,
       steps: 4,
       tool_calls: 1,
-      job_offer_prompt_version: "job-offer-v1",
+      job_offer_prompt_version: "job-offer-v2",
       system_prompt_version: "system-v1",
       ip_hash: expect.stringMatching(/^[0-9a-f]{32}$/),
     });
@@ -520,7 +520,7 @@ describe("PDF uploads", () => {
         finish: "error",
         steps: 0,
         cost_usd: 0,
-        job_offer_prompt_version: "job-offer-v1",
+        job_offer_prompt_version: "job-offer-v2",
       });
       expect(harness.generateCalls).toEqual([]);
       expect(harness.serviceState.slots.inFlight()).toBe(0);
