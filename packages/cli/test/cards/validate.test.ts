@@ -240,6 +240,7 @@ describe("evidence above the collapse threshold (S92)", () => {
     ["a collapsed entry without its slash", "apps/api/src/queue (3 files)"],
     ["a collapsed entry with a changed space", "apps/api/src/queue/  (3 files)"],
     ["a path that is not in the tree", "apps/api/src/billing/"],
+    ["a well-formed collapsed entry of another tree", "apps/web/src/other/ (2 files)"],
   ])("refuses %s", (_, path) => {
     expect(errorsOf(withEvidence("apps/api/src/queue/ (3 files)", path), context)).toEqual({
       step: "evidence",

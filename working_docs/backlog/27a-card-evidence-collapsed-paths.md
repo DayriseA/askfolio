@@ -55,4 +55,7 @@ pnpm lint && pnpm typecheck && pnpm test                                       #
 - No container or background process left running; nothing deployed.
 
 ### Follow-ups
-- `acceptance/roadmap-evidence.md` row 41 still points at 27a as `partial`; the owner or task 28 may mark it `met` once this task is merged.
+- None.
+
+### Review
+The independent review approved with fixes (one minor, one nit), both fixed in one commit: row 41 of `acceptance/roadmap-evidence.md` is `met` with this task's five forced builds as evidence (counts 65 `met`, 3 `partial`); `validate.test.ts` also refuses a well-formed collapsed entry of another tree (`apps/web/src/other/ (2 files)`). After the fixes: container `pnpm --filter @askfolio/cli test` 28 files, 552 tests passed; lint passes.
