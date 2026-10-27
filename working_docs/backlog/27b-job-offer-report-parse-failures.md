@@ -25,13 +25,14 @@ A job-offer analysis does not end in `error` because the report answer is not va
 2. Live: at least 30 analyses (N1 and N2 ten times each, `offer.txt` and `offer.pdf` five times each), all ending with a `result` that passes `JobOfferReport`, or the cause of any failure recorded with a follow-up.
 ## Verification
 ```bash
-pnpm --filter @askfolio/service test job-offer
-pnpm build
+pnpm --filter @askfolio/service test job-offer                                       # container
+pnpm build                                                                     # container
+pnpm install --frozen-lockfile && pnpm build                                     # on the host (its own node_modules)
 docker compose -f deploy/docker-compose.yml up -d --build                                      # on the host
 node packages/cli/dist/bin.js eval --workspace "$BACKLOG_OWNER_WORKSPACE" --cases <N1/N2 repeat file>   # on the host
-docker compose -f deploy/docker-compose.yml logs --no-log-prefix askfolio | grep -E 'job_offer_(failed|turn|phase_retried)'
-docker compose -f deploy/docker-compose.yml down
-pnpm lint && pnpm typecheck && pnpm test
+docker compose -f deploy/docker-compose.yml logs --no-log-prefix askfolio | grep -E 'job_offer_(failed|turn|phase_retried)'   # on the host
+docker compose -f deploy/docker-compose.yml down                                  # on the host
+pnpm lint && pnpm typecheck && pnpm test                                       # container
 ```
 ## Notes for the implementer
 - Task 27 kept the failing line in its compose log only; the shape is in the Goal. The repeat file of task 27 copied the N1 and N2 entries of `packages/cli/eval/cases.yaml` three times with the ids `N1r1`…`N2r3`.

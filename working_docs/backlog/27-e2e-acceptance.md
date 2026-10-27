@@ -80,6 +80,17 @@ docker compose -f deploy/docker-compose.yml down
   4. Demo project buttons hard-wired to the fixture ids: not a defect (S91 (b)); the manual checklist opens the owner's scopes with `open()`.
   5. Windows path length of the host checkout: environment (S91 (c)).
 - Deliverables: `acceptance/e2e-report.md`, `acceptance/transcripts/` (23 files), `acceptance/roadmap-evidence.md` (70 rows: 64 `met`, 4 `partial` → 27a, 27b, 28, 28; 2 `human` → widget publication after 28, the Fly trial in 28), `acceptance/manual-acceptance.md` (sections 1-6 of this file, plus the prompt list `system-v1`, `rubric-v1`, `job-offer-v1`, `card-*@1`, `eval-grader@1`, the synthetic profile, the e-mail exclusions and the demo page commands).
-- Backlog: 27a and 27b inserted after 27; 28 now depends on 27b. Spec: S90 and S91 added, defaults applied; S91 (a) changes this file's status vocabulary (criterion 5 and the deliverable updated). Docs: `docs/06` §6 (one residual-risk paragraph); no raw control bytes in the changed documents.
+- Backlog: 27a and 27b inserted after 27; 28 now depends on 27a and 27b. Spec: S90 and S91 added, defaults applied; S91 (a) changes this file's status vocabulary (criterion 5 and the deliverable updated). Docs: `docs/06` §6 (one residual-risk paragraph); no raw control bytes in the changed documents.
 - Verification: `grep -c '^- \[ \]' docs/11-roadmap.md` 70, `grep -c '^|' roadmap-evidence.md` 72 (header and separator included); `grep -rEl 'af1\.|sk-|0x4AAAA' working_docs/backlog/acceptance/` → clean; `git status --porcelain` shows no `.env`, `snapshot/` or owner file. Baseline on this branch in the container: lint, typecheck, test (shared 279, state 273, widget 197, cli 535, service 769) and build pass.
 - Clean-up: `docker compose down`, the clone's container volumes reset and the clone deleted; no container or background process left. Left in the owner workspace for review: `.askfolio/reports/e2e-27-build*.txt` and the two eval reports of this run.
+
+### Review
+The independent review approved with fixes, all minor or nits; all are fixed in one commit. It confirmed the 70 rows, a sample of 20 `met` claims, that no production-only item is `met`, clean secret and personal-data greps, the 27a and 27b diagnoses, and S90 for V1.
+- (1, minor) The "R step" pointers of `roadmap-evidence.md` are renumbered against `e2e-report.md` (5 API, 6 limits, 7 state, 8 log export, 9 eval, 10 browser).
+- (2, minor) Row 5: no transcript held the 400 `invalid_scope`; it now points to report step 10 (browser and service log).
+- (3, minor) The job-offer transcripts (10, 11, 18) keep only `language`, `summary` (200 characters), `disclaimer`, `input`, the counts of `requirements`, `gaps` and `questionsForCandidate`, and the check line; the arrays are dropped. No other transcript string is longer than the 200-character cut plus its length marker.
+- (4, nit) The Verification blocks of 27a and 27b say which lines run in the container and which on the host (with the host's own install and build).
+- (5, nit) Task 28 depends on 27a and 27b, in its file and in the README.
+- (6) S90 (d): the reviewer's post-V1 follow-up, a content-free per-turn `cited_paths_unknown` count, recorded; not a V1 task.
+- (7, nit) The health comment of `manual-acceptance.md` step 0 holds after that step's push.
+- No raw control bytes in the changed documents.

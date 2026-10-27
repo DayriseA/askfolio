@@ -10,7 +10,7 @@ pnpm install --frozen-lockfile && pnpm build
 pnpm --filter ./examples/portfolio-demo prepare-assets          # copies the widget into the demo page
 node packages/cli/dist/bin.js push --target "local:$PWD/snapshot" --workspace "$BACKLOG_OWNER_WORKSPACE"
 docker compose -f deploy/docker-compose.yml up -d --build
-curl -s localhost:8787/v1/health                                # snapshot 20261027T051016Z, budget ok, state ok
+curl -s localhost:8787/v1/health                                # after this step's push: snapshot 20261027T051016Z (the workspace's last build), budget ok, state ok
 ```
 
 Open `http://localhost:5173` in a browser with the developer tools open (Console shows every `askfolio:*` event). Stop everything at the end with `docker compose -f deploy/docker-compose.yml down`.

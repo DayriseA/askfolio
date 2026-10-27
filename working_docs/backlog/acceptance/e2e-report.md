@@ -5,7 +5,7 @@
 - Environment: Windows 11 host (Git Bash, Docker Desktop, Node 26.12.1, pnpm 12.11.2); dev container `node:26-bookworm-slim` for the development commands and the service against Convex.
 - Resources: R1 (OpenRouter, `deepseek/deepseek-v4.1-flash-1017`, also the card model and the eval grader), R2 (judge), R3 test keys, R5 owner workspace, R8 development deployment. Production (Fly, Convex production, real origin, real Turnstile keys) was never touched; `ASKFOLIO_PUBLIC_URL`, the deploy keys and every production value were unset after loading `.env.backlog`.
 - Owner projects: `checkout-surge` (public), `repos-backup` (private), `hg-poc` (summary-only).
-- Transcripts: `transcripts/` (one JSON line per SSE event; each run of `delta` events is one line with its count and the first 200 characters; every other string cut at 200 characters). No token, key or private file content: the secret-pattern grep of the task's Verification block finds nothing in this directory.
+- Transcripts: `transcripts/` (one JSON line per SSE event; each run of `delta` events is one line with its count and the first 200 characters; every other string cut at 200 characters; a `result` event keeps only `language`, `summary`, `disclaimer`, `input` and the counts of `requirements`, `gaps` and `questionsForCandidate`). No token, key or private file content: the secret-pattern grep of the task's Verification block finds nothing in this directory.
 
 ## Steps
 

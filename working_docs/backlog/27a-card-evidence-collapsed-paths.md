@@ -25,11 +25,12 @@ A card is not refused because its evidence cites a directory the way the card in
 2. Five forced builds of `checkout-surge` exit 0; the build report names no `card_invalid`.
 ## Verification
 ```bash
-pnpm --filter @askfolio/cli test cards
-pnpm build
+pnpm --filter @askfolio/cli test cards                                                    # container
+pnpm build                                                                     # container
+pnpm install --frozen-lockfile && pnpm build                                     # on the host (its own node_modules)
 set -a; . ./.env; . ./.env.backlog; set +a; unset ASKFOLIO_PUBLIC_URL                               # on the host
-for i in 1 2 3 4 5; do node packages/cli/dist/bin.js build --project checkout-surge --force --workspace "$BACKLOG_OWNER_WORKSPACE" > /dev/null 2>&1; echo "exit=$?"; done
-pnpm lint && pnpm typecheck && pnpm test
+for i in 1 2 3 4 5; do node packages/cli/dist/bin.js build --project checkout-surge --force --workspace "$BACKLOG_OWNER_WORKSPACE" > /dev/null 2>&1; echo "exit=$?"; done   # on the host
+pnpm lint && pnpm typecheck && pnpm test                                       # container
 ```
 ## Notes for the implementer
 - Task 27 diagnosis: `e2e-27-build-2.txt` in the owner workspace's `.askfolio/reports/` lists the eight refused paths; all are directories at depth 4 under `apps/`, each followed by ` (N files)`.

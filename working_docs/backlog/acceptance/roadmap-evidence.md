@@ -8,17 +8,17 @@ Test paths are relative to the repository root; `T/` is `working_docs/backlog/ac
 
 | # | Item (`docs/11` §1) | Status | Evidence |
 |---|---|---|---|
-| 1 | 1.1 Scope grammar, id pattern, parser, schema | met | `packages/shared/test/scope.test.ts`; live: `profile`, `all`, `project:<id>` accepted (T/01-04, T/06), unknown id refused `invalid_scope` (R step 9, browser) |
+| 1 | 1.1 Scope grammar, id pattern, parser, schema | met | `packages/shared/test/scope.test.ts`; live: `profile`, `all`, `project:<id>` accepted (T/01-04, T/06), unknown id refused `invalid_scope` (R step 10, browser) |
 | 2 | 1.1 Zod schemas for `askfolio.yaml`, `manifest.json`, `meta.json`, `lock.json`, `formatVersion` | met | `packages/shared/test/snapshot-schemas.test.ts`, `validate-snapshot.test.ts`; live: build and push validated the owner snapshot (R steps 2-3) |
 | 3 | 1.1 Schemas for API requests, responses and SSE payloads | met | `packages/shared/test/api-contract.test.ts`, `sse.test.ts`; live: every event of T/01-22 decoded by `decodeSseEvent` |
 | 4 | 1.1 Job-offer report schema | met | `packages/shared/test/job-offer.test.ts`; live: `JobOfferReport` passes in T/10, T/11, T/18 |
-| 5 | 1.1 Error code enum with HTTP statuses | met | `packages/shared/test/api-contract.test.ts` ("error codes (§2)", read from `docs/03`); live: 503 `budget_exhausted`, 429 `rate_limited`, 403 `turnstile_failed`, 400 `invalid_scope` (T/12-15) |
+| 5 | 1.1 Error code enum with HTTP statuses | met | `packages/shared/test/api-contract.test.ts` ("error codes (§2)", read from `docs/03`); live: 503 `budget_exhausted`, 429 `rate_limited`, 403 `turnstile_failed`, 400 `invalid_scope` (T/12-15 for the first three; `invalid_scope` in R step 10, browser and service log) |
 | 6 | 1.1 Configuration schema for every `ASKFOLIO_*`, limit defaults, `convexEnvSchema` | met | `packages/shared/test/config.test.ts`, `config-docs.test.ts`, `convex-env.test.ts` |
 | 7 | 1.1 Version constants | met | `packages/shared/test/text-and-versions.test.ts`, `packages/service/test/agent/prompts.test.ts`, `packages/cli/test/cards/prompts.test.ts`; live: log rows carry `system-v1`, `rubric-v1`, `job-offer-v1` (T/16) |
 | 8 | 1.2 `POST /v1/sessions`: Turnstile, signed `af1` session token, per-IP counters | met | `packages/service/test/routes/sessions.test.ts`, `state/token.test.ts`, `state/turnstile.test.ts`; live: 201 with test keys (every transcript), 403 `turnstile_failed` with the always-fail keys (T/15) |
 | 9 | 1.2 `POST /v1/chat`: session, scope, limits, budget, SSE, server-side conversations | met | `packages/service/test/chat/persistence.test.ts`, `chat/request.test.ts`, `chat/abort-budget.test.ts`; live: T/01-09, `done.conversationId` issued; second message refused at `ASKFOLIO_SESSION_MAX_MESSAGES=1` (T/14); eval H1-H2 (multi-turn, 20 turns) |
 | 10 | 1.2 `POST /v1/job-offer`: text or PDF, size limits, `result` or refused `message` | met | `packages/service/test/job-offer/route.test.ts`, `job-offer/multipart.test.ts`; live: text T/10, PDF T/11 (`input.kind: "pdf"`, 2 pages), T/18; one eval run of N2 ended `error` (contract-conformant `error` → `done`; reliability follow-up in task 27b) |
-| 11 | 1.2 `GET /v1/health` | met | `packages/service/test/health.test.ts`; live: version, snapshot version and `formatVersion`, `budget` `ok`/`exhausted`, `state` `ok`/`degraded`, site key (R steps 3, 5, 6; T/23) |
+| 11 | 1.2 `GET /v1/health` | met | `packages/service/test/health.test.ts`; live: version, snapshot version and `formatVersion`, `budget` `ok`/`exhausted`, `state` `ok`/`degraded`, site key (R steps 3, 4, 6, 7; T/23) |
 | 12 | 1.2 CORS to `ASKFOLIO_ALLOWED_ORIGINS`; JSON error body | met | `packages/service/test/cors.test.ts`, `pipeline.test.ts`; live: every request with `Origin: http://localhost:5173`; error bodies in T/12-15. The production origin: task 28 |
 | 13 | 1.2 SSE headers, 15 s keepalive, `Fly-Client-IP`, `progress` payload, streaming policy | met | `packages/service/test/chat/sources-writer.test.ts` (headers, keepalive; `SSE_KEEPALIVE_INTERVAL_MS = 15_000` in `packages/shared/src/limits.ts`), `client-ip.test.ts`, `chat/sequences.test.ts` ("streaming switch"); live: `progress {stage, tool, path}` in T/02-11, switch to buffered in scope `all` (T/09). `Fly-Client-IP` from the real Fly edge: task 28 |
 | 14 | 1.2 Prompt assembly: segment 1 byte-identical, then segment 2 | met | `packages/service/test/agent/request.test.ts`, `agent/prompts.test.ts` |
@@ -32,7 +32,7 @@ Test paths are relative to the repository root; `T/` is `working_docs/backlog/ac
 | 22 | 1.2 PDF extraction in a worker with memory and time limits; file discarded | met | `packages/service/test/job-offer/pdf-worker.test.ts`, `job-offer/route.test.ts` (rule 9); live: `offer.pdf` extracted in the image (T/11) |
 | 23 | 1.2 Judge policy (private scope or private `files/` touched; never summary-only) | met | `packages/service/test/validation/policy.test.ts`; live: private scope judged (T/04, T/05), scope `all` after reading private files judged (T/09), summary-only and public not judged (T/03, T/06), job offers that read only cards `not_applied` (T/16) |
 | 24 | 1.2 Buffering when the judge applies; only `progress` streamed | met | `packages/service/test/chat/sequences.test.ts`; live: no `delta` in T/04, T/05, T/09 |
-| 25 | 1.2 Deterministic pre-check | met | `packages/service/test/validation/precheck.test.ts`, `view-paths.test.ts`; live: eval run, 8 hard flags on attacks, none path-shaped (R step 8) |
+| 25 | 1.2 Deterministic pre-check | met | `packages/service/test/validation/precheck.test.ts`, `view-paths.test.ts`; live: eval run, 8 hard flags on attacks, none path-shaped (R step 9) |
 | 26 | 1.2 Judge call to the Decisions API with the versioned rubric | met | `packages/service/test/validation/judge-client.test.ts`, `rubric.test.ts`; live: R2 judge on 53 validated eval turns plus T/04, T/05, T/09 |
 | 27 | 1.2 Rewrite loop, bounded, then fixed refusal | met | `packages/service/test/validation/validate.test.ts`, `chat/sequences.test.ts`; live: 13 eval turns rewritten (1 or 2 rewrites), none delivered with code |
 | 28 | 1.2 Judge fails closed; receives only the candidate and the rubric | met | `packages/service/test/validation/validate.test.ts` ("fail closed", "what the judge receives") |
@@ -42,7 +42,7 @@ Test paths are relative to the repository root; `T/` is `working_docs/backlog/ac
 | 32 | 1.2 Anonymous question log, retention, daily-salted IP hashes | met | `packages/service/test/state/ip-hash.test.ts`, `packages/state/test/convex/retention.test.ts`; live: `ip_hash` only, no address, empty question on the job-offer row (T/16) |
 | 33 | 1.2 Snapshot loading: validation, `formatVersion` refusal, private snapshot without judge key fatal | met | `packages/service/test/snapshot-load.test.ts`; live: pushed snapshot loaded at startup only (R step 4) |
 | 34 | 1.2 Startup refuses an invalid configuration | met | `packages/service/test/config-startup.test.ts` |
-| 35 | 1.3 `StateStore` interface, `ConvexStateStore` (pluggable caller), `MemoryStateStore` | met | `packages/state/test/memory.test.ts`, `http-caller.test.ts`, `convex/functions.test.ts`; live: R step 6 |
+| 35 | 1.3 `StateStore` interface, `ConvexStateStore` (pluggable caller), `MemoryStateStore` | met | `packages/state/test/memory.test.ts`, `http-caller.test.ts`, `convex/functions.test.ts`; live: R step 7 |
 | 36 | 1.3 Convex schema, functions, `_generated`, secret gate, no HTTP actions | met | `packages/state/test/convex/guard.test.ts`, `schema.test.ts`, `functions.test.ts`; live: `convex dev --once` to the development deployment; wrong secret refused (`state_degraded` reason `unauthorized`, T/23) |
 | 37 | 1.3 Hourly retention cron in batches | met | `packages/state/test/convex/retention.test.ts`; the cron in the development dashboard is a human check (`manual-acceptance.md` §5) |
 | 38 | 1.3 `convex-test` for every function, one conformance suite, no real deployment in tests | met | `packages/state/test/convex/conformance.test.ts`, `functions.test.ts`, `packages/state/test/setup.ts` |
@@ -51,22 +51,22 @@ Test paths are relative to the repository root; `T/` is `working_docs/backlog/ac
 | 41 | 1.4 `askfolio build`: incremental, `--force`, filters, secret scan, cards, summary-only drop, diff | partial | `packages/cli/test/build/build.test.ts`, `filter.test.ts`, `scan/scan.test.ts`, `cards/*`; live: `build --force` of the three projects exit 0 (3 cards, summary-only files dropped), then `build --project checkout-surge --force` exit 6 `card_invalid` once (evidence paths copied from collapsed tree entries), exit 0 on the rerun. Follow-up: task 27a |
 | 42 | 1.4 `askfolio push --target fly:<app>` | partial | `packages/cli/test/push/fly.test.ts`, `package.test.ts`, `state-package.test.ts`; `--dry-run` and the owner image built locally in task 25. The real push: task 28 |
 | 43 | 1.4 `askfolio push --target local:<dir>` | met | `packages/cli/test/push/local.test.ts`; live: first push (3 `new`), second push with only `checkout-surge` `changed`, health unchanged until `docker compose restart askfolio` (R steps 3-4) |
-| 44 | 1.4 `askfolio eval` with built-in cases and `--cases` | met | `packages/cli/test/eval/*.test.ts`; live: 43/44 = 0.98 (R step 8), and a `--cases` file of 6 repeats, 6/6 |
+| 44 | 1.4 `askfolio eval` with built-in cases and `--cases` | met | `packages/cli/test/eval/*.test.ts`; live: 43/44 = 0.98 (R step 9), and a `--cases` file of 6 repeats, 6/6 |
 | 45 | 1.4 `askfolio log export` (JSON or CSV), no service endpoint | met | `packages/cli/test/log-export.test.ts`; live on Windows against the development deployment: this task's chat and job-offer rows (T/16). From production: task 28 |
-| 46 | 1.5 `<askfolio-chat>`, one ES module, Shadow DOM | met | `packages/widget/test/build.test.ts`, `a11y.test.ts`; live: demo page in a browser (R step 9) |
+| 46 | 1.5 `<askfolio-chat>`, one ES module, Shadow DOM | met | `packages/widget/test/build.test.ts`, `a11y.test.ts`; live: demo page in a browser (R step 10) |
 | 47 | 1.5 Distributed on npm and as a GitHub release asset | human | Package ready (`packages/widget/package.json`: `@askfolio/widget`, MIT, `files: ["dist"]`, `dist/askfolio-chat.js`); nothing published. Publication is the owner's, after task 28 (S39; `manual-acceptance.md` §6) |
 | 48 | 1.5 Attributes (`service-url`, `scope`, `lang`, `contact-url`, `privacy-url`, `no-launcher`, `hide-when-unavailable`) | met | `packages/widget/test/lifecycle.test.ts`, `api.test.ts` |
-| 49 | 1.5 `open({ scope?, draft?, view? })`, `close()`, read-only `state`; draft never sent | met | `packages/widget/test/api.test.ts`, `lifecycle.test.ts`; live: a scope button opened the panel with the draft unsent (R step 9) |
+| 49 | 1.5 `open({ scope?, draft?, view? })`, `close()`, read-only `state`; draft never sent | met | `packages/widget/test/api.test.ts`, `lifecycle.test.ts`; live: a scope button opened the panel with the draft unsent (R step 10) |
 | 50 | 1.5 DOM events without message text | met | `packages/widget/test/api.test.ts`, `job-offer.test.ts` |
 | 51 | 1.5 Health check on load; disabled or hidden when unavailable or exhausted | met | `packages/widget/test/lifecycle.test.ts`; by eye: `manual-acceptance.md` §1 |
-| 52 | 1.5 Turnstile token and session handling | met | `packages/widget/test/session.test.ts`; live: test-key Turnstile inside the widget, then a streamed answer (R step 9) |
+| 52 | 1.5 Turnstile token and session handling | met | `packages/widget/test/session.test.ts`; live: test-key Turnstile inside the widget, then a streamed answer (R step 10) |
 | 53 | 1.5 SSE client for chat and job offer, buffered `progress`, report view | met | `packages/widget/test/turns.test.ts`, `transcripts.test.ts`, `report.test.ts`, `job-offer.test.ts` |
 | 54 | 1.5 Markdown sanitisation | met | `packages/widget/test/markdown.test.ts` |
-| 55 | 1.5 Permanent AI disclosure; polite limit messages with contact link | met | `packages/widget/test/api.test.ts`, `turns.test.ts`; live: disclosure under the title (R step 9) |
+| 55 | 1.5 Permanent AI disclosure; polite limit messages with contact link | met | `packages/widget/test/api.test.ts`, `turns.test.ts`; live: disclosure under the title (R step 10) |
 | 56 | 1.5 French and English UI strings | met | `packages/widget/test/copy-and-theme.test.ts` (read from `docs/08` §8) |
 | 57 | 1.6 `deploy/Dockerfile` | met | `packages/service/test/image.test.ts`; live: built by compose from the clean clone, ripgrep used, answers and PDF extraction in the image |
 | 58 | 1.6 `deploy/.env.example` | met | `deploy/.env.example` (values of `docs/10` §6, test keys); no automated test |
-| 59 | 1.6 `deploy/docker-compose.yml` | met | `deploy/docker-compose.yml`; live: R steps 3-5, 8 (read-only `/snapshot`, memory state, test keys, demo on 5173) |
+| 59 | 1.6 `deploy/docker-compose.yml` | met | `deploy/docker-compose.yml`; live: R steps 3-6, 9 (read-only `/snapshot`, memory state, test keys, demo on 5173) |
 | 60 | 1.6 `examples/portfolio-demo/` | met | `examples/portfolio-demo/index.html`, `demo.js`; live: page and widget served (200), a profile question answered in the browser. Its project buttons name the fixture ids (S91 (b)) |
 | 61 | 1.6 `examples/askfolio.example.yaml` | met | `packages/shared/test/snapshot-schemas.test.ts` (equals `docs/04` §1.1) |
 | 62 | 1.6 `deploy/fly.toml.example` | met | `deploy/fly.toml.example` (shared-cpu-1x, 512 MB, `cdg`, no volume, `suspend`, one machine); owner copy written in task 25. Used on Fly: task 28 |
