@@ -14,8 +14,9 @@
 //   store's own rule, with no reservation); this covers the manual kill switch
 //   (`ASKFOLIO_DAILY_BUDGET_USD=0`) from the first request;
 // - a state of a past UTC day says nothing about today: health is `ok` again at 00:00 UTC;
-// - a provider HTTP 402 (task 18) sets an in-memory exhausted flag until the next 00:00 UTC,
-//   with the same effect as the kill switch; a restart clears it.
+// - provider exhaustion (an HTTP 402, or a 403 with the key-limit marker; tasks 18 and 27c) sets
+//   an in-memory exhausted flag until the next 00:00 UTC, with the same effect as the kill
+//   switch; a restart clears it (S94 (d)).
 import type { BudgetState, HealthBudget } from "@askfolio/shared";
 import { budgetStateRefuses } from "@askfolio/state";
 import type { BudgetStateProvider } from "../health.js";
@@ -65,7 +66,7 @@ export class BudgetMirror implements BudgetStateProvider {
     return this.stateOf(utcDay(this.#clock()));
   }
 
-  /** A provider HTTP 402: every request is refused with `budget_exhausted` until 00:00 UTC. */
+  /** Provider exhaustion: every request is refused with `budget_exhausted` until 00:00 UTC. */
   setProviderExhausted(): void {
     this.#providerExhaustedUntil = nextUtcMidnight(this.#clock());
   }

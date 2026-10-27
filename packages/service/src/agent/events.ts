@@ -23,7 +23,10 @@ export type RuntimeFinish = Exclude<TurnFinish, "off_topic">;
 export type RuntimeErrorKind =
   /** A model step or the turn exceeded its timeout. */
   | "timeout"
-  /** The provider answered HTTP 402: key limit or balance exhausted (the budget flag is set). */
+  /**
+   * The provider answered HTTP 402, or HTTP 403 with the key-limit marker: key limit or balance
+   * exhausted (the budget flag is set; `provider-exhaustion.ts`).
+   */
   | "provider_exhausted"
   /** Any other provider or network failure. */
   | "provider";

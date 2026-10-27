@@ -88,7 +88,7 @@ export type JobOfferEngine = {
   readonly queue: PdfQueue;
   /** One PDF in a fresh child process (`extractPdfText`; tests may replace it). */
   readonly extract: (bytes: Uint8Array, options: PdfWorkerOptions) => Promise<ExtractOutcome>;
-  /** A provider HTTP 402 in phase A or C: sets the provider-402 budget flag. */
+  /** Provider exhaustion (402, key-limit 403) in phase A or C: sets the budget flag. */
   readonly onProviderExhausted?: () => void;
 };
 
