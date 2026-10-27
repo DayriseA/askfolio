@@ -34,9 +34,22 @@ const FRONT_MATTER = /^---\n((?:[^\n]*\n)*?)---\n/;
 const FIELD = /^([a-z]+): ?(.*)$/;
 const VERSION = /^[1-9][0-9]*$/;
 
-/** Parses a prompt file of `tier`; throws on a malformed front matter. */
-export function parseCardPrompt(tier: Tier, text: string): CardPrompt {
-  const file = CARD_PROMPT_FILES[tier];
+/** A versioned prompt file of `packages/cli/prompts/`: its front matter and body. */
+export type PromptFile = {
+  /** The file stem, which the front matter `id` must equal. */
+  readonly id: string;
+  readonly version: number;
+  /** The instructions: the text after the front matter, trimmed. */
+  readonly body: string;
+  /** SHA-256 of the whole file, front matter included. */
+  readonly sha256: string;
+};
+
+/**
+ * Parses the prompt file `file` (`<id>.md`): a front matter holding `id` (the file stem) and a
+ * positive integer `version`, then a non-empty body. Throws `internal_error` naming the file.
+ */
+export function parsePromptFile(file: string, text: string): PromptFile {
   const fail = (detail: string): never => {
     throw new CliError("internal_error", `prompts/${file}: ${detail}`);
   };
@@ -56,18 +69,25 @@ export function parseCardPrompt(tier: Tier, text: string): CardPrompt {
   if (version === undefined || !VERSION.test(version)) {
     fail("front matter version must be a positive integer");
   }
-  const cardPromptVersion = `${stem}@${version}`;
-  if (!CARD_PROMPT_VERSION_PATTERN.test(cardPromptVersion)) fail("invalid prompt id");
   const body = text.slice(match[0].length).trim();
   if (body === "") fail("empty prompt");
   return {
-    tier,
     id: stem,
     version: Number(version),
-    cardPromptVersion,
     body,
     sha256: createHash("sha256").update(text, "utf8").digest("hex"),
   };
+}
+
+/** Parses a prompt file of `tier`; throws on a malformed front matter. */
+export function parseCardPrompt(tier: Tier, text: string): CardPrompt {
+  const file = CARD_PROMPT_FILES[tier];
+  const prompt = parsePromptFile(file, text);
+  const cardPromptVersion = `${prompt.id}@${prompt.version}`;
+  if (!CARD_PROMPT_VERSION_PATTERN.test(cardPromptVersion)) {
+    throw new CliError("internal_error", `prompts/${file}: invalid prompt id`);
+  }
+  return { tier, ...prompt, cardPromptVersion };
 }
 
 /** Reads the prompt of `tier` from `dir` (default: the package's `prompts/`). */

@@ -78,8 +78,9 @@ Task 02 provides every resource except the production ones: the R3 production pa
 | 24 | [Production readiness](24-production-readiness.md) | 23 | yes | S | done |
 | 25 | [Generic image, compose and local deployment kit](25-deploy-docker-fly.md) | 24 | no | L | done |
 | 25a | [Job-offer report reliability](25a-job-offer-report-reliability.md) | 25 | no | S | done |
-| 26 | [Eval command and built-in cases](26-eval-command.md) | 25a | no | M | todo |
-| 27 | [End-to-end local run and acceptance checklist](27-e2e-acceptance.md) | 26 | no | M | todo |
+| 26 | [Eval command and built-in cases](26-eval-command.md) | 25a | no | M | done |
+| 26a | [False refusals from cited private file paths](26a-inline-path-false-refusals.md) | 26 | no | S | todo |
+| 27 | [End-to-end local run and acceptance checklist](27-e2e-acceptance.md) | 26a | no | M | todo |
 | 28 | [Production deployment: Convex and Fly](28-production-deployment.md) | 27 | yes | M | todo |
 
 Sizes: S fits easily in one session; M is one full session; L is one long session and the task file lists what may be split off as `NNa` if the session runs out.

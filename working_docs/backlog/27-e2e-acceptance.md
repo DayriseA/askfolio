@@ -1,6 +1,6 @@
 # 27 — End-to-end local run and acceptance checklist
 **Status:** todo
-**Depends on:** 26
+**Depends on:** 26a
 **Human required:** no (the agent produces a checklist that the human runs afterwards). Local only: nothing in this task touches production (Fly or the Convex production deployment); production is task 28.
 **Size:** M
 ## Goal

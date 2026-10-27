@@ -226,6 +226,8 @@ describe("no bare model string (criterion 7)", () => {
     expect(aiImports.map(([file]) => file.replaceAll("\\", "/")).sort()).toEqual([
       "cards/index.ts",
       "cards/llm.ts",
+      // The eval grader (task 26) builds its model with `createCardModel`.
+      "eval/grader.ts",
     ]);
     for (const [file, text] of sources) {
       expect(text, file).not.toMatch(/\bmodel:\s*["'`]/);
@@ -234,5 +236,8 @@ describe("no bare model string (criterion 7)", () => {
     const llm = sources.find(([file]) => file.replaceAll("\\", "/") === "cards/llm.ts")?.[1] ?? "";
     expect(llm).toContain("createOpenAICompatible({");
     expect(llm).toContain("model: this.#options.model,");
+    const grader =
+      sources.find(([file]) => file.replaceAll("\\", "/") === "eval/grader.ts")?.[1] ?? "";
+    expect(grader).toContain("model: options.model,");
   });
 });

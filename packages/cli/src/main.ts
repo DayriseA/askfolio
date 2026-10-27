@@ -6,6 +6,7 @@ import { parseArgs } from "node:util";
 import type { CliCommand, CliConfig } from "@askfolio/shared";
 import type { BuildServices } from "./build/orchestrate.js";
 import { build } from "./commands/build.js";
+import { checkEvalFlags, type EvalServices, evalCommand } from "./commands/eval.js";
 import { init } from "./commands/init.js";
 import { type LogExportServices, logExport, logExportFormat } from "./commands/log-export.js";
 import { projectAdd } from "./commands/project-add.js";
@@ -39,6 +40,10 @@ const OPTIONS = {
   "base-image": { type: "string" },
   "fly-config": { type: "string" },
   format: { type: "string" },
+  cases: { type: "string" },
+  model: { type: "string" },
+  "service-url": { type: "string" },
+  "min-score": { type: "string" },
 } as const;
 
 type OptionName = keyof typeof OPTIONS;
@@ -71,7 +76,7 @@ type CommandSpec = {
 };
 
 /** Services a programmatic caller (tests) injects; a process run uses the defaults. */
-export type RunServices = BuildServices & PushServices & LogExportServices;
+export type RunServices = BuildServices & PushServices & LogExportServices & EvalServices;
 
 function requireOption(values: Values, name: "source" | "tier", command: string): string {
   const value = values[name];
@@ -193,6 +198,32 @@ const COMMANDS: readonly CommandSpec[] = [
     usage: "askfolio project remove <id>",
     run: (context, values, positionals, output) =>
       projectRemove(context, { workspace: values.workspace, id: positionals[0] ?? "" }, output),
+  },
+  {
+    name: "eval",
+    configCommand: "eval",
+    options: ["cases", "model", "service-url", "min-score"],
+    positionals: [],
+    required: 0,
+    usage:
+      "askfolio eval [--cases <file>] [--model <id>] [--service-url <url>] [--min-score <0..1>]\n  (against a running local service with Turnstile test keys; spends model and judge calls)",
+    check: (values) => {
+      checkEvalFlags(values);
+    },
+    run: (context, values, _positionals, output, command) =>
+      evalCommand(
+        context,
+        command.config as CliConfig<"eval">,
+        {
+          workspace: values.workspace,
+          cases: values.cases,
+          model: values.model,
+          serviceUrl: values["service-url"],
+          minScore: values["min-score"],
+        },
+        output,
+        command.services,
+      ),
   },
   {
     name: "log export",

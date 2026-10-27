@@ -17,6 +17,7 @@ export const CLI_EXIT_CODES = Object.freeze({
   snapshot_invalid: 8,
   deploy_failed: 9,
   state_unreachable: 9,
+  service_unreachable: 9,
   build_stale: 10,
   card_pending: 10,
   version_mismatch: 10,

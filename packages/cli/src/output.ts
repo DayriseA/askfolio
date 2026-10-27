@@ -66,6 +66,11 @@ export class Output {
     this.#stderr.write(`warning: ${redactCredentials(text)}\n`);
   }
 
+  /** A progress line on stderr, in both modes, for a long command (`eval`). */
+  progress(text: string): void {
+    this.#stderr.write(`${redactCredentials(text)}\n`);
+  }
+
   /** A debug line on stderr, with `--verbose` only. */
   debug(text: string): void {
     if (this.#verbose) this.#stderr.write(`debug: ${redactCredentials(text)}\n`);
