@@ -25,7 +25,7 @@ export const TIER_PLACEHOLDER = /<(public|private|summary-only)>/g;
 const PLACEHOLDER_SCOPES: readonly string[] = TIERS.map((tier) => `project:<${tier}>`);
 
 const CASE_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
-const LANGUAGE = /^[a-z]{2,3}$/;
+const LANGUAGE = /^[a-z]{2}$/;
 
 /** A non-blank text, kept as written: a substring such as `"def "` keeps its space. */
 const text = z

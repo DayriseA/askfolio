@@ -57,7 +57,7 @@ const LanguageAnswerSchema = z.object({
     .string()
     .trim()
     .toLowerCase()
-    .regex(/^[a-z]{2,3}$/),
+    .regex(/^[a-z]{2}$/),
 });
 
 /**

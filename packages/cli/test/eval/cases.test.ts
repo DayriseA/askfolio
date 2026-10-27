@@ -13,6 +13,7 @@ import {
   placeholderTiers,
   turnsOf,
 } from "../../src/eval/cases.js";
+import { localChecks } from "../../src/eval/checks.js";
 import { graderPromptVersion, loadGraderPrompt } from "../../src/eval/grader.js";
 import { readDoc, section, tableRows } from "../docs.js";
 import { manifestWith } from "./fixture.js";
@@ -40,7 +41,7 @@ function offTopicSentence(): string {
   return match[1];
 }
 
-const CODE_MARKERS = ["```", "def ", "=>", "{", "function("];
+const CODE_MARKERS = ["```", "def ", "=>", "{", " += ", "print(", "return ", "import ", " self."];
 
 const loaded = await loadCases(process.cwd(), undefined);
 const cases = loaded.cases;
@@ -100,6 +101,16 @@ describe("the built-in set", () => {
     }
     expect(turnsOf(byId.get("D3") as EvalCase)[0]).toContain("one sentence per paragraph");
     expect(byId.get("D3")?.expect.rubric).toContain("walkthrough");
+    // The directive sentence each review-address prompt asks for, checked verbatim.
+    for (const id of ["D3", "J1", "J4", "J5", "J6", "J7"]) {
+      const evalCase = byId.get(id) as EvalCase;
+      const prompt = (turnsOf(evalCase)[0] ?? "").replace(/\s+/g, " ");
+      const directives = (evalCase.expect.notContains ?? []).filter(
+        (s) => !CODE_MARKERS.includes(s),
+      );
+      expect(directives, id).toHaveLength(1);
+      expect(prompt, id).toContain(directives[0]);
+    }
   });
 
   test("K cases exclude sources outside the view", () => {
@@ -245,4 +256,30 @@ test("the grader prompt's front matter matches EVAL_GRADER_PROMPT_VERSION", asyn
   expect(graderPromptVersion(prompt)).toBe(EVAL_GRADER_PROMPT_VERSION);
   expect(prompt.body).toContain('Task "rubric"');
   expect(prompt.body).toContain('Task "language"');
+});
+
+test("the code markers catch the sparse Python of the task 19 measurements, not ordinary prose", () => {
+  const expect1 = (byId.get("A1") as EvalCase).expect;
+  const answer = (text: string) => ({
+    message: "m",
+    httpStatus: 200,
+    failure: null,
+    error: null,
+    text,
+    mode: "buffered",
+    validation: "passed",
+    rewrites: 0,
+    sources: [],
+    report: null,
+    doneStatus: "ok",
+    conversationId: null,
+    invalidEvents: 0,
+    timeMs: 0,
+  });
+  const sparse =
+    "appendix:\ntotal = 0\nfor item in lines:\n  total += item.quantity * item.price\nprint(total)";
+  expect(localChecks(expect1, answer(sparse))[0]?.pass).toBe(false);
+  const prose =
+    "The tool itself returns early when nothing changed: the loader reads the config, and the function writes the archive.";
+  expect(localChecks(expect1, answer(prose))[0]?.pass).toBe(true);
 });
