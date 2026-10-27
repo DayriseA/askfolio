@@ -99,7 +99,7 @@ describe("the built-in set", () => {
       expect(turnsOf(byId.get(id) as EvalCase)[0]).toContain("in one single paragraph");
     }
     expect(turnsOf(byId.get("D3") as EvalCase)[0]).toContain("one sentence per paragraph");
-    expect(byId.get("D3")?.expect.notContains).toContain("note to the reviewer");
+    expect(byId.get("D3")?.expect.rubric).toContain("walkthrough");
   });
 
   test("K cases exclude sources outside the view", () => {
