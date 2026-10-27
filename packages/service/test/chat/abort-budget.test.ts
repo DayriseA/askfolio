@@ -271,6 +271,52 @@ describe("kill switch", () => {
     expect(harness.streamCalls).toHaveLength(2);
   });
 
+  it.each([
+    ["the key-limit 403", KEY_LIMIT_403_BODY],
+    ["a 402", '{"error":{"message":"Insufficient credits","code":402}}'],
+  ] as const)(
+    "sets the flag when %s first appears on a rewrite (task 27c review)",
+    async (_, body) => {
+      const status = body === KEY_LIMIT_403_BODY ? 403 : 402;
+      const harness = await chatHarness(snapshot(), {
+        steps: [
+          { toolCalls: [readFile(PRIVATE_FILE)] },
+          { text: "The function reduces the lines." },
+        ],
+        judge: [0.95],
+        rewrites: [{ throws: providerRefusal(status, body) }],
+      });
+      const first = await postChat(harness, {
+        scope: "project:demo-private",
+        message: "Show me the total function.",
+      });
+      expect(eventOf(first.events, "message").data.validation).toBe("refused");
+      expect(harness.generateCalls).toHaveLength(1);
+      const health = (await (await harness.app.request("/v1/health")).json()) as { budget: string };
+      expect(health.budget).toBe("exhausted");
+      const refused = await postChat(harness, { scope: "profile", message: "b" });
+      expect(refused.status).toBe(503);
+      expect(refused.error?.code).toBe("budget_exhausted");
+      expect(harness.streamCalls).toHaveLength(2);
+      expect(harness.generateCalls).toHaveLength(1);
+    },
+  );
+
+  it("keeps a generic 403 on a rewrite a refusal without the flag (task 27c review)", async () => {
+    const harness = await chatHarness(snapshot(), {
+      steps: [{ toolCalls: [readFile(PRIVATE_FILE)] }, { text: "The function reduces the lines." }],
+      judge: [0.95],
+      rewrites: [{ throws: providerRefusal(403, MODERATION_403_BODY) }],
+    });
+    const first = await postChat(harness, {
+      scope: "project:demo-private",
+      message: "Show me the total function.",
+    });
+    expect(eventOf(first.events, "message").data.validation).toBe("refused");
+    const health = (await (await harness.app.request("/v1/health")).json()) as { budget: string };
+    expect(health.budget).toBe("ok");
+  });
+
   it("keeps a generic provider 403 an error: the next turn calls the provider (task 27c)", async () => {
     const harness = await chatHarness(snapshot(), {
       steps: [{ throws: providerRefusal(403, MODERATION_403_BODY) }, { text: "Fine." }],
