@@ -11,13 +11,15 @@
 // assistant message. A tool call the model emits anyway executes nothing: the tools receive a
 // context whose byte budget is already exhausted, and nothing it returns reaches the model (one
 // step) or the turn trace. A rewrite that fails or produces no text ends the loop with the
-// refusal; one cut by the output cap gets the trailing ` …` (docs/05 §4).
+// refusal; one cut by the output cap gets the trailing ` …` (docs/05 §4). A rewrite refused for
+// provider exhaustion (a 402 or a key-limit 403) also sets the budget flag (S94 (a)).
 import type { ServiceConfig } from "@askfolio/shared";
 import { generateText, isStepCount, type ModelMessage } from "ai";
 import { callRecordFromUsage, type ModelCallRecord } from "../agent/cost.js";
 import type { AgentRequest } from "../agent/loop.js";
 import { LENGTH_SUFFIX } from "../agent/prompts.js";
 import type { AgentLanguageModel } from "../agent/provider.js";
+import { isProviderExhausted } from "../agent/provider-exhaustion.js";
 import { buildProviderOptions } from "../agent/provider-options.js";
 import {
   computeConfiguredCost,
@@ -152,7 +154,12 @@ function errorClassOf(error: unknown): string {
 
 /** Runs one rewrite call; never throws. */
 export async function runRewrite(
-  deps: { readonly config: RewriteConfig; readonly model: AgentLanguageModel },
+  deps: {
+    readonly config: RewriteConfig;
+    readonly model: AgentLanguageModel;
+    /** Provider exhaustion (402, key-limit 403): sets the budget flag. */
+    readonly onProviderExhausted?: () => void;
+  },
   input: RewriteInput,
 ): Promise<RewriteResult> {
   const { config, model } = deps;
@@ -196,6 +203,7 @@ export async function runRewrite(
       call,
     };
   } catch (error) {
+    if (isProviderExhausted(error)) deps.onProviderExhausted?.();
     // No usage came back: the input is estimated from the request's characters, pessimistically
     // (S81 (f)), since the provider may have processed it.
     const requestChars = input.request.instructions.length + JSON.stringify(input.messages).length;

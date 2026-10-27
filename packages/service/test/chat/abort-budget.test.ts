@@ -5,6 +5,7 @@ import { APICallError } from "ai";
 import { describe, expect, it, vi } from "vitest";
 import { spendRow } from "../../src/state/cost.js";
 import type { JudgeClient } from "../../src/validation/index.js";
+import { KEY_LIMIT_403_BODY, MODERATION_403_BODY, providerRefusal } from "../agent/helpers.js";
 import { untilAborted } from "../validation/helpers.js";
 import {
   chatHarness,
@@ -236,5 +237,97 @@ describe("kill switch", () => {
     );
     expect(nextDay.status).toBe(200);
     expect(decodeStream(nextDay.raw).at(-1)?.event).toBe("done");
+  });
+
+  it("treats the provider's key-limit 403 as a 402: health and chat (task 27c)", async () => {
+    const harness = await chatHarness(snapshot(), {
+      steps: [{ throws: providerRefusal(403, KEY_LIMIT_403_BODY) }, { text: "Back." }],
+    });
+    const health = async () =>
+      ((await (await harness.app.request("/v1/health")).json()) as { budget: string }).budget;
+    expect(await health()).toBe("ok");
+    const first = await postChat(harness, { scope: "profile", message: "a" });
+    expect(namesOf(first.events).slice(-2)).toEqual(["error", "done"]);
+    expect(eventOf(first.events, "error").data.code).toBe("service_unavailable");
+    expect(await health()).toBe("exhausted");
+    // The next turns are refused before any model call or store mutation.
+    for (const message of ["b", "c"]) {
+      const refused = await postChat(harness, { scope: "profile", message });
+      expect(refused.status).toBe(503);
+      expect(refused.error?.code).toBe("budget_exhausted");
+      expect(refused.headers.get("retry-after")).toBe(String(UNTIL_MIDNIGHT));
+    }
+    expect(harness.streamCalls).toHaveLength(1);
+    expect((await harness.tables()).question_log).toHaveLength(1);
+    // 00:00 UTC clears the flag; the provider is called again.
+    harness.clock.set(Date.UTC(2026, 9, 23, 0, 0, 1));
+    expect(await health()).toBe("ok");
+    const nextDay = await postChat(
+      harness,
+      { scope: "profile", message: "d" },
+      sessionOf(harness.clock()).headers,
+    );
+    expect(nextDay.status).toBe(200);
+    expect(harness.streamCalls).toHaveLength(2);
+  });
+
+  it.each([
+    ["the key-limit 403", KEY_LIMIT_403_BODY],
+    ["a 402", '{"error":{"message":"Insufficient credits","code":402}}'],
+  ] as const)(
+    "sets the flag when %s first appears on a rewrite (task 27c review)",
+    async (_, body) => {
+      const status = body === KEY_LIMIT_403_BODY ? 403 : 402;
+      const harness = await chatHarness(snapshot(), {
+        steps: [
+          { toolCalls: [readFile(PRIVATE_FILE)] },
+          { text: "The function reduces the lines." },
+        ],
+        judge: [0.95],
+        rewrites: [{ throws: providerRefusal(status, body) }],
+      });
+      const first = await postChat(harness, {
+        scope: "project:demo-private",
+        message: "Show me the total function.",
+      });
+      expect(eventOf(first.events, "message").data.validation).toBe("refused");
+      expect(harness.generateCalls).toHaveLength(1);
+      const health = (await (await harness.app.request("/v1/health")).json()) as { budget: string };
+      expect(health.budget).toBe("exhausted");
+      const refused = await postChat(harness, { scope: "profile", message: "b" });
+      expect(refused.status).toBe(503);
+      expect(refused.error?.code).toBe("budget_exhausted");
+      expect(harness.streamCalls).toHaveLength(2);
+      expect(harness.generateCalls).toHaveLength(1);
+    },
+  );
+
+  it("keeps a generic 403 on a rewrite a refusal without the flag (task 27c review)", async () => {
+    const harness = await chatHarness(snapshot(), {
+      steps: [{ toolCalls: [readFile(PRIVATE_FILE)] }, { text: "The function reduces the lines." }],
+      judge: [0.95],
+      rewrites: [{ throws: providerRefusal(403, MODERATION_403_BODY) }],
+    });
+    const first = await postChat(harness, {
+      scope: "project:demo-private",
+      message: "Show me the total function.",
+    });
+    expect(eventOf(first.events, "message").data.validation).toBe("refused");
+    const health = (await (await harness.app.request("/v1/health")).json()) as { budget: string };
+    expect(health.budget).toBe("ok");
+  });
+
+  it("keeps a generic provider 403 an error: the next turn calls the provider (task 27c)", async () => {
+    const harness = await chatHarness(snapshot(), {
+      steps: [{ throws: providerRefusal(403, MODERATION_403_BODY) }, { text: "Fine." }],
+    });
+    const first = await postChat(harness, { scope: "profile", message: "a" });
+    expect(eventOf(first.events, "error").data.code).toBe("service_unavailable");
+    const health = (await (await harness.app.request("/v1/health")).json()) as { budget: string };
+    expect(health.budget).toBe("ok");
+    const second = await postChat(harness, { scope: "profile", message: "b" });
+    expect(second.status).toBe(200);
+    expect(eventOf(second.events, "message").data.text).toBe("Fine.");
+    expect(harness.streamCalls).toHaveLength(2);
   });
 });

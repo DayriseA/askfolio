@@ -12,6 +12,9 @@ import { devConfig, T0 } from "../helpers.js";
 import { DEFAULT_BUDGETS } from "../tools/helpers.js";
 import {
   drain,
+  KEY_LIMIT_403_BODY,
+  MODERATION_403_BODY,
+  providerRefusal,
   type RecordedCall,
   runtimeOf,
   scriptedModel,
@@ -429,6 +432,36 @@ describe("abort, failures and retries", () => {
     expect(exhausted).toHaveBeenCalledTimes(1);
     expect(mirror.current()).toBe("exhausted");
     expect(result).toMatchObject({ finish: "error", error: { kind: "provider_exhausted" } });
+  });
+
+  it("treats a key-limit 403 as a 402: the flag is set, no retry (task 27c)", async () => {
+    const mirror = new BudgetMirror({ clock: () => T0, budgetUsd: 2 });
+    const { model, calls } = scriptedModel([
+      { throws: providerRefusal(403, KEY_LIMIT_403_BODY) },
+      { text: "never" },
+    ]);
+    const exhausted = vi.fn(() => mirror.setProviderExhausted());
+    const runtime = await runtimeOf(model, {}, { onProviderExhausted: exhausted });
+    const { result } = await drain(runtime.runTurn(turnInput(snapshot(), "profile")));
+    expect(calls).toHaveLength(1);
+    expect(exhausted).toHaveBeenCalledTimes(1);
+    expect(mirror.current()).toBe("exhausted");
+    expect(result).toMatchObject({ finish: "error", error: { kind: "provider_exhausted" } });
+  });
+
+  it("keeps a generic 403 a provider error: no flag (task 27c)", async () => {
+    const mirror = new BudgetMirror({ clock: () => T0, budgetUsd: 2 });
+    const { model, calls } = scriptedModel([
+      { throws: providerRefusal(403, MODERATION_403_BODY) },
+      { text: "never" },
+    ]);
+    const exhausted = vi.fn(() => mirror.setProviderExhausted());
+    const runtime = await runtimeOf(model, {}, { onProviderExhausted: exhausted });
+    const { result } = await drain(runtime.runTurn(turnInput(snapshot(), "profile")));
+    expect(calls).toHaveLength(1);
+    expect(exhausted).not.toHaveBeenCalled();
+    expect(mirror.current()).toBe("ok");
+    expect(result).toMatchObject({ finish: "error", error: { kind: "provider" } });
   });
 
   it("retries a step whose stream fails before any output", async () => {

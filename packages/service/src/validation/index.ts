@@ -157,6 +157,8 @@ export type ValidationDeps = {
   readonly judge: JudgeClient | null;
   readonly clock?: Clock;
   readonly logger?: Pick<Logger, "info" | "warn">;
+  /** Provider exhaustion (402, key-limit 403) on a rewrite: sets the budget flag (S94 (a)). */
+  readonly onProviderExhausted?: () => void;
 };
 
 export type ValidateInput = {
@@ -402,7 +404,13 @@ export function createValidationLayer(deps: ValidationDeps): ValidationLayer {
       }
       const at = clock();
       const rewrite = await runRewrite(
-        { config, model },
+        {
+          config,
+          model,
+          ...(deps.onProviderExhausted === undefined
+            ? {}
+            : { onProviderExhausted: deps.onProviderExhausted }),
+        },
         {
           request: input.request,
           view: input.view,
