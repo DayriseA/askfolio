@@ -5,7 +5,7 @@ This is the checklist the owner completes so that AI agents can run the V1 backl
 It is completed in two sittings:
 
 - **Now, in task 02:** Part 0 to [Final run and hand-back](#final-run-and-hand-back). After it, agents run tasks 03 to 23 without a human. The command without arguments runs the default groups; it does not check anything of the second sitting.
-- **Later, in task 24** (right before the Fly deployment of task 25): [Part 24. Production readiness](#part-24-production-readiness-task-24-not-now), the production allowed origins (R6) and the production Turnstile widget (R3, production part), which need the portfolio's domain, plus a re-check of the Fly app (R4) and of the Convex deployments (R8). The agent of task 24 stops and hands you that part; skip it now. It is checked by the opt-in group `prod`.
+- **Later, in task 24** (right before the Fly deployment of task 25): [Part 24. Production readiness](#part-24-production-readiness-task-24), the production allowed origins (R6) and the production Turnstile widget (R3, production part), which need the portfolio's domain, plus a re-check of the Fly app (R4) and of the Convex deployments (R8). The agent of task 24 stops and hands you that part; skip it now. It is checked by the opt-in group `prod`.
 
 It assumes you have never used OpenRouter, the OpenAI Decisions API, Cloudflare Turnstile, Fly.io or Convex. Follow the parts in order. Budget about two and a half hours now (and about 15 minutes for Part 24 later), and about 20 USD of prepaid credit (10 USD OpenRouter, 5 USD OpenAI, a card on file at Fly.io; Convex stays on its Free plan, no card; actual spend during the backlog is a few dollars).
 
@@ -27,7 +27,7 @@ The snapshot ships inside an image, the Fly machine has **no volume**, and the s
 - [Templates](#templates)
 - [Final run and hand-back](#final-run-and-hand-back)
 - [Troubleshooting](#troubleshooting)
-- [Part 24. Production readiness (task 24, not now)](#part-24-production-readiness-task-24-not-now): R6, R3 production, R4 and R8 re-checks
+- [Part 24. Production readiness (task 24)](#part-24-production-readiness-task-24): R6, R3 production, R4 and R8 re-checks, owner decisions
 
 ## Part 0. Ground rules
 
@@ -93,16 +93,16 @@ Verified by: the task 02 acceptance criterion 3 (`grep -n "Blocks autonomy: yes"
 | R1 | Dedicated key for the OpenAI-compatible endpoint (OpenRouter by default) with a **daily** credit limit of about 1.5 × `ASKFOLIO_DAILY_BUDGET_USD` (3 USD) | `.env` | `ASKFOLIO_LLM_BASE_URL`, `ASKFOLIO_LLM_API_KEY`, `ASKFOLIO_LLM_MODEL`; optional `ASKFOLIO_CARD_MODEL`, `ASKFOLIO_LLM_PROVIDER_OPTIONS` | the key | `R1/llm-model`, `R1/card-model` |
 | R2 | OpenAI project key with a monthly budget and Decisions API access for `ASKFOLIO_JUDGE_MODEL` (`gpt-6-luna`) | `.env` | `ASKFOLIO_JUDGE_API_KEY` | the key | `R2/decisions-api` |
 | R3 (local) | Local `.env` keeps Cloudflare's documented Turnstile test keys (required by `askfolio eval` and local development); nothing to obtain | `.env` | `ASKFOLIO_TURNSTILE_SITE_KEY`, `ASKFOLIO_TURNSTILE_SECRET` | n/a (public test values, but `.env` is never committed) | `R3/local-test-keys`, `R3/siteverify-test` |
-| R3 (production) | **Task 24, not now.** Turnstile widget in the Cloudflare dashboard with the portfolio hostnames ([Part 24](#part-24-production-readiness-task-24-not-now)) | `.env.backlog` | `BACKLOG_PROD_TURNSTILE_SITE_KEY`, `BACKLOG_PROD_TURNSTILE_SECRET` | the secret | group `prod`: `R3/prod-site-key`, `R3/siteverify-prod` |
+| R3 (production) | **Task 24.** Turnstile widget in the Cloudflare dashboard with the portfolio hostnames ([Part 24](#part-24-production-readiness-task-24)) | `.env.backlog` | `BACKLOG_PROD_TURNSTILE_SITE_KEY`, `BACKLOG_PROD_TURNSTILE_SECRET` | the secret | group `prod`: `R3/prod-site-key`, `R3/siteverify-prod` |
 | R4 | Fly.io account; flyctl installed and logged in; app created, with **no volume** (D18) and no machine yet (task 25's first deploy creates it); primary region `cdg` and region expression `cdg,eu` (docs/07 §3.10) | flyctl login state, `.env.backlog` | `BACKLOG_FLY_APP`, `BACKLOG_FLY_REGION=cdg`, `BACKLOG_FLY_REGION_EXPRESSION=cdg,eu`, `ASKFOLIO_PUBLIC_URL=https://<app>.fly.dev` | Fly tokens, `~/.fly/config.yml` | `tools/flyctl`, `R4/region`, `R4/region-expression`, `R4/public-url`, `R4/whoami`, `R4/app-status`, `R4/no-volume`, `R4/machines` |
 | R5 | Owner workspace **outside the repository**: `askfolio.yaml`, `profile/PROFILE.md`, 2-3 real projects (at least one `public`, one `private`, ideally one `summary-only`), git access to every source, `job-offers/offer.txt` and `job-offers/offer.pdf` | the workspace, path in `.env.backlog` | `BACKLOG_OWNER_WORKSPACE` | everything (owner content, D13) | `R5/workspace`, `R5/askfolio.yaml`, `R5/PROFILE.md`, `R5/tiers`, `R5/source-N`, `R5/offer.txt`, `R5/offer.pdf` |
-| R6 | **Task 24, not now.** Production allowed origins: `https` only, exact, comma-separated, no spaces ([Part 24](#part-24-production-readiness-task-24-not-now)) | `.env.backlog` | `BACKLOG_PROD_ALLOWED_ORIGINS` | n/a | group `prod`: `R6/allowed-origins` |
+| R6 | **Task 24.** Production allowed origins: `https` only, exact, comma-separated, no spaces ([Part 24](#part-24-production-readiness-task-24)) | `.env.backlog` | `BACKLOG_PROD_ALLOWED_ORIGINS` | n/a | group `prod`: `R6/allowed-origins` |
 | R7 | Node 26, pnpm (version of `packageManager`), git ≥ 2.30 (≥ 2.40 recommended, S07), Docker with compose v2 or later, ripgrep (`rg`), flyctl; optional gitleaks and trufflehog | the Windows host (S01) | none | n/a | `tools/*` |
 | R8 | Convex account on the Free plan, with two-factor authentication; one project in region `aws-eu-west-1` (EU West, Ireland; cannot be changed later) with its **production** deployment (task 25) and your **development** deployment (live checks of tasks 06, 13, 15, 16, 27); one deploy key per deployment; one state secret per deployment, set in Convex as `ASKFOLIO_STATE_SECRET` | Convex dashboard, `.env.backlog` | `BACKLOG_CONVEX_PROD_URL`, `BACKLOG_CONVEX_PROD_DEPLOY_KEY`, `BACKLOG_PROD_STATE_SECRET`, `BACKLOG_CONVEX_DEV_URL`, `BACKLOG_CONVEX_DEV_DEPLOY_KEY`, `BACKLOG_DEV_STATE_SECRET` | deploy keys, state secrets, `packages/state/.env.local` | `R8/prod-*`, `R8/dev-*`, `R8/separation`, `R8/local-env`; region and plan confirmed by you (no read-only API shows them) |
 
 Also checked: `env/.env`, `env/.env.backlog` (files exist and parse safely; no `CONVEX_*` variable; every `ASKFOLIO_*` name documented in `docs/10`), `env/ASKFOLIO_ENV`, `env/daily-budget`, `env/session-rate` (S04 values), `hygiene/*` (gitignore and git status, including `snapshot/` and `packages/state/.env.local`).
 
-The rows marked "Task 24, not now" are skipped in task 02: the default run of the script does not check them and prints no line for them. They are checked in task 24 by the opt-in group `prod`.
+The rows marked "Task 24" are skipped in task 02: the default run of the script does not check them and prints no line for them. They are checked in task 24 by the opt-in group `prod`.
 
 ## R7. Local tools
 
@@ -211,7 +211,7 @@ The local `.env` is the development and evaluation configuration (S04, accepted)
 
 ## R3. Cloudflare Turnstile, local test keys
 
-This is the local part of R3, done now. The production part (a Turnstile widget for the portfolio hostnames, with its real keys) is done in task 24, not now: see [Part 24](#part-24-production-readiness-task-24-not-now).
+This is the local part of R3, done now. The production part (a Turnstile widget for the portfolio hostnames, with its real keys) is done in task 24: see [Part 24](#part-24-production-readiness-task-24).
 
 **What to obtain:** nothing, and no Cloudflare account is needed now. `.env` keeps Cloudflare's documented test keys, site key `1x00000000000000000000AA` and secret `1x0000000000000000000000000000000AA` (always pass), which local development and `askfolio eval` require because eval creates sessions with the dummy token `XXXX.DUMMY.TOKEN.XXXX` (`docs/03` §4.3, `docs/06` §4.3).
 
@@ -472,7 +472,7 @@ BACKLOG_DEV_STATE_SECRET=replace-me
 #BACKLOG_PROD_ALLOWED_ORIGINS=https://replace-me.example
 ```
 
-The R3 production and R6 lines stay commented out until task 24 ([Part 24](#part-24-production-readiness-task-24-not-now)). If your `.env.backlog` already has them with `replace-me` values, leave them as they are: the default run of the script ignores them.
+The R3 production and R6 lines stay commented out until task 24 ([Part 24](#part-24-production-readiness-task-24)). If your `.env.backlog` already has them with `replace-me` values, leave them as they are: the default run of the script ignores them.
 
 ## Final run and hand-back
 
@@ -489,7 +489,7 @@ The R3 production and R6 lines stay commented out until task 24 ([Part 24](#part
 2. The output masks secrets (at most 4 characters then `…`) and prints no workspace content, so it can be pasted into the task 02 execution notes by the agent.
 3. Tell the agent (or start a new agent session on the Windows host) to resume task 02, with your confirmation of R8 step 10 (Convex region EU West for both deployments, Free plan): it runs the script, records the output, your confirmation and the S37 step used (if any), and marks the task `done`.
 4. Keep Docker Desktop running and the machine awake while agents work on tasks 25 to 27.
-5. Later, when the agents reach task 24, its agent stops `blocked` and asks you to complete [Part 24](#part-24-production-readiness-task-24-not-now).
+5. Later, when the agents reach task 24, its agent stops `blocked` and asks you to complete [Part 24](#part-24-production-readiness-task-24).
 
 ## Troubleshooting
 
@@ -518,9 +518,9 @@ The R3 production and R6 lines stay commented out until task 24 ([Part 24](#part
 | `R5/source-N … failed` | Run `git ls-remote <source> HEAD` yourself in Git Bash and fix credentials until it prints a hash without any prompt. |
 | `R5/workspace … Git Bash path (/c/...)` | Write `C:/Users/<you>/askfolio-owner` instead (`pwd -W` prints it). |
 
-## Part 24. Production readiness (task 24, not now)
+## Part 24. Production readiness (task 24)
 
-**Done in task 24, not now.** Skip this whole part during task 02. When tasks 03 to 23 are done, the agent of task 24 refreshes this part if needed, stops `blocked` and hands it to you; complete it then, right before the Fly deployment of task 25. It also re-checks the Fly app (R4) and the Convex deployments (R8) of task 02, which task 25 uses.
+**Done in task 24.** Skip this whole part during task 02. When tasks 03 to 23 are done, the agent of task 24 refreshes this part if needed, stops `blocked` and hands it to you; complete it then, right before the Fly deployment of task 25. It also re-checks the Fly app (R4) and the Convex deployments (R8) of task 02, which task 25 uses.
 
 Why it is deferred: the production allowed origins (R6) and the production Turnstile widget (R3, production part) depend on the domain of your portfolio website, which may not exist yet. Only task 25 uses them. The local part of R3 (test keys in `.env`) stays in task 02 because local development and `askfolio eval` need it.
 
@@ -585,6 +585,10 @@ Nothing to obtain if nothing changed since task 02. Run `node working_docs/backl
 ### Owner decision. Address in two `pyproject.toml` files (task 11)
 
 Nothing to obtain. During task 11 the scan found a personal address (rule `builtin:email`, fingerprint `cf8bb8e170ee0f60`) in `pyproject.toml` of `repos-backup` and in `backend/pyproject.toml` of `hg-poc`. To keep it out of the snapshot, the owner workspace's `askfolio.yaml` excludes these two files through each project's `exclude`. Decide whether this address may be published: if yes, add it to `owner.emails` and remove the two `exclude` entries, then run `askfolio build`; if not, leave the exclusion as it is.
+
+### Owner decision. Profile and sample job offers (task 02)
+
+Nothing to obtain. Task 02 set up the owner workspace with a synthetic `profile/PROFILE.md` and synthetic job offers (`job-offers/`). Task 25 deploys the snapshot built from this workspace to the Fly app, where it can be reached from the production origins of R6. Decide what the first production deployment ships: either replace `profile/PROFILE.md` with your real profile now (then run `askfolio build` in the workspace), or keep the synthetic profile for this first deployment and replace it later with `askfolio build` and `askfolio push`. The job offers are test inputs only and are never part of the snapshot.
 
 ### `.env.backlog` lines for task 24
 
