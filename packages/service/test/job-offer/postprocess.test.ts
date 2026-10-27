@@ -221,7 +221,7 @@ describe("prompt and framing", () => {
     }
     expect(parseModelJson("{ not json SECRETWORD }", PhaseASchema)).toEqual({
       ok: false,
-      issues: ["the JSON does not parse"],
+      issues: ["the JSON does not parse at character 2 of 23"],
     });
     expect(parseModelJson("no object at all", PhaseASchema)).toEqual({
       ok: false,
