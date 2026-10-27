@@ -1,0 +1,3 @@
+{"request":"POST /v1/sessions","status":201}
+{"request":"POST /v1/chat #1","status":200,"retryAfter":null,"events":["delta","message","sources","done"]}
+{"request":"POST /v1/chat #2","status":429,"retryAfter":"7200","error":"rate_limited"}

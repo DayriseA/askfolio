@@ -518,6 +518,17 @@ Counts: 82 items; 47 answered, S55, S56, S57, S58, S59, S60, S61, S62, S63, S64,
 - Blocks autonomy: no. Affects tasks: 26a, 27.
 - Answer:
 
+### S90 — Invented file paths in answers
+- Docs: `docs/05` §1.1 (Grounding: cite the files relied on, inline, as code-formatted paths), §5.2 (the cited-path exemption of S89), §7 (sources), `docs/06` §6 (residual risks), §10 (AI disclosure), S89, tasks 26, 26a and 27.
+- Observation: in task 26 the D3 answer cited `projects/uber-backup/CARD.md` inline, a path that does not exist, while its `sources` event correctly listed `projects/repos-backup/CARD.md`. Checked in task 27 over 72 answers (the eval report and the transcripts, every backticked span that looks like a path, compared with the pushed snapshot): no private path was invented, and 120 spans matched a snapshot path exactly or by suffix. The public answer `transcripts/03-public.jsonl` cited five paths that do not exist, near misses of real files in directories the model listed but did not read. The other unmatched spans were runtime names (`.git`, a configuration file, a cache file), not paths of the snapshot.
+- Questions and defaults, each answerable on its own:
+  - (a) Is an invented path a defect to fix or a known model limitation? Default: a known model limitation, documented as a residual risk with a "Decision (this document):" in `docs/06` §6. It leaks nothing, because the name comes from the model and not from the snapshot. The `sources` event is built from the tool calls and is correct. The AI disclosure covers errors. No `NNa` task.
+  - (b) Should the service check cited paths against the scope view? Default: no, in V1. Streamed answers (public, summary-only, profile, `all` before a private read) cannot be corrected once sent. In buffered answers an invented path is already measured as inline code by the pre-check (S89 (a)), so at worst it causes a rewrite. A rewrite for a wrong path alone would add judge calls and false refusals for an accuracy problem.
+  - (c) Should the system prompt ask to cite only paths that were listed or read, written exactly? Default: not in V1. It would make `system-v2` and need a new eval (`AGENTS.md` step 6). Owner's choice, for a later prompt revision; the eval report and the path check of task 27 give a baseline.
+- Applied in task 27 (`docs/06` §6).
+- Blocks autonomy: no. Affects tasks: 27, 28 (owner review of the residual risks in `acceptance/manual-acceptance.md` §3).
+- Answer:
+
 ### S82 — Chat endpoint details the documents leave open
 - Docs: `docs/03` §2.1 (order of checks), §5 (a turn is saved only when its `message` was fully sent), §8.2 (`writing` "when the final answer is being produced in buffered mode"), §8.3 (ordering, deadline), `docs/05` §4 (empty answer, `finish = 'error'`), §5.7, §6, §8.1 (question-log columns), §9.1 to §9.3 (ledger rows, provider 402), `docs/06` §4.7 (stream bound), S22, S23, S60, S76 (b), S80 (a), (c), (l), S81 (g), task 20.
 - Questions and defaults, each answerable on its own:
@@ -611,6 +622,17 @@ Counts: 82 items; 47 answered, S55, S56, S57, S58, S59, S60, S61, S62, S63, S64,
   - (g) Which `ASKFOLIO_LLM_PROVIDER_OPTIONS` does the owner workspace's `fly.toml` carry? Default: the value of `docs/10` §6, as in `deploy/fly.toml.example` (local runs use the default of `docs/05` §2.2); task 28 checks the first production turn.
 - Applied in task 25 (`deploy/`, `packages/service/test/image.test.ts`, `docs/06` §7, `docs/04` §9.1, `docs/10` §2.6).
 - Blocks autonomy: no. Affects tasks: 25, 28.
+- Answer:
+
+### S91 — Local acceptance run details the documents leave open
+- Docs: `docs/11` §1, task 27 (deliverables, Scope "In"), `docs/08` §15 (development recipe: "buttons for each scope"), `examples/portfolio-demo/`, `AGENTS.md` "Development environment", S17.
+- Questions and defaults, each answerable on its own:
+  - (a) Which statuses does `acceptance/roadmap-evidence.md` use? Default: `met`, `partial` and `human` only (supervisor's instruction for task 27). An item that needs production is `partial` or `human` with a pointer to task 28, never `met` without evidence; the task file's `task 28` status is replaced by that pointer.
+  - (b) Must the demo page's project buttons match the owner's snapshot? Default: no. They name the ids of `scripts/dev/make-fixture-snapshot.mjs` (`demo-public`, `demo-private`, `demo-summary`), which `docs/08` §15 allows ("buttons for each scope"); with another snapshot they end in `invalid_scope`, shown as `error.generic`. The manual checklist opens the owner's project scopes with `open()` from the console, or loads the fixture snapshot. A page that reads the project ids at run time would need an id list from the service, which the API does not expose.
+  - (c) Where may the host checkout live on Windows? Default: at a short path. pnpm writes `node_modules/.pnpm-task-run-state-v1/<64 hex>….jsonl`, and a clone about 130 characters deep passed the 260-character limit of Windows: `pnpm build` failed with "path not found" (os error 3). No repository change: a short path or Windows long-path support (an owner's system setting) avoids it.
+  - (d) Where does the state-store check run its client? Default: the SSE client runs inside the dev container next to the service, so `--ports` is not needed and the recovery check can start a local forwarder (plain HTTP to the development deployment) after the service, without changing anything in Convex. `log export` runs on the host (Windows).
+- Applied in task 27 (`working_docs/backlog/acceptance/`).
+- Blocks autonomy: no. Affects tasks: 27, 28.
 - Answer:
 
 ## Widget

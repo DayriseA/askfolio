@@ -1,0 +1,4 @@
+at,day,ip_hash,kind,scope,question,answer_chars,steps,tool_calls,touched_private,judge_verdict,judge_probability,rewrites,precheck_flags,finish,cost_usd,latency_ms,model,system_prompt_version,rubric_version,snapshot_version,job_offer_prompt_version
+1793078501241,2026-10-27,fd772e42112b6b784c21480f2fd91f71,chat,profile,"E2E task 27, state store check: what does the owner do?",1242,2,2,false,not_applied,,0,,ok,0.0007257240000000001,2436,deepseek/deepseek-v4.1-flash-1017,system-v1,rubric-v1,20261027T051016Z,
+1793078531449,2026-10-27,fd772e42112b6b784c21480f2fd91f71,job_offer,all,,7166,9,12,false,not_applied,,0,,ok,0.01981956,29622,deepseek/deepseek-v4.1-flash-1017,system-v1,rubric-v1,20261027T051016Z,job-offer-v1
+1793078573886,2026-10-27,9514f3162bbf622c093c0500d655b83c,chat,profile,"E2E task 27, after recovery: what does the owner do?",1239,2,1,false,not_applied,,0,,ok,0.000623724,3448,deepseek/deepseek-v4.1-flash-1017,system-v1,rubric-v1,20261027T051016Z,

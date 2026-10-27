@@ -1,0 +1,9 @@
+{"phase":"p1-health","health":{"version":"0.1.0","snapshot":{"version":"20261027T051016Z","formatVersion":1},"budget":"ok","state":"ok","turnstileSiteKey":"1x00000000000000000000AA"}}
+{"phase":"p2-health","health":{"version":"0.1.0","snapshot":{"version":"20261027T051016Z","formatVersion":1},"budget":"ok","state":"degraded","turnstileSiteKey":"1x00000000000000000000AA"}}
+{"phase":"p3-health","health":{"version":"0.1.0","snapshot":{"version":"20261027T051016Z","formatVersion":1},"budget":"ok","state":"degraded","turnstileSiteKey":"1x00000000000000000000AA"}}
+{"phase":"p4-health-before","health":{"version":"0.1.0","snapshot":{"version":"20261027T051016Z","formatVersion":1},"budget":"ok","state":"degraded","turnstileSiteKey":"1x00000000000000000000AA"}}
+{"phase":"p4-health-after","health":{"version":"0.1.0","snapshot":{"version":"20261027T051016Z","formatVersion":1},"budget":"ok","state":"ok","turnstileSiteKey":"1x00000000000000000000AA"}}
+{"level":"error","time":"2026-10-27T05:22:19.639Z","service":"askfolio","event":"state_degraded","operation":"budgetState","reason":"transport","errorClass":"TypeError","msg":"state store unreachable: answering from memory (degraded mode)"}
+{"level":"error","time":"2026-10-27T05:22:31.958Z","service":"askfolio","event":"state_degraded","operation":"budgetState","reason":"unauthorized","errorClass":"ConvexError","msg":"state store unreachable: answering from memory (degraded mode)"}
+{"level":"error","time":"2026-10-27T05:22:42.884Z","service":"askfolio","event":"state_degraded","operation":"budgetState","reason":"transport","errorClass":"TypeError","msg":"state store unreachable: answering from memory (degraded mode)"}
+{"level":"info","time":"2026-10-27T05:22:49.243Z","service":"askfolio","event":"state_recovered","replayedSpendRows":3,"msg":"state store reachable again: back on Convex"}

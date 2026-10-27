@@ -1,6 +1,6 @@
 # Askfolio V1 implementation backlog
 
-Sequential backlog that turns the specification in `docs/` into the V1 implementation defined by the checklist of `docs/11-roadmap.md`. It is written for autonomous AI coding agents executing one task per working session, mostly without a human present. Three tasks need a human by design: 02 (readiness: accounts, keys, tools, owner content), 24 (production readiness: production allowed origins and Turnstile keys, collected ahead of the production deployment) and 28 (production deployment: only the owner's go-ahead, right before it runs). Tasks 03 to 23 and 25 to 27 run without a human and never touch production: everything is proven locally first.
+Sequential backlog that turns the specification in `docs/` into the V1 implementation defined by the checklist of `docs/11-roadmap.md`. It is written for autonomous AI coding agents executing one task per working session, mostly without a human present. Three tasks need a human by design: 02 (readiness: accounts, keys, tools, owner content), 24 (production readiness: production allowed origins and Turnstile keys, collected ahead of the production deployment) and 28 (production deployment: only the owner's go-ahead, right before it runs). Tasks 03 to 23 and 25 to 27b run without a human and never touch production: everything is proven locally first.
 
 Sources of truth, in order: `docs/02-architecture.md`, the owning document of the area (`docs/02-architecture.md` §13), the decision records in `docs/decisions/`, `AGENTS.md`. This backlog never overrides them; when a task file and a document disagree, the document wins and the task file is fixed.
 
@@ -80,8 +80,10 @@ Task 02 provides every resource except the production ones: the R3 production pa
 | 25a | [Job-offer report reliability](25a-job-offer-report-reliability.md) | 25 | no | S | done |
 | 26 | [Eval command and built-in cases](26-eval-command.md) | 25a | no | M | done |
 | 26a | [False refusals from cited private file paths](26a-inline-path-false-refusals.md) | 26 | no | S | done |
-| 27 | [End-to-end local run and acceptance checklist](27-e2e-acceptance.md) | 26a | no | M | todo |
-| 28 | [Production deployment: Convex and Fly](28-production-deployment.md) | 27 | yes | M | todo |
+| 27 | [End-to-end local run and acceptance checklist](27-e2e-acceptance.md) | 26a | no | M | done |
+| 27a | [Card evidence paths from collapsed tree entries](27a-card-evidence-collapsed-paths.md) | 27 | no | S | todo |
+| 27b | [Job-offer report parse failures that end with `stop`](27b-job-offer-report-parse-failures.md) | 27a | no | S | todo |
+| 28 | [Production deployment: Convex and Fly](28-production-deployment.md) | 27b | yes | M | todo |
 
 Sizes: S fits easily in one session; M is one full session; L is one long session and the task file lists what may be split off as `NNa` if the session runs out.
 

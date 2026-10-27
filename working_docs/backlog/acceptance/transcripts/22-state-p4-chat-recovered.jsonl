@@ -1,0 +1,5 @@
+{"event":"progress","data":{"stage":"exploring","tool":"list_files"}}
+{"event":"delta","run":74,"text":"Dayrise is a backend-leaning full-stack developer with 6 years of experience, based in France and working remote or hybrid. From `profile/PROFILE.md`:\n\n- **Now (2024–present):** independent full-stack…[1239 chars]"}
+{"event":"message","data":{"text":"Dayrise is a backend-leaning full-stack developer with 6 years of experience, based in France and working remote or hybrid. From `profile/PROFILE.md`:\n\n- **Now (2024–present):** independent full-stack…[1239 chars]","mode":"streamed","validation":"not_required"}}
+{"event":"sources","data":{"files":[{"path":"profile/PROFILE.md","kind":"profile"}]}}
+{"event":"done","data":{"turnId":"t_5NAdHyh1tl5Owvcw9V_qMg","conversationId":"c_4Q8c1xLKSCK9i7j4vhgD7A","status":"ok"}}
