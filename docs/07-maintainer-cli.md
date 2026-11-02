@@ -332,7 +332,7 @@ The machine holds no data, so moving it is one command plus checks. A problem wi
 
 1. `fly machine list -a <app>` and note the machine id.
 2. `fly machine clone <id> --region cdg,eu -a <app>`: Fly tries each region of the expression in order (`cdg`, then any European region). The clone keeps the image and the configuration.
-3. Check that later `fly deploy` runs will manage the clone: `fly machine status <new id> -d -a <app>` displays its configuration as JSON, whose metadata must contain `fly_platform_version` (and the same `fly_process_group` as the original). If it does not, copy the original's values with `fly machine update <new id> -m fly_platform_version=<value> -m fly_process_group=<value> -y -a <app>`. Whether the clone keeps them by itself is to verify in the manual Fly trial.
+3. Check that later `fly deploy` runs will manage the clone: `fly machine status <new id> -d -a <app>` displays its configuration as JSON, whose metadata must contain `fly_platform_version` (and the same `fly_process_group` as the original). If it does not, copy the original's values with `fly machine update <new id> -m fly_platform_version=<value> -m fly_process_group=<value> -y -a <app>`. Whether the clone keeps them by itself was to verify in the manual Fly trial: checked 2026-11-02 with flyctl 0.5.2, the clone kept both (`v2`, `app`) and the next `push --target fly` updated it in place without creating a machine; the check stays, since Fly does not document it.
 4. `fly machine destroy <id> --force -a <app>` once the clone is started, so that exactly one machine remains.
 5. `primary_region` in `fly.toml` stays `cdg`; when Paris is back, either keep the clone where it is or clone back with `--region cdg` and destroy the temporary one.
 

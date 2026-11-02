@@ -168,7 +168,7 @@ git status --porcelain | grep -E '\.env|fly\.toml|^.. snapshot/' && echo LEAK ||
 4. Criteria 1, 2 and 4 and the `fly ssh console` lines of criterion 5, as Verification writes them: health, the two refusals, the machine, volumes and metadata, `fly releases --image`, `log export`, the second push (`nothing to push`), `/snapshot` modes, `MemTotal` and `MemAvailable`, and the service's VmRSS and VmHWM. Health latency: `curl -s -o /dev/null -w '%{time_total}\n'`, warm and after a resume. The resident set "after a PDF analysis" needs a real conversation, so it waits for the owner's step O3.
 
 ### Owner runbook (what the owner does, and what the agent runs with them)
-- O1. Done in session 2: the owner logged in; the deployment and automated checks are recorded above. Production: `https://redacted-fly-app.fly.dev`, machine `redacted-machine-2` in `cdg`, release `v1`, image `registry.fly.io/redacted-fly-app:20261102T222750Z-141fa1ed`, snapshot `20261102T221437Z`.
+- O1. Done in session 2: the owner logged in; the deployment and automated checks are recorded above. Production now (after O4 (d)): `https://redacted-fly-app.fly.dev`, machine `redacted-machine-1` (the clone; the first machine `redacted-machine-2` is destroyed) in `cdg`, release `v5`, image `registry.fly.io/redacted-fly-app:20261102T223708Z-c3651355`, snapshot `20261102T221437Z`.
 - O2. Portfolio integration (`dayrisea.github.io`, the owner's site repository; `docs/08` §1 and §14). Copy `packages/widget/dist/askfolio-chat.js` of this branch to the site as `/assets/askfolio-chat.js`, then add to the page:
 
 ```html
@@ -203,7 +203,7 @@ connect-src 'self' https://redacted-fly-app.fly.dev;
 
   The second inline `<script type="module">` above also needs to be allowed (a hash, or moving it into a file under `/assets/`). The widget adds a `<style>` element to its shadow root, so a policy with a restrictive `style-src` also blocks the widget's styles: see "Follow-ups". The page also needs the privacy notice of `docs/06` §10, at `privacy-url`.
 - O3. Browser checks on `https://dayrisea.github.io` (S38): the launcher appears (health reachable, real site key), and the Turnstile challenge passes, which creates the session. Then one question per scope (`profile`, `project:checkout-surge`, and the private `repos-backup`, which must give a judged answer with no code) and one PDF job-offer analysis. The agent then reads the resident set on the machine (criterion 5) and runs `log export` to see the rows.
-- O4. Manual Fly trial (`docs/11` §1.6). The agent runs each command with the owner watching:
+- O4. Manual Fly trial (`docs/11` §1.6). The planned commands are below. Session 3 ran (a) to (d) under the owner's standing authorization, without the owner watching; (e) and (f) remain, see "Session 3":
   - (a) suspend and resume: `fly machine suspend redacted-machine-2 -a redacted-fly-app`, then the status shows `suspended`, then a health request with its latency; `fly machine restart redacted-machine-2 -a redacted-fly-app`, after which health shows the same snapshot version and `state: "ok"` (criterion 3);
   - (b) a new owner image: `askfolio build`, then `push`, which gives a new `pushId` and release `v2` (`push --force` if nothing changed);
   - (c) rollback: `fly releases -a redacted-fly-app --image`, then `fly deploy -a redacted-fly-app -c $BACKLOG_OWNER_WORKSPACE/fly.toml --image registry.fly.io/redacted-fly-app:20261102T222750Z-141fa1ed --ha=false` (the `v1` image, or the pushId before (b) in `fly releases`), health shows the previous snapshot, then `push --force` to return;
@@ -211,6 +211,37 @@ connect-src 'self' https://redacted-fly-app.fly.dev;
   - (e) degraded mode: `fly secrets set ASKFOLIO_STATE_SECRET=<a wrong 32+ character value> -a redacted-fly-app` (generated inline, never printed), health `state: "degraded"`, then the real value restored from `.env.backlog`, health back to `ok` within `ASKFOLIO_STATE_RETRY_MS`;
   - (f) the owner opens the production deployment's Convex dashboard, which shows the hourly `retention` cron (`docs/05` §8.4).
 - After O1 to O4: the status goes to `done` once each item is recorded, the independent review is done and the owner validates (task marked "Human required: yes").
+
+### Session 3 (2026-11-02, agent): manual Fly trial, O4 (a) to (d) done, (e) not run, (f) left to the owner
+- Context: the supervisor relayed the owner's standing authorization for actions on `redacted-fly-app`, destructive ones included. The owner was not watching, so every outcome is recorded here. No paid model call. flyctl on the host is now v0.5.2 (updated with the owner's login); the machine metadata says `fly_flyctl_version` `0.5.2`.
+- (a) Suspend and resume (criterion 3):
+  - `fly machine suspend redacted-machine-2`: "is being suspended", and the next `fly machine status` showed `State: suspended`;
+  - the first health request after that: `200` in 0.622 s (the resume). Body: snapshot `20261102T221437Z`, `budget` `ok`, `state` `ok`, and the machine `started` again;
+  - `fly machine restart redacted-machine-2`: "restarted successfully"; health 10 s later `200` in 0.100 s, same snapshot, `state` `ok`. The snapshot comes from the image.
+- (b) New owner image: `push --force`, nothing changed (three projects `unchanged`), exit 0.
+  - The state step (2.7 to 3.0 s) ran before the image step (32.4 s), then `✔ health … state ok`;
+  - the image is `registry.fly.io/redacted-fly-app:20261102T223355Z-7f1c35fe`, release `v2`;
+  - flyctl reported "Updating existing machines … rolling strategy", and the same machine now runs that image.
+  - Every push prints, on stderr, `ExperimentalWarning: localStorage is not available because --localstorage-file was not provided` from the Convex CLI under Node 26. It is harmless, and the first production push printed it too.
+- (c) Rollback (`docs/07` §3.8):
+  - `fly deploy -a redacted-fly-app -c $BACKLOG_OWNER_WORKSPACE/fly.toml --image registry.fly.io/redacted-fly-app:20261102T222750Z-141fa1ed --ha=false`: exit 0, release `v3` with the `v1` image, machine updated in place (no new machine);
+  - health `200`, `state` `ok`. The snapshot version is unchanged because both images carry the same snapshot; the switch shows in the machine's image;
+  - then `push --force`: exit 0, image `…:20261102T223532Z-5d394454`, release `v4`, the same machine updated.
+- (d) Region runbook (`docs/07` §3.10):
+  - `fly machine clone redacted-machine-2 --region cdg,eu`: exit 0, clone `redacted-machine-1` (`red-brook-7522`), placed in `cdg` and started, with the same image (pinned by digest);
+  - **the clone keeps the managed metadata**: `fly machine status redacted-machine-1 -d` shows `fly_platform_version` `v2` and `fly_process_group` `app`, the same as the original, and `fly_release_version` `4`. This settles the "to verify" of `docs/07` §3.1 step 9 and §3.10 step 3 (flyctl 0.5.2); no `fly machine update -m` was needed;
+  - `fly machine destroy redacted-machine-2 --force`: "has been destroyed". `fly machine list`: exactly one machine, `redacted-machine-1`, `cdg`, `started`. Health `200` in 0.118 s;
+  - `push --force`: exit 0, image `…:20261102T223708Z-c3651355`, release `v5`. flyctl updated `redacted-machine-1` ("is now in a good state") and created no machine; still one machine, on the `v5` image.
+- (e) Degraded mode: **not run, blocked by the permission system**.
+  - The command was `fly secrets set -a redacted-fly-app ASKFOLIO_STATE_SECRET="$(node -e '<48 random bytes, base64>')"`, its output to a scratch file;
+  - it was denied by the Claude Code auto-mode classifier, reason "Secret-Store Writes", before it ran;
+  - no workaround was tried. A read-only check afterwards shows nothing changed: `ASKFOLIO_STATE_SECRET` digest still `2fca6188`, `Deployed`, latest release still `v5`, health `state` `ok`;
+  - to finish (e), the owner either runs the step or allows the command, then: health `state: "degraded"`, restore with `fly secrets set -a redacted-fly-app ASKFOLIO_STATE_SECRET="$BACKLOG_PROD_STATE_SECRET"`, health back to `ok`. Each `fly secrets set` restarts the machine, so recovery is seen at startup, not through the background probe.
+- (f) Retention cron: the read-only check could not run.
+  - `convex function-spec` with the production deploy key answered `You do not have permission to perform this operation (deployment:data:view)`: the least-privilege key of task 24 can deploy but cannot read;
+  - the push output confirms that the functions, including `crons.ts`, were deployed (`Deployed Convex functions to https://redacted-convex-prod…`);
+  - left to the owner: the production deployment's dashboard, Schedules, Cron jobs, `retention`, hourly at minute 7.
+- End state: one machine, `redacted-machine-1` in `cdg`, on the latest image `20261102T223708Z-c3651355` (release `v5`); health `200` with `budget` `ok` and `state` `ok`; the five secrets `Deployed`.
 
 ### Follow-ups
 - CSP and the widget's inline `<style>`: `docs/08` §1 lists `script-src`, `frame-src` and `connect-src` only. The widget's style element (`packages/widget/src/lifecycle.ts`) needs `style-src 'unsafe-inline'`, or a hash, under a policy that restricts styles. The owner's browser check (O2, O3) shows whether this applies to the portfolio. If it does, the CSP sentence of `docs/08` §1 (the open roadmap item "including the CSP entries", `docs/11` §1.7) needs a correction. Not changed here, since it was not observed.
