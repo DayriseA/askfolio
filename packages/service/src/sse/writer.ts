@@ -16,8 +16,9 @@
 //   the error); the disconnect is detected with `stream.onAbort` and exposed as `signal`.
 // - The stream bound is hard (docs/06 §4.7): when it passes, the final `error` and `done` get
 //   `SSE_ABORT_FLUSH_MS` to reach the client, then the response is aborted (`stream.abort()`),
-//   which settles every pending write, so nothing waits for a client that stopped reading. The
-//   socket also gets an idle timeout of the whole bound.
+//   which settles every pending write, so nothing waits for a client that stopped reading, and
+//   the response's socket is destroyed. The socket also gets an idle timeout of the whole bound,
+//   removed only once the response's last bytes left the process.
 import {
   encodeSseEvent,
   SSE_ABORT_FLUSH_MS,
@@ -90,6 +91,12 @@ export class SseWriter {
   get disconnected(): boolean {
     const signal = this.#stopped.signal;
     return signal.aborted && signal.reason instanceof ClientDisconnectedError;
+  }
+
+  /** `true` when the service aborted the response (the stream bound), not the client. */
+  get abortedByService(): boolean {
+    const signal = this.#stopped.signal;
+    return signal.aborted && signal.reason instanceof StreamAbortedError;
   }
 
   /** `true` while events may still be written. */
@@ -172,7 +179,17 @@ export class SseWriter {
 /** The socket of the response, for its idle timeout (absent under `app.request()`). */
 export type SseSocket = {
   setTimeout(ms: number, onTimeout?: () => void): unknown;
+  off(event: "timeout", listener: () => void): unknown;
   destroy(): unknown;
+};
+
+/** The Node response, to know when its last bytes left the process (absent under `app.request()`). */
+export type SseResponse = {
+  readonly writableFinished: boolean;
+  /** `true` once the response was destroyed (its `close` may have been emitted already). */
+  readonly destroyed: boolean;
+  once(event: "finish" | "close", listener: () => void): unknown;
+  off(event: "finish" | "close", listener: () => void): unknown;
 };
 
 export type SseStreamBound = {
@@ -193,7 +210,39 @@ export type SseStreamOptions = {
   readonly bound?: SseStreamBound;
   /** The response's socket, given an idle timeout of the whole bound. */
   readonly socket?: SseSocket | null;
+  /** The Node response: the idle timeout stays until its last bytes left the process. */
+  readonly response?: SseResponse | null;
 };
+
+/**
+ * Releases the socket's idle timeout once the stream ended, before the socket serves another
+ * request. With the Node response, only once its last bytes left the process: until then a client
+ * that stopped reading still holds them, and the idle timeout still closes its socket. Then only
+ * the listener is removed, since Node has set the keep-alive timeout of the socket by then.
+ */
+function releaseIdleTimeout(
+  socket: SseSocket | null,
+  outgoing: SseResponse | null,
+  onIdle: () => void,
+): void {
+  if (socket === null) return;
+  if (outgoing === null) {
+    socket.setTimeout(0, onIdle);
+    return;
+  }
+  const release = (): void => {
+    outgoing.off("finish", release);
+    outgoing.off("close", release);
+    socket.off("timeout", onIdle);
+  };
+  // A response that already finished or closed (the client dropped mid-stream) emits nothing more.
+  if (outgoing.writableFinished || outgoing.destroyed) {
+    release();
+    return;
+  }
+  outgoing.once("finish", release);
+  outgoing.once("close", release);
+}
 
 /**
  * Answers `c` with an SSE stream: headers at once, `: open`, keepalives, then `run`; the body ends
@@ -211,6 +260,7 @@ export function openSseStream(
     const bound = options.bound;
     const flushMs = bound?.flushMs ?? SSE_ABORT_FLUSH_MS;
     const socket = options.socket ?? null;
+    const outgoing = options.response ?? null;
     let boundTimer: ReturnType<typeof setTimeout> | undefined;
     const onIdle = (): void => {
       socket?.destroy();
@@ -223,6 +273,17 @@ export function openSseStream(
       boundTimer.unref?.();
       // A client that stops reading leaves the socket idle: it is closed past the whole bound.
       socket?.setTimeout(bound.ms + flushMs, onIdle);
+      // The service aborts the response only when its last events could not reach the client: the
+      // connection goes with it at once. Without this, the end of the stream below would remove
+      // the idle timeout before it could fire, and the socket of a client that stopped reading
+      // would stay open for as long as that client keeps it (task 28c).
+      writer.signal.addEventListener(
+        "abort",
+        () => {
+          if (writer.abortedByService) socket?.destroy();
+        },
+        { once: true },
+      );
     }
     try {
       await writer.comment(SSE_OPEN_COMMENT);
@@ -233,8 +294,7 @@ export function openSseStream(
       stopKeepalive();
       await writer.end(bound === undefined ? undefined : flushMs);
       clearTimeout(boundTimer);
-      // Removes the idle timeout and its listener before the socket serves another request.
-      if (bound !== undefined) socket?.setTimeout(0, onIdle);
+      if (bound !== undefined) releaseIdleTimeout(socket, outgoing, onIdle);
     }
   });
   for (const [name, value] of Object.entries(SSE_RESPONSE_HEADERS)) {

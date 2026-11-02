@@ -228,6 +228,7 @@ export function chatHandler(deps: ChatRouteDeps): PostHandler {
           },
         },
         socket: c.env?.incoming?.socket ?? null,
+        response: c.env?.outgoing ?? null,
         onError: (error) =>
           logger.error(
             {
