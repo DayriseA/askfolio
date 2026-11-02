@@ -58,3 +58,6 @@ pnpm lint && pnpm typecheck && pnpm test && pnpm build       # container
 
 ### Follow-ups
 - None.
+
+### Review
+The independent review approved with fixes, all fixed in one commit: (1) `readThreshold` refuses a date earlier than the previous entry's; an equal date is allowed (supervisor's arbitration: two raises on one day are legitimate); (2) impossible dates such as `2026-13-45` or `2026-02-30` are refused (the date must round-trip through `Date`); (3) nit: `runCheck` of `build.test.ts` lost its unused parameter. New test rows: an impossible date, an impossible day of the month, a decreasing date (fails), two entries on the same day (passes). After the fix (container): biome check, widget typecheck, widget test 12 files, 219 tests passed, and the widget build (36 628 bytes, threshold 36 628) pass.

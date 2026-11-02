@@ -24,13 +24,21 @@ export function gzipSize(file) {
   return gzipSync(readFileSync(file), { level: 6 }).length;
 }
 
+/** A real calendar date written `YYYY-MM-DD` (`2026-13-45` is refused). */
+function isDate(date) {
+  if (typeof date !== "string" || !DATE.test(date)) return false;
+  const parsed = new Date(`${date}T00:00:00Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().startsWith(date);
+}
+
 function kb(bytes) {
   return `${(bytes / 1024).toFixed(1)} KB`;
 }
 
 /**
  * Reads the threshold file and returns its last entry, the validated threshold. Throws with the
- * reason when the file is not valid JSON or an entry lacks `bytes`, `date` or `justification`.
+ * reason when the file is not valid JSON, an entry lacks `bytes`, `date` or `justification`, or a
+ * date is earlier than the previous entry's.
  */
 export function readThreshold(path) {
   let budget;
@@ -48,8 +56,12 @@ export function readThreshold(path) {
     if (!Number.isInteger(entry?.bytes) || entry.bytes <= 0) {
       throw new Error(`${at}.bytes must be a positive integer`);
     }
-    if (typeof entry.date !== "string" || !DATE.test(entry.date)) {
+    if (!isDate(entry.date)) {
       throw new Error(`${at}.date must be a YYYY-MM-DD date`);
+    }
+    // Same-day entries are allowed: two raises on one day are legitimate.
+    if (index > 0 && entry.date < entries[index - 1].date) {
+      throw new Error(`${at}.date must not be earlier than thresholds[${index - 1}].date`);
     }
     const justification = entry.justification;
     if (

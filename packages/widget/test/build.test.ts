@@ -29,8 +29,8 @@ afterAll(() => {
   rmSync(outDir, { recursive: true, force: true });
 });
 
-function runCheck(...args: string[]) {
-  return spawnSync(process.execPath, [checkSize, bundle, ...args], { encoding: "utf8" });
+function runCheck() {
+  return spawnSync(process.execPath, [checkSize, bundle], { encoding: "utf8" });
 }
 
 describe("bundle", () => {

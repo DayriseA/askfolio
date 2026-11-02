@@ -110,6 +110,13 @@ describe("check-size", () => {
     expect(result.stdout).toContain(`validated threshold ${size} bytes (2026-11-03)`);
   });
 
+  test("two entries on the same day: allowed, the last one is the validated one", () => {
+    const result = runWith(entry(size - 3000, "2026-11-03"), entry(size + 1, "2026-11-03"));
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(result.stdout).toContain(`validated threshold ${size + 1} bytes (2026-11-03)`);
+  });
+
   test("a lowered threshold applies too", () => {
     const result = runWith(entry(size + 10_000, "2026-11-01"), entry(size - 3000, "2026-11-03"));
     expect(result.status).toBe(1);
@@ -128,6 +135,21 @@ describe("check-size", () => {
       "bad date",
       { thresholds: [{ ...entry(size + 1), date: "2 Nov 2026" }] },
       /thresholds\[0\]\.date must be a YYYY-MM-DD date/,
+    ],
+    [
+      "impossible date",
+      { thresholds: [{ ...entry(size + 1), date: "2026-13-45" }] },
+      /thresholds\[0\]\.date must be a YYYY-MM-DD date/,
+    ],
+    [
+      "impossible day of the month",
+      { thresholds: [{ ...entry(size + 1), date: "2026-02-30" }] },
+      /thresholds\[0\]\.date must be a YYYY-MM-DD date/,
+    ],
+    [
+      "a date earlier than the previous entry's",
+      { thresholds: [entry(size + 1, "2026-11-03"), entry(size + 2, "2026-11-02")] },
+      /thresholds\[1\]\.date must not be earlier than thresholds\[0\]\.date/,
     ],
     [
       "missing justification in a past entry",
