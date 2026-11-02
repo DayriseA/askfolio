@@ -1,5 +1,5 @@
 # 28 — Production deployment: Convex and Fly
-**Status:** blocked
+**Status:** in-progress
 **Depends on:** 27a, 27b, 27c, 27d, 27e
 **Human required:** yes, only for the owner's go-ahead right before the first production command runs, and for the browser checks and the manual Fly trial, which the owner does or watches. Everything else runs as for an agent task. Uses R1, R2, R4, R5 and R8 from task 02 and R3 production and R6 from task 24; the first deployment ships the profile drafted from the owner's CV in task 27e (owner decision, superseding task 24's).
 **Size:** M
@@ -118,18 +118,57 @@ git status --porcelain | grep -E '\.env|fly\.toml|^.. snapshot/' && echo LEAK ||
 - Docs: `docs/07` §2.6 step 1, one "Decision (this document):" sentence.
 - Baseline in the dev container: lint, typecheck, test (shared 279, state 273, widget 219, cli 554 with 2 new, service 808) and build all pass. Host CLI rebuilt (`pnpm --filter @askfolio/cli build`) before the build and the dry run above.
 
-### Blocker
-- The flyctl session on the owner's machine has expired, so every Fly command fails, read-only ones included. Logging in is the owner's action: the agent does not authenticate on the owner's behalf. Status set to `blocked` (README "Working rules"). The branch stays unmerged.
-- To unblock: the owner runs `fly auth login` on this machine (browser sign-in), then `fly auth whoami` to check. A later session then resumes from "Resume" below.
+### Blocker (resolved)
+- The flyctl session on the owner's machine had expired, so every Fly command failed, read-only ones included. Logging in is the owner's action, and the status was set to `blocked`.
+- Resolved the same day: the owner ran `fly auth login`, the supervisor confirmed `fly auth whoami`, and the status went back to `in-progress`. Session 2 below ran the Resume steps.
 
-### Resume (agent, after `fly auth login`; the commands of Verification, from the repository root in Git Bash)
+### Session 2 (2026-11-02, agent): production deployment and the automated checks
+- Readiness: `check.mjs R4 R8 prod` exit 0, 20 PASS, 0 FAIL (logged in, app present, no volume, no machine yet).
+- Secrets: the staged `fly secrets set --stage` command of Verification, unchanged, printed `secrets staged`; the session secret was generated inline and never written or printed. `fly secrets list`: `ASKFOLIO_JUDGE_API_KEY`, `ASKFOLIO_LLM_API_KEY`, `ASKFOLIO_SESSION_SECRET`, `ASKFOLIO_STATE_SECRET` and `ASKFOLIO_TURNSTILE_SECRET`, each `Staged`. This verifies `--stage` on an app without a machine: the first deploy applied them, as the healthy start below shows. The fallback was not needed.
+- First push (`CONVEX_DEPLOY_KEY` on that command only, host CLI with the login check): exit 9 after 9 s.
+  - The state step passed first: `Deployed Convex functions to https://redacted-convex-prod.eu-west-1.convex.cloud`, the first deploy to production, adding the 14 indexes of the schema.
+  - The image step failed: flyctl printed `ignoring …\outgoing\<pushId>\Dockerfile, and using …\askfolio-owner\Dockerfile (from …\fly.toml)`, then `dockerfile '…\askfolio-owner\Dockerfile' not found`.
+  - Cause: the `[build] dockerfile = "Dockerfile"` section that task 25 put in `deploy/fly.toml.example`, and so in the workspace copy. flyctl prefers it to `--dockerfile` and resolves it against the directory of `fly.toml`. Task 25's dry run never ran `fly deploy`, so it could not show this.
+  - Nothing reached Fly: no machine, no release. `push-state.json` was not updated, and the Convex functions are the ones the retry deploys again.
+- Fix (deployment kit): the `[build]` section is removed from `deploy/fly.toml.example` and replaced by a comment saying why. The same edit went into `$BACKLOG_OWNER_WORKSPACE/fly.toml`, outside the repository; a backup of it is in the session's scratchpad. The file now has `[env]`, `[http_service]` and `[[vm]]` only.
+  - Tests: `packages/service/test/image.test.ts` gains `deploy/fly.toml.example` checks: `cdg`, no `[[mounts]]`, suspend, 512 MB, and no `[build]` section or `dockerfile`, `image` or `builder` key (13 tests, 2 new).
+  - Docs: `docs/07` §2.6 step 3, one "Decision (this document):" sentence.
+- Second push: exit 0 in 53 s. `Deploying state functions (convex deploy)… done (2.6 s)` came before `Building and deploying owner image (fly deploy --local-only)… done (47.1 s)`, then `✔ health: snapshot 20261102T221437Z, state ok`. Image `registry.fly.io/redacted-fly-app:20261102T222750Z-141fa1ed` (529 MB as Fly reports it, digest `sha256:1395697e…`). flyctl allocated a dedicated IPv6 and a shared IPv4 and printed `create 1 "app" machine`, `Machine redacted-machine-2 [app] was created`. The first deploy placed it in `cdg`, so `docs/07` §3.1 step 9 was not needed.
+- Criterion 1:
+  - `GET /v1/health`: `{"version":"0.1.0","snapshot":{"version":"20261102T221437Z","formatVersion":1},"budget":"ok","state":"ok","turnstileSiteKey":"0x4A…"}`, the production site key;
+  - `POST /v1/sessions` with the dummy token and `Origin: https://dayrisea.github.io`: `403 turnstile_failed`, so the production secret is active;
+  - with `Origin: https://not-allowed.example`: `403 origin_not_allowed`.
+- Criterion 2:
+  - `fly machine list`: exactly one machine, `redacted-machine-2` (`red-thunder-6355`), `started`, region `cdg`, process group `app`, `shared-cpu-1x:512MB`, no volume;
+  - `fly volumes list`: none;
+  - `fly machine status redacted-machine-2 -d`: `fly_platform_version` `v2`, `fly_process_group` `app`, `memory_mb` 512, the image above;
+  - `fly releases --image`: one release, `v1` `complete`, `registry.fly.io/redacted-fly-app:20261102T222750Z-141fa1ed`.
+- Criterion 4:
+  - `log export --format json` against production: `[]`, exit 0. The log is empty because no conversation has run yet;
+  - a second `push` without change: the three projects `unchanged`, `nothing to push`, exit 0.
+- Criterion 5:
+  - snapshot (`fly ssh console`): `555 root /snapshot`, `444 root /snapshot/index.md`, `555 root /snapshot/projects`. Of the 809 files, 0 are not root-owned and 0 are not `0444`; 0 directories are not `0555`;
+  - the service runs as uid 1000 (`node dist/main.js`, pid 594).
+- Memory on the machine:
+  - `MemTotal` 472 556 kB (461.5 MiB), so the guest kernel and Fly's reservation take about 51 MiB, not the 32 the budget assumed. `MemFree` 246 328 kB, `MemAvailable` 339 184 kB (331 MiB) at idle;
+  - the idle service: VmRSS 111 436 kB (109 MiB), VmHWM 131 536 kB, RssAnon 53 564 kB, RssFile 57 872 kB;
+  - budget redone in `docs/06` §7 and `docs/10` §2.6 with the measured 51: about 492 of 512, margin about 20 MiB instead of 40 (a "Decision (this document):" in §7). The resident set after a PDF analysis waits for O3.
+- Latencies (Paris, the machine warm):
+  - `GET /v1/health`: 0.077 to 0.184 s total over 5 requests (TCP connect 0.028 to 0.059 s);
+  - the session refusal: 0.238 s (it includes the siteverify call).
+  - The resume after suspend is criterion 3 and belongs to the owner's trial, O4 (a).
+- Machine log (`fly logs --no-tail`): `snapshot loaded`, `state kept in Convex`, `askfolio service listening`, `request`, and two `Turnstile token refused` (the dummy token). Nothing at `warn` or `error`.
+- S55: the live production deploy works from the workspace's `@askfolio/state` package directory, resolved by `push`. A deploy from a package installed from a registry is still not verified (`docs/07` §2.6), since nothing is published yet.
+- Paid model calls: none.
+
+### Resume (agent, after `fly auth login`; the commands of Verification, from the repository root in Git Bash). Done in session 2.
 1. `set -a; . ./.env; . ./.env.backlog; set +a`; `check.mjs R4 R8 prod` must pass (20 PASS). Rebuild `askfolio:0.1.0` only if the branch changed since this session.
 2. The staged `fly secrets set --stage -a "$BACKLOG_FLY_APP" …` line of Verification, unchanged: the session secret is generated inline and the output goes to `/dev/null`. Then `fly secrets list` (names and digests). If `--stage` is refused on an app without a machine, use the fallback of "Notes for the implementer".
 3. `CONVEX_DEPLOY_KEY="$BACKLOG_CONVEX_PROD_DEPLOY_KEY" node packages/cli/dist/bin.js push --target "fly:$BACKLOG_FLY_APP" --workspace "$BACKLOG_OWNER_WORKSPACE"` (`ASKFOLIO_PUBLIC_URL` comes from `.env.backlog`). Expected output: `Deploying state functions` before `Building and deploying owner image`, then `✔ health`. If Paris has no capacity, follow `docs/07` §3.1 step 9 and record it.
 4. Criteria 1, 2 and 4 and the `fly ssh console` lines of criterion 5, as Verification writes them: health, the two refusals, the machine, volumes and metadata, `fly releases --image`, `log export`, the second push (`nothing to push`), `/snapshot` modes, `MemTotal` and `MemAvailable`, and the service's VmRSS and VmHWM. Health latency: `curl -s -o /dev/null -w '%{time_total}\n'`, warm and after a resume. The resident set "after a PDF analysis" needs a real conversation, so it waits for the owner's step O3.
 
 ### Owner runbook (what the owner does, and what the agent runs with them)
-- O1. `fly auth login`, then tell the agent; the agent runs "Resume".
+- O1. Done in session 2: the owner logged in; the deployment and automated checks are recorded above. Production: `https://redacted-fly-app.fly.dev`, machine `redacted-machine-2` in `cdg`, release `v1`, image `registry.fly.io/redacted-fly-app:20261102T222750Z-141fa1ed`, snapshot `20261102T221437Z`.
 - O2. Portfolio integration (`dayrisea.github.io`, the owner's site repository; `docs/08` §1 and §14). Copy `packages/widget/dist/askfolio-chat.js` of this branch to the site as `/assets/askfolio-chat.js`, then add to the page:
 
 ```html
@@ -165,10 +204,10 @@ connect-src 'self' https://redacted-fly-app.fly.dev;
   The second inline `<script type="module">` above also needs to be allowed (a hash, or moving it into a file under `/assets/`). The widget adds a `<style>` element to its shadow root, so a policy with a restrictive `style-src` also blocks the widget's styles: see "Follow-ups". The page also needs the privacy notice of `docs/06` §10, at `privacy-url`.
 - O3. Browser checks on `https://dayrisea.github.io` (S38): the launcher appears (health reachable, real site key), and the Turnstile challenge passes, which creates the session. Then one question per scope (`profile`, `project:checkout-surge`, and the private `repos-backup`, which must give a judged answer with no code) and one PDF job-offer analysis. The agent then reads the resident set on the machine (criterion 5) and runs `log export` to see the rows.
 - O4. Manual Fly trial (`docs/11` §1.6). The agent runs each command with the owner watching:
-  - (a) suspend and resume: `fly machine suspend <id>`, then the status shows `suspended`, then a health request with its latency; `fly machine restart <id>`, after which health shows the same snapshot version and `state: "ok"` (criterion 3);
-  - (b) a new owner image: `askfolio build`, then `push`, which gives a new `pushId` (`push --force` if nothing changed);
-  - (c) rollback: `fly releases -a redacted-fly-app --image`, then `fly deploy -a redacted-fly-app -c $BACKLOG_OWNER_WORKSPACE/fly.toml --image registry.fly.io/redacted-fly-app:<previous pushId> --ha=false`, health shows the previous snapshot, then `push --force` to return;
-  - (d) region runbook (`docs/07` §3.10): `fly machine clone <id> --region cdg,eu`, then `fly machine status <new id> -d`, which must show `fly_platform_version` and `fly_process_group` (record whether the clone kept them); `fly machine destroy <id> --force`; one more `push --force` must update the clone;
+  - (a) suspend and resume: `fly machine suspend redacted-machine-2 -a redacted-fly-app`, then the status shows `suspended`, then a health request with its latency; `fly machine restart redacted-machine-2 -a redacted-fly-app`, after which health shows the same snapshot version and `state: "ok"` (criterion 3);
+  - (b) a new owner image: `askfolio build`, then `push`, which gives a new `pushId` and release `v2` (`push --force` if nothing changed);
+  - (c) rollback: `fly releases -a redacted-fly-app --image`, then `fly deploy -a redacted-fly-app -c $BACKLOG_OWNER_WORKSPACE/fly.toml --image registry.fly.io/redacted-fly-app:20261102T222750Z-141fa1ed --ha=false` (the `v1` image, or the pushId before (b) in `fly releases`), health shows the previous snapshot, then `push --force` to return;
+  - (d) region runbook (`docs/07` §3.10): `fly machine clone redacted-machine-2 --region cdg,eu -a redacted-fly-app`, then `fly machine status <new id> -d`, which must show `fly_platform_version` and `fly_process_group` (record whether the clone kept them); `fly machine destroy redacted-machine-2 --force -a redacted-fly-app`, after which the runbook and these notes use the clone id; one more `push --force` must update the clone;
   - (e) degraded mode: `fly secrets set ASKFOLIO_STATE_SECRET=<a wrong 32+ character value> -a redacted-fly-app` (generated inline, never printed), health `state: "degraded"`, then the real value restored from `.env.backlog`, health back to `ok` within `ASKFOLIO_STATE_RETRY_MS`;
   - (f) the owner opens the production deployment's Convex dashboard, which shows the hourly `retention` cron (`docs/05` §8.4).
 - After O1 to O4: the status goes to `done` once each item is recorded, the independent review is done and the owner validates (task marked "Human required: yes").
