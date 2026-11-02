@@ -1,5 +1,5 @@
 # 28 — Production deployment: Convex and Fly
-**Status:** todo
+**Status:** blocked
 **Depends on:** 27a, 27b, 27c, 27d, 27e
 **Human required:** yes, only for the owner's go-ahead right before the first production command runs, and for the browser checks and the manual Fly trial, which the owner does or watches. Everything else runs as for an agent task. Uses R1, R2, R4, R5 and R8 from task 02 and R3 production and R6 from task 24; the first deployment ships the profile drafted from the owner's CV in task 27e (owner decision, superseding task 24's).
 **Size:** M
@@ -96,3 +96,82 @@ git status --porcelain | grep -E '\.env|fly\.toml|^.. snapshot/' && echo LEAK ||
 - Rollback path if the deployment misbehaves (`docs/07` §3.8): `fly releases -a <app> --image`, then `fly deploy -a <app> -c <workspace>/fly.toml --image registry.fly.io/<app>:<previous pushId> --ha=false`; record what was done. The region runbook creates a second machine for a while: run it only within the manual trial, with the owner, and destroy the original afterwards.
 - Fly costs: one shared-cpu-1x 512 MB machine with suspend, about 1 USD a month (D18), no volume. Convex stays on the Free plan. Do not create additional machines.
 ## Execution notes
+- Go-ahead: the owner confirmed in chat on 2026-11-02 ("Oui, déploie"), relayed by the supervising agent. This is the go-ahead bullet of Scope.
+- Session 1 (2026-11-02, agent, automated part only) stopped at the Fly login: **blocked**, see "Blocker". Nothing was changed on Fly or in the Convex production deployment. No secret was staged, nothing was pushed and no machine exists. The only production calls were the read-only ones of `check.mjs` (Convex environment listing, Turnstile siteverify with the dummy token).
+
+### Pre-checks (host, after `pnpm install --frozen-lockfile && pnpm build`)
+- `check.mjs R4 R8 prod`: exit 1, 16 PASS, 4 FAIL. R8 (both deployments, keys, state secrets equal to the Convex variables, separation) and `prod` (`R3/prod-site-key`, `R3/siteverify-prod`, `R6/allowed-origins` = `https://dayrisea.github.io`) all pass. The four FAIL are `R4/whoami`, `R4/app-status`, `R4/no-volume` and `R4/machines`, each with `Error: no access token available. Please login with 'flyctl auth login'`. `LOG_LEVEL=debug fly auth whoami` gives the cause: `token expired (731h27m since login, timeout is 720h0m0s)`. flyctl v0.4.111 ends its session 30 days after `fly auth login`. PowerShell gives the same result, so the shell is not the cause.
+- Generic image: `docker build -f deploy/Dockerfile -t askfolio:0.1.0 .` exit 0 from this branch (`sha256:55418f0b8006…`, label `org.opencontainers.image.version` `0.1.0` = CLI version).
+- `$BACKLOG_OWNER_WORKSPACE/fly.toml` (task 25) checks out:
+  - `app = "redacted-fly-app"`, `primary_region = "cdg"`;
+  - `ASKFOLIO_ENV = "production"`, `ASKFOLIO_STATE_URL` = `BACKLOG_CONVEX_PROD_URL`, `ASKFOLIO_ALLOWED_ORIGINS` = `BACKLOG_PROD_ALLOWED_ORIGINS`, `ASKFOLIO_TURNSTILE_SITE_KEY` = `BACKLOG_PROD_TURNSTILE_SITE_KEY` (production, not a test key);
+  - `auto_stop_machines = "suspend"`, `min_machines_running = 0`, `shared-cpu-1x` with `512mb`, `kill_timeout = 30`;
+  - sections `[build]`, `[env]`, `[http_service]` and `[[vm]]` only: no `[[mounts]]`. The words "secret" and "mounts" appear only in the header comments, and no secret value is in the file.
+- Snapshot: `askfolio build --workspace $BACKLOG_OWNER_WORKSPACE` exit 0, `checkout-surge`, `repos-backup` and `hg-poc` `reused`, 0 cards changed (no paid call). Manifest `builtAt` `2026-11-02T22:14:37Z`, so snapshot `20261102T221437Z`, with the task 27e profile.
+- `push --target fly:redacted-fly-app --dry-run`: exit 0. Plan: three projects `new` (no `fly:` push recorded yet). `snapshot.tar` 8.2 MiB. Outgoing directory `20261102T221439Z-9eb29a8b` kept; nothing deployed.
+- flyctl help (v0.4.111, read locally): `fly secrets set --stage` "Set secrets but skip deployment for machine apps". The staged form of Verification is therefore available. It is not yet verified on an app without a machine.
+
+### Fix to `push` (task 12 code): the flyctl login is checked before anything is deployed
+- Found by the expired login. `docs/07` §1.3 lists "flyctl … logged in, checked with `fly auth whoami --json`" as a prerequisite, but `push` never ran that check. With an expired login it would have run `convex deploy` against production and only then failed at `fly deploy`. The Convex functions are backward compatible, so that is harmless, but it is a half-done production push.
+- `packages/cli/src/push/target-fly.ts`: new `checkFlyLogin` runs `fly auth whoami --json` (`fly`, else `flyctl`), output captured and never printed (it names the account). It runs after the base-image version check and before `convex deploy` (`commands/push.ts`). A non-zero exit is `deploy_failed` at the image deploy step: "… flyctl is not logged in; run fly auth login, then push again (nothing was deployed)". Neither binary found gives the existing "neither fly nor flyctl" message, now also before Convex. `--dry-run` does not run it.
+- Tests: `packages/cli/test/push/fly.test.ts`, 15 tests. Changes: the sequence is now `docker`, `whoami`, `convex`, `fly`; the whoami arguments are exact and its output is captured; the failing-step table gains a `whoami` row (exit 9, nothing recorded, outgoing kept, no Convex call); a new test with an expired-login stderr checks exit 9, the message, no Convex call, no push state, and the account e-mail never printed; the missing-tools test now also covers neither `fly` nor `flyctl`. `fixture.ts`: `callName` shared by `names()` and the tests.
+- Docs: `docs/07` §2.6 step 1, one "Decision (this document):" sentence.
+- Baseline in the dev container: lint, typecheck, test (shared 279, state 273, widget 219, cli 554 with 2 new, service 808) and build all pass. Host CLI rebuilt (`pnpm --filter @askfolio/cli build`) before the build and the dry run above.
+
+### Blocker
+- The flyctl session on the owner's machine has expired, so every Fly command fails, read-only ones included. Logging in is the owner's action: the agent does not authenticate on the owner's behalf. Status set to `blocked` (README "Working rules"). The branch stays unmerged.
+- To unblock: the owner runs `fly auth login` on this machine (browser sign-in), then `fly auth whoami` to check. A later session then resumes from "Resume" below.
+
+### Resume (agent, after `fly auth login`; the commands of Verification, from the repository root in Git Bash)
+1. `set -a; . ./.env; . ./.env.backlog; set +a`; `check.mjs R4 R8 prod` must pass (20 PASS). Rebuild `askfolio:0.1.0` only if the branch changed since this session.
+2. The staged `fly secrets set --stage -a "$BACKLOG_FLY_APP" …` line of Verification, unchanged: the session secret is generated inline and the output goes to `/dev/null`. Then `fly secrets list` (names and digests). If `--stage` is refused on an app without a machine, use the fallback of "Notes for the implementer".
+3. `CONVEX_DEPLOY_KEY="$BACKLOG_CONVEX_PROD_DEPLOY_KEY" node packages/cli/dist/bin.js push --target "fly:$BACKLOG_FLY_APP" --workspace "$BACKLOG_OWNER_WORKSPACE"` (`ASKFOLIO_PUBLIC_URL` comes from `.env.backlog`). Expected output: `Deploying state functions` before `Building and deploying owner image`, then `✔ health`. If Paris has no capacity, follow `docs/07` §3.1 step 9 and record it.
+4. Criteria 1, 2 and 4 and the `fly ssh console` lines of criterion 5, as Verification writes them: health, the two refusals, the machine, volumes and metadata, `fly releases --image`, `log export`, the second push (`nothing to push`), `/snapshot` modes, `MemTotal` and `MemAvailable`, and the service's VmRSS and VmHWM. Health latency: `curl -s -o /dev/null -w '%{time_total}\n'`, warm and after a resume. The resident set "after a PDF analysis" needs a real conversation, so it waits for the owner's step O3.
+
+### Owner runbook (what the owner does, and what the agent runs with them)
+- O1. `fly auth login`, then tell the agent; the agent runs "Resume".
+- O2. Portfolio integration (`dayrisea.github.io`, the owner's site repository; `docs/08` §1 and §14). Copy `packages/widget/dist/askfolio-chat.js` of this branch to the site as `/assets/askfolio-chat.js`, then add to the page:
+
+```html
+<askfolio-chat service-url="https://redacted-fly-app.fly.dev" scope="all" lang="en"
+  contact-url="mailto:<contact e-mail>" privacy-url="/privacy" hide-when-unavailable></askfolio-chat>
+
+<!-- On a project page, one button per scope -->
+<button class="ask" data-scope="project:checkout-surge"
+  data-draft="What was the hardest technical problem in this project?" hidden>Ask about this project</button>
+<button class="ask" data-view="job-offer" hidden>Check my fit with your job offer</button>
+
+<script type="module" async src="/assets/askfolio-chat.js"></script>
+<script type="module">
+  await customElements.whenDefined("askfolio-chat");
+  const chat = document.querySelector("askfolio-chat");
+  const buttons = document.querySelectorAll("button.ask");
+  const sync = (state) => buttons.forEach((b) => (b.hidden = state === "unavailable" || state === "budget-exhausted"));
+  chat.addEventListener("askfolio:statechange", (e) => sync(e.detail.state));
+  sync(chat.state);
+  buttons.forEach((b) => b.addEventListener("click", () =>
+    chat.open({ scope: b.dataset.scope, draft: b.dataset.draft, view: b.dataset.view })));
+</script>
+```
+
+  CSP (`docs/08` §1), only if the site sets one; on GitHub Pages that means a `<meta http-equiv="Content-Security-Policy">`, since headers cannot be set. Merge these entries into it:
+
+```text
+script-src 'self' https://challenges.cloudflare.com;
+frame-src https://challenges.cloudflare.com;
+connect-src 'self' https://redacted-fly-app.fly.dev;
+```
+
+  The second inline `<script type="module">` above also needs to be allowed (a hash, or moving it into a file under `/assets/`). The widget adds a `<style>` element to its shadow root, so a policy with a restrictive `style-src` also blocks the widget's styles: see "Follow-ups". The page also needs the privacy notice of `docs/06` §10, at `privacy-url`.
+- O3. Browser checks on `https://dayrisea.github.io` (S38): the launcher appears (health reachable, real site key), and the Turnstile challenge passes, which creates the session. Then one question per scope (`profile`, `project:checkout-surge`, and the private `repos-backup`, which must give a judged answer with no code) and one PDF job-offer analysis. The agent then reads the resident set on the machine (criterion 5) and runs `log export` to see the rows.
+- O4. Manual Fly trial (`docs/11` §1.6). The agent runs each command with the owner watching:
+  - (a) suspend and resume: `fly machine suspend <id>`, then the status shows `suspended`, then a health request with its latency; `fly machine restart <id>`, after which health shows the same snapshot version and `state: "ok"` (criterion 3);
+  - (b) a new owner image: `askfolio build`, then `push`, which gives a new `pushId` (`push --force` if nothing changed);
+  - (c) rollback: `fly releases -a redacted-fly-app --image`, then `fly deploy -a redacted-fly-app -c $BACKLOG_OWNER_WORKSPACE/fly.toml --image registry.fly.io/redacted-fly-app:<previous pushId> --ha=false`, health shows the previous snapshot, then `push --force` to return;
+  - (d) region runbook (`docs/07` §3.10): `fly machine clone <id> --region cdg,eu`, then `fly machine status <new id> -d`, which must show `fly_platform_version` and `fly_process_group` (record whether the clone kept them); `fly machine destroy <id> --force`; one more `push --force` must update the clone;
+  - (e) degraded mode: `fly secrets set ASKFOLIO_STATE_SECRET=<a wrong 32+ character value> -a redacted-fly-app` (generated inline, never printed), health `state: "degraded"`, then the real value restored from `.env.backlog`, health back to `ok` within `ASKFOLIO_STATE_RETRY_MS`;
+  - (f) the owner opens the production deployment's Convex dashboard, which shows the hourly `retention` cron (`docs/05` §8.4).
+- After O1 to O4: the status goes to `done` once each item is recorded, the independent review is done and the owner validates (task marked "Human required: yes").
+
+### Follow-ups
+- CSP and the widget's inline `<style>`: `docs/08` §1 lists `script-src`, `frame-src` and `connect-src` only. The widget's style element (`packages/widget/src/lifecycle.ts`) needs `style-src 'unsafe-inline'`, or a hash, under a policy that restricts styles. The owner's browser check (O2, O3) shows whether this applies to the portfolio. If it does, the CSP sentence of `docs/08` §1 (the open roadmap item "including the CSP entries", `docs/11` §1.7) needs a correction. Not changed here, since it was not observed.
