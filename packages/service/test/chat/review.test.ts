@@ -117,6 +117,7 @@ class FakeSocket implements SseSocket {
 /** A Node response whose last bytes leave the process when the test says so. */
 class FakeResponse extends EventEmitter implements SseResponse {
   writableFinished = false;
+  destroyed = false;
   /** `true` once the ended stream waits for the response to finish. */
   get waited(): boolean {
     return this.listenerCount("finish") === 1 && this.listenerCount("close") === 1;
@@ -254,6 +255,34 @@ describe("hard stream bound", () => {
     outgoing.finish();
     expect(socket.listener).toBeNull();
     expect(socket.idleMs).toBe(61_000);
+    expect(socket.destroyed).toBe(0);
+  });
+
+  it("releases the idle timeout's listener when the response was destroyed before the end", async () => {
+    const socket = new FakeSocket();
+    const outgoing = new FakeResponse();
+    let drop: () => void = () => undefined;
+    const dropped = new Promise<void>((resolve) => {
+      drop = resolve;
+    });
+    const app = boundApp(
+      async (writer) => {
+        // The client drops mid-stream: the response closes before the stream's end.
+        await dropped;
+        await writer.send("done", { turnId: TURN_ID, status: "ok" });
+      },
+      { ms: 60_000, flushMs: 1000, socket, response: outgoing },
+    );
+    const response = await app.request("/s", { method: "POST" });
+    expect(socket.listener).not.toBeNull();
+    outgoing.destroyed = true;
+    outgoing.emit("close");
+    drop();
+    expect(await response.text()).toContain("event: done");
+    // Its `close` was emitted already: nothing waits for it, the listener goes at the end.
+    await vi.waitFor(() => expect(socket.listener).toBeNull());
+    expect(outgoing.listenerCount("finish")).toBe(0);
+    expect(outgoing.listenerCount("close")).toBe(0);
     expect(socket.destroyed).toBe(0);
   });
 

@@ -186,6 +186,8 @@ export type SseSocket = {
 /** The Node response, to know when its last bytes left the process (absent under `app.request()`). */
 export type SseResponse = {
   readonly writableFinished: boolean;
+  /** `true` once the response was destroyed (its `close` may have been emitted already). */
+  readonly destroyed: boolean;
   once(event: "finish" | "close", listener: () => void): unknown;
   off(event: "finish" | "close", listener: () => void): unknown;
 };
@@ -233,7 +235,8 @@ function releaseIdleTimeout(
     outgoing.off("close", release);
     socket.off("timeout", onIdle);
   };
-  if (outgoing.writableFinished) {
+  // A response that already finished or closed (the client dropped mid-stream) emits nothing more.
+  if (outgoing.writableFinished || outgoing.destroyed) {
     release();
     return;
   }
