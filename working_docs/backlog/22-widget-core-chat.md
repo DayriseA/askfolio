@@ -26,7 +26,7 @@
 - Sources list under each answer: collapsed, first five then `sources.more`, path text with project label, never links.
 - Copy table §8: every key in `en` and `fr` (including job-offer and report keys, used in 23); permanent `panel.disclosure`; `privacy.notice` with `privacy.link`.
 - Theming §13: the 16 custom properties with defaults and `prefers-color-scheme`; launcher and panel `position: fixed`; panel DOM created on first open.
-- Size budget: build step fails when gzipped `dist/askfolio-chat.js` exceeds 40 KB.
+- Size budget: build step fails when gzipped `dist/askfolio-chat.js` exceeds 40 KB. (Superseded by task 27d: a trigger threshold, `docs/08` §12 and `packages/widget/size-budget.json`.)
 ### Out (explicitly deferred to which task)
 - Job-offer form, upload, report rendering; focus trap, focus return, `aria-live` announcements and other §11 details; demo page: 23.
 ## Deliverables
@@ -42,13 +42,13 @@
 6. No event `detail` contains the message or answer text (asserted for every dispatched event in the transcript tests).
 7. The token never appears in `localStorage`, `sessionStorage`, `document.cookie` or any attribute.
 8. Every copy key of `docs/08` §8 exists in both languages (test parses the table from the document).
-9. `pnpm --filter @askfolio/widget build` passes the 40 KB gzip budget and fails when the limit is lowered artificially in a test.
+9. `pnpm --filter @askfolio/widget build` passes the 40 KB gzip budget and fails when the limit is lowered artificially in a test. (Superseded by task 27d: a trigger threshold, `docs/08` §12 and `packages/widget/size-budget.json`.)
 10. The widget imports nothing from `@askfolio/service` or `@askfolio/cli` (dependency check passes).
 ## Verification
 ```bash
 pnpm --filter @askfolio/widget test
 pnpm --filter @askfolio/widget build
-gzip -c packages/widget/dist/askfolio-chat.js | wc -c      # ≤ 40960
+gzip -c packages/widget/dist/askfolio-chat.js | wc -c      # ≤ 40960 (until task 27d; now the threshold of size-budget.json, plus 2 KB)
 node scripts/check-deps.mjs
 pnpm lint && pnpm typecheck && pnpm test && pnpm build
 ```

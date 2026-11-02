@@ -1,0 +1,14 @@
+{
+  "$comment": [
+    "Validated size thresholds of dist/askfolio-chat.js (docs/08-widget.md section 12), read by scripts/check-size.mjs on every build.",
+    "Size: bytes of the bundle gzipped with zlib level 6. The last entry of `thresholds` is the validated threshold; the build fails when the bundle exceeds it by more than 2048 bytes (2 KB).",
+    "To raise (or lower) the threshold, append an entry in the same commit as the change of size: `bytes` the new gzipped size, `date` (YYYY-MM-DD, UTC), and `justification`, one line naming what is added, how many KB, and the alternatives considered. Never edit or remove a past entry."
+  ],
+  "thresholds": [
+    {
+      "bytes": 36628,
+      "date": "2026-11-02",
+      "justification": "First validated threshold (task 27d), the size of marked (lexer only) and the widget's own code; the S84 (a) choices stay: no zod at runtime (it duplicated the service's validation and weighed about 35 KB gzipped; type guards over the shared types instead), no DOMPurify (marked with it weighed 27.3 KB; the token renderer is an allowlist by construction)."
+    }
+  ]
+}

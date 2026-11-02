@@ -1,7 +1,8 @@
 // @vitest-environment node
-// Acceptance criteria 9 and 10: the built bundle stays within the 40 KB gzip budget of
-// docs/08-widget.md §12 and the size check fails when the limit is lowered; the widget imports
-// nothing but the root entry of @askfolio/shared and its markdown parser.
+// Acceptance criteria 9 and 10 of task 22, criterion 1 of task 27d: the built bundle passes the
+// validated threshold of size-budget.json (docs/08-widget.md §12; the threshold cases are in
+// check-size.test.ts); the widget imports nothing but the root entry of @askfolio/shared and its
+// markdown parser.
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -40,19 +41,13 @@ describe("bundle", () => {
     expect(code).not.toMatch(/\bimport\s*\(|\brequire\(/);
   });
 
-  test("passes the 40 KB gzip budget", () => {
+  test("passes the validated threshold of size-budget.json and prints the size", () => {
     const result = runCheck();
     expect(result.stderr).toBe("");
     expect(result.status).toBe(0);
     const size = Number(/(\d+) bytes gzipped/.exec(result.stdout)?.[1]);
     expect(size).toBeGreaterThan(1000);
-    expect(size).toBeLessThanOrEqual(40 * 1024);
-  });
-
-  test("fails when the limit is lowered", () => {
-    const result = runCheck("--limit", "1000");
-    expect(result.status).toBe(1);
-    expect(result.stderr).toMatch(/over budget/);
+    expect(result.stdout).toMatch(/validated threshold \d+ bytes \(\d{4}-\d{2}-\d{2}\)/);
   });
 
   test("contains no schema library: zod stays out of the browser bundle", () => {

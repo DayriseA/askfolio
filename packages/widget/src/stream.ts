@@ -5,9 +5,10 @@
 // included) or ending without `done` is dropped, and the caller shows it.
 //
 // Payloads are checked here with type guards over the shared types instead of the shared Zod
-// schemas: the schemas would bring zod into the bundle, far past the 40 KB budget of
-// docs/08-widget.md §12, whose only runtime dependencies are a markdown parser and a sanitiser
-// (S84 (a)). The guards check what the widget reads; unknown fields are ignored.
+// schemas: the schemas would bring zod into the bundle, about 35 KB gzipped, as much as the
+// whole widget, to repeat the service's validation (docs/08-widget.md §12, whose only runtime
+// dependencies are a markdown parser and a sanitiser; S84 (a)). The guards check what the widget
+// reads; unknown fields are ignored.
 import {
   CLIENT_STREAM_STALL_MS,
   DONE_STATUSES,
