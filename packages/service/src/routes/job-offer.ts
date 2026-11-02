@@ -275,6 +275,7 @@ export function jobOfferHandler(deps: JobOfferRouteDeps): PostHandler {
           },
         },
         socket: c.env?.incoming?.socket ?? null,
+        response: c.env?.outgoing ?? null,
         onError: (error) =>
           logger.error(
             {
