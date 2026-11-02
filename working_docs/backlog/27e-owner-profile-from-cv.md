@@ -51,7 +51,7 @@ git status --porcelain
 
 ### What was done
 - The CV (PDF in the owner workspace's `private/`) was read in place; it was not copied, moved or deleted, and no part of it is in the repository, the snapshot or `profile/`.
-- `$BACKLOG_OWNER_WORKSPACE/profile/PROFILE.md` rewritten from the CV, in English: heading `# Dayrise` (the `owner.name` of `askfolio.yaml`, unchanged, so no card key changed), then Summary, Experience (three roles, the current one with two sub-items that name the related portfolio projects `hg-poc` and `checkout-surge`), Professional skills, Technical skills, Education, Practical (country only, languages spoken, the public portfolio link). 520 words. The synthetic sections that had no source in the CV (`How I work`, remote preference, availability) are gone; `docs/04` §7 imposes no section, its `init` template is only a template.
+- `$BACKLOG_OWNER_WORKSPACE/profile/PROFILE.md` rewritten from the CV, in English: heading `# Dayrise` (the `owner.name` of `askfolio.yaml`, unchanged, so no card key changed), then Summary, Experience (three roles, the current one with two sub-items that name the related portfolio projects `checkout-surge` and `hg-poc`), Professional skills, Technical skills, Education, Practical (country only, languages spoken, the public portfolio link). 520 words. The synthetic sections that had no source in the CV (`How I work`, remote preference, availability) are gone; `docs/04` §7 imposes no section, its `init` template is only a template.
 - Excluded categories present in the CV: phone number, personal e-mail, postal address (street and city), photo; also the interests section (not professional). Not present in the CV: date of birth or age, nationality, family status, salary expectations. The CV names no GitHub or LinkedIn link; only the portfolio link is kept.
 - Backlog: task 28 header and Scope / Out, readiness checklist Part 24 ("Owner decision. Profile and sample job offers", which also said task 25 deploys to Fly: corrected to task 28), `acceptance/manual-acceptance.md` §2 updated; the dated task 24 decision line and the task 25 header annotated as superseded by 27e; README row 27e, the dependencies of 28 and the intro line (25 to 27e run without a human).
 
@@ -72,4 +72,10 @@ git status --porcelain
 - Spend: one chat turn, about 0.0015 USD; no eval, no card generation, no judge call.
 
 ### Follow-ups
-- The owner reads and refines the profile (`acceptance/manual-acceptance.md` §2), then `askfolio build` and `askfolio push`.
+- The owner reads and refines the profile (`acceptance/manual-acceptance.md` §2), then `askfolio build` and `askfolio push`. The owner should confirm the `hg-poc` link (see Review) and may state pronouns in the profile.
+- Task 28a (new, after 28): a `system-v2` Grounding line so the agent refers to the owner by name or with they/them unless the profile states pronouns, with one eval case and a targeted eval run.
+
+### Review
+The independent review approved with two minor fixes, both applied:
+1. The CV never names `hg-poc`: the profile's link was softened to "Related portfolio project: `hg-poc`, a proof of concept in the same product area." The owner should confirm this link when refining the profile. Rebuilt and pushed (host): `askfolio build` exit 0, three projects `reused`, 0 cards changed, profile scan passed with 0 findings and 0 allowed; `push --target local:` exit 0, snapshot `20261102T215122Z`, the three projects `unchanged` (only the profile changed), `snapshot/profile/PROFILE.md` identical to the workspace's; 525 words. No paid call, no chat check.
+2. Pronoun: `system-v1` has no rule about the owner's pronoun, so the model guessed "he". The prompt is not changed here; task 28a carries the change. `acceptance/manual-acceptance.md` §2 now says the owner may state pronouns in the profile.

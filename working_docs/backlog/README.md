@@ -87,6 +87,7 @@ Task 02 provides every resource except the production ones: the R3 production pa
 | 27d | [Widget size: a trigger threshold instead of a fixed cap](27d-widget-size-threshold.md) | 27c | no | S | done |
 | 27e | [The owner's profile drafted from their CV](27e-owner-profile-from-cv.md) | 27d | no | S | done |
 | 28 | [Production deployment: Convex and Fly](28-production-deployment.md) | 27a, 27b, 27c, 27d, 27e | yes | M | todo |
+| 28a | [A neutral pronoun for the owner](28a-neutral-owner-pronoun.md) | 28 | no | S | todo |
 
 Sizes: S fits easily in one session; M is one full session; L is one long session and the task file lists what may be split off as `NNa` if the session runs out.
 
