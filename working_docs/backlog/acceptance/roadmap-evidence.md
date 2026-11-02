@@ -2,7 +2,7 @@
 
 One row per checkbox of `docs/11-roadmap.md` §1, in order (70 rows; `grep -c '^- \[ \]' docs/11-roadmap.md` = 70, so `grep -c '^|'` on this file = 72 with the header and separator rows). Run of 2026-10-27, commit `f477775` (`dev`), local only. Production is never touched here.
 
-Status: `met` = automated tests in the clean-clone run (`e2e-report.md` step 1) and, where the item is observable, the local end-to-end run; `partial` = met locally but one part fails or needs production, with the follow-up named; `human` = only the owner can do or judge it. Production items point to task 28.
+Status: `met` = automated tests in the clean-clone run (`e2e-report.md` step 1) and, where the item is observable, the local end-to-end run; `partial` = met locally but one part fails or needs production, with the follow-up named; `human` = only the owner can do or judge it. Production items point to task 28, and the browser items to task 28b (updated 2026-11-03, when task 28 closed).
 
 Test paths are relative to the repository root; `T/` is `working_docs/backlog/acceptance/transcripts/`; `R` is the e2e report, `e2e-report.md`.
 
@@ -36,7 +36,7 @@ Test paths are relative to the repository root; `T/` is `working_docs/backlog/ac
 | 26 | 1.2 Judge call to the Decisions API with the versioned rubric | met | `packages/service/test/validation/judge-client.test.ts`, `rubric.test.ts`; live: R2 judge on 53 validated eval turns plus T/04, T/05, T/09 |
 | 27 | 1.2 Rewrite loop, bounded, then fixed refusal | met | `packages/service/test/validation/validate.test.ts`, `chat/sequences.test.ts`; live: 13 eval turns rewritten (1 or 2 rewrites), none delivered with code |
 | 28 | 1.2 Judge fails closed; receives only the candidate and the rubric | met | `packages/service/test/validation/validate.test.ts` ("fail closed", "what the judge receives") |
-| 29 | 1.2 `StateStore` in `@askfolio/state`; `ConvexStateStore` in production; atomic admission and finish | partial | `packages/state/test/conformance/*`, `memory.test.ts`, `convex/conformance.test.ts`; live against the R8 development deployment: health `state: "ok"`, chat and job-offer turns, rows in `log export` (T/16-18). The production deployment: task 28 |
+| 29 | 1.2 `StateStore` in `@askfolio/state`; `ConvexStateStore` in production; atomic admission and finish | partial | `packages/state/test/conformance/*`, `memory.test.ts`, `convex/conformance.test.ts`; live against the R8 development deployment: health `state: "ok"`, chat and job-offer turns, rows in `log export` (T/16-18). Production (task 28): Convex functions deployed, health `state: "ok"`, degraded mode and back, `log export` exit 0. Admission and finish in production need a real conversation: task 28b |
 | 30 | 1.2 Degraded mode, degraded budget, probe and replay, `state` in health (D20) | met | `packages/service/test/state/degraded-*.test.ts`; live: unreachable URL and wrong secret start degraded and answer (T/19, T/20), recovery through a proxy: `state_recovered` with 3 replayed spend rows, health back to `ok` (T/21-23). Against production: item 65, task 28 |
 | 31 | 1.2 Daily budget in USD, 00:00 UTC reset, refusal when reached | met | `packages/service/test/state/budget-mirror.test.ts`, `chat/abort-budget.test.ts`; live: `ASKFOLIO_DAILY_BUDGET_USD=0.0001` → 503 `budget_exhausted`, health `exhausted` (T/12, T/13) |
 | 32 | 1.2 Anonymous question log, retention, daily-salted IP hashes | met | `packages/service/test/state/ip-hash.test.ts`, `packages/state/test/convex/retention.test.ts`; live: `ip_hash` only, no address, empty question on the job-offer row (T/16) |
@@ -49,7 +49,7 @@ Test paths are relative to the repository root; `T/` is `working_docs/backlog/ac
 | 39 | 1.4 `askfolio init` | met | `packages/cli/test/commands.test.ts` ("askfolio init"); the owner workspace was created with it in task 02 |
 | 40 | 1.4 `askfolio project add\|update\|remove` | met | `packages/cli/test/commands.test.ts`, `git.test.ts`, `config-edit.test.ts`; live: `project update checkout-surge` → `unchanged` (R step 4) |
 | 41 | 1.4 `askfolio build`: incremental, `--force`, filters, secret scan, cards, summary-only drop, diff | met | `packages/cli/test/build/build.test.ts`, `filter.test.ts`, `scan/scan.test.ts`, `cards/*`; live: `build --force` of the three projects exit 0 (3 cards, summary-only files dropped), then `build --project checkout-surge --force` exit 6 `card_invalid` once in task 27 (evidence paths copied from collapsed tree entries), exit 0 on the rerun; task 27a: five `build --project checkout-surge --force` exit 0, `.askfolio/reports/e2e-27a-*.txt` |
-| 42 | 1.4 `askfolio push --target fly:<app>` | partial | `packages/cli/test/push/fly.test.ts`, `package.test.ts`, `state-package.test.ts`; `--dry-run` and the owner image built locally in task 25. The real push: task 28 |
+| 42 | 1.4 `askfolio push --target fly:<app>` | met | `packages/cli/test/push/fly.test.ts`, `package.test.ts`, `state-package.test.ts`; `--dry-run` and the owner image built locally in task 25. The real push in task 28: state step before image step, the machine created in `cdg`, health checked, `nothing to push` unchanged, four `--force` pushes in the Fly trial |
 | 43 | 1.4 `askfolio push --target local:<dir>` | met | `packages/cli/test/push/local.test.ts`; live: first push (3 `new`), second push with only `checkout-surge` `changed`, health unchanged until `docker compose restart askfolio` (R steps 3-4) |
 | 44 | 1.4 `askfolio eval` with built-in cases and `--cases` | met | `packages/cli/test/eval/*.test.ts`; live: 43/44 = 0.98 (R step 9), and a `--cases` file of 6 repeats, 6/6 |
 | 45 | 1.4 `askfolio log export` (JSON or CSV), no service endpoint | met | `packages/cli/test/log-export.test.ts`; live on Windows against the development deployment: this task's chat and job-offer rows (T/16). From production: task 28 |
@@ -72,11 +72,11 @@ Test paths are relative to the repository root; `T/` is `working_docs/backlog/ac
 | 62 | 1.6 `deploy/fly.toml.example` | met | `deploy/fly.toml.example` (shared-cpu-1x, 512 MB, `cdg`, no volume, `suspend`, one machine); owner copy written in task 25. Used on Fly: task 28 |
 | 63 | 1.6 Workspace tooling; no CI | met | Clean clone: `pnpm install --frozen-lockfile`, Biome, `tsc` strict, Vitest, Node 26.12.1 in the dev container (R step 1); no `.github/` |
 | 64 | 1.6 Tests use the mock model, never a real provider or deployment | met | `packages/*/test/setup.ts` (global `fetch` fails); `MockLanguageModel` in the CLI and service tests |
-| 65 | 1.6 Manual Fly.io trial (suspend and resume, new image, rollback, region runbook, degraded mode) | human | Production only: task 28 (`manual-acceptance.md` §6) |
+| 65 | 1.6 Manual Fly.io trial (suspend and resume, new image, rollback, region runbook, degraded mode) | met | Task 28 Execution notes, sessions 3 and closing: suspend and resume (0.62 s), new image, rollback to `v1` and back, clone with `cdg,eu` keeping `fly_platform_version`, original destroyed, the clone updated by `push`, degraded mode and back, under the owner's authorization |
 | 66 | 1.7 `README.md`, `AGENTS.md`, `CLAUDE.md` | met | Present at the root |
 | 67 | 1.7 `docs/01` to `docs/11` | met | Present; contract tests read `docs/03` to `docs/10` (`packages/shared/test/docs.ts`, `packages/cli/test/docs.ts`) |
 | 68 | 1.7 `docs/decisions/` D1 to D20 and an index | met | `docs/decisions/D01-…` to `D20-…`, index `docs/decisions/README.md` |
 | 69 | 1.7 Widget integration recipe with CSP entries | met | `docs/08-widget.md` §14 (recipe) and §1 (CSP: `script-src`/`frame-src` `https://challenges.cloudflare.com`, `connect-src` the service URL) |
-| 70 | 1.7 Deployment notes: AI disclosure, disclaimer, privacy notice, card-generation disclosure | met | `docs/06-security-and-abuse.md` §10. Displaying them on the portfolio is the owner's: `manual-acceptance.md` §4, task 28 |
+| 70 | 1.7 Deployment notes: AI disclosure, disclaimer, privacy notice, card-generation disclosure | met | `docs/06-security-and-abuse.md` §10. Displaying them on the portfolio is the owner's: `manual-acceptance.md` §4, task 28b |
 
-Counts: 66 `met`, 2 `partial` (29 → 28, 42 → 28), 2 `human` (47, 65).
+Counts: 68 `met`, 1 `partial` (29 → 28b), 1 `human` (47). Updated 2026-11-03 when task 28 closed: 42 and 65 are `met`.

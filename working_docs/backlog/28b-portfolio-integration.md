@@ -1,0 +1,93 @@
+# 28b — Portfolio integration and browser checks of production
+**Status:** blocked
+**Depends on:** 28
+**Human required:** yes: the owner's site repository (`dayrisea.github.io`) and a browser on the portfolio origin, the only place a real Turnstile token can be produced (S38). The agent runs the machine-side and Convex-side checks with the owner.
+**Size:** S
+## Goal
+The widget is embedded in the owner's portfolio and talks to the production service that task 28 deployed. Turnstile passes with the real keys on the portfolio origin. One conversation per scope and one PDF job-offer analysis succeed from the browser. The service's resident set after that analysis is measured against the `docs/06` §7 budget, `log export` from production shows the rows, and the owner sees the hourly `retention` cron in the Convex dashboard.
+## Governing documents
+- `docs/08-widget.md` §1 (embedding, CSP), §14 (integration recipe), §5 to §7 (lifecycle, Turnstile, states)
+- `docs/06-security-and-abuse.md` §4.3 (Turnstile hostname), §7 (memory budget, redone in task 28), §10 (notices the integrator displays)
+- `docs/03-api-contract.md` §4 (sessions), §9 (health)
+- `docs/05-agent-runtime.md` §8.4 (retention cron)
+- `docs/07-maintainer-cli.md` §2.8 (`log export`), §3.7 step 4 (open the portfolio)
+- `docs/11-roadmap.md` §1.7 (integration recipe including the CSP entries)
+- `00-spec-feedback.md` S38 (testing production)
+- Task 28: its Execution notes (production values, runbook O2, O3 and O4 (f), Follow-ups)
+## Scope
+### In
+- Portfolio integration (task 28 O2), in the owner's site repository. Copy `packages/widget/dist/askfolio-chat.js` to the site as `/assets/askfolio-chat.js`, then add to the page:
+
+```html
+<askfolio-chat service-url="https://redacted-fly-app.fly.dev" scope="all" lang="en"
+  contact-url="mailto:<contact e-mail>" privacy-url="/privacy" hide-when-unavailable></askfolio-chat>
+
+<!-- On a project page, one button per scope -->
+<button class="ask" data-scope="project:checkout-surge"
+  data-draft="What was the hardest technical problem in this project?" hidden>Ask about this project</button>
+<button class="ask" data-view="job-offer" hidden>Check my fit with your job offer</button>
+
+<script type="module" async src="/assets/askfolio-chat.js"></script>
+<script type="module">
+  await customElements.whenDefined("askfolio-chat");
+  const chat = document.querySelector("askfolio-chat");
+  const buttons = document.querySelectorAll("button.ask");
+  const sync = (state) => buttons.forEach((b) => (b.hidden = state === "unavailable" || state === "budget-exhausted"));
+  chat.addEventListener("askfolio:statechange", (e) => sync(e.detail.state));
+  sync(chat.state);
+  buttons.forEach((b) => b.addEventListener("click", () =>
+    chat.open({ scope: b.dataset.scope, draft: b.dataset.draft, view: b.dataset.view })));
+</script>
+```
+
+- CSP (`docs/08` §1), only if the site sets one. On GitHub Pages that means a `<meta http-equiv="Content-Security-Policy">`, since headers cannot be set. Merge these entries into it:
+
+```text
+script-src 'self' https://challenges.cloudflare.com;
+frame-src https://challenges.cloudflare.com;
+connect-src 'self' https://redacted-fly-app.fly.dev;
+```
+
+  The second inline `<script type="module">` above must also be allowed, by a hash or by moving it into a file under `/assets/`. The page also needs the privacy notice of `docs/06` §10 at `privacy-url`, and the AI disclosure stays visible (rule 13).
+- The CSP `style-src` follow-up of task 28. The widget adds a `<style>` element to its shadow root (`packages/widget/src/lifecycle.ts`), so a policy that restricts `style-src` blocks it unless it allows `'unsafe-inline'` or the style's hash. Check it in the browser. If it applies, correct the CSP sentence of `docs/08` §1 (and the §14 recipe) in this task.
+- Browser checks on `https://dayrisea.github.io` (task 28 O3, S38):
+  - the launcher appears: health reachable, real site key;
+  - the Turnstile challenge passes and the session is created;
+  - one question per scope: `profile`, `project:checkout-surge`, and the private `repos-backup`, which must give a judged answer with no code;
+  - one PDF job-offer analysis.
+- After the PDF analysis (agent, with the owner): the service's resident set on the machine (`VmRSS`, `VmHWM`, `RssAnon`, `RssFile`) against the `docs/06` §7 budget. Then `log export` from production, which must list the rows of these turns.
+- Task 28 O4 (f): the owner opens the production deployment's Convex dashboard (Schedules, Cron jobs) and sees `retention`, hourly at minute 7 (`docs/05` §8.4). The production deploy key has no read permission (`deployment:data:view`), so the agent cannot check it.
+### Out (explicitly deferred to which task)
+- Publication of `@askfolio/widget` to npm and as a GitHub release asset (S39) and the merge of `dev` into `main`: the owner, after this task.
+- The owner's refinement of the profile (task 27e follow-up) and the neutral pronoun (task 28a).
+## Optional: test before publishing
+To check against production before the site is public:
+1. The owner maps `dayrisea.github.io` to `127.0.0.1` in `C:\Windows\System32\drivers\etc\hosts` (administrator rights).
+2. Serve a dummy page holding the snippet over HTTPS on port 443, with a certificate trusted locally for that name: `mkcert -install`, then `mkcert dayrisea.github.io`, and any static HTTPS server using that certificate.
+3. Open `https://dayrisea.github.io` in the browser and run the browser checks against production. The origin and the Turnstile hostname are the real ones, so nothing in production changes.
+4. Remove the hosts entry. Optionally, remove the local CA with `mkcert -uninstall`.
+## Deliverables
+- The integration in the owner's site (outside this repository) and, if needed, the CSP correction in `docs/08`.
+- Execution notes: the outcome of each browser check, the resident set read on the machine, the `log export` row count (no row content), the cron seen in the dashboard.
+## Acceptance criteria
+1. The widget appears on the published portfolio, and with the service unreachable it hides (`hide-when-unavailable`, rule 1).
+2. Turnstile passes with the real keys on the portfolio origin, and a session is created.
+3. One answer per scope (`profile`, `project:checkout-surge`, `repos-backup`); the private one is judged and has no code. One PDF job-offer analysis ends with a report.
+4. The resident set after the PDF analysis is recorded against the `docs/06` §7 budget; `log export` from production prints the new rows and exits 0.
+5. The owner has seen the `retention` cron in the Convex dashboard.
+6. The CSP `style-src` question is settled: either nothing restricts styles on the portfolio, or `docs/08` §1 and §14 are corrected.
+## Verification
+Host, with the owner, after the browser checks. Values come from `.env.backlog`; nothing is printed that is secret.
+```bash
+set -a; . ./.env.backlog; set +a
+curl -s "$ASKFOLIO_PUBLIC_URL/v1/health"   # snapshot, budget ok, state ok
+fly machine list -a "$BACKLOG_FLY_APP"     # one machine (redacted-machine-1 at the end of task 28)
+fly ssh console -a "$BACKLOG_FLY_APP" -C "sh -c 'for p in /proc/[0-9]*; do grep -q \"dist/main.js\" \$p/cmdline 2>/dev/null && grep -E \"VmRSS|VmHWM|RssAnon|RssFile\" \$p/status; done'"
+ASKFOLIO_STATE_URL="$BACKLOG_CONVEX_PROD_URL" ASKFOLIO_STATE_SECRET="$BACKLOG_PROD_STATE_SECRET" node packages/cli/dist/bin.js log export --format json | node -e 'const a=JSON.parse(require("fs").readFileSync(0,"utf8"));console.log(a.length, [...new Set(a.map(r=>r.scope))])'
+```
+## Notes for the implementer
+- Production at the end of task 28: `https://redacted-fly-app.fly.dev`, machine `redacted-machine-1` in `cdg`, release `v5`, image `registry.fly.io/redacted-fly-app:20261102T223708Z-c3651355`, snapshot `20261102T221437Z`. Check `fly machine list` first: a later push or the region runbook may have changed the id.
+- The question log is untrusted visitor input: count rows and scopes, never paste content (`docs/06` §9).
+- Model calls cost money: one turn per scope and one PDF analysis are enough.
+## Execution notes
+- Blocker: waiting for the owner's portfolio site to be published.

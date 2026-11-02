@@ -1,5 +1,5 @@
 # 28 — Production deployment: Convex and Fly
-**Status:** in-progress
+**Status:** done
 **Depends on:** 27a, 27b, 27c, 27d, 27e
 **Human required:** yes, only for the owner's go-ahead right before the first production command runs, and for the browser checks and the manual Fly trial, which the owner does or watches. Everything else runs as for an agent task. Uses R1, R2, R4, R5 and R8 from task 02 and R3 production and R6 from task 24; the first deployment ships the profile drafted from the owner's CV in task 27e (owner decision, superseding task 24's).
 **Size:** M
@@ -28,6 +28,7 @@ The deployment kit proven locally in tasks 25 to 27 is run against production on
 ### Out (explicitly deferred to which task)
 - Publication of `@askfolio/widget` to npm and as a GitHub release asset (S39) and the merge of `dev` into `main`: the owner, after this task.
 - The owner's refinement of the profile drafted from their CV in task 27e: the owner, later, through `askfolio build` and `askfolio push`.
+- Moved to task 28b (owner decision of 2026-11-03): the portfolio integration with its CSP entries (runbook O2), the browser checks with the real Turnstile key, the conversations and the PDF analysis with the resident set and `log export` after them (O3), the `retention` cron seen in the Convex dashboard (O4 (f)), and the CSP `style-src` follow-up.
 ## Deliverables
 - Execution notes with every command's outcome (no secret), the machine id and region, the release image references, the latencies measured, the memory read on the machine, and what the owner checked in the browser and in the Fly trial.
 - Fixes to `push` (task 12 code) or to the deployment kit if the real deployment needs them, each with its test.
@@ -246,3 +247,9 @@ connect-src 'self' https://redacted-fly-app.fly.dev;
 ### Follow-ups
 - CSP and the widget's inline `<style>`: `docs/08` §1 lists `script-src`, `frame-src` and `connect-src` only. The widget's style element (`packages/widget/src/lifecycle.ts`) needs `style-src 'unsafe-inline'`, or a hash, under a policy that restricts styles. The owner's browser check (O2, O3) shows whether this applies to the portfolio. If it does, the CSP sentence of `docs/08` §1 (the open roadmap item "including the CSP entries", `docs/11` §1.7) needs a correction. Not changed here, since it was not observed.
 - O4 (e), degraded mode, run by the supervisor after the owner's explicit chat authorization ("Je t'autorise explicitement à modifier temporairement le secret pour tester le mode dégradé"; the classifier had refused the step to the implementing agent). `fly secrets set ASKFOLIO_STATE_SECRET=<random 64 hex, generated inline, never printed>` updated machine `redacted-machine-1`; health then reported `"state":"degraded"` (3 of 3 requests), `budget` `ok`, same snapshot. The real value was restored from `.env.backlog` (`BACKLOG_PROD_STATE_SECRET`): the secret digest is back to `2fca61883485c29b`, health `"state":"ok"` (3 of 3), exactly one machine. Both changes went through a machine update, so the degraded state was entered at startup and left on the next start; the in-process recovery path was proven locally in tasks 16, 16a and 27.
+
+### Closing (2026-11-03)
+- Owner validation: on 2026-11-03 the owner answered "Oui, continue" to the supervisor's proposal to close task 28 and move the browser-dependent items to a new task 28b. Reason: their portfolio site is not published yet, so no browser on the portfolio origin can produce a real Turnstile token. Everything else in Scope is done and recorded above: the production deployment, the automated checks, and the manual Fly trial (a) to (e).
+- Moved to `28b-portfolio-integration.md` (status `blocked`, waiting for the owner's portfolio site to be published): O2, O3, O4 (f) and the CSP `style-src` follow-up. Acceptance criteria 5 (the resident set after a PDF analysis) and 6 (the owner's browser checks) are carried by 28b; criterion 6's Fly trial part is done.
+- `acceptance/roadmap-evidence.md` updated: rows 42 and 65 `met` by this task; rows 29 and 70 point to 28b.
+- The independent review and the merge into `dev` follow the README "Branching convention".
