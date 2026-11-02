@@ -30,6 +30,7 @@ import { readPushState, recordPush } from "../push/push-state.js";
 import { type CommandRunner, spawnRunner } from "../push/runner.js";
 import {
   checkBaseImage,
+  checkFlyLogin,
   deployFailed,
   deployImage,
   deployStateFunctions,
@@ -243,6 +244,7 @@ export async function push(
     };
     await checkBaseImage(baseImage, step);
     output.debug(`base image ${baseImage}: version ${cliVersion()}`);
+    await checkFlyLogin(step);
 
     const statePackage = (services.resolveStatePackage ?? resolveStatePackage)();
     let mark = context.now().getTime();

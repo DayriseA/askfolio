@@ -202,3 +202,26 @@ describe("deploy/Dockerfile.dockerignore", () => {
     expect(lines).toContain("**/.env");
   });
 });
+
+describe("deploy/fly.toml.example", () => {
+  const toml = read("deploy/fly.toml.example");
+  const sections = toml
+    .split("\n")
+    .filter((line) => /^\s*\[/.test(line))
+    .map((line) => line.trim());
+
+  test("one stateless machine in cdg: no volume, suspend, 512 MB", () => {
+    expect(toml).toMatch(/^primary_region = "cdg"$/m);
+    expect(sections).not.toContain("[[mounts]]");
+    expect(toml).toMatch(/^\s*auto_stop_machines = "suspend"$/m);
+    expect(toml).toMatch(/^\s*memory = "512mb"$/m);
+  });
+
+  test("has no [build] section, which would override the --dockerfile of push (task 28)", () => {
+    // flyctl prefers [build] dockerfile over --dockerfile and resolves it against the directory
+    // of fly.toml, the owner workspace, so the generated Dockerfile of the outgoing directory
+    // would be ignored (seen live on the first production push, task 28).
+    expect(sections).not.toContain("[build]");
+    expect(toml).not.toMatch(/^\s*(dockerfile|image|builder)\s*=/m);
+  });
+});

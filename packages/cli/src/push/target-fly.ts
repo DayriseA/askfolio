@@ -3,7 +3,8 @@
 //
 // 1. base image: `docker image inspect` reads the `org.opencontainers.image.version` label of the
 //    generic image, which must equal the CLI version (`version_mismatch`, exit 10), because step 2
-//    deploys the Convex functions of the CLI's own version;
+//    deploys the Convex functions of the CLI's own version; then `fly auth whoami --json`
+//    checks the flyctl login (docs/07 §1.3), so nothing is deployed with an expired login;
 // 2. state functions: the Convex CLI's `convex deploy`, run with `process.execPath` from the
 //    directory of the installed `@askfolio/state` package (S55). `askfolio` never reads
 //    `CONVEX_DEPLOY_KEY`: the Convex CLI finds it in the environment it inherits;
@@ -118,6 +119,33 @@ export async function checkBaseImage(baseImage: string, step: StepContext): Prom
     );
   }
   return version;
+}
+
+/**
+ * Before step 2: flyctl must be logged in (docs/07 §1.3, `fly auth whoami --json`), so that an
+ * expired login stops the push before the Convex functions are deployed rather than at step 3.
+ * The output names the account: it is captured and never printed.
+ */
+export async function checkFlyLogin(step: StepContext): Promise<void> {
+  for (const command of ["fly", "flyctl"]) {
+    const result = await step.runner({
+      command,
+      args: ["auth", "whoami", "--json"],
+      cwd: step.cwd,
+      env: step.env,
+      stream: null,
+    });
+    if (result === null) continue;
+    if (result.code !== 0) {
+      const detail = lastLine(result.stderr);
+      throw deployFailed(
+        "image deploy",
+        `${command} auth whoami exited with code ${result.code}${detail ? ` (${detail})` : ""}: flyctl is not logged in; run fly auth login, then push again (nothing was deployed)`,
+      );
+    }
+    return;
+  }
+  throw deployFailed("image deploy", "neither fly nor flyctl was found on PATH; install flyctl");
 }
 
 /** Step 2: `convex deploy` from the installed `@askfolio/state` package. */
