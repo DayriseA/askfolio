@@ -22,10 +22,9 @@ primary_region = "cdg"
 kill_signal = "SIGTERM"
 kill_timeout = 30
 
-[build]
-  # The Dockerfile that `askfolio push` generates in .askfolio/outgoing/<pushId>/ (FROM the generic
-  # image, ADD of the snapshot); push passes it explicitly with --dockerfile.
-  dockerfile = "Dockerfile"
+# No [build] section: `askfolio push` passes the Dockerfile it generates in
+# .askfolio/outgoing/<pushId>/ (FROM the generic image, ADD of the snapshot) with --dockerfile, and
+# a [build] dockerfile here would override it, resolved against this file's directory.
 
 [env]
   ASKFOLIO_ENV = "production"
