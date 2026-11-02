@@ -1,7 +1,7 @@
 # 28 — Production deployment: Convex and Fly
 **Status:** todo
-**Depends on:** 27a, 27b, 27c, 27d
-**Human required:** yes, only for the owner's go-ahead right before the first production command runs, and for the browser checks and the manual Fly trial, which the owner does or watches. Everything else runs as for an agent task. Uses R1, R2, R4, R5 and R8 from task 02 and R3 production and R6 from task 24; the first deployment ships the synthetic profile (task 24 owner decision).
+**Depends on:** 27a, 27b, 27c, 27d, 27e
+**Human required:** yes, only for the owner's go-ahead right before the first production command runs, and for the browser checks and the manual Fly trial, which the owner does or watches. Everything else runs as for an agent task. Uses R1, R2, R4, R5 and R8 from task 02 and R3 production and R6 from task 24; the first deployment ships the profile drafted from the owner's CV in task 27e (owner decision, superseding task 24's).
 **Size:** M
 ## Goal
 The deployment kit proven locally in tasks 25 to 27 is run against production once: the Convex functions deployed to the R8 production deployment and the owner image deployed to the owner's Fly app, both by one `askfolio push --target fly:<app>`, whose first deploy creates the single stateless machine. Health, refusals, the machine and its metadata, suspend and resume, `log export` from production, the browser checks on the real portfolio origin and the manual Fly trial are checked.
@@ -27,7 +27,7 @@ The deployment kit proven locally in tasks 25 to 27 is run against production on
 - With the owner, the manual Fly trial of `docs/11` §1.6: suspend and resume; a deploy of a new owner image; a rollback to the previous image (`docs/07` §3.8); the region runbook (`docs/07` §3.10: `fly machine clone <id> --region cdg,eu`, check that the clone keeps `fly_platform_version`, destroy the original, a later `push` still updates the clone); degraded mode with Convex unreachable (for example a wrong `ASKFOLIO_STATE_SECRET` set with `fly secrets set`, then restored), health `state` going `degraded` and back to `ok`; the hourly `retention` cron visible in the production deployment's dashboard (`docs/05` §8.4).
 ### Out (explicitly deferred to which task)
 - Publication of `@askfolio/widget` to npm and as a GitHub release asset (S39) and the merge of `dev` into `main`: the owner, after this task.
-- The owner's real profile replacing the synthetic one: the owner, later, through `askfolio build` and `askfolio push`.
+- The owner's refinement of the profile drafted from their CV in task 27e: the owner, later, through `askfolio build` and `askfolio push`.
 ## Deliverables
 - Execution notes with every command's outcome (no secret), the machine id and region, the release image references, the latencies measured, the memory read on the machine, and what the owner checked in the browser and in the Fly trial.
 - Fixes to `push` (task 12 code) or to the deployment kit if the real deployment needs them, each with its test.

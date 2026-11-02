@@ -1,7 +1,7 @@
 # 25 — Generic image, compose and local deployment kit
 **Status:** done
 **Depends on:** 24
-**Human required:** no (uses R1, R2, R4 read-only and R5 from task 02, and the R3 production site key, R6 and the R8 production URL from task 24 only to write the owner workspace's `fly.toml`; task 24 recorded two owner decisions: the first deployment ships the synthetic profile, and the `pyproject.toml` exclusions of the owner workspace stay)
+**Human required:** no (uses R1, R2, R4 read-only and R5 from task 02, and the R3 production site key, R6 and the R8 production URL from task 24 only to write the owner workspace's `fly.toml`; task 24 recorded two owner decisions: the first deployment ships the synthetic profile, superseded by task 27e, which drafts the profile from the owner's CV, and the `pyproject.toml` exclusions of the owner workspace stay)
 **Size:** L
 ## Goal
 The deployment kit is complete and proven locally, so that the production deployment of task 28 only runs it: a hardened generic service image that contains no owner content and no CLI, carries its version label, starts the real service entry point and fits the 512 MB VM; a docker compose setup that runs it with the local snapshot mounted read-only and the demo page; `deploy/.env.example` and `deploy/fly.toml.example` final, without volume; the owner workspace's `fly.toml` written from the example; and a `push --target fly --dry-run` whose packaging, built locally on top of the generic image, gives an owner image whose `/snapshot` is root-owned and read-only. Nothing reaches production in this task: no Fly secret, no Fly deploy, no machine, no Convex production deploy.

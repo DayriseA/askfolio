@@ -588,7 +588,7 @@ Nothing to obtain. During task 11 the scan found a personal address (rule `built
 
 ### Owner decision. Profile and sample job offers (task 02)
 
-Nothing to obtain. Task 02 set up the owner workspace with a synthetic `profile/PROFILE.md` and synthetic job offers (`job-offers/`). Task 25 deploys the snapshot built from this workspace to the Fly app, where it can be reached from the production origins of R6. Decide what the first production deployment ships: either replace `profile/PROFILE.md` with your real profile now (then run `askfolio build` in the workspace), or keep the synthetic profile for this first deployment and replace it later with `askfolio build` and `askfolio push`. The job offers are test inputs only and are never part of the snapshot.
+Nothing to obtain. Task 02 set up the owner workspace with a synthetic `profile/PROFILE.md` and synthetic job offers (`job-offers/`). Task 28 deploys the snapshot built from this workspace to the Fly app, where it can be reached from the production origins of R6. Decided: the profile is drafted from your CV in task 27e, before the first production deployment, and replaces the synthetic one (professional information only: no phone, postal address, personal e-mail, date of birth, nationality, family status or photo); refine it later with `askfolio build` and `askfolio push`. The decision recorded in task 24 (ship the synthetic profile first) is superseded. The job offers are test inputs only and are never part of the snapshot.
 
 ### `.env.backlog` lines for task 24
 
