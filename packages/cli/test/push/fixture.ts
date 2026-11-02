@@ -88,8 +88,17 @@ export async function writeLock(paths: WorkspacePaths, lock: LockFile): Promise<
 
 export type Recorded = RunRequest & { readonly outgoingFiles: readonly string[] | null };
 
+/** The short name of a call: `docker`, `whoami` (`fly auth whoami`), `convex`, or the command. */
+export function callName(call: Pick<RunRequest, "command" | "args">): string {
+  if (call.command === "docker") return "docker";
+  if (call.args[0] === "auth") return "whoami";
+  if (call.args[1] === "deploy") return "convex";
+  return call.command;
+}
+
 /**
- * A fake runner: `docker image inspect` prints `labels`, `convex deploy` and `fly deploy` succeed,
+ * A fake runner: `docker image inspect` prints `labels`, `fly auth whoami`, `convex deploy` and
+ * `fly deploy` succeed,
  * unless `respond` says otherwise for that command. Each call is recorded, with the listing of the
  * `fly deploy` working directory at the time of the call.
  */
@@ -112,11 +121,9 @@ export class FakeRunner {
     return { code: 0, stdout: "", stderr: "" };
   };
 
-  /** Short names of the calls: `docker`, `convex`, `fly`. */
+  /** Short names of the calls: `docker`, `whoami` (`fly auth whoami`), `convex`, `fly`. */
   names(): string[] {
-    return this.calls.map((call) =>
-      call.command === "docker" ? "docker" : call.args[1] === "deploy" ? "convex" : call.command,
-    );
+    return this.calls.map(callName);
   }
 }
 

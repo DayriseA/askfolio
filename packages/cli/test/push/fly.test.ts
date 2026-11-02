@@ -1,5 +1,6 @@
 // The `fly:` target with fake runners (docs/07-maintainer-cli.md §2.6, task 12 criteria 3, 5, 6
-// and 7): the exact sequence docker image inspect → convex deploy → fly deploy, the environment
+// and 7): the exact sequence docker image inspect → fly auth whoami → convex deploy → fly deploy
+// (the login check of docs/07 §1.3 before anything is deployed, task 28), the environment
 // passed through unchanged, the working directories, every failing step (exit 9 naming it,
 // push-state.json untouched, outgoing directory kept), the version check, the health check, and
 // `--dry-run`, which runs no step at all.
@@ -10,7 +11,14 @@ import { dirname, join } from "node:path";
 import { describe, expect, test, vi } from "vitest";
 import { cliVersion } from "../../src/version.js";
 import { testEnv } from "../helpers.js";
-import { errorCode, FakeRunner, type PushWorkspace, pushWorkspace, runCli } from "./fixture.js";
+import {
+  callName,
+  errorCode,
+  FakeRunner,
+  type PushWorkspace,
+  pushWorkspace,
+  runCli,
+} from "./fixture.js";
 
 const APP = "jane-askfolio";
 const SECRET = "prod:jane-askfolio|secret-deploy-key-value";
@@ -69,9 +77,9 @@ describe("push --target fly:<app>", () => {
     const { code, stdout, stderr, env } = await pushFly(ws, runner);
     expect(stderr).toBe("");
     expect(code).toBe(0);
-    expect(runner.names()).toEqual(["docker", "convex", "fly"]);
+    expect(runner.names()).toEqual(["docker", "whoami", "convex", "fly"]);
 
-    const [docker, convex, fly] = runner.calls;
+    const [docker, whoami, convex, fly] = runner.calls;
     expect(docker?.args).toEqual([
       "image",
       "inspect",
@@ -79,6 +87,10 @@ describe("push --target fly:<app>", () => {
       "{{json .Config.Labels}}",
       `askfolio:${cliVersion()}`,
     ]);
+    // The flyctl login is checked before anything is deployed; its output is captured, not shown.
+    expect(whoami?.command).toBe("fly");
+    expect(whoami?.args).toEqual(["auth", "whoami", "--json"]);
+    expect(whoami?.stream).toBeNull();
 
     expect(convex?.command).toBe(process.execPath);
     expect(convex?.args.slice(1)).toEqual(["deploy", "--codegen", "disable"]);
@@ -141,7 +153,7 @@ describe("push --target fly:<app>", () => {
     expect(again.calls).toEqual([]);
     const forced = await pushFly(ws, again, { extra: ["--force"] });
     expect(forced.code).toBe(0);
-    expect(again.names()).toEqual(["docker", "convex", "fly"]);
+    expect(again.names()).toEqual(["docker", "whoami", "convex", "fly"]);
     const after = JSON.parse(await readFile(pushStatePath(ws), "utf8"));
     expect(after[`fly:${APP}`].pushId).not.toBe(pushId);
   });
@@ -158,7 +170,7 @@ describe("push --target fly:<app>", () => {
     expect(result.code).toBe(0);
     expect(result.stdout).not.toContain("nothing to push");
     expect(runner.calls[0]?.args.at(-1)).toBe("ghcr.io/jane/askfolio:custom");
-    const fly = runner.calls[2];
+    const fly = runner.calls[3];
     expect(fly?.args[fly.args.indexOf("--config") + 1]).toBe(config);
     const dockerfile = await readFile(
       fly?.args[fly.args.indexOf("--dockerfile") + 1] ?? "",
@@ -182,21 +194,21 @@ describe("push --target fly:<app>", () => {
 
   test.each([
     ["base image", "docker", ["docker"]],
-    ["state functions", "convex", ["docker", "convex"]],
-    ["image deploy", "fly", ["docker", "convex", "fly"]],
+    ["image deploy", "whoami", ["docker", "whoami"]],
+    ["state functions", "convex", ["docker", "whoami", "convex"]],
+    ["image deploy", "fly", ["docker", "whoami", "convex", "fly"]],
   ] as const)(
-    "a failing %s step exits 9 naming it, records nothing and keeps the outgoing directory",
+    "a failing %s step (%s) exits 9 naming it, records nothing and keeps the outgoing directory",
     async (step, failing, expected) => {
       const ws = await flyWorkspace();
       expect((await pushFly(ws, new FakeRunner())).code).toBe(0);
       const before = await readFile(pushStatePath(ws), "utf8");
 
       const runner = new FakeRunner();
-      runner.respond = (request) => {
-        const name =
-          request.command === "docker" ? "docker" : request.args[1] === "deploy" ? "convex" : "fly";
-        return name === failing ? { code: 1, stdout: "", stderr: "boom: it failed\n" } : undefined;
-      };
+      runner.respond = (request) =>
+        callName(request) === failing
+          ? { code: 1, stdout: "", stderr: "boom: it failed\n" }
+          : undefined;
       const result = await pushFly(ws, runner, { extra: ["--json", "--force"] });
       expect(result.code).toBe(9);
       expect(errorCode(result.stdout)).toBe("deploy_failed");
@@ -228,6 +240,40 @@ describe("push --target fly:<app>", () => {
     const result = await pushFly(ws, flyctl);
     expect(result.code).toBe(0);
     expect(flyctl.calls.map((call) => call.command).slice(-2)).toEqual(["fly", "flyctl"]);
+    expect(flyctl.calls.slice(1, 3).map((call) => [call.command, call.args[0]])).toEqual([
+      ["fly", "auth"],
+      ["flyctl", "auth"],
+    ]);
+
+    const noFly = new FakeRunner();
+    noFly.respond = (request) => (request.command === "docker" ? undefined : null);
+    const none = await pushFly(ws, noFly, { extra: ["--json", "--force"] });
+    expect(none.code).toBe(9);
+    expect(none.stdout).toContain("image deploy step failed: neither fly nor flyctl");
+    expect(noFly.names()).toEqual(["docker", "whoami", "whoami"]);
+  });
+
+  test("an expired flyctl login stops the push before the Convex functions are deployed", async () => {
+    const ws = await flyWorkspace();
+    const runner = new FakeRunner();
+    runner.respond = (request) =>
+      callName(request) === "whoami"
+        ? {
+            code: 1,
+            stdout: '{"email":"jane@example.com"}\n',
+            stderr: "Error: no access token available. Please login with 'flyctl auth login'\n",
+          }
+        : undefined;
+    const result = await pushFly(ws, runner, { extra: ["--json"] });
+    expect(result.code).toBe(9);
+    expect(errorCode(result.stdout)).toBe("deploy_failed");
+    const message = (JSON.parse(result.stdout) as { error: { message: string } }).error.message;
+    expect(message).toMatch(/^image deploy step failed: fly auth whoami exited with code 1/);
+    expect(message).toContain("no access token available");
+    expect(message).toContain("run fly auth login");
+    expect(result.stdout + result.stderr).not.toContain("jane@example.com");
+    expect(runner.names()).toEqual(["docker", "whoami"]);
+    expect(existsSync(pushStatePath(ws))).toBe(false);
   });
 
   test("a missing fly.toml exits 9 before any step runs", async () => {
