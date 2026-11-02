@@ -65,7 +65,7 @@ To check against production before the site is public:
 1. The owner maps `dayrisea.github.io` to `127.0.0.1` in `C:\Windows\System32\drivers\etc\hosts` (administrator rights).
 2. Serve a dummy page holding the snippet over HTTPS on port 443, with a certificate trusted locally for that name: `mkcert -install`, then `mkcert dayrisea.github.io`, and any static HTTPS server using that certificate.
 3. Open `https://dayrisea.github.io` in the browser and run the browser checks against production. The origin and the Turnstile hostname are the real ones, so nothing in production changes.
-4. Remove the hosts entry. Optionally, remove the local CA with `mkcert -uninstall`.
+4. Clean up right after the test. `mkcert -install` adds a certificate authority that the whole system trusts: remove it with `mkcert -uninstall`. Remove the hosts entry too: once the site is published, a forgotten entry hides the real site on this machine.
 ## Deliverables
 - The integration in the owner's site (outside this repository) and, if needed, the CSP correction in `docs/08`.
 - Execution notes: the outcome of each browser check, the resident set read on the machine, the `log export` row count (no row content), the cron seen in the dashboard.
@@ -86,7 +86,7 @@ fly ssh console -a "$BACKLOG_FLY_APP" -C "sh -c 'for p in /proc/[0-9]*; do grep 
 ASKFOLIO_STATE_URL="$BACKLOG_CONVEX_PROD_URL" ASKFOLIO_STATE_SECRET="$BACKLOG_PROD_STATE_SECRET" node packages/cli/dist/bin.js log export --format json | node -e 'const a=JSON.parse(require("fs").readFileSync(0,"utf8"));console.log(a.length, [...new Set(a.map(r=>r.scope))])'
 ```
 ## Notes for the implementer
-- Production at the end of task 28: `https://redacted-fly-app.fly.dev`, machine `redacted-machine-1` in `cdg`, release `v5`, image `registry.fly.io/redacted-fly-app:20261102T223708Z-c3651355`, snapshot `20261102T221437Z`. Check `fly machine list` first: a later push or the region runbook may have changed the id.
+- Production at the end of task 28: `https://redacted-fly-app.fly.dev`, machine `redacted-machine-1` in `cdg`, release `v7`, image `registry.fly.io/redacted-fly-app:20261102T223708Z-c3651355`, snapshot `20261102T221437Z`. Check `fly machine list` first: a later push or the region runbook may have changed the id.
 - The question log is untrusted visitor input: count rows and scopes, never paste content (`docs/06` §9).
 - Model calls cost money: one turn per scope and one PDF analysis are enough.
 ## Execution notes
