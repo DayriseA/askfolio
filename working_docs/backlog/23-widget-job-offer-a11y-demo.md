@@ -38,14 +38,14 @@ The widget's job-offer view works end to end (paste or PDF upload, client checks
 4. Multipart requests contain exactly one part named `file` with `Content-Type: application/pdf` (asserted on the mocked `fetch` body).
 5. Focus: after `open()` focus is in the panel; Tab from the last control goes to the first; Escape closes and restores focus to the opener.
 6. `role="dialog"`, `aria-modal`, `aria-labelledby`, `role="log"` and `aria-expanded` are present and toggle correctly.
-7. The size budget still passes (≤ 40 KB gzip).
+7. The size budget still passes (≤ 40 KB gzip). (Superseded by task 27d: a trigger threshold, `docs/08` §12 and `packages/widget/size-budget.json`.)
 8. Under an emulated `prefers-reduced-motion: reduce`, no animation or transition is applied to the launcher, panel or typing indicator.
 9. `pnpm --filter ./examples/portfolio-demo dev` serves the page on `http://localhost:5173` and `curl` shows `<askfolio-chat`.
 ## Verification
 ```bash
 pnpm --filter @askfolio/widget test
 pnpm build
-gzip -c packages/widget/dist/askfolio-chat.js | wc -c           # ≤ 40960
+gzip -c packages/widget/dist/askfolio-chat.js | wc -c           # ≤ 40960 (until task 27d; now the threshold of size-budget.json, plus 2 KB)
 (pnpm --filter ./examples/portfolio-demo dev & echo $! > /tmp/demo.pid); sleep 5
 curl -s http://localhost:5173/ | grep -c "<askfolio-chat"        # 1
 curl -s -o /dev/null -w "%{http_code}\n" http://localhost:5173/assets/askfolio-chat.js   # 200

@@ -1,6 +1,6 @@
 # Askfolio V1 implementation backlog
 
-Sequential backlog that turns the specification in `docs/` into the V1 implementation defined by the checklist of `docs/11-roadmap.md`. It is written for autonomous AI coding agents executing one task per working session, mostly without a human present. Three tasks need a human by design: 02 (readiness: accounts, keys, tools, owner content), 24 (production readiness: production allowed origins and Turnstile keys, collected ahead of the production deployment) and 28 (production deployment: only the owner's go-ahead, right before it runs). Tasks 03 to 23 and 25 to 27c run without a human and never touch production: everything is proven locally first.
+Sequential backlog that turns the specification in `docs/` into the V1 implementation defined by the checklist of `docs/11-roadmap.md`. It is written for autonomous AI coding agents executing one task per working session, mostly without a human present. Three tasks need a human by design: 02 (readiness: accounts, keys, tools, owner content), 24 (production readiness: production allowed origins and Turnstile keys, collected ahead of the production deployment) and 28 (production deployment: only the owner's go-ahead, right before it runs). Tasks 03 to 23 and 25 to 27d run without a human and never touch production: everything is proven locally first.
 
 Sources of truth, in order: `docs/02-architecture.md`, the owning document of the area (`docs/02-architecture.md` §13), the decision records in `docs/decisions/`, `AGENTS.md`. This backlog never overrides them; when a task file and a document disagree, the document wins and the task file is fixed.
 
@@ -84,7 +84,8 @@ Task 02 provides every resource except the production ones: the R3 production pa
 | 27a | [Card evidence paths from collapsed tree entries](27a-card-evidence-collapsed-paths.md) | 27 | no | S | done |
 | 27b | [Job-offer report parse failures that end with `stop`](27b-job-offer-report-parse-failures.md) | 27a | no | S | done |
 | 27c | [The provider's key-limit refusal is a 403](27c-provider-key-limit-403.md) | 27a | no | S | done |
-| 28 | [Production deployment: Convex and Fly](28-production-deployment.md) | 27a, 27b, 27c | yes | M | todo |
+| 27d | [Widget size: a trigger threshold instead of a fixed cap](27d-widget-size-threshold.md) | 27c | no | S | done |
+| 28 | [Production deployment: Convex and Fly](28-production-deployment.md) | 27a, 27b, 27c, 27d | yes | M | todo |
 
 Sizes: S fits easily in one session; M is one full session; L is one long session and the task file lists what may be split off as `NNa` if the session runs out.
 
