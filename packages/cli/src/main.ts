@@ -8,6 +8,7 @@ import type { BuildServices } from "./build/orchestrate.js";
 import { build, cardsMode } from "./commands/build.js";
 import { cardCheck, cardPrepare, checkCardSelection } from "./commands/card.js";
 import { checkEvalFlags, type EvalServices, evalCommand } from "./commands/eval.js";
+import { guide } from "./commands/guide.js";
 import { init } from "./commands/init.js";
 import { type LogExportServices, logExport, logExportFormat } from "./commands/log-export.js";
 import { projectAdd } from "./commands/project-add.js";
@@ -293,6 +294,19 @@ const COMMANDS: readonly CommandSpec[] = [
         output,
         command.services,
       ),
+  },
+  {
+    name: "guide",
+    configCommand: "guide",
+    options: [],
+    positionals: [],
+    required: 0,
+    usage:
+      "askfolio guide\n  (prints the operator guide, docs/12-operator-guide.md; needs no workspace; --json has no effect)",
+    ignoresJson: true,
+    run: async (context) => {
+      guide(context.stdout);
+    },
   },
 ];
 

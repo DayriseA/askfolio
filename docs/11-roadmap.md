@@ -116,7 +116,7 @@ Not part of the V1 checklist above, which V1's definition of done (`AGENTS.md`) 
 - [ ] Optional `evidence` in the card schema; card prompts at a new version that describe both deliveries of their inputs (owner: `docs/04-snapshot-and-manifest.md` sections 6.2 and 6.3).
 - [ ] Card provenance: `cardSource` in `meta.json`, `lock.json` and the card record, the provenance line of `CARD.md`, checked by the snapshot validator (owner: `docs/04-snapshot-and-manifest.md` sections 3.1, 3.3 and 6.4).
 - [ ] API writer inputs: the named budgets and the adaptive tree bound of `docs/04-snapshot-and-manifest.md` section 6.1; `CARD_API_INPUTS_VERSION` in the rebuild key.
-- [ ] Operator guide `docs/12-operator-guide.md`, pointed to from `AGENTS.md`, printed by `askfolio guide`; `askfolio init` creates no agent instruction file (owner: `docs/07-maintainer-cli.md` sections 2.1 and 2.11).
+- [x] Operator guide `docs/12-operator-guide.md`, pointed to from `AGENTS.md`, printed by `askfolio guide`; `askfolio init` creates no agent instruction file (owner: `docs/07-maintainer-cli.md` sections 2.1 and 2.11).
 
 ## 3. Backlog
 
