@@ -26,6 +26,7 @@ One short architecture decision record (ADR) per decision taken during the desig
 | [D18](D18-fly-io-machines-hosting.md) | Hosting on one stateless Fly.io machine | 2026-10-20 | One suspended shared-cpu-1x machine, 512 MB to start, no volume, placed with the region expression `cdg,eu`; a region outage is a one-command clone. |
 | [D19](D19-convex-state-store.md) | State in Convex, behind a `StateStore` interface | 2026-10-21 | Sessions, conversations, counters, ledger, salts and question log in Convex (EU), atomic mutations, retention crons, secret-gated functions, package `@askfolio/state`. |
 | [D20](D20-degraded-mode-without-state-store.md) | Degraded mode when the state store is unreachable | 2026-10-21 | The service falls back to an in-memory store with a reduced daily budget and reports it in `GET /v1/health`. |
+| [D21](D21-card-writers-api-or-local-agent.md) | Cards written through the API or by a local agent | 2026-11-03 | Amends D4: `build --cards api` (default) or `--cards local` with cards a local agent writes from `card prepare`; one schema, one set of checks, one layout; provenance on each card; generous API inputs; operator guide in `docs/12`. |
 
 ## Format
 
@@ -37,6 +38,6 @@ Each record has a title, a status, a date, then three sections:
 
 ## Adding or changing a decision
 
-- A change to `docs/02-architecture.md` requires a decision record. Add the next number (D21, D22, ...) with the file name `D<nn>-<kebab-slug>.md` and a row in the index above.
+- A change to `docs/02-architecture.md` requires a decision record. Add the next number (D22, D23, ...) with the file name `D<nn>-<kebab-slug>.md` and a row in the index above.
 - A decision is never edited to say something else. To reverse one, add a new record and set the old one's status to `superseded by D<nn>`.
 - Keep records between 25 and 60 lines. Detailed contracts belong in the numbered documents, not here.

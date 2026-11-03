@@ -120,11 +120,11 @@ Memory on the 512 MB VM (D18): the PDF worker at its kill ceiling takes about 20
 
 ## 3. CLI (`packages/cli`)
 
-The CLI also reads the variables of section 1 (`ASKFOLIO_LLM_*` for card generation) and, for `log export` only, `ASKFOLIO_STATE_URL` and `ASKFOLIO_STATE_SECRET` (section 2.7).
+The CLI also reads the variables of section 1 (`ASKFOLIO_LLM_*` for card generation through the API, the default of `build`, and for the `eval` grader; `ASKFOLIO_LLM_API_KEY` is required only when `build` writes a card through the API, or for `eval`: an `api` build that reuses every card, `build --cards local`, `card prepare`, `card check` and `guide` need no key, `04-snapshot-and-manifest.md` section 6) and, for `log export` only, `ASKFOLIO_STATE_URL` and `ASKFOLIO_STATE_SECRET` (section 2.7).
 
 | Name | Type | Default | Required | Description | Owner |
 |---|---|---|---|---|---|
-| `ASKFOLIO_CARD_MODEL` | string | value of `ASKFOLIO_LLM_MODEL` | no | Model used by `build` for card generation (same endpoint and key as `ASKFOLIO_LLM_*`). Part of each card's rebuild key. CLI only. | 04, 07 |
+| `ASKFOLIO_CARD_MODEL` | string | value of `ASKFOLIO_LLM_MODEL` | no | Model used by `build` for card generation through the API (same endpoint and key as `ASKFOLIO_LLM_*`). Part of the rebuild key of each card written through the API. CLI only. | 04, 07 |
 | `ASKFOLIO_PUBLIC_URL` | URL | — | no | Base URL of the deployed service. When set, `push --target fly` checks `GET /v1/health` after the deploy. | 07 |
 
 `07-maintainer-cli.md` may add CLI-only variables (for example a workspace path); they must be registered here.

@@ -1,6 +1,6 @@
 # 11 — Roadmap
 
-This document fixes the V1 scope, the backlog and the ideas that were considered and rejected. It derives from the agreed V1 scope recorded in `docs/decisions/` and from `docs/02-architecture.md`, which wins on any conflict. A V1 item is done when it meets the contract in its owning document and is covered by tests.
+This document fixes the V1 scope, what follows it (V1.1), the backlog and the ideas that were considered and rejected. It derives from the agreed V1 scope recorded in `docs/decisions/` and from `docs/02-architecture.md`, which wins on any conflict. A V1 item is done when it meets the contract in its owning document and is covered by tests.
 
 ## 1. V1 scope
 
@@ -106,7 +106,19 @@ State and operations:
 - [ ] Integration recipe for the widget, including the CSP entries to add (owner: `docs/08-widget.md`).
 - [ ] Deployment notes the owner must handle: AI disclosure, fit-analysis disclaimer, privacy notice, including the disclosure that card generation sends private and summary-only content to the LLM provider at build time (owner: `docs/06-security-and-abuse.md`).
 
-## 2. Backlog
+## 2. V1.1: card writers (after V1)
+
+Not part of the V1 checklist above, which V1's definition of done (`AGENTS.md`) refers to: these items come after V1, decided in D21. An item is done when it meets its owning document and is covered by tests.
+
+- [ ] `askfolio card prepare`: the fetch, filter and scan of `build`, then the filtered copy, the computed inputs, the tier's public prompt and the card's JSON Schema under `.askfolio/cards/<id>/`, for a local agent to write `card.json` (owner: `docs/04-snapshot-and-manifest.md` section 6.7, `docs/07-maintainer-cli.md` section 2.9).
+- [ ] `askfolio card check`: the build's deterministic card checks on `card.json`, every error reported with its field, `--json`, no workspace lock (owner: `docs/07-maintainer-cli.md` section 2.10).
+- [ ] `askfolio build --cards api|local`: the API writer by default; locally written cards without any model call; a missing or stale local card refused, never replaced by an API call (owner: `docs/07-maintainer-cli.md` section 2.5, `docs/04-snapshot-and-manifest.md` section 6.6).
+- [ ] Optional `evidence` in the card schema; card prompts at a new version that describe both deliveries of their inputs (owner: `docs/04-snapshot-and-manifest.md` sections 6.2 and 6.3).
+- [ ] Card provenance: `cardSource` in `meta.json`, `lock.json` and the card record, the provenance line of `CARD.md`, checked by the snapshot validator (owner: `docs/04-snapshot-and-manifest.md` sections 3.1, 3.3 and 6.4).
+- [ ] API writer inputs: the named budgets and the adaptive tree bound of `docs/04-snapshot-and-manifest.md` section 6.1; `CARD_API_INPUTS_VERSION` in the rebuild key.
+- [ ] Operator guide `docs/12-operator-guide.md`, pointed to from `AGENTS.md`, printed by `askfolio guide`; `askfolio init` creates no agent instruction file (owner: `docs/07-maintainer-cli.md` sections 2.1 and 2.11).
+
+## 3. Backlog
 
 Not in V1. Each item needs its own decision before implementation.
 
@@ -117,9 +129,10 @@ Not in V1. Each item needs its own decision before implementation.
 | **Generic fallback judge** | A judge implementation behind the OpenAI-compatible endpoint (structured output), usable when the Decisions API is unavailable or unwanted. Excluded from V1 by D14. |
 | **Postgres `StateStore`** | A third `StateStore` implementation on Postgres (for example Neon's free plan in Frankfurt), the documented fallback if Convex stops fitting. Passes the same conformance suite; needs its own retention job, since Postgres has no scheduled functions. D19. |
 | **Standby second machine** | A second stateless machine in another region. Rejected for V1 because the Fly proxy wakes the nearest machine and no automatic failover on a failed start is documented; adding one later needs no code change. D18. |
+| **Agentic API card writer** | The API writer running the runtime's read-only tool loop over the prepared copy of `docs/04-snapshot-and-manifest.md` section 6.7, instead of one call on sampled inputs. To be evaluated against the one-call writer of V1.1 (quality on large and `summary-only` projects, cost, determinism, the package boundary between `service` and `cli`) before a decision. D21. |
 | **Owner alerts** | Open question, no design. Whether, when and how the owner is notified of events such as budget exhaustion or abuse is undecided. A Grafana-to-Discord route was mentioned once as a possibility and nothing more. |
 
-## 3. Rejected ideas
+## 4. Rejected ideas
 
 | Idea | Reason |
 |---|---|
