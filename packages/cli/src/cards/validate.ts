@@ -1,5 +1,4 @@
-// Validation of the card JSON (docs/04-snapshot-and-manifest.md §6.3), in this order, stopping at
-// the first step that fails and reporting every error of that step:
+// Validation of the card JSON (docs/04-snapshot-and-manifest.md §6.3), in this order:
 //   1. the card schema (`schema.ts`), the output first parsed as JSON;
 //   2. no code: no fenced or indented code block, no inline code span longer than 40 characters
 //      or holding spaces and operators, no line whose share of `{}();=<>` exceeds 10 %;
@@ -9,6 +8,11 @@
 //   6. the built-in scan rules (`scanText` of task 09).
 // Errors name the field (`highlights[2]`) and never repeat a matched secret: a scan error shows
 // the rule and the 4-character preview only.
+//
+// Two reporting modes of the same checks, which never change pass or fail: the API writer
+// (`validateCard`) stops at the first step that fails and reports every error of that step, its
+// repair message; the local writer (`checkCard`, `askfolio card check`, docs/04 §6.3) reports,
+// once the card passes the schema, every error of every step, so one round fixes them all.
 //
 // Decisions (S32, S68): the checks of steps 2, 3 and 6 apply to every string of the card, decoded
 // (a JSON escape such as `\n` could hide a match behind a word boundary), except that step 2 skips
@@ -57,7 +61,8 @@ export type CardValidationContext = {
   readonly urlSources: readonly string[];
   /** `card.links[].url` of the project. */
   readonly ownerLinks: readonly string[];
-  /** The serialised user message. */
+  /** The texts numbers may come from: the serialised message (API writer), or `input.json` and
+   * every filtered file (local writer, docs/04 §6.3). */
   readonly inputText: string;
   readonly facts: CardFacts;
 };
@@ -65,6 +70,40 @@ export type CardValidationContext = {
 export type CardValidation =
   | { readonly ok: true; readonly card: CardJson }
   | { readonly ok: false; readonly step: ValidationStep; readonly errors: readonly string[] };
+
+/** A scan rule match, by rule, fingerprint and 4-character preview only. */
+export type CardScanMatch = {
+  readonly rule: string;
+  readonly fingerprint: string;
+  readonly preview: string;
+};
+
+/** One error of a check: its step and the field it names (`card` for the whole object). */
+export type CardCheckError = {
+  readonly step: ValidationStep;
+  readonly field: string;
+  readonly message: string;
+  /** The match of a `scan` error. */
+  readonly match?: CardScanMatch;
+  /** The card text the message quotes (a URL as `urlForMessage` shows it, an evidence path). */
+  readonly quoted?: string;
+};
+
+/** An `injection-phrase` match in a field of the card: a warning, never an error. */
+export type CardCheckWarning = { readonly field: string } & CardScanMatch;
+
+export type CardCheck = {
+  /** The card as validated (resolved evidence paths) once it passes the schema, else `null`. */
+  readonly card: CardJson | null;
+  /** Schema errors alone when the schema fails; otherwise every error of every later step. */
+  readonly errors: readonly CardCheckError[];
+  readonly warnings: readonly CardCheckWarning[];
+};
+
+/** An error as the API writer's repair message lists it: `<field>: <message>`. */
+export function errorText(error: Pick<CardCheckError, "field" | "message">): string {
+  return `${error.field}: ${error.message}`;
+}
 
 /** Code fence markers. */
 const FENCE = /^\s*(?:`{3}|~{3})/;
@@ -111,7 +150,7 @@ function linesOf(text: string): string[] {
   return text.split("\n").map((line) => (line.endsWith("\r") ? line.slice(0, -1) : line));
 }
 
-function schemaErrors(card: unknown, tier: Tier): string[] | CardJson {
+function schemaErrors(card: unknown, tier: Tier): CardCheckError[] | CardJson {
   const result = cardJsonSchemaFor(tier).safeParse(card);
   if (result.success) return result.data;
   return result.error.issues.map((issue) => {
@@ -120,11 +159,12 @@ function schemaErrors(card: unknown, tier: Tier): string[] | CardJson {
         typeof part === "number" ? `[${part}]` : index === 0 ? String(part) : `.${String(part)}`,
       )
       .join("");
+    const field = path === "" ? "card" : path;
     if (issue.code === "unrecognized_keys") {
       const keys = issue.keys.map((key) => `"${key}"`).join(", ");
-      return `${path === "" ? "card" : path}: unknown key ${keys}`;
+      return { step: "schema", field, message: `unknown key ${keys}` };
     }
-    return `${path === "" ? "card" : path}: ${issue.message}`;
+    return { step: "schema", field, message: issue.message };
   });
 }
 
@@ -172,6 +212,17 @@ export function extractUrls(text: string): string[] {
   return urls;
 }
 
+/**
+ * A URL as an error message shows it: scheme, host and path only, without user information, query
+ * or fragment, where a token may sit.
+ */
+export function urlForMessage(url: string): string {
+  const parts = /^(https?:\/\/)([^/?#]*)([^?#]*)/i.exec(url);
+  if (parts === null) return url.replace(/[?#][\s\S]*$/, "");
+  const authority = parts[2] ?? "";
+  return `${parts[1]}${authority.slice(authority.lastIndexOf("@") + 1)}${parts[3] ?? ""}`;
+}
+
 function urlKey(url: string): string {
   return url.endsWith("/") ? url.slice(0, -1) : url;
 }
@@ -204,19 +255,23 @@ export function tokenValues(token: string): number[] {
   return values.filter((value) => Number.isFinite(value));
 }
 
-function urlErrors(leaves: readonly Leaf[], context: CardValidationContext): string[] {
+function urlErrors(leaves: readonly Leaf[], context: CardValidationContext): CardCheckError[] {
   const allowed = new Set<string>(context.ownerLinks.map(urlKey));
   for (const source of context.urlSources) {
     for (const url of extractUrls(source)) allowed.add(urlKey(url));
   }
-  const errors: string[] = [];
+  const errors: CardCheckError[] = [];
   for (const leaf of leaves) {
     const urls = /^links\[\d+\]\.url$/.test(leaf.pointer) ? [leaf.text] : extractUrls(leaf.text);
     for (const url of urls) {
       if (!allowed.has(urlKey(url))) {
-        errors.push(
-          `${leaf.pointer}: URL "${url}" appears in neither the README, a manifest nor card.links`,
-        );
+        const shown = urlForMessage(url);
+        errors.push({
+          step: "urls",
+          field: leaf.pointer,
+          message: `URL "${shown}" appears in neither the README, a manifest nor card.links`,
+          quoted: shown,
+        });
       }
     }
   }
@@ -251,12 +306,17 @@ function resolveEvidencePaths(
   );
 }
 
-function evidenceErrors(card: CardJson, resolved: readonly (string | null)[][]): string[] {
-  const errors: string[] = [];
+function evidenceErrors(card: CardJson, resolved: readonly (string | null)[][]): CardCheckError[] {
+  const errors: CardCheckError[] = [];
   (card.evidence ?? []).forEach((evidence, i) => {
     evidence.paths.forEach((raw, j) => {
       if (resolved[i]?.[j] === null) {
-        errors.push(`evidence[${i}].paths[${j}]: "${raw}" is not a path of the filtered tree`);
+        errors.push({
+          step: "evidence",
+          field: `evidence[${i}].paths[${j}]`,
+          message: `"${raw}" is not a path of the filtered tree`,
+          quoted: raw,
+        });
       }
     });
   });
@@ -275,37 +335,55 @@ function withResolvedEvidence(card: CardJson, resolved: readonly (string | null)
   };
 }
 
-function numberErrors(card: CardJson, context: CardValidationContext): string[] {
+function numberErrors(card: CardJson, context: CardValidationContext): CardCheckError[] {
   const facts = computedFacts(context.facts);
-  const errors: string[] = [];
+  const errors: CardCheckError[] = [];
   card.metricsAndFacts.forEach((metric, i) => {
     for (const field of ["label", "value"] as const) {
       for (const match of metric[field].matchAll(NUMBER)) {
         const token = match[0];
         if (context.inputText.includes(token)) continue;
         if (tokenValues(token).some((value) => facts.has(value))) continue;
-        errors.push(
-          `metricsAndFacts[${i}].${field}: number "${token}" is neither a computed fact nor in the inputs`,
-        );
+        errors.push({
+          step: "numbers",
+          field: `metricsAndFacts[${i}].${field}`,
+          message: `number "${token}" is neither a computed fact nor in the inputs`,
+        });
       }
     }
   });
   return errors;
 }
 
-function scanErrors(leaves: readonly Leaf[], context: CardValidationContext): string[] {
-  const errors: string[] = [];
+function scanLeaves(
+  leaves: readonly Leaf[],
+  context: CardValidationContext,
+): { errors: CardCheckError[]; warnings: CardCheckWarning[] } {
+  const errors: CardCheckError[] = [];
+  const warnings: CardCheckWarning[] = [];
   for (const leaf of leaves) {
     const scan = scanText(leaf.text, { path: CARD_PATH, ownerEmails: context.ownerEmails });
     const findings = scan.findings.map((match) => ({ path: CARD_PATH, ...match }));
     const { kept } = applyAllowlist(findings, context.allow, context.projectId, "card");
     for (const finding of kept) {
-      errors.push(
-        `${leaf.pointer}: matches the scan rule ${finding.rule} (${finding.preview}, fingerprint ${finding.fingerprint})`,
-      );
+      errors.push({
+        step: "scan",
+        field: leaf.pointer,
+        message: `matches the scan rule ${finding.rule} (${finding.preview}, fingerprint ${finding.fingerprint})`,
+        match: { rule: finding.rule, fingerprint: finding.fingerprint, preview: finding.preview },
+      });
+    }
+    const phrases = scan.warnings.map((match) => ({ path: CARD_PATH, ...match }));
+    for (const phrase of applyAllowlist(phrases, context.allow, context.projectId, "card").kept) {
+      warnings.push({
+        field: leaf.pointer,
+        rule: phrase.rule,
+        fingerprint: phrase.fingerprint,
+        preview: phrase.preview,
+      });
     }
   }
-  return errors;
+  return { errors, warnings };
 }
 
 /** Parses and validates the model's output text. */
@@ -322,30 +400,79 @@ export function validateCardText(text: string, context: CardValidationContext): 
   return validateCard(parsed, context);
 }
 
-/** Validates a parsed card. */
-export function validateCard(value: unknown, context: CardValidationContext): CardValidation {
-  const card = schemaErrors(value, context.tier);
-  if (Array.isArray(card)) return { ok: false, step: "schema", errors: card };
+type Steps = {
+  readonly card: CardJson;
+  readonly resolved: readonly (string | null)[][];
+  /** The steps after the schema, in order, each computed when it is called. */
+  readonly steps: readonly (readonly [ValidationStep, () => readonly CardCheckError[]])[];
+  /** The scan of the card's strings: its errors are the `scan` step's. */
+  readonly scan: () => { errors: CardCheckError[]; warnings: CardCheckWarning[] };
+};
+
+/** The checks after the schema, for a card that passed it; one list for both modes. */
+function stepsOf(card: CardJson, context: CardValidationContext): Steps {
   const leaves = stringLeaves(card);
   const resolved = resolveEvidencePaths(card, context);
-  const steps: [ValidationStep, () => string[]][] = [
-    [
-      "no-code",
-      () =>
-        leaves
-          .filter((leaf) => leaf.code)
-          .flatMap((leaf) =>
-            codeProblems(leaf.text).map((problem) => `${leaf.pointer}: ${problem}`),
-          ),
+  let scanned: { errors: CardCheckError[]; warnings: CardCheckWarning[] } | undefined;
+  const scan = () => {
+    scanned ??= scanLeaves(leaves, context);
+    return scanned;
+  };
+  return {
+    card,
+    resolved,
+    scan,
+    steps: [
+      [
+        "no-code",
+        () =>
+          leaves
+            .filter((leaf) => leaf.code)
+            .flatMap((leaf) =>
+              codeProblems(leaf.text).map(
+                (problem): CardCheckError => ({
+                  step: "no-code",
+                  field: leaf.pointer,
+                  message: problem,
+                }),
+              ),
+            ),
+      ],
+      ["urls", () => urlErrors(leaves, context)],
+      ["evidence", () => evidenceErrors(card, resolved)],
+      ["numbers", () => numberErrors(card, context)],
+      ["scan", () => scan().errors],
     ],
-    ["urls", () => urlErrors(leaves, context)],
-    ["evidence", () => evidenceErrors(card, resolved)],
-    ["numbers", () => numberErrors(card, context)],
-    ["scan", () => scanErrors(leaves, context)],
-  ];
-  for (const [step, check] of steps) {
-    const errors = check();
-    if (errors.length > 0) return { ok: false, step, errors };
+  };
+}
+
+/**
+ * Runs every check on a parsed card. When the schema fails, its errors are the only ones (the later
+ * steps need a card of the schema); otherwise every error of every step, in step order.
+ */
+export function checkCard(value: unknown, context: CardValidationContext): CardCheck {
+  const card = schemaErrors(value, context.tier);
+  if (Array.isArray(card)) return { card: null, errors: card, warnings: [] };
+  const checks = stepsOf(card, context);
+  const errors = checks.steps.flatMap(([, run]) => run());
+  return {
+    card: withResolvedEvidence(card, checks.resolved),
+    errors,
+    warnings: checks.scan().warnings,
+  };
+}
+
+/**
+ * Validates a parsed card as the API writer does: the steps in order, stopping at the first one
+ * that fails, with that step's errors as its repair message lists them.
+ */
+export function validateCard(value: unknown, context: CardValidationContext): CardValidation {
+  const card = schemaErrors(value, context.tier);
+  if (Array.isArray(card)) return { ok: false, step: "schema", errors: card.map(errorText) };
+  const checks = stepsOf(card, context);
+  for (const [step, run] of checks.steps) {
+    const errors = run();
+    if (errors.length > 0) return { ok: false, step, errors: errors.map(errorText) };
   }
-  return { ok: true, card: withResolvedEvidence(card, resolved) };
+  return { ok: true, card: withResolvedEvidence(card, checks.resolved) };
 }

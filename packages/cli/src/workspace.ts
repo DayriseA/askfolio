@@ -21,6 +21,8 @@ export type WorkspacePaths = {
   readonly workDir: string;
   readonly reportsDir: string;
   readonly snapshotDir: string;
+  /** `.askfolio/cards/`: the prepared directories of cards written by a local agent. */
+  readonly cardsDir: string;
 };
 
 export function workspacePaths(root: string): WorkspacePaths {
@@ -35,6 +37,7 @@ export function workspacePaths(root: string): WorkspacePaths {
     workDir: join(stateDir, "work"),
     reportsDir: join(stateDir, "reports"),
     snapshotDir: join(stateDir, "snapshot"),
+    cardsDir: join(stateDir, "cards"),
   };
 }
 
@@ -158,17 +161,29 @@ export async function acquireWorkspaceLock(
       await unlink(paths.busy).catch(() => undefined);
       continue;
     }
-    throw new CliError(
-      "workspace_busy",
-      holder === "unreadable"
-        ? `another askfolio process holds ${STATE_DIR}/.busy; wait for it to finish`
-        : `another askfolio process (pid ${holder.pid}, ${holder.command}, started ${holder.startedAt}) holds ${STATE_DIR}/.busy; wait for it to finish`,
-    );
+    throw busyError(holder);
   }
-  throw new CliError(
+  throw busyError("unreadable");
+}
+
+function busyError(holder: BusyRecord | "unreadable"): CliError {
+  return new CliError(
     "workspace_busy",
-    `another askfolio process holds ${STATE_DIR}/.busy; wait for it to finish`,
+    holder === "unreadable"
+      ? `another askfolio process holds ${STATE_DIR}/.busy; wait for it to finish`
+      : `another askfolio process (pid ${holder.pid}, ${holder.command}, started ${holder.startedAt}) holds ${STATE_DIR}/.busy; wait for it to finish`,
   );
+}
+
+/**
+ * Fails with `workspace_busy` (exit 12) while another process holds the workspace lock, without
+ * taking it: for a command that only reads what the locking commands write (`card check`, which
+ * one agent per card may run in parallel, docs/07 §2.10). A lock whose process is gone does not
+ * count; the next command that takes the lock removes it.
+ */
+export async function refuseWhileBusy(paths: WorkspacePaths): Promise<void> {
+  const holder = await readHolder(paths.busy);
+  if (holder !== "gone" && holder !== "stale") throw busyError(holder);
 }
 
 async function readHolder(path: string): Promise<BusyRecord | "stale" | "unreadable" | "gone"> {

@@ -2,7 +2,7 @@
 // `lock.json` entry fields (docs/04-snapshot-and-manifest.md §2). Shared by `project add` and
 // `project update`, and by `build` later (a missing pin, or a `ref` that changed).
 import { join } from "node:path";
-import type { LockProject, Tier } from "@askfolio/shared";
+import type { LockProject, ProjectConfig, Tier } from "@askfolio/shared";
 import type { CliContext } from "./environment.js";
 import { CliError } from "./errors.js";
 import { type ResolvedRef, type ResolveTarget, resolveRef } from "./git.js";
@@ -62,6 +62,15 @@ export async function pinProject(
         .replace(/\.\d{3}Z$/, "Z"),
     },
   };
+}
+
+/** Whether the pin's source is the source `askfolio.yaml` declares. */
+export function sameSource(entry: LockProject, project: ProjectConfig): boolean {
+  const kind = classifySource(project.source);
+  if (isSourceProblem(kind)) return false;
+  return kind.kind === "git"
+    ? entry.source.kind === "git" && entry.source.url === kind.url
+    : entry.source.kind === "local" && entry.source.path === project.source;
 }
 
 /** The commit as printed: its first 10 hex digits. */

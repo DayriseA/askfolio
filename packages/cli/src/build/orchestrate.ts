@@ -49,7 +49,7 @@ import type { CliContext } from "../environment.js";
 import { CLI_EXIT_CODES, CliError, type CliErrorCode } from "../errors.js";
 import { pinnedProject, UNBUILT_HASH, writeLockFile } from "../lock-file.js";
 import type { Output } from "../output.js";
-import { pinProject, shortCommit } from "../pin.js";
+import { pinProject, sameSource, shortCommit } from "../pin.js";
 import {
   INDEX_TARGET,
   PROFILE_TARGET,
@@ -61,7 +61,7 @@ import {
   scanReportPath,
   scanTarget,
 } from "../scan/index.js";
-import { classifySource, isSourceProblem, localSourcePath } from "../source.js";
+import { localSourcePath } from "../source.js";
 import { cliVersion } from "../version.js";
 import { STATE_DIR, type WorkspacePaths } from "../workspace.js";
 import { cardDiff } from "./card-diff.js";
@@ -175,20 +175,82 @@ export function isoSeconds(date: Date): string {
   return date.toISOString().replace(/\.\d{3}Z$/, "Z");
 }
 
-/** Whether the pin's source is the source `askfolio.yaml` declares. */
-function sameSource(entry: LockProject, project: ProjectConfig): boolean {
-  const kind = classifySource(project.source);
-  if (isSourceProblem(kind)) return false;
-  return kind.kind === "git"
-    ? entry.source.kind === "git" && entry.source.url === kind.url
-    : entry.source.kind === "local" && entry.source.path === project.source;
-}
-
-function asCliError(error: unknown): CliError {
+export function asCliError(error: unknown): CliError {
   if (error instanceof CliError) return error;
   return new CliError("internal_error", `unexpected error: ${(error as Error)?.message ?? error}`, {
     cause: error,
   });
+}
+
+/**
+ * Step 1 of the build (docs/07 §2.5), shared with `card prepare` (§2.9): the pin of `original`
+ * when its `ref` and source are those of `askfolio.yaml`; otherwise the ref is resolved again,
+ * as a new entry when the source changed (or there was none), keeping the build fields when only
+ * the `ref` changed. `note` says so; the caller prints it once it knows whether the pin is
+ * recorded (`pinNoteLine`).
+ */
+export async function pinStep(
+  input: {
+    readonly paths: WorkspacePaths;
+    readonly config: AskfolioConfig;
+    readonly context: CliContext;
+    readonly output: Output;
+  },
+  project: ProjectConfig,
+  original: LockProject | undefined,
+): Promise<{ readonly entry: LockProject; readonly note: string | null }> {
+  const { paths, config, context, output } = input;
+  const ref = project.ref ?? config.defaults.ref;
+  if (original !== undefined && original.ref === ref && sameSource(original, project)) {
+    return { entry: original, note: null };
+  }
+  const { pin } = await pinProject(paths, project, ref, context, output);
+  const short = shortCommit(pin.commit);
+  if (original === undefined) {
+    return { entry: pinnedProject(undefined, pin), note: `· ${project.id}: ${ref} → ${short}` };
+  }
+  if (!sameSource(original, project)) {
+    return {
+      entry: pinnedProject(undefined, pin),
+      note: `· ${project.id}: source changed in askfolio.yaml; ${ref} → ${short}`,
+    };
+  }
+  return {
+    entry: pinnedProject(original, pin),
+    note: `· ${project.id}: ref changed in askfolio.yaml (${original.ref} → ${ref}); ${ref} → ${short}`,
+  };
+}
+
+/**
+ * The line of a re-pin: `(pinned)` when the project's new lock entry is recorded, `(not
+ * recorded)` when the project failed after it, so its entry stays as it was.
+ */
+export function pinNoteLine(note: string, recorded: boolean): string {
+  return `${note} ${recorded ? "(pinned)" : "(not recorded: the project failed)"}`;
+}
+
+/**
+ * Scans one target as the build does (docs/04 §5): prints its report and writes its JSON; throws
+ * `secrets_found` on findings. Shared with `card prepare`.
+ */
+export async function scanOrFail(
+  paths: WorkspacePaths,
+  input: ScanInput,
+  context: ScanContext,
+): Promise<void> {
+  const { output } = context;
+  const result = await scanTarget(input, context);
+  await reportScan(paths, result, output);
+  if (!scanPassed(result)) {
+    const report = relative(paths.root, scanReportPath(paths, input.target, input.kind))
+      .split(sep)
+      .join("/");
+    const count = `${result.findings.length} ${result.findings.length === 1 ? "finding" : "findings"}`;
+    throw new CliError(
+      "secrets_found",
+      `secret scan failed for ${input.target}${input.kind === "card" ? " (CARD.md)" : ""}: ${count}; see ${report}`,
+    );
+  }
 }
 
 /**
@@ -228,6 +290,12 @@ class Builder {
   readonly #builtAt: string;
   readonly #scan: ScanContext;
   #model: CardLanguageModel | undefined;
+  readonly #pinNotes = new Map<string, string | null>();
+
+  /** The re-pin note of a project this build handled (`pinStep`), or `null`. */
+  pinNote(id: string): string | null {
+    return this.#pinNotes.get(id) ?? null;
+  }
 
   constructor(input: BuildInput) {
     this.#input = input;
@@ -253,19 +321,7 @@ class Builder {
 
   /** Scans one target, prints its report and writes its JSON; throws `secrets_found` on findings. */
   async scan(input: ScanInput): Promise<void> {
-    const { paths, output } = this.#input;
-    const result = await scanTarget(input, this.#scan);
-    await reportScan(paths, result, output);
-    if (!scanPassed(result)) {
-      const report = relative(paths.root, scanReportPath(paths, input.target, input.kind))
-        .split(sep)
-        .join("/");
-      const count = `${result.findings.length} ${result.findings.length === 1 ? "finding" : "findings"}`;
-      throw new CliError(
-        "secrets_found",
-        `secret scan failed for ${input.target}${input.kind === "card" ? " (CARD.md)" : ""}: ${count}; see ${report}`,
-      );
-    }
+    await scanOrFail(this.#input.paths, input, this.#scan);
   }
 
   #cardKeyOf(project: ProjectConfig, filesHash: string): string {
@@ -321,28 +377,6 @@ class Builder {
     }
   }
 
-  async #pin(project: ProjectConfig, original: LockProject | undefined): Promise<LockProject> {
-    const { paths, config, context, output } = this.#input;
-    const ref = project.ref ?? config.defaults.ref;
-    if (original !== undefined && original.ref === ref && sameSource(original, project)) {
-      return original;
-    }
-    const { pin } = await pinProject(paths, project, ref, context, output);
-    const short = shortCommit(pin.commit);
-    if (original === undefined) {
-      output.line(`· ${project.id}: ${ref} → ${short} (pinned)`);
-      return pinnedProject(undefined, pin);
-    }
-    if (!sameSource(original, project)) {
-      output.line(`· ${project.id}: source changed in askfolio.yaml; ${ref} → ${short} (pinned)`);
-      return pinnedProject(undefined, pin);
-    }
-    output.line(
-      `· ${project.id}: ref changed in askfolio.yaml (${original.ref} → ${ref}); ${ref} → ${short} (pinned)`,
-    );
-    return pinnedProject(original, pin);
-  }
-
   async #project(
     project: ProjectConfig,
     original: LockProject | undefined,
@@ -352,7 +386,8 @@ class Builder {
     const { id, tier } = project;
     const dir = projectDir(paths, id);
 
-    const pinned = await this.#pin(project, original);
+    const { entry: pinned, note } = await pinStep(this.#input, project, original);
+    this.#pinNotes.set(id, note);
     const entry: LockProject = { ...pinned, tier };
     const filesKey = filesKeyOf(config, project, entry.commit);
     const record = await readCardRecord(paths, id, tier);
@@ -683,6 +718,13 @@ function priority(error: CliError): number {
   return index === -1 ? EXIT_PRIORITY.length : index;
 }
 
+/** The failure whose exit code comes first in the build's exit priority (5, 7, 6, 4, 8, …). */
+export function mostSevere<T extends { readonly error: CliError }>(failures: readonly T[]): T {
+  const first = [...failures].sort((a, b) => priority(a.error) - priority(b.error))[0];
+  if (first === undefined) throw new Error("mostSevere: no failure");
+  return first;
+}
+
 /**
  * Runs the build. Returns the result document; throws a `CliError` carrying it (`result`) when
  * a project, the profile, the index or the snapshot validation failed.
@@ -720,6 +762,8 @@ export async function runBuild(input: BuildInput): Promise<BuildResult> {
 
   for (const project of selected) {
     const outcome = await builder.project(project, lock.projects[project.id]);
+    const note = builder.pinNote(project.id);
+    if (note !== null) output.line(pinNoteLine(note, outcome.entry !== undefined));
     results.push(outcome.result);
     output.line(`${project.id.padEnd(width)}${outcome.line}`);
     if (outcome.entry === undefined) {
@@ -823,9 +867,9 @@ export async function runBuild(input: BuildInput): Promise<BuildResult> {
     snapshot: `${STATE_DIR}/snapshot`,
   };
   if (failures.length > 0) {
-    const first = [...failures].sort((a, b) => priority(a.error) - priority(b.error))[0];
+    const first = mostSevere(failures);
     throw new CliError(
-      first?.error.code ?? "internal_error",
+      first.error.code,
       failures.map((failure) => `${failure.label}: ${failure.error.message}`).join("\n"),
       { result },
     );

@@ -445,6 +445,19 @@ describe("parseCliConfig (S13)", () => {
     ]);
   });
 
+  test("card (prepare, check) reads no ASKFOLIO_LLM_* variable (docs/07 §1.3)", () => {
+    const config = ok(parseCliConfig({}, "card"));
+    expect(config.command).toBe("card");
+    expect(Object.keys(config).sort()).toEqual(["command", "env", "logLevel"]);
+    // An invalid LLM variable is not read, so it fails nothing.
+    expect(
+      cliErrors({ ASKFOLIO_LLM_BASE_URL: "not a url", ASKFOLIO_LLM_TIMEOUT_MS: "soon" }, "card"),
+    ).toEqual([]);
+    expect(cliErrors({ ASKFOLIO_LLM_BASE_URL: "not a url" }, "build")).toContain(
+      "ASKFOLIO_LLM_BASE_URL",
+    );
+  });
+
   test("build requires the LLM key; the card model defaults to the LLM model", () => {
     expect(cliErrors({}, "build")).toEqual(["ASKFOLIO_LLM_API_KEY"]);
     const config = ok(parseCliConfig({ ASKFOLIO_LLM_API_KEY: "x" }, "build"));

@@ -1,0 +1,65 @@
+{
+  "project": {
+    "id": "demo-public",
+    "title": "Public demo",
+    "tier": "public",
+    "hints": {
+      "languages": [],
+      "stack": []
+    },
+    "card": {
+      "role": "Sole author",
+      "context": null,
+      "facts": [
+        "Used by 3 teams"
+      ],
+      "links": [
+        {
+          "label": "Live demo",
+          "url": "https://demo.example.dev"
+        }
+      ]
+    },
+    "owner": {
+      "name": "Jane Doe"
+    }
+  },
+  "facts": {
+    "stats": {
+      "fileCount": 11,
+      "lines": 27,
+      "bytes": 670
+    },
+    "stack": {
+      "languages": [
+        {
+          "name": "TypeScript",
+          "files": 5,
+          "lines": 8
+        }
+      ],
+      "dependencies": [
+        {
+          "ecosystem": "npm",
+          "name": "hono",
+          "version": null
+        }
+      ]
+    },
+    "committedAt": "2026-10-20T14:58:31Z"
+  },
+  "tree": [
+    "README.md",
+    "docs/design.md",
+    "docs/numbers.txt",
+    "notes.txt",
+    "package.json",
+    "src/index.ts",
+    "src/parser.ts",
+    "src/render/deep/a/b/c.ts",
+    "src/render/html.ts",
+    "test/parser.test.ts",
+    "tsconfig.json"
+  ],
+  "readme": "README.md"
+}

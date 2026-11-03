@@ -483,7 +483,15 @@ export function parseServiceConfig(env: EnvInput): ConfigResult<ServiceConfig> {
 
 // CLI (S13): each command reads only what it needs; production rules apply to the service only.
 
-export const CLI_COMMANDS = ["init", "project", "build", "push", "eval", "log export"] as const;
+export const CLI_COMMANDS = [
+  "init",
+  "project",
+  "build",
+  "card",
+  "push",
+  "eval",
+  "log export",
+] as const;
 export type CliCommand = (typeof CLI_COMMANDS)[number];
 
 type CliLlmConfig = {

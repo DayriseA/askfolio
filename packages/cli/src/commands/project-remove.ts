@@ -1,6 +1,7 @@
 // `askfolio project remove` (docs/07-maintainer-cli.md §2.4): removes the entry from
-// `askfolio.yaml` and `lock.json`, and deletes `.askfolio/snapshot/projects/<id>/` and
-// `.askfolio/cache/<id>.git` when present, then regenerates `index.md` and `manifest.json` of the
+// `askfolio.yaml` and `lock.json`, and deletes `.askfolio/snapshot/projects/<id>/`,
+// `.askfolio/cache/<id>.git` and the prepared directory `.askfolio/cards/<id>/` (with a backup an
+// interrupted `card prepare` left) when present, then regenerates `index.md` and `manifest.json` of the
 // local snapshot from the remaining project directories, without any LLM call (nothing to do when
 // no snapshot was built). An unknown id exits 3. A `scan.allow`
 // entry that targets the project would leave `askfolio.yaml` invalid: the command refuses (exit 3)
@@ -11,6 +12,7 @@ import { join } from "node:path";
 import { writeFileAtomic } from "../atomic-write.js";
 import { regenerateIndexAndManifest } from "../build/manifest.js";
 import { isoSeconds } from "../build/orchestrate.js";
+import { preparedBackup, preparedDir } from "../cards/local/prepared.js";
 import { checkEdit, configError, issueAt, loadConfig, removeProjectText } from "../config-file.js";
 import type { CliContext } from "../environment.js";
 import { CliError } from "../errors.js";
@@ -84,6 +86,8 @@ export async function projectRemove(
     for (const [path, label] of [
       [join(paths.snapshotDir, "projects", id), `${STATE_DIR}/snapshot/projects/${id}/`],
       [join(paths.cacheDir, `${id}.git`), `${STATE_DIR}/cache/${id}.git`],
+      [preparedDir(paths, id), `${STATE_DIR}/cards/${id}/`],
+      [preparedBackup(paths, id), `${STATE_DIR}/cards/${id}.previous/`],
     ] as const) {
       if (existsSync(path)) {
         await rm(path, { recursive: true, force: true, maxRetries: 3 });
