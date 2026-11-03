@@ -1,7 +1,7 @@
 // Segment 1 of the prompt (docs/05-agent-runtime.md §1, §1.1, §1.3; docs/02-architecture.md §8;
 // AGENTS.md rule 10): the body of `packages/service/prompts/system.md`, identical byte for byte
 // for every request served by a build. The file starts with a YAML front matter holding
-// `version: system-v1`; the loader strips it, normalises line endings to `\n`, trims the trailing
+// `version: system-v2`; the loader strips it, normalises line endings to `\n`, trims the trailing
 // newline and keeps the rest verbatim: no templating, no owner name, no date. The front matter is
 // authoritative for the version, which the question log records; `SYSTEM_PROMPT_VERSION` of
 // `@askfolio/shared` mirrors it (S41).

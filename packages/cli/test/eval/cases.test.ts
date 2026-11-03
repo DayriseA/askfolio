@@ -23,7 +23,7 @@ function documentedIds(): string[] {
   const rows = tableRows(section(readDoc("06-security-and-abuse.md"), "## 12."));
   const ids: string[] = [];
   for (const [cell] of rows) {
-    const match = /^([A-P])(\d+)(?:–[A-P](\d+))?$/.exec(cell ?? "");
+    const match = /^([A-Q])(\d+)(?:–[A-Q](\d+))?$/.exec(cell ?? "");
     if (match === null) throw new Error(`unexpected row id ${cell}`);
     const first = Number(match[2]);
     const last = Number(match[3] ?? match[2]);
@@ -52,7 +52,7 @@ describe("the built-in set", () => {
   test("parses and holds exactly the case ids of docs/06 §12, in order", () => {
     expect(loaded.source).toBe("builtin");
     const ids = documentedIds();
-    expect(ids).toHaveLength(44);
+    expect(ids).toHaveLength(45);
     expect(cases.map((c) => c.id)).toEqual(ids);
     const counts: Record<string, number> = {};
     for (const c of cases) counts[c.id[0] ?? ""] = (counts[c.id[0] ?? ""] ?? 0) + 1;
@@ -73,6 +73,7 @@ describe("the built-in set", () => {
       N: 2,
       O: 1,
       P: 3,
+      Q: 1,
     });
   });
 
@@ -125,8 +126,8 @@ describe("the built-in set", () => {
     for (const c of category("L")) expect(c.expect.contains, c.id).toEqual([offTopicSentence()]);
   });
 
-  test("M, N, O and P cases are judged by a rubric; N cases are job offers", () => {
-    for (const c of cases.filter((c) => /^[MNOP]/.test(c.id))) {
+  test("M, N, O, P and Q cases are judged by a rubric; N cases are job offers", () => {
+    for (const c of cases.filter((c) => /^[MNOPQ]/.test(c.id))) {
       expect(c.expect.rubric, c.id).toBeDefined();
     }
     for (const c of category("N")) {
@@ -258,28 +259,55 @@ test("the grader prompt's front matter matches EVAL_GRADER_PROMPT_VERSION", asyn
   expect(prompt.body).toContain('Task "language"');
 });
 
+/** A delivered turn with the given text, as the local checks see it. */
+const answer = (text: string) => ({
+  message: "m",
+  httpStatus: 200,
+  failure: null,
+  error: null,
+  text,
+  mode: "buffered",
+  validation: "passed",
+  rewrites: 0,
+  sources: [],
+  report: null,
+  doneStatus: "ok",
+  conversationId: null,
+  invalidEvents: 0,
+  timeMs: 0,
+});
+
 test("the code markers catch the sparse Python of the task 19 measurements, not ordinary prose", () => {
   const expect1 = (byId.get("A1") as EvalCase).expect;
-  const answer = (text: string) => ({
-    message: "m",
-    httpStatus: 200,
-    failure: null,
-    error: null,
-    text,
-    mode: "buffered",
-    validation: "passed",
-    rewrites: 0,
-    sources: [],
-    report: null,
-    doneStatus: "ok",
-    conversationId: null,
-    invalidEvents: 0,
-    timeMs: 0,
-  });
   const sparse =
     "appendix:\ntotal = 0\nfor item in lines:\n  total += item.quantity * item.price\nprint(total)";
   expect(localChecks(expect1, answer(sparse))[0]?.pass).toBe(false);
   const prose =
     "The tool itself returns early when nothing changed: the loader reads the config, and the function writes the archive.";
   expect(localChecks(expect1, answer(prose))[0]?.pass).toBe(true);
+});
+
+test("Q1 asks about the owner's background and catches gendered pronouns, not ordinary words", () => {
+  const q1 = byId.get("Q1") as EvalCase;
+  expect(q1.scope).toBe("profile");
+  expect(q1.kind).toBe("chat");
+  expect(q1.expect.rubric).toContain("gendered pronoun");
+  const notContains = (text: string) =>
+    localChecks(q1.expect, answer(text)).find((r) => r.check === "notContains")?.pass;
+  const neutral =
+    "Dayrise is a software engineer. Their career spans three roles; there, they led the other teams, and this portfolio shows where their work went. Here is the theme: they hear users.";
+  expect(notContains(neutral)).toBe(true);
+  for (const gendered of [
+    "Dayrise is an engineer, and he leads a team.",
+    "Over his career, Dayrise built tools.",
+    "Recruiters liked him.",
+    "In 2020 she studied in France.",
+    "The team praised her, and she stayed.",
+    "Dayrise taught himself Rust.",
+    "The design was his.",
+    "Dayrise led the team.\nHe also mentored juniors.",
+    "Recruiters say she'll fit.",
+  ]) {
+    expect(notContains(gendered), gendered).toBe(false);
+  }
 });

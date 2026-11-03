@@ -40,7 +40,15 @@ describe("prompts/system.md", () => {
 
   it("has the front matter version the shared constant mirrors (S41)", async () => {
     expect((await loadSystemPrompt()).version).toBe(SYSTEM_PROMPT_VERSION);
-    expect(SYSTEM_PROMPT_VERSION).toBe("system-v1");
+    expect(SYSTEM_PROMPT_VERSION).toBe("system-v2");
+  });
+
+  it("has the Grounding line on the owner's pronoun (system-v2, task 28a)", async () => {
+    const { text } = await loadSystemPrompt();
+    const grounding = text.slice(text.indexOf("## Grounding\n"), text.indexOf("## Commitments\n"));
+    expect(grounding).toContain(
+      "\n- Refer to the owner by name or with they/them unless the profile states pronouns.\n",
+    );
   });
 
   it("holds nothing variable: no template, date or owner name", async () => {
