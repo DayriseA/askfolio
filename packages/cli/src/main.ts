@@ -5,7 +5,7 @@
 import { parseArgs } from "node:util";
 import type { CliCommand, CliConfig } from "@askfolio/shared";
 import type { BuildServices } from "./build/orchestrate.js";
-import { build } from "./commands/build.js";
+import { build, cardsMode } from "./commands/build.js";
 import { cardCheck, cardPrepare, checkCardSelection } from "./commands/card.js";
 import { checkEvalFlags, type EvalServices, evalCommand } from "./commands/eval.js";
 import { init } from "./commands/init.js";
@@ -35,6 +35,7 @@ const OPTIONS = {
   all: { type: "boolean" },
   project: { type: "string", multiple: true },
   force: { type: "boolean" },
+  cards: { type: "string" },
   "no-cards": { type: "boolean" },
   target: { type: "string" },
   "dry-run": { type: "boolean" },
@@ -109,10 +110,14 @@ const COMMANDS: readonly CommandSpec[] = [
   {
     name: "build",
     configCommand: "build",
-    options: ["project", "force", "no-cards"],
+    options: ["project", "force", "cards", "no-cards"],
     positionals: [],
     required: 0,
-    usage: "askfolio build [--project <id>]... [--force] [--no-cards]",
+    usage:
+      "askfolio build [--project <id>]... [--force] [--cards api|local | --no-cards]\n  (--cards local takes each card to write from .askfolio/cards/<id>/card.json: no model call, no ASKFOLIO_LLM_API_KEY)",
+    check: (values) => {
+      cardsMode(values.cards, values["no-cards"] === true);
+    },
     run: (context, values, _positionals, output, command) =>
       build(
         context,
@@ -121,7 +126,7 @@ const COMMANDS: readonly CommandSpec[] = [
           workspace: values.workspace,
           projects: values.project ?? [],
           force: values.force === true,
-          noCards: values["no-cards"] === true,
+          cards: cardsMode(values.cards, values["no-cards"] === true),
         },
         output,
         command.services,

@@ -45,10 +45,10 @@ import type { ScanContext } from "../../scan/index.js";
 import { cliVersion } from "../../version.js";
 import type { WorkspacePaths } from "../../workspace.js";
 import { computeCardKey, ownerInputsSha256 } from "../card-key.js";
-import { messageFacts, messageProject, readmePathOf } from "../inputs.js";
 import { CARD_PROMPT_FILES, PROMPTS_DIR, parseCardPrompt } from "../prompts.js";
 import { cardResponseJsonSchema } from "../schema.js";
 import {
+  inputJsonText,
   PREPARED_FILES,
   type PreparedCard,
   PreparedCardSchema,
@@ -207,12 +207,6 @@ class Preparer {
       );
     }
     const facts = { stats: stage.stats, stack: stage.stack, committedAt: entry.committedAt };
-    const inputJson = {
-      project: messageProject(project, config.owner.name),
-      facts: messageFacts(facts),
-      tree: [...stage.report.kept],
-      readme: readmePathOf(stage.report.kept),
-    };
     const prepare: PreparedCard = PreparedCardSchema.parse({
       formatVersion: 1,
       id,
@@ -240,7 +234,10 @@ class Preparer {
       PREPARED_FILES.schema,
       `${JSON.stringify(cardResponseJsonSchema(tier), null, 2)}\n`,
     );
-    await write(PREPARED_FILES.input, `${JSON.stringify(inputJson, null, 2)}\n`);
+    await write(
+      PREPARED_FILES.input,
+      inputJsonText(project, config.owner.name, facts, stage.report.kept),
+    );
 
     // The card.json the previous preparation holds becomes previous-card.json.
     await realDirectory(paths.cardsDir);

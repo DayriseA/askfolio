@@ -9,6 +9,7 @@ import { generateCard } from "../../src/cards/index.js";
 import {
   CardLlm,
   type CardLlmConfig,
+  cardLlmConfigOf,
   createCardModel,
   type FetchFunction,
 } from "../../src/cards/llm.js";
@@ -97,8 +98,17 @@ describe("createCardModel", () => {
     const plain = parseCliConfig(env, "build");
     const card = parseCliConfig({ ...env, ASKFOLIO_CARD_MODEL: "vendor/strong" }, "build");
     if (!plain.ok || !card.ok) throw new Error("configuration should parse");
-    expect(createCardModel(plain.config).modelId).toBe("vendor/chat");
-    expect(createCardModel(card.config).modelId).toBe("vendor/strong");
+    const plainConfig = cardLlmConfigOf(plain.config);
+    const cardConfig = cardLlmConfigOf(card.config);
+    if (plainConfig === null || cardConfig === null) throw new Error("the key is set");
+    expect(createCardModel(plainConfig).modelId).toBe("vendor/chat");
+    expect(createCardModel(cardConfig).modelId).toBe("vendor/strong");
+  });
+
+  it("a build without ASKFOLIO_LLM_API_KEY has no card call configuration", () => {
+    const parsed = parseCliConfig({ ASKFOLIO_LLM_MODEL: "vendor/chat" }, "build");
+    if (!parsed.ok) throw new Error("configuration should parse");
+    expect(cardLlmConfigOf(parsed.config)).toBeNull();
   });
 
   it("sends the documented chat completions request", async () => {

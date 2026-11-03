@@ -458,9 +458,15 @@ describe("parseCliConfig (S13)", () => {
     );
   });
 
-  test("build requires the LLM key; the card model defaults to the LLM model", () => {
-    expect(cliErrors({}, "build")).toEqual(["ASKFOLIO_LLM_API_KEY"]);
+  test("build does not require the LLM key (S95 (n)); the card model defaults to the LLM model", () => {
+    expect(cliErrors({}, "build")).toEqual([]);
+    expect(ok(parseCliConfig({}, "build")).llmApiKey).toBeNull();
+    expect(ok(parseCliConfig({ ASKFOLIO_CARD_MODEL: "strong/model" }, "build")).cardModel).toBe(
+      "strong/model",
+    );
+    expect(cliErrors({ ASKFOLIO_LLM_API_KEY: "" }, "build")).toEqual([]);
     const config = ok(parseCliConfig({ ASKFOLIO_LLM_API_KEY: "x" }, "build"));
+    expect(config.llmApiKey?.reveal()).toBe("x");
     expect(config.cardModel).toBe(CONFIG_DEFAULTS.ASKFOLIO_LLM_MODEL);
     expect(config.llmProviderOptions).toEqual(
       defaultProviderOptions(CONFIG_DEFAULTS.ASKFOLIO_LLM_BASE_URL),

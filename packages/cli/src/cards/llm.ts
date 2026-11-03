@@ -21,6 +21,7 @@ import {
   CARD_RETRY_DELAYS_MS,
   CARD_SUMMARY_ONLY_MAX_OUTPUT_TOKENS,
   type CliConfig,
+  type RedactedString,
   type Tier,
 } from "@askfolio/shared";
 import {
@@ -47,11 +48,20 @@ export function cardMaxOutputTokens(tier: Tier): number {
 /** A language model object: never a bare model id string. */
 export type CardLanguageModel = Exclude<LanguageModel, string>;
 
-/** The configuration a card call reads (`parseCliConfig(env, "build")`). */
+/**
+ * The configuration a card call reads (`parseCliConfig(env, "build")`), with the key the build
+ * checked before it creates the model (docs/07 §2.5: the key is required only then).
+ */
 export type CardLlmConfig = Pick<
   CliConfig<"build">,
-  "llmBaseUrl" | "llmApiKey" | "llmProviderOptions" | "cardModel"
->;
+  "llmBaseUrl" | "llmProviderOptions" | "cardModel"
+> & { readonly llmApiKey: RedactedString };
+
+/** The card call's configuration of a build, or `null` when `ASKFOLIO_LLM_API_KEY` is not set. */
+export function cardLlmConfigOf(config: CliConfig<"build">): CardLlmConfig | null {
+  const { llmBaseUrl, llmApiKey, llmProviderOptions, cardModel } = config;
+  return llmApiKey === null ? null : { llmBaseUrl, llmApiKey, llmProviderOptions, cardModel };
+}
 
 /** `fetch` as the provider calls it; injected by tests, never set in production. */
 export type FetchFunction = typeof globalThis.fetch;

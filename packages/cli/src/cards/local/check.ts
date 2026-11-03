@@ -15,7 +15,7 @@
 // so a preview always shows a card that passed; a `card-scan` error names the field `CARD.md`
 // and its line in the message; a scanner failure on the rendered card is a `card-scan` error too
 // (exit 5, as in the build).
-import { lstat, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -27,9 +27,8 @@ import {
   type ProjectConfig,
   type Tier,
 } from "@askfolio/shared";
-import { walk } from "@askfolio/shared/node";
 import { writeFileAtomic } from "../../atomic-write.js";
-import { byteOrder, filesKeyOf } from "../../build/filter.js";
+import { filesKeyOf } from "../../build/filter.js";
 import { type BuildServices, mostSevere } from "../../build/orchestrate.js";
 import type { CliContext } from "../../environment.js";
 import { CliError, type CliErrorCode } from "../../errors.js";
@@ -37,77 +36,30 @@ import type { Output } from "../../output.js";
 import { CARD_PATH, type ScanContext, scanTarget } from "../../scan/index.js";
 import { suggestedAllowEntry } from "../../scan/report.js";
 import { refuseWhileBusy, type WorkspacePaths } from "../../workspace.js";
-import { urlSourcesOf } from "../index.js";
-import { readmePathOf } from "../inputs.js";
 import { renderCard } from "../render.js";
-import { type CardCheckError, checkCard, type ValidationStep } from "../validate.js";
 import {
+  allowFor,
+  type CheckError,
+  type CheckWarning,
+  checkLocalCard,
+  filteredPaths,
+  localValidationContext,
+} from "./checks.js";
+import {
+  inputJsonText,
   noCardMessage,
   notPreparedMessage,
   PREPARED_FILES,
-  type Prepared,
   parseCardJson,
   preparedFilesHash,
   preparedLabel,
   preparedStaleness,
+  readCardText,
   readPrepared,
   staleMessage,
 } from "./prepared.js";
 
-/** The steps of docs/07 §2.10, in their order. */
-export const CHECK_STEPS = [
-  "stale",
-  "missing",
-  "json",
-  "schema",
-  "code",
-  "url",
-  "evidence",
-  "number",
-  "scan",
-  "card-scan",
-] as const;
-export type CheckStep = (typeof CHECK_STEPS)[number];
-
-/** The step names of the validator, as `card check` reports them. */
-const STEP_OF: { readonly [S in ValidationStep]: CheckStep } = Object.freeze({
-  schema: "schema",
-  "no-code": "code",
-  urls: "url",
-  evidence: "evidence",
-  numbers: "number",
-  scan: "scan",
-});
-
-/** The `scan.allow` entry that would accept a finding of the card (docs/04 §5.4). */
-export type AllowSuggestion = {
-  readonly target: string;
-  readonly path: string;
-  readonly rule: string;
-  readonly fingerprint: string;
-  readonly reason: "<why>";
-};
-
-export type CheckError = {
-  readonly step: CheckStep;
-  /** The field the error names; `card` for the whole object; `null` for `stale` and `missing`. */
-  readonly field: string | null;
-  readonly message: string;
-  readonly rule?: string;
-  readonly fingerprint?: string;
-  readonly preview?: string;
-  readonly allow?: AllowSuggestion;
-};
-
-/** An `injection-phrase` match in the card: reported, never failing. */
-export type CheckWarning = {
-  readonly step: "scan";
-  readonly field: string;
-  readonly message: string;
-  readonly rule: string;
-  readonly fingerprint: string;
-  readonly preview: string;
-};
+export { CHECK_STEPS, type CheckError, type CheckStep, type CheckWarning } from "./checks.js";
 
 /** One card of the `--json` document, and the content of its `check.json` (docs/07 §2.10). */
 export type CardCheckEntry = {
@@ -144,44 +96,6 @@ type Checked = {
   /** The prepared directory, when there is one to write `check.json` into. */
   readonly dir: string | null;
 };
-
-function allowFor(id: string, rule: string, fingerprint: string): AllowSuggestion {
-  return { target: id, path: CARD_PATH, rule, fingerprint, reason: "<why>" };
-}
-
-/**
- * A validator error as `card check` reports it. A text it quotes from a field that matched a scan
- * rule is not repeated (`matched`: the fields of the card's `scan` errors): only the scan error
- * shows that match, by rule, fingerprint and preview.
- */
-function reported(id: string, error: CardCheckError, matched: ReadonlySet<string>): CheckError {
-  const step = STEP_OF[error.step];
-  if (error.match === undefined) {
-    const message =
-      error.quoted !== undefined && error.quoted !== "" && matched.has(error.field)
-        ? error.message.split(error.quoted).join("[not shown: the field matches a scan rule]")
-        : error.message;
-    return { step, field: error.field, message };
-  }
-  const { rule, fingerprint, preview } = error.match;
-  return {
-    step,
-    field: error.field,
-    message: `${rule} ${fingerprint} ${preview}`,
-    rule,
-    fingerprint,
-    preview,
-    allow: allowFor(id, rule, fingerprint),
-  };
-}
-
-/** The prepared files: every regular file of `files/`, by POSIX path in byte order. */
-async function preparedFiles(dir: string): Promise<string[]> {
-  return (await walk(join(dir, PREPARED_FILES.files)))
-    .filter((entry) => entry.kind === "file")
-    .map((entry) => entry.relative.toString("utf8"))
-    .sort(byteOrder);
-}
 
 class Checker {
   readonly #input: CheckInput;
@@ -244,13 +158,7 @@ class Checker {
       return { entry: entryOf("stale", errors), errors, markdown: null, dir: prepared.dir };
     }
 
-    const cardPath = join(prepared.dir, PREPARED_FILES.card);
-    let text: string | null = null;
-    try {
-      if ((await lstat(cardPath)).isFile()) text = await readFile(cardPath, "utf8");
-    } catch {
-      text = null;
-    }
+    const text = await readCardText(prepared.dir);
     if (text === null) {
       const errors: CheckError[] = [{ step: "missing", field: null, message: noCardMessage(id) }];
       return { entry: entryOf("missing", errors), errors, markdown: null, dir: prepared.dir };
@@ -267,19 +175,23 @@ class Checker {
       return { entry: entryOf("failed", errors), errors, markdown: null, dir: prepared.dir };
     }
 
-    const checked = checkCard(parsed.value, await this.#context(project, prepared));
-    const matched = new Set(
-      checked.errors.filter((error) => error.match !== undefined).map((error) => error.field),
+    const filesDir = join(prepared.dir, PREPARED_FILES.files);
+    const kept = await filteredPaths(filesDir);
+    const checked = checkLocalCard(
+      id,
+      parsed.value,
+      await localValidationContext({
+        project,
+        config,
+        filesDir,
+        paths: kept,
+        // input.json as card prepare writes it, computed as the build computes it: an edit of
+        // the file on disk cannot add numbers the build would not accept.
+        inputText: inputJsonText(project, config.owner.name, prepared.facts, kept),
+        facts: prepared.facts,
+      }),
     );
-    const errors = checked.errors.map((error) => reported(id, error, matched));
-    const warnings: CheckWarning[] = checked.warnings.map((warning) => ({
-      step: "scan",
-      field: warning.field,
-      message: `${warning.rule} ${warning.fingerprint} ${warning.preview}`,
-      rule: warning.rule,
-      fingerprint: warning.fingerprint,
-      preview: warning.preview,
-    }));
+    const { errors, warnings } = checked;
     let markdown: string | null = null;
     if (checked.card !== null && !errors.some((error) => error.step === "scan")) {
       // The card's own text passed the scan: render it as the build would, and scan the result.
@@ -301,30 +213,6 @@ class Checker {
       errors,
       markdown,
       dir: prepared.dir,
-    };
-  }
-
-  /** The validation context of the local writer (docs/04 §6.3): the prepared copy is the set. */
-  async #context(project: ProjectConfig, prepared: Prepared) {
-    const { config } = this.#input;
-    const filesDir = join(prepared.dir, PREPARED_FILES.files);
-    const paths = await preparedFiles(prepared.dir);
-    const read = (path: string) => readFile(join(filesDir, ...path.split("/")), "utf8");
-    const texts = [prepared.inputText];
-    for (const path of paths) texts.push(await read(path));
-    return {
-      projectId: project.id,
-      tier: project.tier,
-      ownerEmails: config.owner.emails,
-      allow: config.scan.allow,
-      paths,
-      // The tree of input.json is never collapsed (docs/04 §6.7).
-      collapsed: new Map<string, string>(),
-      urlSources: await urlSourcesOf(paths, readmePathOf(paths), read),
-      ownerLinks: (project.card?.links ?? []).map((link) => link.url),
-      // Numbers may come from anything the agent received; no number token spans a newline.
-      inputText: texts.join("\n"),
-      facts: prepared.facts,
     };
   }
 

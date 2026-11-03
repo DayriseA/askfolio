@@ -33,7 +33,7 @@ import { CliError } from "../../errors.js";
 import { sameSource, shortCommit } from "../../pin.js";
 import { STATE_DIR, type WorkspacePaths } from "../../workspace.js";
 import { computeCardKey, ownerInputsSha256 } from "../card-key.js";
-import type { CardFacts } from "../inputs.js";
+import { type CardFacts, messageFacts, messageProject, readmePathOf } from "../inputs.js";
 
 /** The files of a prepared directory (docs/04 §6.7). */
 export const PREPARED_FILES = Object.freeze({
@@ -99,9 +99,38 @@ export type Prepared = {
   readonly prepare: PreparedCard;
   /** The computed facts written to `input.json` by `card prepare`. */
   readonly facts: CardFacts;
-  /** The exact text of `input.json`, an input of the number check (docs/04 §6.3). */
-  readonly inputText: string;
 };
+
+/**
+ * The text of `input.json` (docs/04 §6.7): `project` and `facts` as in the API writer's message,
+ * every filtered path in byte order, never collapsed, and the README's path; two-space indent and a
+ * final newline. `card prepare` writes it; `build --cards local` computes it from its own files
+ * stage for the number check, so it checks against what the agent received.
+ */
+export function inputJsonText(
+  project: ProjectConfig,
+  ownerName: string,
+  facts: CardFacts,
+  kept: readonly string[],
+): string {
+  const inputJson = {
+    project: messageProject(project, ownerName),
+    facts: messageFacts(facts),
+    tree: [...kept],
+    readme: readmePathOf(kept),
+  };
+  return `${JSON.stringify(inputJson, null, 2)}\n`;
+}
+
+/** The text of the prepared `card.json` of `dir`, or `null` when there is no such regular file. */
+export async function readCardText(dir: string): Promise<string | null> {
+  const path = join(dir, PREPARED_FILES.card);
+  try {
+    return (await lstat(path)).isFile() ? await readFile(path, "utf8") : null;
+  } catch {
+    return null;
+  }
+}
 
 async function readJson(path: string): Promise<{ text: string; value: unknown } | null> {
   try {
@@ -131,7 +160,6 @@ export async function readPrepared(paths: WorkspacePaths, id: string): Promise<P
     dir,
     prepare: parsedPrepare.data,
     facts: parsedInput.data.facts,
-    inputText: input.text,
   };
 }
 
