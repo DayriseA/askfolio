@@ -150,12 +150,13 @@ interface LockProject {
   filesHash: string | null;        // tree hash of the filtered file set; null before the first build
   cardKey: string;                 // inputs that affect CARD.md (section 6.6)
   cardPromptVersion: string; cardModel: string;    // e.g. "card-public@2"; cardModel as in meta.json (section 3.1)
+  cardSource: "api" | "local" | "none";            // the writer of the card (sections 3.1 and 6.6)
   cardPending: boolean;            // true after build --no-cards; push refuses
   dirHash: string | null; builtAt: string | null;  // tree hash of projects/<id>/ as built
 }
 ```
 
-Each entry also records `cardSource`, the writer of its card (`"api" | "local" | "none"`, sections 3.1 and 6.6); an entry without it reads as `api`.
+An entry without `cardSource`, written before the writer was recorded, reads as `api`. Decision (this document): a pin that was never built records `cardSource` `none` with `cardModel` `unbuilt`, like the placeholder of `build --no-cards`, so its card stage always runs (section 6.6).
 
 Tree hash used by `filesHash` and `dirHash`: list every regular file as `<posix path>\0<sha256 of content>\n`, sort the lines by byte order, hash the concatenation.
 
@@ -188,6 +189,7 @@ interface ProjectMeta {
   source: { kind: "git" | "local"; url: string | null };  // url only for public tier
   commit: string; committedAt: string; builtAt: string;
   cardPromptVersion: string; cardModel: string;
+  cardSource: "api" | "local" | "none";    // the writer of CARD.md (below)
   stack: {
     languages: { name: string; files: number; lines: number }[];        // sorted by lines desc
     dependencies: { ecosystem: string; name: string; version: string | null }[];  // direct deps, max 40
@@ -197,7 +199,7 @@ interface ProjectMeta {
 }
 ```
 
-Decision (this document): `meta.json` exposes the repository URL only for `public` projects; `private` and `summary-only` record `url: null` so the scope block never advertises a private repository location. Local paths are never written to the snapshot. `links` holds the owner's `card.links`, in `askfolio.yaml` order. `meta.json` also holds `cardSource: "api" | "local" | "none"`, required, after `cardModel`: it names the writer of the card (D21, section 6): `api` with `cardModel` the card model id, `local` with `cardModel` `local-agent` (the CLI cannot see which agent or model wrote it, so it records neither), or `none` with `cardModel` `unbuilt` for the placeholder card of `build --no-cards`. Each manifest entry is read from the `meta.json` of the directory it describes, so after a project's build failed it keeps the `commit` of its previous directory.
+Decision (this document): `meta.json` exposes the repository URL only for `public` projects; `private` and `summary-only` record `url: null` so the scope block never advertises a private repository location. Local paths are never written to the snapshot. `links` holds the owner's `card.links`, in `askfolio.yaml` order. `cardSource`, required, names the writer of the card (D21, section 6): `api` with `cardModel` the card model id, `local` with `cardModel` `local-agent` (the CLI cannot see which agent or model wrote it, so it records neither), or `none` with `cardModel` `unbuilt` for the placeholder card of `build --no-cards`. Each manifest entry is read from the `meta.json` of the directory it describes, so after a project's build failed it keeps the `commit` of its previous directory.
 
 ### 3.2 Examples
 
@@ -209,10 +211,10 @@ Decision (this document): `meta.json` exposes the repository URL only for `publi
   "index": { "path": "index.md", "sha256": "41aa…" },
   "projects": [
     { "id": "askfolio", "title": "Askfolio", "tier": "public", "commit": "a1b2c3…",
-      "builtAt": "2026-10-20T15:11:40Z", "cardPromptVersion": "card-public@1",
+      "builtAt": "2026-10-20T15:11:40Z", "cardPromptVersion": "card-public@2",
       "dirHash": "e0f1…", "fileCount": 214, "bytes": 1388201 },
     { "id": "client-x-platform", "title": "Logistics platform for a client", "tier": "summary-only",
-      "commit": "77de01…", "builtAt": "2026-10-19T09:00:00Z", "cardPromptVersion": "card-summary-only@1",
+      "commit": "77de01…", "builtAt": "2026-10-19T09:00:00Z", "cardPromptVersion": "card-summary-only@2",
       "dirHash": "5c3d…", "fileCount": 0, "bytes": 0 } ] }
 ```
 
@@ -220,7 +222,8 @@ Decision (this document): `meta.json` exposes the repository URL only for `publi
 { "formatVersion": 1, "id": "askfolio", "title": "Askfolio", "tier": "public",
   "source": { "kind": "git", "url": "https://github.com/jane/askfolio.git" },
   "commit": "a1b2c3…", "committedAt": "2026-10-20T14:58:31Z", "builtAt": "2026-10-20T15:11:40Z",
-  "cardPromptVersion": "card-public@1", "cardModel": "deepseek/deepseek-v4.1-flash-1017",
+  "cardPromptVersion": "card-public@2", "cardModel": "deepseek/deepseek-v4.1-flash-1017",
+  "cardSource": "api",
   "stack": { "languages": [{ "name": "TypeScript", "files": 180, "lines": 21450 }],
              "dependencies": [{ "ecosystem": "npm", "name": "ai", "version": "7.0.3" }] },
   "stats": { "fileCount": 214, "lines": 26810, "bytes": 1388201 },
@@ -235,7 +238,7 @@ The CLI (at the end of `build`, and again in `push` before packaging) and the se
 2. A top-level entry other than `manifest.json`, `index.md`, `profile/`, `projects/`; or `profile/` containing anything but `PROFILE.md`.
 3. `profile/PROFILE.md` or `index.md` missing, or their SHA-256 differs from the manifest.
 4. A directory under `projects/` not listed in the manifest, or a listed project without a directory.
-5. A project without a non-empty `CARD.md` or a valid `meta.json`; `meta.json` disagreeing with the manifest on `id`, `title`, `tier`, `commit` or `cardPromptVersion`; a `CARD.md` whose line after the title is not the provenance line its `meta.json` gives (`cardSource`, `cardModel`, `cardPromptVersion`, `tier`, section 6.4).
+5. A project without a non-empty `CARD.md` or a valid `meta.json`; `meta.json` disagreeing with the manifest on `id`, `title`, `tier`, `commit` or `cardPromptVersion`; a `CARD.md` whose line 3, after the title and an empty line 2, is not the provenance line its `meta.json` gives (`cardSource`, `cardModel`, `cardPromptVersion`, `tier`, section 6.4).
 6. `files/` present for a `summary-only` project, or absent for `public` or `private` (it may be empty).
 7. Recomputed `dirHash` differs from the manifest.
 8. Any entry that is not a regular file or a directory: symlink, device, FIFO, socket.
@@ -446,7 +449,7 @@ The provenance line says who wrote the card and with which public prompt, from `
 - Local writer (`cardSource` `local`): ``> Card written by a local agent following the public prompt `<cardPromptVersion>`. Tier: <tier>.``
 - Placeholder of `build --no-cards` (`cardSource` `none`, `docs/07-maintainer-cli.md` section 2.5): `> Card pending: run askfolio build to generate it. Tier: <tier>.`
 
-Decision (this document): one function of `@askfolio/shared` renders this line, and the snapshot validator uses it to check that the line agrees with `meta.json` (section 3.3 rule 5). In the model id, every backtick and control character is written as `?`, so the id stays one code span. The line states only what the CLI verified: the model it called (API writer), or that a local agent wrote the card, since the CLI cannot see which agent or model; it claims no owner review, which nothing records.
+Decision (this document): one function of `@askfolio/shared` renders this line, and the snapshot validator uses it to check that the line agrees with `meta.json` (section 3.3 rule 5): line 1 is the H1 title, line 2 is empty, and line 3 is exactly that line. In the model id, every backtick and control character is written as `?`, so the id stays one code span. The line states only what the CLI verified: the model it called (API writer), or that a local agent wrote the card, since the CLI cannot see which agent or model; it claims no owner review, which nothing records.
 
 Decision (this document): every text, the model's and the owner's, is written with line endings normalised to LF, leading and trailing spaces removed from every line (so no line is an indented code block), runs of blank lines collapsed to one, and a backslash before every line that would start a Markdown block: a heading (`#`), a setext underline (a line of `-` or `=` only), a block quote (`>`), a code fence (three or more backticks or tildes), a thematic break (three or more `*`, `_` or `-`, spaces allowed between them) or raw HTML (`<`). A field therefore never adds a heading, a section, a quote, a code block or HTML to the card; lists are kept. A bullet's continuation lines are indented by two spaces, blank lines left empty. Stack is four bullet lines `- Languages: …`, `- Frameworks: …`, `- Infrastructure: …`, `- Tools: …`, names joined with `, `, `Not documented.` for an empty list. Modules are `- **<name>**: <responsibility>`; highlights are bullets; challenges are `- **Challenge.** … **Decision.** … **Rationale.** …`. "Metrics and facts" lists the computed facts first (`- Languages: TypeScript (21450 lines), …` when a language is known, `- Files: <n>`, `- Lines: <n>`, `- Last commit: <YYYY-MM-DD>`), then the owner's `card.facts`, then the model's entries as `- <label>: <value>`. "Links" lists the owner's `card.links`, then the model's links whose URL the owner did not list, as `- [label](url)` (`[`, `]` and `\` escaped in the label; a space, `(`, `)`, `<` or `>` percent-encoded in the URL). `evidence` is used for validation only and never rendered. The file ends with one newline.
 

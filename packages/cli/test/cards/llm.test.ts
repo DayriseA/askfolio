@@ -79,6 +79,7 @@ async function generateWith(
     paths: Object.keys(FIXTURE_FILES),
     filesDir: await writeFiles(FIXTURE_FILES),
     model,
+    cardModel: CONFIG.cardModel,
     providerOptions,
   });
 }

@@ -6,6 +6,7 @@
 export const PACKAGE_NAME = "@askfolio/shared";
 
 export * from "./api.js";
+export * from "./card-provenance.js";
 export * from "./config.js";
 export * from "./convex-env.js";
 export * from "./errors.js";

@@ -78,7 +78,8 @@ const baseShape = {
   challengesAndDecisions: z.array(ChallengeSchema),
   metricsAndFacts: z.array(MetricSchema),
   links: z.array(LinkSchema),
-  evidence: z.array(EvidenceSchema),
+  /** Optional for every tier; checked when present, never rendered (§6.3). */
+  evidence: z.array(EvidenceSchema).optional(),
 };
 
 /** The card of a `public` or `private` project. */

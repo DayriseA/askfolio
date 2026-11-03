@@ -2,9 +2,11 @@
 // `push` before packaging) and the service (startup). It only reads: it works on a read-only
 // tree (files 0444, directories 0555, as in the owner image), never follows a symbolic link and
 // never opens anything but a regular file. File contents are hashed as streams; only
-// `manifest.json` and `meta.json` are read whole, up to `MAX_METADATA_BYTES`.
+// `manifest.json`, `meta.json` and `CARD.md` (for its provenance line, rule 5) are read whole, up
+// to `MAX_METADATA_BYTES`.
 import { type FileHandle, open, stat } from "node:fs/promises";
 import type { z } from "zod";
+import { cardProvenanceLine } from "../card-provenance.js";
 import {
   INDEX_PATH,
   MANIFEST_PATH,
@@ -43,7 +45,7 @@ export type ValidateSnapshotOptions = {
   readonly supportedFormatVersions?: readonly number[];
 };
 
-/** Largest `manifest.json` or `meta.json` read: the ceiling of `limits.maxFileBytes`. */
+/** Largest `manifest.json`, `meta.json` or `CARD.md` read: the ceiling of `limits.maxFileBytes`. */
 export const MAX_METADATA_BYTES = MAX_FILE_BYTES_CEILING;
 /** Longest path segment, in bytes (rule 10). */
 export const MAX_SEGMENT_BYTES = 255;
@@ -86,10 +88,10 @@ function describeIssues(error: z.ZodError): string[] {
   return schemaIssues(error).map((issue) => `${issuePath(issue.path)}: ${issue.message}`);
 }
 
-/** Reads and parses a JSON file; `null` and a reason when that is not possible. */
-async function readJson(
+/** Reads a regular file as UTF-8 text; `null` and a reason when that is not possible. */
+async function readText(
   entry: WalkEntry | undefined,
-): Promise<{ value: unknown; error: null } | { value: null; error: string }> {
+): Promise<{ value: string; error: null } | { value: null; error: string }> {
   if (entry === undefined) return { value: null, error: "missing" };
   if (entry.kind !== "file") return { value: null, error: "not a regular file" };
   if (entry.size > MAX_METADATA_BYTES) {
@@ -116,17 +118,37 @@ async function readJson(
   } finally {
     await handle.close();
   }
-  let text: string;
   try {
-    text = strict.decode(bytes);
+    return { value: strict.decode(bytes), error: null };
   } catch {
     return { value: null, error: "not valid UTF-8" };
   }
+}
+
+/** Reads and parses a JSON file; `null` and a reason when that is not possible. */
+async function readJson(
+  entry: WalkEntry | undefined,
+): Promise<{ value: unknown; error: null } | { value: null; error: string }> {
+  const text = await readText(entry);
+  if (text.error !== null) return text;
   try {
-    return { value: JSON.parse(text) as unknown, error: null };
+    return { value: JSON.parse(text.value) as unknown, error: null };
   } catch (error) {
     return { value: null, error: `unparsable JSON (${(error as Error).message})` };
   }
+}
+
+/**
+ * The problem of a `CARD.md` whose provenance line is not `expected` (§3.3 rule 5, §6.4), or
+ * `null`: the card opens with its H1 title, one blank line, then exactly that line.
+ */
+function provenanceProblem(card: string, expected: string): string | null {
+  const lines = card.split("\n", 3);
+  if (!(lines[0] ?? "").startsWith("# ")) return "line 1 is not the H1 title";
+  if (lines[1] !== "") return "line 2 is not empty";
+  const found = lines[2] ?? "";
+  if (found === expected) return null;
+  return `line 3 is not the provenance line of meta.json: expected ${JSON.stringify(expected)}, found ${JSON.stringify(found.slice(0, 200))}`;
 }
 
 /**
@@ -319,6 +341,15 @@ export async function validateSnapshot(
               `${field} ${JSON.stringify(meta.data[field])} differs from manifest.json ${JSON.stringify(project[field])}`,
             );
           }
+        }
+        // The provenance line of CARD.md agrees with meta.json (§6.4).
+        if (card?.kind === "file" && card.size > 0) {
+          const text = await readText(card);
+          const problem =
+            text.error !== null
+              ? `CARD.md ${text.error}`
+              : provenanceProblem(text.value, cardProvenanceLine(meta.data));
+          if (problem !== null) add(5, `${base}/CARD.md`, problem);
         }
       }
     }

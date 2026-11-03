@@ -93,7 +93,7 @@ Task 02 provides every resource except the production ones: the R3 production pa
 | 28d | [Real-time races in other service tests](28d-real-time-test-races.md) | 28c | no | S | done |
 | 28e | [Load timeouts in other service tests](28e-load-timeouts-other-service-tests.md) (deferred until after 29 to 35: stress-only, no production risk) | 28d | no | S | todo |
 | 29 | [Card writers: decision and specification](29-card-paths-decision.md) | 28, 28a, 28c, 28d | no | M | done |
-| 30 | [Card schema, prompts and provenance](30-card-schemas-and-provenance.md) | 29 | no | M | todo |
+| 30 | [Card schema, prompts and provenance](30-card-schemas-and-provenance.md) | 29 | no | M | done |
 | 31 | [`askfolio card prepare` and `askfolio card check`](31-card-prepare-and-check.md) | 30 | no | L | todo |
 | 32 | [`askfolio build --cards local`: staleness and provenance](32-build-cards-local.md) | 31 | no | M | todo |
 | 33 | [API card writer: generous inputs, adaptive tree bound, agentic evaluation](33-api-card-writer-inputs.md) | 30 | no | M | todo |

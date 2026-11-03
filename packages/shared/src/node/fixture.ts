@@ -1,10 +1,12 @@
 // Fixture snapshot for tests and local verification: a valid snapshot (docs/02 §5.2, docs/04 §3)
 // written straight into a directory, with the layout of `ASKFOLIO_SNAPSHOT_DIR`, so later tasks
 // can exercise the service without a build or an LLM. Cards follow the layout of docs/04 §6.4 and
-// the index the line format of §7; their prose is placeholder text.
+// the index the line format of §7; their prose is placeholder text. Each card is recorded as
+// written through the API by `FIXTURE_CARD_MODEL` and opens with that provenance line (§6.4).
 import { createHash } from "node:crypto";
 import { mkdir, readdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import { cardProvenanceLine } from "../card-provenance.js";
 import {
   INDEX_PATH,
   MANIFEST_PATH,
@@ -158,8 +160,7 @@ function isoSeconds(time: Date): string {
   return `${time.toISOString().slice(0, 19)}Z`;
 }
 
-function renderCard(project: FixtureProject, cardPromptVersion: string, meta: ProjectMeta): string {
-  const tierWord = project.tier;
+function renderCard(project: FixtureProject, meta: ProjectMeta): string {
   const languages = meta.stack.languages.map((language) => language.name).join(", ");
   const sections: [string, string][] = [
     ["What it is", project.oneLiner],
@@ -182,7 +183,7 @@ function renderCard(project: FixtureProject, cardPromptVersion: string, meta: Pr
   return [
     `# ${project.title}`,
     "",
-    `> Card generated with the ${tierWord} prompt \`${cardPromptVersion}\` and reviewed by the owner. Tier: ${tierWord}.`,
+    cardProvenanceLine(meta),
     "",
     ...sections.flatMap(([heading, body]) => [`## ${heading}`, "", body, ""]),
   ].join("\n");
@@ -261,6 +262,7 @@ function metaOf(project: FixtureProject, builtAt: string): ProjectMeta {
     builtAt,
     cardPromptVersion: CARD_PROMPT_VERSIONS[project.tier],
     cardModel: FIXTURE_CARD_MODEL,
+    cardSource: "api",
     stack: { languages, dependencies },
     stats: { fileCount: paths.length, lines, bytes },
     links: [],
@@ -301,7 +303,7 @@ export async function writeFixtureSnapshot(
     const base = `projects/${project.id}`;
     const meta = metaOf(project, builtAt);
     metas.push(meta);
-    await write(dir, `${base}/CARD.md`, renderCard(project, meta.cardPromptVersion, meta));
+    await write(dir, `${base}/CARD.md`, renderCard(project, meta));
     await write(dir, `${base}/meta.json`, json(meta));
     let fileCount = 0;
     let bytes = 0;

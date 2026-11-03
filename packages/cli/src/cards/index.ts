@@ -18,9 +18,15 @@ import { isBuildManifest } from "./samples.js";
 import type { CardJson } from "./schema.js";
 import { type CardValidation, type CardValidationContext, validateCardText } from "./validate.js";
 
-export { type CardKeyInput, computeCardKey } from "./card-key.js";
+export {
+  type CardKeyInput,
+  type CardWriter,
+  cardWriterId,
+  computeCardKey,
+} from "./card-key.js";
 export {
   assembleCardInputs,
+  CARD_API_INPUTS_VERSION,
   type CardFacts,
   type CardInputs,
   type CollapsedTree,
@@ -47,6 +53,8 @@ export type GenerateCardInput = {
   /** The filtered work directory the paths are relative to. */
   readonly filesDir: string;
   readonly model: CardLanguageModel;
+  /** The model id `model` calls (`ASKFOLIO_CARD_MODEL`), named by the provenance line. */
+  readonly cardModel: string;
   /** `ASKFOLIO_LLM_PROVIDER_OPTIONS`, or `defaultProviderOptions(baseUrl)`. */
   readonly providerOptions: Readonly<Record<string, unknown>>;
   readonly output?: Output;
@@ -147,6 +155,8 @@ export async function generateCard(
         project,
         facts: input.facts,
         cardPromptVersion: cardPrompt.cardPromptVersion,
+        cardSource: "api",
+        cardModel: input.cardModel,
       });
       return {
         card: validation.card,

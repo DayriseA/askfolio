@@ -130,9 +130,9 @@ checkout-surge: card_stale: the project changed since askfolio card prepare (com
 Output ends with the card diff and a summary:
 
 ```
-askfolio            files ✔ 214 files, 1.3 MiB   card ✔ regenerated (card-public@1)
+askfolio            files ✔ 214 files, 1.3 MiB   card ✔ regenerated (card-public@2)
 billing-engine      reused
-client-x-platform   files ✔ (dropped, summary-only)   card ✔ regenerated (card-summary-only@1)
+client-x-platform   files ✔ (dropped, summary-only)   card ✔ regenerated (card-summary-only@2)
 
 --- projects/askfolio/CARD.md (previous)
 +++ projects/askfolio/CARD.md (new)

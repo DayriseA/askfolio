@@ -6,7 +6,8 @@
 // time). The build fields keep their values from the last build when the entry already exists;
 // a new entry has `filesHash`, `dirHash` and `builtAt` null and, for the fields the schema
 // requires as hashes (`configSha256`, `filesKey`, `cardKey`), `UNBUILT_HASH`, which no computed
-// SHA-256 equals: the next build runs both stages and `push` refuses until then (S62).
+// SHA-256 equals: the next build runs both stages and `push` refuses until then (S62). Its card
+// has no writer yet: `cardSource` `none`, `cardModel` `unbuilt` (docs/04 §2).
 import { readFile } from "node:fs/promises";
 import {
   CARD_PROMPT_VERSIONS,
@@ -15,6 +16,7 @@ import {
   type LockProject,
   schemaIssues,
   type Tier,
+  UNBUILT_CARD_MODEL,
 } from "@askfolio/shared";
 import { writeFileAtomic } from "./atomic-write.js";
 import { CliError } from "./errors.js";
@@ -24,8 +26,6 @@ import type { WorkspacePaths } from "./workspace.js";
 
 /** Placeholder for a hash the build has not computed yet (S62). */
 export const UNBUILT_HASH = "0".repeat(64);
-/** `cardModel` of an entry that was never built: the card model is chosen at build time (S62). */
-export const UNBUILT_CARD_MODEL = "unbuilt";
 
 const LOCK_LABEL = ".askfolio/lock.json";
 
@@ -93,6 +93,7 @@ export function pinnedProject(previous: LockProject | undefined, pin: Pin): Lock
           cardKey: previous.cardKey,
           cardPromptVersion: previous.cardPromptVersion,
           cardModel: previous.cardModel,
+          cardSource: previous.cardSource,
           cardPending: previous.cardPending,
           dirHash: previous.dirHash,
           builtAt: previous.builtAt,
@@ -103,6 +104,7 @@ export function pinnedProject(previous: LockProject | undefined, pin: Pin): Lock
           cardKey: UNBUILT_HASH,
           cardPromptVersion: CARD_PROMPT_VERSIONS[pin.tier],
           cardModel: UNBUILT_CARD_MODEL,
+          cardSource: "none" as const,
           cardPending: false,
           dirHash: null,
           builtAt: null,

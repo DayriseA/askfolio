@@ -5,6 +5,7 @@ import {
   type AskfolioConfigInput,
   AskfolioConfigSchema,
   CARD_PROMPT_VERSIONS,
+  LOCAL_AGENT_CARD_MODEL,
   LockFileSchema,
   LockProjectSchema,
   ManifestProjectSchema,
@@ -16,6 +17,7 @@ import {
   SNAPSHOT_VERSION_PATTERN,
   schemaIssues,
   snapshotVersionOf,
+  UNBUILT_CARD_MODEL,
 } from "../src/index.js";
 import { fencedBlocks, readDoc, section, tableRows } from "./docs.js";
 
@@ -416,6 +418,31 @@ describe("manifest.json and meta.json (docs/04 §3)", () => {
     ).toBe(false);
   });
 
+  test("meta.json requires cardSource, the writer of the card (§3.1)", () => {
+    expect(meta().cardSource).toBe("api");
+    const { cardSource: _, ...without } = meta();
+    const missing = ProjectMetaSchema.safeParse(without);
+    expect(missing.success).toBe(false);
+    expect(missing.error?.issues.map((issue) => issue.path)).toEqual([["cardSource"]]);
+    expect(ProjectMetaSchema.safeParse({ ...meta(), cardSource: "owner" }).success).toBe(false);
+  });
+
+  test("meta.json cardModel follows the writer: local-agent, unbuilt, or a model id", () => {
+    const ok = (cardSource: string, cardModel: string) =>
+      ProjectMetaSchema.safeParse({ ...meta(), cardSource, cardModel }).success;
+    expect(LOCAL_AGENT_CARD_MODEL).toBe("local-agent");
+    expect(UNBUILT_CARD_MODEL).toBe("unbuilt");
+    expect(ok("local", "local-agent")).toBe(true);
+    expect(ok("none", "unbuilt")).toBe(true);
+    expect(ok("api", "vendor/model")).toBe(true);
+    expect(ok("local", "vendor/model")).toBe(false);
+    expect(ok("none", "vendor/model")).toBe(false);
+    expect(ok("none", "local-agent")).toBe(false);
+    const prose = section(doc04, "### 3.1");
+    expect(prose).toContain("`local` with `cardModel` `local-agent`");
+    expect(prose).toContain("`none` with `cardModel` `unbuilt`");
+  });
+
   test("meta.json languages are sorted by lines, descending; at most 40 dependencies", () => {
     const languages = [
       { name: "CSS", files: 1, lines: 10 },
@@ -519,6 +546,20 @@ describe("lock.json (docs/04 §2)", () => {
     expect(
       LockProjectSchema.safeParse({ ...local, source: { ...local.source, url: "x" } }).success,
     ).toBe(false);
+  });
+
+  test("an entry without cardSource reads as api; another value fails (§2)", () => {
+    expect(section(doc04, "## 2.")).toContain("An entry without `cardSource`");
+    expect(section(doc04, "## 2.")).toContain("reads as `api`");
+    expect(LockProjectSchema.parse(lockProject).cardSource).toBe("api");
+    expect(LockFileSchema.parse(lock).projects.askfolio?.cardSource).toBe("api");
+    for (const cardSource of ["api", "local", "none"] as const) {
+      expect(LockProjectSchema.parse({ ...lockProject, cardSource }).cardSource).toBe(cardSource);
+    }
+    expect(LockProjectSchema.safeParse({ ...lockProject, cardSource: "owner" }).success).toBe(
+      false,
+    );
+    expect(LockProjectSchema.safeParse({ ...lockProject, cardSource: null }).success).toBe(false);
   });
 
   test("project keys follow the declared-id rules; abbreviated commits fail", () => {

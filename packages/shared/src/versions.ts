@@ -20,7 +20,7 @@ export const EVAL_GRADER_PROMPT_VERSION = "eval-grader@1";
 
 /** Card prompt version per tier, as recorded in `meta.json` `cardPromptVersion` (docs/04 §6.2). */
 export const CARD_PROMPT_VERSIONS: { readonly [T in Tier]: string } = Object.freeze({
-  public: "card-public@1",
-  private: "card-private@1",
-  "summary-only": "card-summary-only@1",
+  public: "card-public@2",
+  private: "card-private@2",
+  "summary-only": "card-summary-only@2",
 });

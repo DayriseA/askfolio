@@ -48,6 +48,15 @@ export const SNAPSHOT_LIMIT_DEFAULTS = Object.freeze({
 /** Most direct dependencies listed in `meta.json` `stack.dependencies` (docs/04 §3.1). */
 export const MAX_STACK_DEPENDENCIES = 40;
 
+/** The writer of a card (docs/04 §3.1, §6, D21): the API, a local agent, or none (placeholder). */
+export const CARD_SOURCES = ["api", "local", "none"] as const;
+export const CardSourceSchema = z.enum(CARD_SOURCES);
+export type CardSource = z.infer<typeof CardSourceSchema>;
+/** `cardModel` of a card written by a local agent: the CLI cannot see which agent or model. */
+export const LOCAL_AGENT_CARD_MODEL = "local-agent";
+/** `cardModel` of the `build --no-cards` placeholder and of a pin never built (S62, S69). */
+export const UNBUILT_CARD_MODEL = "unbuilt";
+
 /** Fixed paths of the snapshot layout (docs/02 §5.2, docs/04 §3.1). */
 export const PROFILE_PATH = "profile/PROFILE.md";
 export const INDEX_PATH = "index.md";
@@ -264,6 +273,8 @@ export const LockProjectSchema = z.strictObject({
   cardKey: Sha256Schema,
   cardPromptVersion: CardPromptVersionSchema,
   cardModel: NonEmptySchema,
+  /** An entry written before the writer was recorded reads as `api` (docs/04 §2). */
+  cardSource: CardSourceSchema.default("api"),
   cardPending: z.boolean(),
   dirHash: Sha256Schema.nullable(),
   builtAt: TimeSchema.nullable(),
@@ -353,6 +364,7 @@ export const ProjectMetaSchema = z
     builtAt: TimeSchema,
     cardPromptVersion: CardPromptVersionSchema,
     cardModel: NonEmptySchema,
+    cardSource: CardSourceSchema,
     stack: z.strictObject({
       languages: z
         .array(z.strictObject({ name: NonEmptySchema, files: CountSchema, lines: CountSchema }))
@@ -382,6 +394,21 @@ export const ProjectMetaSchema = z
         path: ["source", "url"],
         message: "url must be null unless the project is public with a git source",
         input: meta.source.url,
+      });
+    }
+    // The model a writer records (§3.1): `local-agent` for a local agent, `unbuilt` for none.
+    const expectedModel =
+      meta.cardSource === "local"
+        ? LOCAL_AGENT_CARD_MODEL
+        : meta.cardSource === "none"
+          ? UNBUILT_CARD_MODEL
+          : null;
+    if (expectedModel !== null && meta.cardModel !== expectedModel) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["cardModel"],
+        message: `must be ${quoted(expectedModel)} when cardSource is ${quoted(meta.cardSource)}`,
+        input: meta.cardModel,
       });
     }
   });
