@@ -99,8 +99,6 @@ export type Prepared = {
   readonly prepare: PreparedCard;
   /** The computed facts written to `input.json` by `card prepare`. */
   readonly facts: CardFacts;
-  /** The exact text of `input.json`, an input of the number check (docs/04 §6.3). */
-  readonly inputText: string;
 };
 
 /**
@@ -162,7 +160,6 @@ export async function readPrepared(paths: WorkspacePaths, id: string): Promise<P
     dir,
     prepare: parsedPrepare.data,
     facts: parsedInput.data.facts,
-    inputText: input.text,
   };
 }
 

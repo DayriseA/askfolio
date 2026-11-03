@@ -46,6 +46,7 @@ import {
   localValidationContext,
 } from "./checks.js";
 import {
+  inputJsonText,
   noCardMessage,
   notPreparedMessage,
   PREPARED_FILES,
@@ -175,6 +176,7 @@ class Checker {
     }
 
     const filesDir = join(prepared.dir, PREPARED_FILES.files);
+    const kept = await filteredPaths(filesDir);
     const checked = checkLocalCard(
       id,
       parsed.value,
@@ -182,8 +184,10 @@ class Checker {
         project,
         config,
         filesDir,
-        paths: await filteredPaths(filesDir),
-        inputText: prepared.inputText,
+        paths: kept,
+        // input.json as card prepare writes it, computed as the build computes it: an edit of
+        // the file on disk cannot add numbers the build would not accept.
+        inputText: inputJsonText(project, config.owner.name, prepared.facts, kept),
         facts: prepared.facts,
       }),
     );

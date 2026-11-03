@@ -21,6 +21,7 @@ import {
   CARD_RETRY_DELAYS_MS,
   CARD_SUMMARY_ONLY_MAX_OUTPUT_TOKENS,
   type CliConfig,
+  type RedactedString,
   type Tier,
 } from "@askfolio/shared";
 import {
@@ -52,9 +53,9 @@ export type CardLanguageModel = Exclude<LanguageModel, string>;
  * checked before it creates the model (docs/07 §2.5: the key is required only then).
  */
 export type CardLlmConfig = Pick<
-  CliConfig<"eval">,
-  "llmBaseUrl" | "llmApiKey" | "llmProviderOptions" | "cardModel"
->;
+  CliConfig<"build">,
+  "llmBaseUrl" | "llmProviderOptions" | "cardModel"
+> & { readonly llmApiKey: RedactedString };
 
 /** The card call's configuration of a build, or `null` when `ASKFOLIO_LLM_API_KEY` is not set. */
 export function cardLlmConfigOf(config: CliConfig<"build">): CardLlmConfig | null {

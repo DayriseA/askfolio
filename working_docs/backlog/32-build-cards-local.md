@@ -67,3 +67,12 @@ unset ASKFOLIO_LLM_API_KEY; node packages/cli/dist/bin.js build --force --worksp
 ### Follow-ups
 - Task 34: the operator guide states the local flow, the note, the missing-key message and the card model kept in an API card's key.
 - Task 35: the owner's real cards; the owner must allow writing `card.json` under the owner workspace's `.askfolio/cards/<id>/` (task 31 follow-up).
+- Task 35 (review): the owner's `lock.json` entries have no `cardSource` (they predate task 30) and read as `api`. At the current `main` of `hg-poc`, its scan fails with 24 findings, so task 35 keeps the locked pins (no `project update`) unless the owner decides otherwise, and handles the findings with the owner if it moves a pin.
+
+### Review
+The independent review approved with fixes (it reran the local flow on a scratch copy without a key, confirmed rules 8 and 13, and found the pin-step divergence acceptable); the supervisor accepted every finding, fixed in one commit:
+1. Minor: `card check` fed the on-disk `input.json` to the number check while the build recomputes it, so an edited `input.json` could pass the check and fail the build. `card check` now computes it with `inputJsonText` from the prepared facts and files, as the build does (`Prepared.inputText` removed). New test: `"note": "4242"` added to `input.json` and `4242 widgets` in the card fail both.
+2. Nit: `probeLocalCard` reads `card.json` before hashing the prepared `files/`, so a `--cards local` build hashes only directories that hold a card.
+3. Nit: `CardLlmConfig` declares its own `llmApiKey: RedactedString` instead of borrowing `CliConfig<"eval">`.
+4. Nit: `docs/07` §2.10 says that `card check` reports a renamed ref as stale where the build accepts it, pointing to §2.5.
+5. Follow-up for task 35 recorded above (pins kept, `hg-poc` findings).

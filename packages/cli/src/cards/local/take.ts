@@ -58,10 +58,8 @@ type Current =
   | { readonly kind: "unprepared" }
   | { readonly kind: "stale"; readonly prepared: Prepared; readonly detail: string };
 
-/** The prepared directory of the project when it is current for the build (docs/04 §6.7). */
-async function currentPrepared(input: LocalCardInput): Promise<Current> {
-  const prepared = await readPrepared(input.paths, input.project.id);
-  if (prepared === null) return { kind: "unprepared" };
+/** Whether `prepared` is current for the build (docs/04 §6.7); hashes its `files/`. */
+async function staleness(input: LocalCardInput, prepared: Prepared): Promise<Current> {
   const detail = preparedStaleness({
     prepare: prepared.prepare,
     project: input.project,
@@ -72,6 +70,12 @@ async function currentPrepared(input: LocalCardInput): Promise<Current> {
     filesHash: input.filesHash,
   });
   return detail === null ? { kind: "current", prepared } : { kind: "stale", prepared, detail };
+}
+
+/** The prepared directory of the project when it is current for the build (docs/04 §6.7). */
+async function currentPrepared(input: LocalCardInput): Promise<Current> {
+  const prepared = await readPrepared(input.paths, input.project.id);
+  return prepared === null ? { kind: "unprepared" } : staleness(input, prepared);
 }
 
 /** JSON with every object's keys sorted: two equal cards give the same text. */
@@ -106,17 +110,19 @@ export type LocalProbe =
 export async function probeLocalCard(
   input: LocalCardInput & { readonly recorded: CardJson },
 ): Promise<LocalProbe> {
-  const current = await currentPrepared(input);
-  if (current.kind === "unprepared") return { kind: "none" };
+  // card.json first: a directory without one is neither taken nor noted, and its files/ are not
+  // hashed, so a build does not hash every prepared directory.
+  const prepared = await readPrepared(input.paths, input.project.id);
+  if (prepared === null) return { kind: "none" };
+  const text = await readCardText(prepared.dir);
+  if (text === null) return { kind: "none" };
+  const current = await staleness(input, prepared);
   if (current.kind === "stale") {
-    if ((await readCardText(current.prepared.dir)) === null) return { kind: "none" };
     return {
       kind: "note",
       note: `· ${input.project.id}: prepared card is stale (${current.detail}); the current card is kept`,
     };
   }
-  const text = await readCardText(current.prepared.dir);
-  if (text === null) return { kind: "none" };
   const parsed = parseCardJson(text);
   if ("error" in parsed) return { kind: "take" };
   const card = cardJsonSchemaFor(input.project.tier).safeParse(parsed.value);

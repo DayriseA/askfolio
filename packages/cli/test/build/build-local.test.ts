@@ -582,6 +582,33 @@ describe("build --cards local: missing, stale and invalid cards (docs/04 §6.7)"
     expect(document.projects[1]?.cardSource).toBe("local");
   });
 
+  test("a number added to input.json by the agent fails card check and the build alike (review)", async () => {
+    const fx = await localWorkspace();
+    await preparedWithCards(fx, [PROJECT]);
+    const inputPath = fx.prepared(PROJECT, "input.json");
+    const input = await readJson<Record<string, unknown>>(inputPath);
+    await writeFile(inputPath, `${JSON.stringify({ ...input, note: "4242" }, null, 2)}\n`);
+    await writeCard(fx, PROJECT, {
+      ...passingCard(PROJECT),
+      metricsAndFacts: [{ label: "Widgets", value: "4242 widgets" }],
+    });
+    const check = await fx.run(["--json", "card", "check", PROJECT]);
+    expect(check.code).toBe(6);
+    const entry = (
+      JSON.parse(check.stdout) as { cards: { errors: { step: string; field: string }[] }[] }
+    ).cards[0];
+    expect(entry?.errors.map((error) => [error.step, error.field])).toEqual([
+      ["number", "metricsAndFacts[0].value"],
+    ]);
+    const m = models();
+    const { code, document } = await buildJson(fx, ["--cards", "local"], m);
+    expect(code).toBe(6);
+    expect(m.created()).toBe(0);
+    expect(document.projects[0]?.error?.message).toMatch(
+      /^card\.json failed 1 check \(number metricsAndFacts\[0\]\.value\); /,
+    );
+  });
+
   test("a card.json that fails a check is card_invalid, naming steps and fields, never the text", async () => {
     const fx = await localWorkspace();
     await preparedWithCards(fx, [PROJECT]);
