@@ -390,5 +390,6 @@ Principles that every document must respect:
 | `09-job-offer-analysis.md` | Inputs, PDF extraction, the analysis flow, the report schema, disclaimers, limits. |
 | `10-configuration-reference.md` | Every `ASKFOLIO_*` variable with type, default, description, and which component reads it. |
 | `11-roadmap.md` | V1 scope as a checklist, backlog, explicitly rejected ideas. |
+| `12-operator-guide.md` | Operating Askfolio for an owner (D21): the path from projects and tiers to cards by either writer, build, local push, evaluation and deployment, the commands with their `--json` output and exit codes, the points where the owner decides, and what stays human at the first production setup. Printed by `askfolio guide`. |
 | `decisions/` | One ADR per decision, D1 onwards, with context, decision, consequences. |
 | `AGENTS.md` | How to work in this repository: tooling, conventions, what never to do, where to look first. |

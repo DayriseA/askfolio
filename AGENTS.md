@@ -1,5 +1,7 @@
 # AGENTS.md
 
+If the task is to operate Askfolio for an owner (cards, snapshot, deployment) rather than to change its code, read [`docs/12-operator-guide.md`](docs/12-operator-guide.md).
+
 Read this file before changing anything in this repository. It applies to AI coding agents and to human developers alike.
 
 ## What this repository is
@@ -15,6 +17,7 @@ V1 is being implemented through the backlog in `working_docs/backlog/`.
 3. The document that owns the area you touch (see the table in `docs/02-architecture.md` section 13): `03-api-contract.md`, `04-snapshot-and-manifest.md`, `05-agent-runtime.md`, `06-security-and-abuse.md`, `07-maintainer-cli.md`, `08-widget.md`, `09-job-offer-analysis.md` or `10-configuration-reference.md`.
 4. `docs/decisions/README.md`: why things are the way they are. Read the relevant record before proposing an alternative.
 5. `docs/01-vision.md`: audiences, goals and non-goals, useful to settle a judgement call.
+6. `docs/12-operator-guide.md`: how the product is operated for an owner (projects, cards, build, push, eval, deployment); read it when a change affects that path, and keep it current.
 
 
 ## Repository layout
@@ -31,6 +34,7 @@ askfolio/
     cli/                         @askfolio/cli      the askfolio command
       prompts/                   card generation prompts, versioned, public
       eval/cases.yaml            built-in evaluation and attack cases
+      guide/                     docs/12 copied by the build for askfolio guide (git-ignored)
     widget/                      @askfolio/widget   <askfolio-chat>
     state/                       @askfolio/state    StateStore implementations, conformance suite, Convex backend
       convex/                    Convex schema, functions, crons.ts, committed _generated/
@@ -46,6 +50,7 @@ askfolio/
     dev/                         development container (Dockerfile, compose.yml); see "Development environment"
   docs/
     01-vision.md … 11-roadmap.md
+    12-operator-guide.md         operating Askfolio for an owner; printed by askfolio guide
     decisions/                   one short ADR per decision
   working_docs/                  work material: plans, backlogs, notes (see below)
     backlog/                     the sequential V1 implementation backlog
