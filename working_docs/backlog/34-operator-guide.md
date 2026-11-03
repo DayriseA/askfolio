@@ -70,3 +70,10 @@ pnpm install --frozen-lockfile && pnpm build && node packages/cli/dist/bin.js gu
 
 ### Follow-ups
 - Task 35: the operator run with `docs/12` as the only briefing; fix in `docs/12` what the operator had to look for elsewhere.
+
+### Review
+The independent review approved with fixes. It checked every command, flag, `--json` shape and exit code of `docs/12` against the CLI and found them correct. The supervisor accepted every finding, fixed in one commit:
+1. Major: `embed-guide.mjs` used `copyFileSync`, whose `fchmod` of the target fails with `EPERM` in the dev container once the Windows host has written the copy (root-owned on the bind mount), so every later container test and build failed. Reproduced (host embed, then container embed: `EPERM`, `syscall: 'copyfile'`). The script now writes the bytes it reads (`writeFileSync(TARGET, readFileSync(SOURCE))`), and its comment says that either side may own the file. Verified: container baseline, host build, then container baseline again with the host-written copy present, all passing.
+2. Minor: `askfolio guide` exited 2 on an invalid `ASKFOLIO_ENV`, against "needs no variable". Commands marked `configFree` (only `guide`) now skip the environment validation, as `--help` does. New test: `ASKFOLIO_ENV=bogus`, `ASKFOLIO_LOG_LEVEL=loud` and an invalid URL give exit 0, no stderr and the guide byte for byte; `docs/07` §2.11 says it. On the host, `ASKFOLIO_ENV=bogus … guide | cmp` gives the same bytes.
+3. Nit: `docs/12` says that `node <checkout>/packages/cli/dist/bin.js` needs a build of the checkout on the host first.
+- After the fixes: container lint, typecheck, test (shared 298, state 273, widget 219, cli 689, service 815) and build pass, before and after the host build; `guide | cmp` gives `same` in the container and on the host.

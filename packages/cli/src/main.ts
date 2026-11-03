@@ -69,6 +69,11 @@ type CommandSpec = {
   readonly usage: string;
   /** `--json` has no effect: the command writes its own machine-readable output (`log export`). */
   readonly ignoresJson?: true;
+  /**
+   * The command reads no variable, so the environment is not validated at all (`guide`, docs/07
+   * §2.11): an invalid `ASKFOLIO_*` value cannot make it fail, as for `--help`.
+   */
+  readonly configFree?: true;
   /** Checks the flag values before the environment is read, so a usage error is reported first. */
   readonly check?: (values: Values, positionals: readonly string[]) => void;
   readonly run: (
@@ -76,7 +81,7 @@ type CommandSpec = {
     values: Values,
     positionals: readonly string[],
     output: Output,
-    command: { readonly config: CliConfig; readonly services: RunServices },
+    command: { readonly config: CliConfig | null; readonly services: RunServices },
   ) => Promise<void>;
 };
 
@@ -304,6 +309,7 @@ const COMMANDS: readonly CommandSpec[] = [
     usage:
       "askfolio guide\n  (prints the operator guide, docs/12-operator-guide.md; needs no workspace; --json has no effect)",
     ignoresJson: true,
+    configFree: true,
     run: async (context) => {
       guide(context.stdout);
     },
@@ -408,8 +414,9 @@ export async function run(
     }
 
     spec.check?.(values, rest);
-    const config = loadCliConfig(context.env, spec.configCommand, output);
-    if (config.logLevel === "debug") output.enableDebug();
+    const config =
+      spec.configFree === true ? null : loadCliConfig(context.env, spec.configCommand, output);
+    if (config?.logLevel === "debug") output.enableDebug();
     await spec.run(context, values, rest, output, { config, services });
     output.finish();
     return 0;

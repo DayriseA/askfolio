@@ -4,7 +4,7 @@ This guide is for an agent, or a person, who operates Askfolio for an owner: dec
 
 A typical request: "Here are the GitHub links of these projects, with their tier (public, private, summary-only). Prepare the cards, validate them, build the snapshot, then deploy to production." Section 1 is the short path for that request; the rest explains each step.
 
-Placeholders: `<workspace>` is the owner workspace, `<checkout>` a clone of the Askfolio repository, `<id>` a project id, `<app>` the Fly app, `<version>` the CLI version (`askfolio --version`). `askfolio` means the CLI: the installed package, or `node <checkout>/packages/cli/dist/bin.js` after `pnpm install --frozen-lockfile && pnpm build` in the checkout. Every workspace command below takes `--workspace <workspace>`; it is left out for brevity.
+Placeholders: `<workspace>` is the owner workspace, `<checkout>` a clone of the Askfolio repository, `<id>` a project id, `<app>` the Fly app, `<version>` the CLI version (`askfolio --version`). `askfolio` means the CLI: the installed package, or `node <checkout>/packages/cli/dist/bin.js`, which needs a build of the checkout on the machine that runs it first (`pnpm install --frozen-lockfile && pnpm build` in the checkout, on the host: a build made inside a development container does not serve the host). Every workspace command below takes `--workspace <workspace>`; it is left out for brevity.
 
 ## 1. The short path
 

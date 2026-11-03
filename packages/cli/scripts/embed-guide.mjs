@@ -5,7 +5,7 @@
 // the test suite's global setup, so the copy always comes from the docs of the same checkout.
 // `guide/` is git-ignored: docs/12 is the only source.
 // Usage: `node scripts/embed-guide.mjs`.
-import { copyFileSync, existsSync, mkdirSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const SOURCE = fileURLToPath(new URL("../../../docs/12-operator-guide.md", import.meta.url));
@@ -17,4 +17,7 @@ if (!existsSync(SOURCE)) {
   process.exit(1);
 }
 mkdirSync(TARGET_DIR, { recursive: true });
-copyFileSync(SOURCE, TARGET);
+// Read and write, not `copyFileSync`: libuv's copyfile `fchmod`s the target, which fails with
+// EPERM in the dev container when the Windows host last wrote the copy (a host-created file on the
+// bind mount is owned by root there). Either side may own the file; a plain write works for both.
+writeFileSync(TARGET, readFileSync(SOURCE));

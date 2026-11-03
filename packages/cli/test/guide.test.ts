@@ -37,6 +37,15 @@ describe("askfolio guide (docs/07 §2.11)", () => {
     expect(readdirSync(dir)).toEqual([]);
   });
 
+  test("needs no valid variable: an invalid ASKFOLIO_* value changes nothing, and is not reported", async () => {
+    const dir = await tempDir();
+    const env = { ASKFOLIO_ENV: "bogus", ASKFOLIO_LOG_LEVEL: "loud", ASKFOLIO_LLM_BASE_URL: "x" };
+    const result = await cli(["guide"], { cwd: dir, env });
+    expect(result.code, result.stderr).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(Buffer.from(result.stdout, "utf8").equals(docBytes())).toBe(true);
+  });
+
   test("an unknown flag or an argument is a usage error", async () => {
     const dir = await tempDir();
     expect((await cli(["guide", "--all"], { cwd: dir, env: {} })).code).toBe(2);
