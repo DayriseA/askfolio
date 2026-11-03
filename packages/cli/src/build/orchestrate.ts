@@ -569,14 +569,20 @@ class Builder {
     };
   }
 
-  /** The previous `CARD.md` when its directory is intact and its card is of `tier`. */
+  /**
+   * The previous `CARD.md` when its directory is intact, its card is of `tier`, and its line 3 is
+   * the provenance line of its `meta.json` (a card written before that line existed is replaced by
+   * the placeholder, so the snapshot stays valid, docs/04 §3.3 rule 5).
+   */
   async #previousCard(dir: string, entry: LockProject, tier: string): Promise<string | null> {
     if (!existsSync(dir) || entry.dirHash === null) return null;
     if ((await treeHash(dir)) !== entry.dirHash) return null;
     const meta = await readProjectMeta(dir);
     if (meta === null || !meta.cardPromptVersion.startsWith(`card-${tier}@`)) return null;
     if (meta.cardPromptVersion !== entry.cardPromptVersion) return null;
-    return readOptionalText(join(dir, CARD_FILE));
+    const card = await readOptionalText(join(dir, CARD_FILE));
+    if (card === null || card.split("\n", 3)[2] !== cardProvenanceLine(meta)) return null;
+    return card;
   }
 
   /** Scans `PROFILE.md` and copies it into the snapshot; returns the SHA-256 of what it copied. */

@@ -65,3 +65,8 @@ sed -n 3p "$SCRATCH/.askfolio/snapshot/projects/repos-backup/CARD.md"
 
 ### Follow-ups
 - Tasks 31 to 35. Task 32 computes `cardKey` for the recorded writer (the build still computes the API writer's key, the only writer before 32) and adds `cardSource` to the build `--json`.
+
+### Review
+The independent review approved; the supervisor accepted every finding, fixed in one commit:
+1. Minor: `build --no-cards` kept a previous card whose line 3 disagreed with its `meta.json` (a card written before this task), which then failed rule 5; `#previousCard` now returns the placeholder in that case. New build test (fails without the fix). CLI 569 tests, shared 296.
+2. Nits: `docs/04` §3.3 rule 5 names line 3 after an empty line 2, as §6.4 does; the illustrative `@1` of the `docs/04` §3.2 examples and the `docs/07` §2.5 output example are `@2`.

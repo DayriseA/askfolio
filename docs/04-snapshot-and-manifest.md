@@ -211,10 +211,10 @@ Decision (this document): `meta.json` exposes the repository URL only for `publi
   "index": { "path": "index.md", "sha256": "41aa…" },
   "projects": [
     { "id": "askfolio", "title": "Askfolio", "tier": "public", "commit": "a1b2c3…",
-      "builtAt": "2026-10-20T15:11:40Z", "cardPromptVersion": "card-public@1",
+      "builtAt": "2026-10-20T15:11:40Z", "cardPromptVersion": "card-public@2",
       "dirHash": "e0f1…", "fileCount": 214, "bytes": 1388201 },
     { "id": "client-x-platform", "title": "Logistics platform for a client", "tier": "summary-only",
-      "commit": "77de01…", "builtAt": "2026-10-19T09:00:00Z", "cardPromptVersion": "card-summary-only@1",
+      "commit": "77de01…", "builtAt": "2026-10-19T09:00:00Z", "cardPromptVersion": "card-summary-only@2",
       "dirHash": "5c3d…", "fileCount": 0, "bytes": 0 } ] }
 ```
 
@@ -222,7 +222,7 @@ Decision (this document): `meta.json` exposes the repository URL only for `publi
 { "formatVersion": 1, "id": "askfolio", "title": "Askfolio", "tier": "public",
   "source": { "kind": "git", "url": "https://github.com/jane/askfolio.git" },
   "commit": "a1b2c3…", "committedAt": "2026-10-20T14:58:31Z", "builtAt": "2026-10-20T15:11:40Z",
-  "cardPromptVersion": "card-public@1", "cardModel": "deepseek/deepseek-v4.1-flash-1017",
+  "cardPromptVersion": "card-public@2", "cardModel": "deepseek/deepseek-v4.1-flash-1017",
   "cardSource": "api",
   "stack": { "languages": [{ "name": "TypeScript", "files": 180, "lines": 21450 }],
              "dependencies": [{ "ecosystem": "npm", "name": "ai", "version": "7.0.3" }] },
@@ -238,7 +238,7 @@ The CLI (at the end of `build`, and again in `push` before packaging) and the se
 2. A top-level entry other than `manifest.json`, `index.md`, `profile/`, `projects/`; or `profile/` containing anything but `PROFILE.md`.
 3. `profile/PROFILE.md` or `index.md` missing, or their SHA-256 differs from the manifest.
 4. A directory under `projects/` not listed in the manifest, or a listed project without a directory.
-5. A project without a non-empty `CARD.md` or a valid `meta.json`; `meta.json` disagreeing with the manifest on `id`, `title`, `tier`, `commit` or `cardPromptVersion`; a `CARD.md` whose line after the title is not the provenance line its `meta.json` gives (`cardSource`, `cardModel`, `cardPromptVersion`, `tier`, section 6.4).
+5. A project without a non-empty `CARD.md` or a valid `meta.json`; `meta.json` disagreeing with the manifest on `id`, `title`, `tier`, `commit` or `cardPromptVersion`; a `CARD.md` whose line 3, after the title and an empty line 2, is not the provenance line its `meta.json` gives (`cardSource`, `cardModel`, `cardPromptVersion`, `tier`, section 6.4).
 6. `files/` present for a `summary-only` project, or absent for `public` or `private` (it may be empty).
 7. Recomputed `dirHash` differs from the manifest.
 8. Any entry that is not a regular file or a directory: symlink, device, FIFO, socket.

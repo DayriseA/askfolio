@@ -7,7 +7,7 @@ import { existsSync } from "node:fs";
 import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { LockFile, ProjectMeta, ResolvedManifest } from "@askfolio/shared";
-import { validateSnapshot, walk } from "@askfolio/shared/node";
+import { treeHash, validateSnapshot, walk } from "@askfolio/shared/node";
 import { MockLanguageModelV4 } from "ai/test";
 import { describe, expect, test } from "vitest";
 import { cardDiff } from "../../src/build/card-diff.js";
@@ -689,6 +689,47 @@ describe("askfolio build (docs/07 §2.5)", () => {
     const lock = await lockOf(fx);
     expect(lock.projects["demo-private"]?.ref).toBe("next");
     expect(existsSync(projectPath(fx, "demo-private", "files", "src", "next.ts"))).toBe(true);
+    await expectValid(fx);
+  });
+
+  test("--no-cards replaces a previous card whose provenance line disagrees with meta.json", async () => {
+    const fx = await fixture();
+    await firstBuild(fx);
+    // A card written before task 30: the old line, its directory intact for lock.json.
+    const path = projectPath(fx, "demo-private", "CARD.md");
+    const lines = (await readFile(path, "utf8")).split("\n");
+    lines[2] =
+      "> Card generated with the public prompt `card-private@2` and reviewed by the owner. Tier: private.";
+    await writeFile(path, lines.join("\n"));
+    const lockPath = join(fx.ws, ".askfolio", "lock.json");
+    const lock = await lockOf(fx);
+    const entry = lock.projects["demo-private"];
+    if (entry === undefined) throw new Error("no lock entry for demo-private");
+    entry.dirHash = await treeHash(projectPath(fx, "demo-private"));
+    await writeFile(lockPath, `${JSON.stringify(lock, null, 2)}\n`);
+
+    // The files change, so the card stage is due; --no-cards cannot keep that card.
+    await git(fx.repos.private, "switch", "-q", "-c", "next");
+    await commitFiles(fx.repos.private, { "src/next.ts": "export const next = 1;\n" });
+    await fx.config({ privateRef: "next" });
+    const { model, calls } = cardModel();
+    const result = await cliRun(
+      fx,
+      ["build", "--no-cards", "--project", "demo-private"],
+      model,
+      T2,
+    );
+    expect(result.code, result.stderr).toBe(0);
+    expect(calls()).toEqual([]);
+    expect(await readFile(path, "utf8")).toBe(
+      "# Private demo\n\n> Card pending: run askfolio build to generate it. Tier: private.\n",
+    );
+    const after = (await lockOf(fx)).projects["demo-private"];
+    expect([after?.cardPending, after?.cardSource, after?.cardModel]).toEqual([
+      true,
+      "none",
+      "unbuilt",
+    ]);
     await expectValid(fx);
   });
 
