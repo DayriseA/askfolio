@@ -491,6 +491,7 @@ export const CLI_COMMANDS = [
   "push",
   "eval",
   "log export",
+  "guide",
 ] as const;
 export type CliCommand = (typeof CLI_COMMANDS)[number];
 

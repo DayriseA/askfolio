@@ -3,7 +3,7 @@
 // and JSON mode (7), the workspace lock (8).
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { LockFileSchema } from "@askfolio/shared";
 import { describe, expect, test } from "vitest";
@@ -57,6 +57,14 @@ describe("askfolio init (docs/07 §2.1)", () => {
     expect((await stat(join(ws, ".askfolio"))).isDirectory()).toBe(true);
     expect(await read(join(ws, ".gitignore"))).toBe(".askfolio/\n");
     expect(existsSync(join(ws, ".askfolio", ".busy"))).toBe(false);
+    // No agent instruction file (AGENTS.md, CLAUDE.md or the like): docs/07 §2.1, D21.
+    expect((await readdir(ws)).sort()).toEqual([
+      ".askfolio",
+      ".gitignore",
+      "askfolio.yaml",
+      "profile",
+    ]);
+    expect(await readdir(join(ws, "profile"))).toEqual(["PROFILE.md"]);
 
     const files = ["askfolio.yaml", "profile/PROFILE.md", ".gitignore"];
     const before = await Promise.all(files.map((f) => read(join(ws, f))));

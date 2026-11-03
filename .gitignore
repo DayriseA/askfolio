@@ -1,5 +1,8 @@
 node_modules/
 dist/
+# The operator guide embedded in the CLI package at build time (packages/cli/scripts/embed-guide.mjs);
+# docs/12-operator-guide.md is the only source.
+/packages/cli/guide/
 coverage/
 *.tsbuildinfo
 .env

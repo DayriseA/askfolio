@@ -458,6 +458,15 @@ describe("parseCliConfig (S13)", () => {
     );
   });
 
+  test("guide reads no command variable (docs/07 §2.11)", () => {
+    const config = ok(parseCliConfig({}, "guide"));
+    expect(config.command).toBe("guide");
+    expect(Object.keys(config).sort()).toEqual(["command", "env", "logLevel"]);
+    expect(
+      cliErrors({ ASKFOLIO_LLM_BASE_URL: "not a url", ASKFOLIO_STATE_URL: "x" }, "guide"),
+    ).toEqual([]);
+  });
+
   test("build does not require the LLM key (S95 (n)); the card model defaults to the LLM model", () => {
     expect(cliErrors({}, "build")).toEqual([]);
     expect(ok(parseCliConfig({}, "build")).llmApiKey).toBeNull();

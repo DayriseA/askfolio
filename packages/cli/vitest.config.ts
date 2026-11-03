@@ -7,6 +7,8 @@ export default defineConfig({
   test: {
     // `fetch` throws in every test: no test may reach the network.
     setupFiles: ["./test/setup.ts"],
+    // Embeds docs/12 in the package as `pnpm build` does, so `askfolio guide` runs from `src/`.
+    globalSetup: ["./test/global-setup.ts"],
     unstubGlobals: true,
     // The convex-test deployment of the log export tests stubs its environment variable.
     unstubEnvs: true,
