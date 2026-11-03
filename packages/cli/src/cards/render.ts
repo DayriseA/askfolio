@@ -1,5 +1,6 @@
 // `CARD.md` from a validated card (docs/04-snapshot-and-manifest.md §6.3, §6.4): the title, the
-// provenance line, then the eight sections in their fixed order, `Not documented.` for an empty
+// provenance line of its writer (`cardProvenanceLine` of @askfolio/shared, which the snapshot
+// validator also checks), then the eight sections in their fixed order, `Not documented.` for an empty
 // one. Computed facts and the owner's `card.facts` and `card.links` are added verbatim. Nothing
 // variable (no timestamp) is written, so the same inputs give the same bytes.
 //
@@ -16,7 +17,14 @@
 // `Last commit:` with the date of `committedAt`), then the owner's facts, then the model's
 // metrics as `- <label>: <value>`; Links lists the owner's links, then the model's links whose
 // URL the owner did not list, as `- [label](url)`; `evidence` is not rendered.
-import { type Link, type ProjectConfig, type Tier, toWellFormed } from "@askfolio/shared";
+import {
+  type CardSource,
+  cardProvenanceLine,
+  type Link,
+  type ProjectConfig,
+  type Tier,
+  toWellFormed,
+} from "@askfolio/shared";
 import type { CardFacts } from "./inputs.js";
 import type { CardJson } from "./schema.js";
 
@@ -28,6 +36,10 @@ export type CardRenderInput = {
   readonly facts: CardFacts;
   /** `<id>@<version>` of the prompt that produced the card. */
   readonly cardPromptVersion: string;
+  /** The writer of the card, for its provenance line (§6.4). */
+  readonly cardSource: Exclude<CardSource, "none">;
+  /** The model id the API writer called, or `local-agent`. */
+  readonly cardModel: string;
 };
 
 const BLANK_RUN = /\n{3,}/g;
@@ -173,7 +185,12 @@ export function renderCard(input: CardRenderInput): string {
   const { card, project } = input;
   const blocks = [
     `# ${inline(project.title)}`,
-    `> Card generated with the public prompt \`${input.cardPromptVersion}\` and reviewed by the owner. Tier: ${project.tier}.`,
+    cardProvenanceLine({
+      cardSource: input.cardSource,
+      cardModel: input.cardModel,
+      cardPromptVersion: input.cardPromptVersion,
+      tier: project.tier,
+    }),
     section("What it is", paragraph(card.whatItIs)),
     section("Role and context", paragraph(card.roleAndContext)),
     section("Stack", stackSection(card)),

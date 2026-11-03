@@ -25,13 +25,16 @@ import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
 import {
   type AskfolioConfig,
   CARD_PROMPT_VERSIONS,
+  type CardSource,
   type CliConfig,
+  cardProvenanceLine,
   INDEX_PATH,
   type LockFile,
   type LockProject,
   PROFILE_PATH,
   type ProjectConfig,
   type ProjectMeta,
+  UNBUILT_CARD_MODEL,
 } from "@askfolio/shared";
 import { sha256File, treeHash, validateSnapshot, walk } from "@askfolio/shared/node";
 import { renameWithRetry, replaceDirectory, writeFileAtomic } from "../atomic-write.js";
@@ -44,7 +47,7 @@ import {
 } from "../cards/index.js";
 import type { CliContext } from "../environment.js";
 import { CLI_EXIT_CODES, CliError, type CliErrorCode } from "../errors.js";
-import { pinnedProject, UNBUILT_CARD_MODEL, UNBUILT_HASH, writeLockFile } from "../lock-file.js";
+import { pinnedProject, UNBUILT_HASH, writeLockFile } from "../lock-file.js";
 import type { Output } from "../output.js";
 import { pinProject, shortCommit } from "../pin.js";
 import {
@@ -132,7 +135,13 @@ const EXIT_PRIORITY: readonly number[] = [5, 7, 6, 4, 8, 3, 2, 1];
 
 /** The text written as `CARD.md` of a project built with `--no-cards` before it had any card. */
 export function pendingCard(project: ProjectConfig): string {
-  return `# ${oneLine(project.title)}\n\n> Card pending: run askfolio build to generate it. Tier: ${project.tier}.\n`;
+  const provenance = cardProvenanceLine({
+    cardSource: "none",
+    cardModel: UNBUILT_CARD_MODEL,
+    cardPromptVersion: CARD_PROMPT_VERSIONS[project.tier],
+    tier: project.tier,
+  });
+  return `# ${oneLine(project.title)}\n\n${provenance}\n`;
 }
 
 /** The message of a reused directory whose tree hash differs from `lock.json` (docs/04 §6.5). */
@@ -247,7 +256,7 @@ class Builder {
       project,
       ownerName: this.#input.config.owner.name,
       cardPromptVersion: CARD_PROMPT_VERSIONS[project.tier],
-      cardModel: this.#input.cli.cardModel,
+      writer: { source: "api", model: this.#input.cli.cardModel },
     });
   }
 
@@ -426,6 +435,7 @@ class Builder {
       cardKey: string;
       cardPromptVersion: string;
       cardModel: string;
+      cardSource: CardSource;
       pending: boolean;
       state: "generated" | "kept" | "pending";
     };
@@ -438,6 +448,7 @@ class Builder {
         paths: files.kept,
         filesDir: files.filesDir,
         model: this.#modelOf(),
+        cardModel: this.#input.cli.cardModel,
         providerOptions: this.#input.cli.llmProviderOptions,
         output,
         ...(this.#input.services.sleep === undefined ? {} : { sleep: this.#input.services.sleep }),
@@ -449,6 +460,7 @@ class Builder {
         cardKey,
         cardPromptVersion: generated.cardPromptVersion,
         cardModel: this.#input.cli.cardModel,
+        cardSource: "api",
         pending: false,
         state: "generated",
       };
@@ -457,6 +469,7 @@ class Builder {
         cardKey,
         cardPromptVersion: generated.cardPromptVersion,
         cardModel: this.#input.cli.cardModel,
+        cardSource: "api",
         card: generated.card,
       };
     } else if (!generateNow(cardKey)) {
@@ -467,6 +480,7 @@ class Builder {
         cardKey: entry.cardKey,
         cardPromptVersion: entry.cardPromptVersion,
         cardModel: entry.cardModel,
+        cardSource: entry.cardSource,
         pending: false,
         state: "kept",
       };
@@ -480,6 +494,7 @@ class Builder {
               cardKey: UNBUILT_HASH,
               cardPromptVersion: CARD_PROMPT_VERSIONS[tier],
               cardModel: UNBUILT_CARD_MODEL,
+              cardSource: "none",
               pending: true,
               state: "pending",
             }
@@ -488,6 +503,7 @@ class Builder {
               cardKey: entry.cardKey,
               cardPromptVersion: entry.cardPromptVersion,
               cardModel: entry.cardModel,
+              cardSource: entry.cardSource,
               pending: true,
               state: "pending",
             };
@@ -502,6 +518,7 @@ class Builder {
       builtAt: this.#builtAt,
       cardPromptVersion: card.cardPromptVersion,
       cardModel: card.cardModel,
+      cardSource: card.cardSource,
     });
     await writeFileAtomic(join(work, META_FILE), metaText(meta), output);
     if (tier === "summary-only") {
@@ -542,6 +559,7 @@ class Builder {
         cardKey: card.cardKey,
         cardPromptVersion: card.cardPromptVersion,
         cardModel: card.cardModel,
+        cardSource: card.cardSource,
         cardPending: card.pending,
         dirHash,
         builtAt: this.#builtAt,

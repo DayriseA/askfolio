@@ -4,7 +4,7 @@
 //   2. no code: no fenced or indented code block, no inline code span longer than 40 characters
 //      or holding spaces and operators, no line whose share of `{}();=<>` exceeds 10 %;
 //   3. every URL appears in the README, a manifest or `card.links`;
-//   4. every `evidence.paths` entry exists in the filtered tree;
+//   4. when `evidence` is present, every `evidence.paths` entry exists in the filtered tree;
 //   5. every number in `metricsAndFacts` equals a computed fact or appears in the inputs;
 //   6. the built-in scan rules (`scanText` of task 09).
 // Errors name the field (`highlights[2]`) and never repeat a matched secret: a scan error shows
@@ -241,7 +241,7 @@ function resolveEvidencePaths(
       slash = path.lastIndexOf("/", slash - 1);
     }
   }
-  return card.evidence.map((evidence) =>
+  return (card.evidence ?? []).map((evidence) =>
     evidence.paths.map((raw) => {
       let path = raw.startsWith("./") ? raw.slice(2) : raw;
       if (path.endsWith("/")) path = path.slice(0, -1);
@@ -253,7 +253,7 @@ function resolveEvidencePaths(
 
 function evidenceErrors(card: CardJson, resolved: readonly (string | null)[][]): string[] {
   const errors: string[] = [];
-  card.evidence.forEach((evidence, i) => {
+  (card.evidence ?? []).forEach((evidence, i) => {
     evidence.paths.forEach((raw, j) => {
       if (resolved[i]?.[j] === null) {
         errors.push(`evidence[${i}].paths[${j}]: "${raw}" is not a path of the filtered tree`);
@@ -265,6 +265,7 @@ function evidenceErrors(card: CardJson, resolved: readonly (string | null)[][]):
 
 /** The card with its evidence paths as resolved, collapsed entries replaced by their directory. */
 function withResolvedEvidence(card: CardJson, resolved: readonly (string | null)[][]): CardJson {
+  if (card.evidence === undefined) return card;
   return {
     ...card,
     evidence: card.evidence.map((evidence, i) => ({

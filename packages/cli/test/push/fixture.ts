@@ -45,7 +45,7 @@ export async function pushWorkspace(
   for (const project of manifest.projects) {
     const meta = JSON.parse(
       await readFile(join(paths.snapshotDir, "projects", project.id, "meta.json"), "utf8"),
-    ) as { committedAt: string; cardModel: string };
+    ) as { committedAt: string; cardModel: string; cardSource: LockProject["cardSource"] };
     lockProjects[project.id] = {
       ref: "main",
       commit: project.commit,
@@ -62,6 +62,7 @@ export async function pushWorkspace(
       cardKey: sha256(`card:${project.id}`),
       cardPromptVersion: project.cardPromptVersion,
       cardModel: meta.cardModel,
+      cardSource: meta.cardSource,
       cardPending: false,
       dirHash: project.dirHash,
       builtAt: project.builtAt,

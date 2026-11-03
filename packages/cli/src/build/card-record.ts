@@ -1,5 +1,6 @@
 // The card record `.askfolio/reports/<id>.card.json`: the validated card JSON a build generated,
-// with the `cardKey`, prompt version and model it was generated for. `CARD.md` does not render
+// with the `cardKey`, prompt version, model and writer (`cardSource`, docs/07 §2.5) it was
+// generated for; a record written before the writer was recorded reads as `api`, like a lock entry. `CARD.md` does not render
 // `oneLiner`, and `index.md` needs it and `stack.frameworks` for every project (docs/04 §7, S31),
 // including the projects whose card is reused; `project remove` regenerates `index.md` from the
 // records too, without any LLM call.
@@ -12,6 +13,8 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
   CARD_PROMPT_VERSION_PATTERN,
+  type CardSource,
+  CardSourceSchema,
   DeclaredProjectIdSchema,
   SHA256_HEX_PATTERN,
   type Tier,
@@ -28,6 +31,7 @@ export type CardRecord = {
   readonly cardKey: string;
   readonly cardPromptVersion: string;
   readonly cardModel: string;
+  readonly cardSource: CardSource;
   readonly card: CardJson;
 };
 
@@ -36,6 +40,7 @@ const RecordShape = z.strictObject({
   cardKey: z.string().regex(SHA256_HEX_PATTERN),
   cardPromptVersion: z.string().regex(CARD_PROMPT_VERSION_PATTERN),
   cardModel: z.string().min(1),
+  cardSource: CardSourceSchema.default("api"),
   card: z.unknown(),
 });
 

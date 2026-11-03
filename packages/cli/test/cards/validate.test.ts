@@ -7,7 +7,7 @@ import { cardTree, collapseTree } from "../../src/cards/inputs.js";
 import { parseCardPrompt } from "../../src/cards/prompts.js";
 import { renderCard } from "../../src/cards/render.js";
 import { sampleScore } from "../../src/cards/samples.js";
-import { wordCount } from "../../src/cards/schema.js";
+import { cardResponseJsonSchema, wordCount } from "../../src/cards/schema.js";
 import {
   type CardValidationContext,
   codeProblems,
@@ -149,6 +149,35 @@ describe("urls", () => {
 });
 
 describe("evidence", () => {
+  it.each(["public", "private", "summary-only"] as const)(
+    "%s: a card without evidence passes; the JSON Schema does not require it",
+    (tier) => {
+      const { evidence: _, ...card } =
+        tier === "summary-only" ? validSummaryOnlyCard() : validCard();
+      const result = validateCard(card, { ...CONTEXT, tier });
+      expect(result.ok ? null : result.errors).toBeNull();
+      expect(result.ok && "evidence" in result.card).toBe(false);
+      const schema = cardResponseJsonSchema(tier) as { required: string[]; properties: object };
+      expect(schema.required).not.toContain("evidence");
+      expect(Object.keys(schema.properties)).toContain("evidence");
+    },
+  );
+
+  it.each(["public", "private", "summary-only"] as const)(
+    "%s: a present evidence is still checked",
+    (tier) => {
+      const base = tier === "summary-only" ? validSummaryOnlyCard() : validCard();
+      const card = { ...base, evidence: [{ claim: "x", paths: ["src/rend"] }] };
+      const result = validateCard(card, { ...CONTEXT, tier });
+      expect(result.ok ? null : { step: result.step, errors: result.errors }).toEqual({
+        step: "evidence",
+        errors: ['evidence[0].paths[0]: "src/rend" is not a path of the filtered tree'],
+      });
+      expect(validateCard({ ...base, evidence: [] }, { ...CONTEXT, tier }).ok).toBe(true);
+      expect(validateCard({ ...base, evidence: null }, { ...CONTEXT, tier }).ok).toBe(false);
+    },
+  );
+
   it("accepts files and directories of the filtered set", () => {
     const card = {
       ...validCard(),
@@ -256,7 +285,7 @@ describe("evidence above the collapse threshold (S92)", () => {
       },
       { ...context, tier: "summary-only" },
     );
-    expect(result.ok && result.card.evidence[0]?.paths).toEqual(["apps/api/src/queue/"]);
+    expect(result.ok && result.card.evidence?.[0]?.paths).toEqual(["apps/api/src/queue/"]);
   });
 });
 
@@ -411,7 +440,14 @@ describe("linear running time", () => {
         metricsAndFacts: [{ label: "x", value: line }],
       };
       validateCard(card, { ...CONTEXT, inputText: line, urlSources: [line] });
-      renderCard({ card, project, facts: FIXTURE_FACTS, cardPromptVersion: "card-summary-only@1" });
+      renderCard({
+        card,
+        project,
+        facts: FIXTURE_FACTS,
+        cardPromptVersion: "card-summary-only@2",
+        cardSource: "api",
+        cardModel: "vendor/model",
+      });
       slowest.push([JSON.stringify(unit), performance.now() - started]);
     }
     slowest.sort((a, b) => b[1] - a[1]);

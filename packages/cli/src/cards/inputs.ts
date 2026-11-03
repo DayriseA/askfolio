@@ -21,6 +21,14 @@ import {
 import { byteOrder } from "../build/filter.js";
 import { type CardFiles, type Sample, selectSamples, truncateUtf8 } from "./samples.js";
 
+/**
+ * The version of the API writer's input assembly (docs/04 §6.2): the tree bound, the README and
+ * sample sizes and budgets, and the sample heuristic of this module and `samples.ts`. Bump it when
+ * any of them changes: it is part of the `cardKey` of a card written through the API (§6.6), so
+ * those cards are rebuilt, while the prompts, which both writers follow, keep their version.
+ */
+export const CARD_API_INPUTS_VERSION = 1;
+
 /** README names, in order of preference, at the root of the filtered set. */
 export const README_NAMES: readonly string[] = Object.freeze([
   "README.md",

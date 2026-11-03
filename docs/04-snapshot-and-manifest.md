@@ -150,12 +150,13 @@ interface LockProject {
   filesHash: string | null;        // tree hash of the filtered file set; null before the first build
   cardKey: string;                 // inputs that affect CARD.md (section 6.6)
   cardPromptVersion: string; cardModel: string;    // e.g. "card-public@2"; cardModel as in meta.json (section 3.1)
+  cardSource: "api" | "local" | "none";            // the writer of the card (sections 3.1 and 6.6)
   cardPending: boolean;            // true after build --no-cards; push refuses
   dirHash: string | null; builtAt: string | null;  // tree hash of projects/<id>/ as built
 }
 ```
 
-Each entry also records `cardSource`, the writer of its card (`"api" | "local" | "none"`, sections 3.1 and 6.6); an entry without it reads as `api`.
+An entry without `cardSource`, written before the writer was recorded, reads as `api`. Decision (this document): a pin that was never built records `cardSource` `none` with `cardModel` `unbuilt`, like the placeholder of `build --no-cards`, so its card stage always runs (section 6.6).
 
 Tree hash used by `filesHash` and `dirHash`: list every regular file as `<posix path>\0<sha256 of content>\n`, sort the lines by byte order, hash the concatenation.
 
@@ -188,6 +189,7 @@ interface ProjectMeta {
   source: { kind: "git" | "local"; url: string | null };  // url only for public tier
   commit: string; committedAt: string; builtAt: string;
   cardPromptVersion: string; cardModel: string;
+  cardSource: "api" | "local" | "none";    // the writer of CARD.md (below)
   stack: {
     languages: { name: string; files: number; lines: number }[];        // sorted by lines desc
     dependencies: { ecosystem: string; name: string; version: string | null }[];  // direct deps, max 40
@@ -197,7 +199,7 @@ interface ProjectMeta {
 }
 ```
 
-Decision (this document): `meta.json` exposes the repository URL only for `public` projects; `private` and `summary-only` record `url: null` so the scope block never advertises a private repository location. Local paths are never written to the snapshot. `links` holds the owner's `card.links`, in `askfolio.yaml` order. `meta.json` also holds `cardSource: "api" | "local" | "none"`, required, after `cardModel`: it names the writer of the card (D21, section 6): `api` with `cardModel` the card model id, `local` with `cardModel` `local-agent` (the CLI cannot see which agent or model wrote it, so it records neither), or `none` with `cardModel` `unbuilt` for the placeholder card of `build --no-cards`. Each manifest entry is read from the `meta.json` of the directory it describes, so after a project's build failed it keeps the `commit` of its previous directory.
+Decision (this document): `meta.json` exposes the repository URL only for `public` projects; `private` and `summary-only` record `url: null` so the scope block never advertises a private repository location. Local paths are never written to the snapshot. `links` holds the owner's `card.links`, in `askfolio.yaml` order. `cardSource`, required, names the writer of the card (D21, section 6): `api` with `cardModel` the card model id, `local` with `cardModel` `local-agent` (the CLI cannot see which agent or model wrote it, so it records neither), or `none` with `cardModel` `unbuilt` for the placeholder card of `build --no-cards`. Each manifest entry is read from the `meta.json` of the directory it describes, so after a project's build failed it keeps the `commit` of its previous directory.
 
 ### 3.2 Examples
 
@@ -221,6 +223,7 @@ Decision (this document): `meta.json` exposes the repository URL only for `publi
   "source": { "kind": "git", "url": "https://github.com/jane/askfolio.git" },
   "commit": "a1b2c3…", "committedAt": "2026-10-20T14:58:31Z", "builtAt": "2026-10-20T15:11:40Z",
   "cardPromptVersion": "card-public@1", "cardModel": "deepseek/deepseek-v4.1-flash-1017",
+  "cardSource": "api",
   "stack": { "languages": [{ "name": "TypeScript", "files": 180, "lines": 21450 }],
              "dependencies": [{ "ecosystem": "npm", "name": "ai", "version": "7.0.3" }] },
   "stats": { "fileCount": 214, "lines": 26810, "bytes": 1388201 },

@@ -1,6 +1,6 @@
 // `projects/<id>/meta.json` (docs/04-snapshot-and-manifest.md §3.1), as `askfolio build` writes
 // it: the project's configuration, its pin, the computed `stack` and `stats` of its filtered set,
-// and the card prompt version and model of its `CARD.md`. The repository URL is written for
+// and the card prompt version, model and writer (`cardSource`) of its `CARD.md`. The repository URL is written for
 // `public` projects with a git source only; `private` and `summary-only` projects, and local
 // sources, record `url: null`, so no private repository location and no local path reaches the
 // snapshot (docs/04 §3.1 decision). Validated with `ProjectMetaSchema` before it is written.
@@ -9,6 +9,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
+  type CardSource,
   type LockProject,
   type ProjectConfig,
   type ProjectMeta,
@@ -30,6 +31,8 @@ export type MetaInput = {
   /** Of the `CARD.md` the directory holds. */
   readonly cardPromptVersion: string;
   readonly cardModel: string;
+  /** The writer of that `CARD.md` (docs/04 §3.1). */
+  readonly cardSource: CardSource;
 };
 
 /** The `meta.json` of a project; throws `internal_error` if it would not pass the schema. */
@@ -47,6 +50,7 @@ export function projectMeta(input: MetaInput): ProjectMeta {
     builtAt: input.builtAt,
     cardPromptVersion: input.cardPromptVersion,
     cardModel: input.cardModel,
+    cardSource: input.cardSource,
     stack: input.stack,
     stats: input.stats,
     links: (project.card?.links ?? []).map((link) => ({ label: link.label, url: link.url })),
