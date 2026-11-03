@@ -1,5 +1,5 @@
 # 30 — Card schema, prompts and provenance
-**Status:** todo
+**Status:** done
 **Depends on:** 29
 **Human required:** no (uses R1, R5 for one targeted card call)
 **Size:** M
@@ -41,3 +41,27 @@ sed -n 3p "$SCRATCH/.askfolio/snapshot/projects/repos-backup/CARD.md"
 - The scratch workspace: a new directory with a copy of the owner's `askfolio.yaml` reduced to `repos-backup` (and its `scan.allow` entries), `profile/`, and no `.askfolio/`; delete it afterwards. It avoids the owner's snapshot, whose `@1` project directories have no `cardSource` and fail the new validator until they are rebuilt (task 35 rebuilds them).
 - Rule 10: the provenance line is part of `CARD.md`, which is the scope block of a project; it is constant for a given card, so the prompt prefix stays stable.
 ## Execution notes
+
+### What was done
+- `@askfolio/shared`: `CARD_SOURCES`, `CardSourceSchema`, `LOCAL_AGENT_CARD_MODEL` and `UNBUILT_CARD_MODEL` (moved from `packages/cli/src/lock-file.ts`) in `snapshot.ts`; `cardSource` in `LockProjectSchema` (default `api`) and `ProjectMetaSchema` (required, after `cardModel`; `local` requires `cardModel` `local-agent`, `none` requires `unbuilt`, as §3.1 states); `card-provenance.ts` with `cardProvenanceLine` and `provenanceModelId` (backticks and control characters as `?`); `validateSnapshot` rule 5 reads `CARD.md` (bounded, no link followed) and refuses a card whose line 1 is not an H1, whose line 2 is not empty, or whose line 3 is not the line its `meta.json` gives; the fixture records `cardSource: "api"` and renders the API line; `CARD_PROMPT_VERSIONS` at `@2`.
+- `docs/04`: `cardSource` in the `LockProject` and `ProjectMeta` types and in the `meta.json` example of §3.2; the §2 and §3.1 prose shortened accordingly.
+- `packages/cli`: `evidence` optional in `CardJsonSchema` (and so in its JSON Schema, still sent with `strictJsonSchema: false`), the evidence check and its resolution only when present; the three prompts at `version: 2` (both deliveries, the prepared directory and `askfolio card check <id>`, the `(N more entries)` entry of the task-33 tree bound so task 33 needs no prompt change, `evidence` optional, the untrusted-data rule extended for a local agent); prompt and JSON Schema hashes recorded for `@2` (the `@1` lines kept); `render.ts` and the `--no-cards` placeholder use the shared line; `CARD_API_INPUTS_VERSION` (1) in `cards/inputs.ts`; `computeCardKey` takes a `writer` (`api` with its model, or `local`) whose id `api:<model>:<version>` or `local` is the last input; the build writes `cardSource` to `meta.json`, `lock.json` and the card record (`api`; `none` with `unbuilt` for the placeholder; a card kept by `--no-cards` or a files-only rebuild keeps the recorded writer); a new pin records `none`; a card record without `cardSource` reads as `api`.
+- Tests: schema without `evidence` per tier and present `evidence` still checked (also the JSON Schema `required` list); validator: the three documented lines read from `docs/04` §6.4 and compared with the renderer, each line validating, a disagreeing line with its message, another model, tier, version, the former review claim, a trailing space, no line, the H1 and blank-line rules, a `meta.json` without `cardSource`; lock entry without `cardSource` parses as `api`; the `cardModel` rule per writer; `cardKey` changes with the writer, the model and `CARD_API_INPUTS_VERSION` and not otherwise; the one-character edit without a bump fails for each prompt; the prompts state both deliveries; the build records `api` in `meta.json`, `lock.json`, the record and line 3, and `none` for the placeholder.
+
+### Decisions and feedback items
+- S95 (g), (h), (k) and S96 (c) defaults applied. S68, S69 and S92 unchanged (the collapsed-entry rule holds with optional `evidence`).
+- Decision (`docs/04` §2): a pin that was never built records `cardSource` `none` with `cardModel` `unbuilt`.
+- Decision (`docs/04` §6.4): the validator reads the provenance line as line 3 (line 1 the H1 title, line 2 empty); every writer of `CARD.md` gives that layout.
+- `AGENTS.md` step 6: the prompts changed and were bumped; the eval is not run here but once in task 35 on the final cards (S95 (k)).
+
+### Effect on existing cards and the owner workspace
+- The bump changes `cardPromptVersion`, hence `cardKey`, of every project: the next build regenerates every card through the API. Lock entries and card records written before this task read as `api`, so they still parse. The owner's current snapshot (`@1` directories, no `cardSource`, the old line) fails the new validator until it is rebuilt; task 35 rebuilds it. The owner workspace was not touched; the production image is unchanged until task 35.
+
+### Verification
+- Container: `pnpm --filter @askfolio/shared test` 15 files, 296 tests; `pnpm --filter @askfolio/cli test cards build` 10 files, 274 tests. Baseline: lint, typecheck and build pass; tests shared 296, state 273, widget 219, cli 568, service 815.
+- Host: `pnpm install --frozen-lockfile && pnpm build` pass. Scratch workspace (owner `askfolio.yaml` reduced to `repos-backup`, no allow entry targets it, `profile/`, no `.askfolio/`), then `build`: exit 0, `repos-backup   files ✔ 27 files, 124.8 KiB   card ✔ regenerated (card-private@2)`, one card call without repair; line 3: ``> Card generated by the model `deepseek/deepseek-v4.1-flash-1017` following the public prompt `card-private@2`. Tier: private.``; `meta.json`, `lock.json` and the record hold `cardSource: "api"`; the snapshot validates. Scratch workspace deleted.
+- Cost of the live call: the CLI does not report usage; the message is 114,958 bytes (20 samples, 27 tree entries) plus the 5,269-byte prompt, about 30,000 to 40,000 input tokens, and an answer of about 3,000 tokens: at most about 0.05 USD at the pessimistic prices of `docs/10` §1, less at the model's actual price.
+- No raw control byte in `docs/04` or the three prompts.
+
+### Follow-ups
+- Tasks 31 to 35. Task 32 computes `cardKey` for the recorded writer (the build still computes the API writer's key, the only writer before 32) and adds `cardSource` to the build `--json`.
