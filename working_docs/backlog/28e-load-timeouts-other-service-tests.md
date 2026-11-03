@@ -3,6 +3,7 @@
 **Depends on:** 28d
 **Human required:** no
 **Size:** S
+**Deferred:** until after the planned card work (tasks 29 to 35): stress-only, no production risk.
 ## Goal
 The stress runs of task 28d (six full service suites, three in parallel, with 16 CPU burners on 16 cores in the container) still showed three test groups that hit Vitest's 5 s default timeout. They are neither the deadline test nor the PDF worker tests that 28d fixed:
 - `packages/service/test/job-offer/route.test.ts` > "rule 9: the offer is never stored, logged or written" > "keeps the pasted and the extracted text out of every state store argument and every log line": 5 s timeouts in at least 5 of 6 runs before 28d and in 5 of 6 after. The route forks a real PDF worker (`extractPdfText` through `testJobOfferEngine`).

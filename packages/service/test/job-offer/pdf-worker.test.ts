@@ -261,22 +261,17 @@ describe("hostile documents and failing children", forks(2), () => {
     expect(recorded.forks[0]?.child.signalCode).toBe("SIGKILL");
   }, 70_000);
 
-  it("reports a child that runs out of heap as a crash", forks(1, 240_000), async () => {
-    // V8 aborts within a fraction of a second, but SIGABRT dumps core and the kernel reaps the
-    // child only once the dump was taken: in the WSL 2 development container `core_pattern` pipes
-    // it to the Windows host (`|/wsl-capture-crash`): 4 s idle, 29 s with three suites in parallel
-    // and 106 s with twelve runs of this file under load (task 28d). The long timeout keeps that
-    // wait inside the child's own timer.
+  it("reports a child that runs out of heap as a crash", async () => {
     const outcome = await extractPdfText(new Uint8Array(16), {
       ...DEFAULTS,
       maxMemoryMb: 32,
-      timeoutMs: 240_000,
+      timeoutMs: 60_000,
       // Only the heap ceiling can stop it.
       rssLimitBytes: 1024 * MIB,
       extractor: workerFixture("heap.mjs"),
     });
     expect(outcome).toEqual({ ok: false, reason: "crash" });
-  });
+  }, 70_000);
 
   it("reports a child that exits without answering, or answers another shape", async () => {
     expect(

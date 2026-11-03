@@ -21,6 +21,12 @@ services:
     # semantics works there, never on the bind mount below.
     tmpfs:
       - /tmp:exec,mode=1777,size=1g
+    # RLIMIT_CORE 1 (task 28d): no core dump of a crashing process. Under WSL 2, `core_pattern`
+    # pipes every dump to the Windows host (`|/wsl-capture-crash`) and the kernel ignores a limit of
+    # 0 for piped dumps, but skips them at 1; a SIGABRT child (the PDF worker's heap test) is then
+    # reaped at once instead of after the transfer (4 s idle, over 100 s under load).
+    ulimits:
+      core: 1
     volumes:
       # The repository, as on the host (LF line endings through .gitattributes).
       - ../..:/workspace
