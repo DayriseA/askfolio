@@ -10,10 +10,9 @@
 // - the first changed input is looked for in the order of §6.7: the pin (ref, source, commit), the
 //   tier, the filters or limits, the title, the owner inputs, the card prompt, then `files/`; a
 //   `files/` holding anything but directories and regular files counts as modified;
-// - the `cardKey` of the check uses the `filesHash` of `lock.json` only while that entry's
-//   `filesKey` is the current one (its files are those of the current inputs); otherwise (never
-//   built, or `project update` moved the pin since the last build) it uses the tree hash of the
-//   prepared `files/`, which the build then compares with its own files stage.
+// - the `cardKey` of the check uses the tree hash of the prepared `files/`, never the
+//   `filesHash` of `lock.json` (which describes the last build, possibly of another commit or of
+//   an older CLI's filters); the build passes the `filesHash` of its own files stage instead.
 import { lstat, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
@@ -163,8 +162,8 @@ export type StalenessInput = {
   /** `preparedFilesHash` of the prepared directory. */
   readonly filesTreeHash: string | null;
   /**
-   * The `filesHash` the card's key is computed with; default: the lock's when its `filesKey` is
-   * the current one, else `filesTreeHash` (see the decisions above). The build passes its own.
+   * The `filesHash` the card's key is computed with; default `filesTreeHash` (see the decisions
+   * above). The build passes the one of its own files stage.
    */
   readonly filesHash?: string;
 };
@@ -196,19 +195,14 @@ export function preparedStaleness(input: StalenessInput): string | null {
   if (input.filesTreeHash === null || input.filesTreeHash !== prepare.filesHash) {
     return "files/ was modified";
   }
-  const filesHash =
-    input.filesHash ??
-    (entry.filesHash !== null && entry.filesKey === input.filesKey
-      ? entry.filesHash
-      : input.filesTreeHash);
   const cardKey = computeCardKey({
-    filesHash,
+    filesHash: input.filesHash ?? input.filesTreeHash,
     project,
     ownerName: config.owner.name,
     cardPromptVersion,
     writer: { source: "local" },
   });
-  if (cardKey !== prepare.cardKey) return "files changed since the last build";
+  if (cardKey !== prepare.cardKey) return "the filtered files changed";
   return null;
 }
 

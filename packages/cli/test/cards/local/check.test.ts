@@ -266,6 +266,29 @@ describe("card check: missing and stale cards (docs/04 §6.7)", () => {
     await writeCard(fx, PROJECT, passingCard(PROJECT));
     expect((await check(fx, [PROJECT])).code).toBe(0);
   });
+
+  test("the lock's filesHash is never compared: built at the same commit, or by a CLI whose filters gave other files", async () => {
+    const fx = await localWorkspace();
+    const env = {
+      ...fx.env,
+      ASKFOLIO_LLM_BASE_URL: "https://llm.example.test/v1",
+      ASKFOLIO_LLM_API_KEY: "test-key-not-a-secret",
+      ASKFOLIO_LLM_MODEL: "mock-card-model",
+    };
+    expect((await fx.run(["build", "--no-cards"], { env })).code).toBe(0);
+    expect((await fx.run(["card", "prepare", PROJECT])).code).toBe(0);
+    await writeCard(fx, PROJECT, passingCard(PROJECT));
+    expect((await check(fx, [PROJECT])).code).toBe(0);
+    // An earlier CLI built other files at the same filesKey: the lock's filesHash differs.
+    const lockPath = fx.state("lock.json");
+    const lock = await readJson<{ projects: Record<string, { filesHash: string }> }>(lockPath);
+    const entry = lock.projects[PROJECT];
+    if (entry === undefined) throw new Error("no lock entry");
+    entry.filesHash = "f".repeat(64);
+    await writeFile(lockPath, JSON.stringify(lock, null, 2));
+    const { code, document } = await check(fx, [PROJECT]);
+    expect(code, JSON.stringify(document)).toBe(0);
+  });
 });
 
 describe("card check: the build's checks, every error reported (docs/04 §6.3)", () => {
@@ -414,6 +437,49 @@ describe("card check: the build's checks, every error reported (docs/04 §6.3)",
     expect(existsSync(fx.prepared(PROJECT, "CARD.preview.md"))).toBe(false);
     // card check writes no scan report: only check.json.
     expect(existsSync(fx.state("reports", "demo-public.card.secrets.json"))).toBe(false);
+  });
+
+  test("a token in a URL query is never repeated: the url error shows scheme, host and path", async () => {
+    const fx = await prepared(PROJECT);
+    const token = FAKE["openai-key"];
+    const base = passingCard(PROJECT);
+    await writeCard(fx, PROJECT, {
+      ...base,
+      links: [
+        ...base.links,
+        { label: "Guide", url: `https://docs.example.dev/guide?token=${token}#top` },
+        { label: "Notes", url: "https://user:pass@notes.example.org/a/b?ref=card#part" },
+      ],
+      evidence: [{ claim: "A path.", paths: [`src/${token}.ts`] }],
+    });
+    const json = await fx.run(["--json", "card", "check", PROJECT]);
+    expect(json.code).toBe(6);
+    const entry = only(CheckDocument.parse(JSON.parse(json.stdout)));
+    expect(entry.errors.map((error) => [error.step, error.field])).toEqual([
+      ["url", "links[2].url"],
+      ["url", "links[3].url"],
+      ["evidence", "evidence[0].paths[0]"],
+      ["scan", "links[2].url"],
+      ["scan", "evidence[0].paths[0]"],
+    ]);
+    // A field that matched a scan rule is not quoted at all; another URL loses its user
+    // information, query and fragment.
+    expect(entry.errors[0]?.message).toBe(
+      'URL "[not shown: the field matches a scan rule]" appears in neither the README, a manifest nor card.links',
+    );
+    expect(entry.errors[1]?.message).toBe(
+      'URL "https://notes.example.org/a/b" appears in neither the README, a manifest nor card.links',
+    );
+    expect(entry.errors[2]?.message).toBe(
+      '"[not shown: the field matches a scan rule]" is not a path of the filtered tree',
+    );
+    const human = await fx.run(["card", "check", PROJECT]);
+    const checkJson = await readFile(fx.prepared(PROJECT, "check.json"), "utf8");
+    for (const text of [json.stdout, json.stderr, human.stdout, human.stderr, checkJson]) {
+      expect(text.includes(token)).toBe(false);
+      expect(text).not.toContain("token=");
+      expect(text).not.toContain("user:pass");
+    }
   });
 
   test("an injection phrase is a warning, never an error", async () => {

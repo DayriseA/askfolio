@@ -33,6 +33,7 @@ import {
   asCliError,
   type BuildServices,
   mostSevere,
+  pinNoteLine,
   pinStep,
   scanOrFail,
 } from "../../build/orchestrate.js";
@@ -124,6 +125,12 @@ class Preparer {
   /** The lock as this run leaves it: the moved pins of the projects that prepared. */
   readonly lock: LockFile;
   pinsMoved = false;
+  readonly #pinNotes = new Map<string, string | null>();
+
+  /** The re-pin note of a project this run handled, or `null`. */
+  pinNote(id: string): string | null {
+    return this.#pinNotes.get(id) ?? null;
+  }
 
   constructor(input: PrepareInput) {
     this.#input = input;
@@ -172,7 +179,8 @@ class Preparer {
     const original = this.lock.projects[id];
 
     // Step 1 of the build, then its files stage and scan, all before anything is written here.
-    const pinned = await pinStep(this.#input, project, original);
+    const { entry: pinned, note } = await pinStep(this.#input, project, original);
+    this.#pinNotes.set(id, note);
     const entry = { ...pinned, tier };
     const stage = await runFilesStage({
       paths,
@@ -285,6 +293,8 @@ export async function runPrepare(input: PrepareInput): Promise<PrepareResult> {
   for (const project of input.projects) {
     const outcome = await preparer.project(project);
     results.push(outcome.result);
+    const note = preparer.pinNote(project.id);
+    if (note !== null) output.line(pinNoteLine(note, outcome.result.status === "prepared"));
     const mark = outcome.result.status === "prepared" ? "✔" : "✖";
     output.line(`${mark} ${project.id.padEnd(width)}${outcome.line}`);
     const error = outcome.result.error;

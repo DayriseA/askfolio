@@ -39,5 +39,6 @@ unset ASKFOLIO_LLM_API_KEY; node packages/cli/dist/bin.js build --force --worksp
 ```
 ## Notes for the implementer
 - Frugality: no paid call. The live run uses a key that cannot work, so any unintended call fails loudly.
-- Scratch workspace: a new directory with the owner's `askfolio.yaml` reduced to `repos-backup` (and its `scan.allow` entries) and `profile/`; run `card prepare repos-backup`, copy in the `card.json` that task 31 wrote in the owner workspace's `.askfolio/cards/repos-backup/` (or write one), `card check`, then the steps above. Delete the scratch workspace afterwards. The owner's own snapshot is left for task 35.
+- Scratch workspace: a new directory with the owner's `askfolio.yaml` reduced to `repos-backup` (and its `scan.allow` entries) and `profile/`; run `card prepare repos-backup`, write a `card.json` there (task 31 could not write one in the owner workspace, where the permission system refused it, and recorded its passing rounds on a scratch copy), `card check`, then the steps above.
+- The build checks a local card in the local context exactly as `card check` does (task 31 review): `checkCard` on the filtered set of the build's own `work/` (`docs/04` §6.7), `input.json` as `card prepare` writes it, the number check reading `input.json` plus every filtered file, and no collapsed tree; reuse `preparedStaleness` with the build's own `filesHash`, `parseCardJson` and the messages of `cards/local/prepared.ts`. Delete the scratch workspace afterwards. The owner's own snapshot is left for task 35.
 ## Execution notes

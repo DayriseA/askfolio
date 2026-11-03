@@ -85,6 +85,8 @@ export type CardCheckError = {
   readonly message: string;
   /** The match of a `scan` error. */
   readonly match?: CardScanMatch;
+  /** The card text the message quotes (a URL as `urlForMessage` shows it, an evidence path). */
+  readonly quoted?: string;
 };
 
 /** An `injection-phrase` match in a field of the card: a warning, never an error. */
@@ -210,6 +212,17 @@ export function extractUrls(text: string): string[] {
   return urls;
 }
 
+/**
+ * A URL as an error message shows it: scheme, host and path only, without user information, query
+ * or fragment, where a token may sit.
+ */
+export function urlForMessage(url: string): string {
+  const parts = /^(https?:\/\/)([^/?#]*)([^?#]*)/i.exec(url);
+  if (parts === null) return url.replace(/[?#][\s\S]*$/, "");
+  const authority = parts[2] ?? "";
+  return `${parts[1]}${authority.slice(authority.lastIndexOf("@") + 1)}${parts[3] ?? ""}`;
+}
+
 function urlKey(url: string): string {
   return url.endsWith("/") ? url.slice(0, -1) : url;
 }
@@ -252,10 +265,12 @@ function urlErrors(leaves: readonly Leaf[], context: CardValidationContext): Car
     const urls = /^links\[\d+\]\.url$/.test(leaf.pointer) ? [leaf.text] : extractUrls(leaf.text);
     for (const url of urls) {
       if (!allowed.has(urlKey(url))) {
+        const shown = urlForMessage(url);
         errors.push({
           step: "urls",
           field: leaf.pointer,
-          message: `URL "${url}" appears in neither the README, a manifest nor card.links`,
+          message: `URL "${shown}" appears in neither the README, a manifest nor card.links`,
+          quoted: shown,
         });
       }
     }
@@ -300,6 +315,7 @@ function evidenceErrors(card: CardJson, resolved: readonly (string | null)[][]):
           step: "evidence",
           field: `evidence[${i}].paths[${j}]`,
           message: `"${raw}" is not a path of the filtered tree`,
+          quoted: raw,
         });
       }
     });

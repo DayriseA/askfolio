@@ -149,10 +149,20 @@ function allowFor(id: string, rule: string, fingerprint: string): AllowSuggestio
   return { target: id, path: CARD_PATH, rule, fingerprint, reason: "<why>" };
 }
 
-/** A validator error as `card check` reports it. */
-function reported(id: string, error: CardCheckError): CheckError {
+/**
+ * A validator error as `card check` reports it. A text it quotes from a field that matched a scan
+ * rule is not repeated (`matched`: the fields of the card's `scan` errors): only the scan error
+ * shows that match, by rule, fingerprint and preview.
+ */
+function reported(id: string, error: CardCheckError, matched: ReadonlySet<string>): CheckError {
   const step = STEP_OF[error.step];
-  if (error.match === undefined) return { step, field: error.field, message: error.message };
+  if (error.match === undefined) {
+    const message =
+      error.quoted !== undefined && error.quoted !== "" && matched.has(error.field)
+        ? error.message.split(error.quoted).join("[not shown: the field matches a scan rule]")
+        : error.message;
+    return { step, field: error.field, message };
+  }
   const { rule, fingerprint, preview } = error.match;
   return {
     step,
@@ -258,7 +268,10 @@ class Checker {
     }
 
     const checked = checkCard(parsed.value, await this.#context(project, prepared));
-    const errors = checked.errors.map((error) => reported(id, error));
+    const matched = new Set(
+      checked.errors.filter((error) => error.match !== undefined).map((error) => error.field),
+    );
+    const errors = checked.errors.map((error) => reported(id, error, matched));
     const warnings: CheckWarning[] = checked.warnings.map((warning) => ({
       step: "scan",
       field: warning.field,

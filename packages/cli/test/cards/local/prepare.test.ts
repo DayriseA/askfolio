@@ -337,6 +337,24 @@ describe("card prepare: output, failures and reruns (docs/07 §2.9)", () => {
     expect(after.configSha256).toBe(before.configSha256);
   });
 
+  test("a re-pin of a project that fails later is printed as not recorded, and lock.json keeps its entry", async () => {
+    const fx = await localWorkspace();
+    expect((await fx.run(["card", "prepare", "demo-public"])).code).toBe(0);
+    const before = await readFile(fx.state("lock.json"), "utf8");
+    await commitFiles(fx.repos["demo-public"], {
+      "src/keys.ts": `export const key = "${FAKE["aws-access-key-id"]}";\n`,
+    });
+    await gitAt(fx.repos["demo-public"], "tag", "v2");
+    await fx.config({ publicRef: "v2" });
+    const result = await fx.run(["card", "prepare", "demo-public"]);
+    expect(result.code).toBe(5);
+    expect(result.stdout).toMatch(
+      /^· demo-public: ref changed in askfolio\.yaml \(main → v2\); v2 → [0-9a-f]{10} \(not recorded: the project failed\)$/m,
+    );
+    expect(result.stdout).not.toContain("(pinned)");
+    expect(await readFile(fx.state("lock.json"), "utf8")).toBe(before);
+  });
+
   test("usage: <id>... or --all (exit 2); an unknown id fails with exit 3 before anything runs", async () => {
     const fx = await localWorkspace();
     expect((await fx.run(["card", "prepare"])).code).toBe(2);

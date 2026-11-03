@@ -456,25 +456,21 @@ describe("linear running time", () => {
     expect(slowest[0]?.[1] ?? 0, JSON.stringify(slowest.slice(0, 3))).toBeLessThan(5_000);
   }, 120_000);
 
-  // The every-error mode also scans a card that failed an earlier step: 2 × 262,144 one-letter
-  // lines take about 2 s alone, so the bound is wider than above, still far below what a quadratic
-  // pattern would take (minutes), and leaves room for a loaded machine running the whole suite.
+  // The every-error mode also scans a card that failed an earlier step. One field of a 128 KiB
+  // line keeps the test short (the scan of 65,536 one-letter lines is its slowest case, a fraction
+  // of a second) while a quadratic pattern would still take minutes.
   it("the every-error mode (checkCard) runs every step, the scan included, in linear time", () => {
-    const size = 512 * 1024;
+    const size = 128 * 1024;
     const slowest: [string, number][] = [];
     for (const unit of [" ", "a ", "`", "` a=", "{", "https://", "1,000.", "1.1", "#", "a\n"]) {
       const line = unit.repeat(Math.ceil(size / unit.length)).slice(0, size);
-      const card = {
-        ...validCard(),
-        architecture: line,
-        metricsAndFacts: [{ label: "x", value: line }],
-      };
+      const card = { ...validCard(), architecture: line };
       const started = performance.now();
       checkCard(card, { ...CONTEXT, inputText: line, urlSources: [line] });
       slowest.push([JSON.stringify(unit), performance.now() - started]);
     }
     slowest.sort((a, b) => b[1] - a[1]);
-    expect(slowest[0]?.[1] ?? 0, JSON.stringify(slowest.slice(0, 3))).toBeLessThan(15_000);
+    expect(slowest[0]?.[1] ?? 0, JSON.stringify(slowest.slice(0, 3))).toBeLessThan(5_000);
   }, 120_000);
 });
 

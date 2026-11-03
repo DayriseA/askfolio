@@ -184,9 +184,10 @@ export function asCliError(error: unknown): CliError {
 
 /**
  * Step 1 of the build (docs/07 §2.5), shared with `card prepare` (§2.9): the pin of `original`
- * when its `ref` and source are those of `askfolio.yaml`; otherwise the ref is resolved again and
- * said so, as a new entry when the source changed (or there was none), keeping the build fields
- * when only the `ref` changed.
+ * when its `ref` and source are those of `askfolio.yaml`; otherwise the ref is resolved again,
+ * as a new entry when the source changed (or there was none), keeping the build fields when only
+ * the `ref` changed. `note` says so; the caller prints it once it knows whether the pin is
+ * recorded (`pinNoteLine`).
  */
 export async function pinStep(
   input: {
@@ -197,26 +198,35 @@ export async function pinStep(
   },
   project: ProjectConfig,
   original: LockProject | undefined,
-): Promise<LockProject> {
+): Promise<{ readonly entry: LockProject; readonly note: string | null }> {
   const { paths, config, context, output } = input;
   const ref = project.ref ?? config.defaults.ref;
   if (original !== undefined && original.ref === ref && sameSource(original, project)) {
-    return original;
+    return { entry: original, note: null };
   }
   const { pin } = await pinProject(paths, project, ref, context, output);
   const short = shortCommit(pin.commit);
   if (original === undefined) {
-    output.line(`· ${project.id}: ${ref} → ${short} (pinned)`);
-    return pinnedProject(undefined, pin);
+    return { entry: pinnedProject(undefined, pin), note: `· ${project.id}: ${ref} → ${short}` };
   }
   if (!sameSource(original, project)) {
-    output.line(`· ${project.id}: source changed in askfolio.yaml; ${ref} → ${short} (pinned)`);
-    return pinnedProject(undefined, pin);
+    return {
+      entry: pinnedProject(undefined, pin),
+      note: `· ${project.id}: source changed in askfolio.yaml; ${ref} → ${short}`,
+    };
   }
-  output.line(
-    `· ${project.id}: ref changed in askfolio.yaml (${original.ref} → ${ref}); ${ref} → ${short} (pinned)`,
-  );
-  return pinnedProject(original, pin);
+  return {
+    entry: pinnedProject(original, pin),
+    note: `· ${project.id}: ref changed in askfolio.yaml (${original.ref} → ${ref}); ${ref} → ${short}`,
+  };
+}
+
+/**
+ * The line of a re-pin: `(pinned)` when the project's new lock entry is recorded, `(not
+ * recorded)` when the project failed after it, so its entry stays as it was.
+ */
+export function pinNoteLine(note: string, recorded: boolean): string {
+  return `${note} ${recorded ? "(pinned)" : "(not recorded: the project failed)"}`;
 }
 
 /**
@@ -280,6 +290,12 @@ class Builder {
   readonly #builtAt: string;
   readonly #scan: ScanContext;
   #model: CardLanguageModel | undefined;
+  readonly #pinNotes = new Map<string, string | null>();
+
+  /** The re-pin note of a project this build handled (`pinStep`), or `null`. */
+  pinNote(id: string): string | null {
+    return this.#pinNotes.get(id) ?? null;
+  }
 
   constructor(input: BuildInput) {
     this.#input = input;
@@ -370,7 +386,8 @@ class Builder {
     const { id, tier } = project;
     const dir = projectDir(paths, id);
 
-    const pinned = await pinStep(this.#input, project, original);
+    const { entry: pinned, note } = await pinStep(this.#input, project, original);
+    this.#pinNotes.set(id, note);
     const entry: LockProject = { ...pinned, tier };
     const filesKey = filesKeyOf(config, project, entry.commit);
     const record = await readCardRecord(paths, id, tier);
@@ -745,6 +762,8 @@ export async function runBuild(input: BuildInput): Promise<BuildResult> {
 
   for (const project of selected) {
     const outcome = await builder.project(project, lock.projects[project.id]);
+    const note = builder.pinNote(project.id);
+    if (note !== null) output.line(pinNoteLine(note, outcome.entry !== undefined));
     results.push(outcome.result);
     output.line(`${project.id.padEnd(width)}${outcome.line}`);
     if (outcome.entry === undefined) {
