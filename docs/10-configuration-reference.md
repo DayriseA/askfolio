@@ -120,7 +120,7 @@ Memory on the 512 MB VM (D18): the PDF worker at its kill ceiling takes about 20
 
 ## 3. CLI (`packages/cli`)
 
-The CLI also reads the variables of section 1 (`ASKFOLIO_LLM_*` for card generation through the API, the default of `build`, and for the `eval` grader; `build --cards local`, `card prepare`, `card check` and `guide` need no key, `04-snapshot-and-manifest.md` section 6) and, for `log export` only, `ASKFOLIO_STATE_URL` and `ASKFOLIO_STATE_SECRET` (section 2.7).
+The CLI also reads the variables of section 1 (`ASKFOLIO_LLM_*` for card generation through the API, the default of `build`, and for the `eval` grader; `ASKFOLIO_LLM_API_KEY` is required only when `build` writes a card through the API, or for `eval`: an `api` build that reuses every card, `build --cards local`, `card prepare`, `card check` and `guide` need no key, `04-snapshot-and-manifest.md` section 6) and, for `log export` only, `ASKFOLIO_STATE_URL` and `ASKFOLIO_STATE_SECRET` (section 2.7).
 
 | Name | Type | Default | Required | Description | Owner |
 |---|---|---|---|---|---|

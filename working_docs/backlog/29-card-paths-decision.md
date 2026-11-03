@@ -71,3 +71,11 @@ git diff --name-only dev -- packages deploy examples scripts                    
 
 ### Follow-ups
 - Tasks 30 to 35.
+
+### Review
+The independent review approved with fixes; the supervisor accepted every finding, fixed in one commit:
+1. Major: both provenance lines drop "and reviewed by the owner" (nothing records a review, and visitors read the line, rule 13); the API line keeps the model id the CLI called. `docs/04` §6.4, S95 (h); task 30 moves `render.ts` and `fixture.ts` to the new lines.
+2. Minor: `ASKFOLIO_LLM_API_KEY` is required only when `build` writes a card through the API, or for `eval`; a project that needs such a card without the key fails with exit 2, the others build. `docs/07` §1.3, §2.5, §3.1, §3.11, `docs/10` §3, S95 (n); task 32 makes the check lazy and tests it.
+3. Minor: `card check` does not take the workspace lock but refuses with `workspace_busy` (exit 12) while it is held. `docs/07` §1.2, §2.10, `docs/04` §6.7, S95 (j), task 31.
+4. Minor: the context budget assumes about 3 bytes per token; `CARD_SUMMARY_ONLY_SAMPLE_BUDGET_BYTES` goes from 256 to 176 KiB so the worst case stays at or under about 110,000 tokens (about 108,000 for `summary-only`, 105,000 for `public` and `private`); a call costs at most about 0.17 USD, a card with its repair under 0.40 USD. `docs/04` §6.1, S96 (a), task 33.
+5. Nits: the number-check inputs of the two writers stated as different; the staleness wording (the local `cardKey` has no model id or inputs version) and the check-time `cardKey` of a never-built project; the canonical JSON comparison; README intro lists tasks 29 to 34 as running without a human.

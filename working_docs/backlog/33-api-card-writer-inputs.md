@@ -4,7 +4,7 @@
 **Human required:** no (uses R1, R5 for two targeted card calls)
 **Size:** M
 ## Goal
-The default card writer stops saving tokens at build time. Its message gets the named budgets of `docs/04` §6.1 (README 32 KiB, samples 32 KiB each within 192 KiB, 256 KiB for `summary-only`), a tree bounded by `CARD_TREE_MAX_BYTES` with the adaptive collapse levels 4, 3, 2, 1, and the output and timeout limits of §6.3. `CARD_API_INPUTS_VERSION` is bumped, so API-written cards are rebuilt and local ones are not. A targeted paid run shows the effect on one large project and one `summary-only` project. A written evaluation of an agentic API writer ends with a recommendation for the owner, without implementing it.
+The default card writer stops saving tokens at build time. Its message gets the named budgets of `docs/04` §6.1 (README 32 KiB, samples 32 KiB each within 192 KiB, 176 KiB for `summary-only`), a tree bounded by `CARD_TREE_MAX_BYTES` with the adaptive collapse levels 4, 3, 2, 1, and the output and timeout limits of §6.3. `CARD_API_INPUTS_VERSION` is bumped, so API-written cards are rebuilt and local ones are not. A targeted paid run shows the effect on one large project and one `summary-only` project. A written evaluation of an agentic API writer ends with a recommendation for the owner, without implementing it.
 ## Governing documents
 - `docs/04-snapshot-and-manifest.md` §6.1 (limits table, tree bound, reasoning), §6.2 (versioning rule), §6.3 (output limits, timeout, the evidence rule for collapsed entries), §6.6
 - `docs/10-configuration-reference.md` §1 (prices, for the cost estimate)

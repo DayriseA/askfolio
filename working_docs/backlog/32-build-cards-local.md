@@ -13,10 +13,10 @@ A build uses locally written cards instead of calling a model. `askfolio build -
 - `00-spec-feedback.md` S95 (b), (f), (g), (h), (i), S69
 ## Scope
 ### In
-- `--cards api|local` (default `api`); `--cards` with `--no-cards` is exit 2; with `local`, `parseCliConfig` does not require `ASKFOLIO_LLM_API_KEY`, and no provider instance is created.
+- `--cards api|local` (default `api`); `--cards` with `--no-cards` is exit 2; `ASKFOLIO_LLM_API_KEY` becomes a lazy check (S95 (n)): `parseCliConfig(env, "build")` no longer requires it (it does today, `packages/shared/src/config.ts`), and the build checks it only when it reaches a card it must write through the API; that project then fails with `invalid_request` naming the variable (exit 2, last in the exit priority), the others build. With `local`, no provider instance is created.
 - The stage rule of §6.6: `cardKey` recomputed for the recorded writer; in local mode, a project that needs a card takes its prepared card (`card_missing`, `card_stale` otherwise, exit 6, previous directory and lock entry kept); a current prepared card that differs from the recorded card is taken; a stale prepared card of a project that needs none is a note; `--force` with `local` needs a current prepared card for every selected project.
 - Provenance: the local line in `CARD.md`, `cardSource: "local"` and `cardModel: "local-agent"` in `meta.json`, `lock.json` and the card record; output `card ✔ local (<version>)`; the `--json` fields `cards`, `cardSource` and `notes` of §2.5.
-- Tests (mock model that fails the test if called in local mode): a local build of each tier; zero model calls; no `ASKFOLIO_LLM_API_KEY` needed; each staleness input of §6.7 refused with its message; a missing card and an unprepared project; a default build after a local one keeps the local card (no call); `--cards local` keeps a current API card; a fixed `card.json` replaces the recorded card without `--force`; rule 8 for a `summary-only` local card (no file of it in `.askfolio/snapshot/` or `work/`, only `CARD.md` and `meta.json` in its directory); the snapshot validates with mixed writers.
+- Tests (mock model that fails the test if called in local mode): a local build of each tier; zero model calls; no `ASKFOLIO_LLM_API_KEY` needed, in local mode and for an `api` build that reuses every card; an `api` build that must write a card without the key fails that project with exit 2 and builds the others; each staleness input of §6.7 refused with its message; a missing card and an unprepared project; a default build after a local one keeps the local card (no call); `--cards local` keeps a current API card; a fixed `card.json` replaces the recorded card without `--force`; rule 8 for a `summary-only` local card (no file of it in `.askfolio/snapshot/` or `work/`, only `CARD.md` and `meta.json` in its directory); the snapshot validates with mixed writers.
 - Live on the host, on a scratch workspace (see Notes), with no LLM key: the local build, a staleness refusal and a reuse.
 ### Out (explicitly deferred to which task)
 - The API writer's inputs: 33. The operator guide: 34. The owner's real cards: 35.
@@ -25,14 +25,17 @@ A build uses locally written cards instead of calling a model. `askfolio build -
 ## Acceptance criteria
 1. Every new test passes; lint, typecheck, test and build pass.
 2. On the scratch workspace, with `ASKFOLIO_LLM_API_KEY` unset: `build --cards local` exit 0 with `card ✔ local (card-private@2)`; `CARD.md` line 3 is the local provenance line; after a title change, `build --cards local` exits 6 `card_stale` and the previous directory is unchanged; after the title is restored, `build --cards local` reuses the project.
-3. With `ASKFOLIO_LLM_API_KEY=invalid`, a default `build` on the same workspace exits 0 and reuses the local card (a call would fail).
+3. With `ASKFOLIO_LLM_API_KEY` unset, a default `build` on the same workspace exits 0 and reuses the local card; with `ASKFOLIO_LLM_API_KEY=invalid` it does the same (a call would fail).
+4. With `ASKFOLIO_LLM_API_KEY` unset, a default `build --force` fails that project with `invalid_request` naming the variable, exit 2, and makes no call.
 ## Verification
 ```bash
 pnpm --filter @askfolio/cli test build card                                             # container
 pnpm lint && pnpm typecheck && pnpm test && pnpm build                                 # container
 pnpm install --frozen-lockfile && pnpm build                                           # on the host
 unset ASKFOLIO_LLM_API_KEY; node packages/cli/dist/bin.js build --cards local --workspace "$SCRATCH"; echo "exit=$?"   # on the host
-ASKFOLIO_LLM_API_KEY=invalid node packages/cli/dist/bin.js build --workspace "$SCRATCH"; echo "exit=$?"                # on the host
+unset ASKFOLIO_LLM_API_KEY; node packages/cli/dist/bin.js build --workspace "$SCRATCH"; echo "exit=$?"                # on the host: 0, reused
+ASKFOLIO_LLM_API_KEY=invalid node packages/cli/dist/bin.js build --workspace "$SCRATCH"; echo "exit=$?"                # on the host: 0, reused
+unset ASKFOLIO_LLM_API_KEY; node packages/cli/dist/bin.js build --force --workspace "$SCRATCH"; echo "exit=$?"        # on the host: 2
 ```
 ## Notes for the implementer
 - Frugality: no paid call. The live run uses a key that cannot work, so any unintended call fails loudly.
