@@ -1,5 +1,5 @@
 # 31 — `askfolio card prepare` and `askfolio card check`
-**Status:** todo
+**Status:** in-progress
 **Depends on:** 30
 **Human required:** no (uses R5; no paid call)
 **Size:** L

@@ -25,7 +25,7 @@ Decision (this document), shared by all commands:
 | 3 | `askfolio.yaml` invalid, or workspace not found | `invalid_config`, `workspace_not_found` |
 | 4 | Source or git failure (clone, fetch, ref resolution, auth) | `source_unreachable`, `ref_not_found` |
 | 5 | Secret or personal data findings | `secrets_found` |
-| 6 | Card generation or validation failed, LLM unreachable, local card missing or stale | `card_invalid`, `llm_unavailable` |
+| 6 | Card generation or validation failed, LLM unreachable, local card missing or stale | `card_invalid`, `llm_unavailable`, `card_missing`, `card_stale` |
 | 7 | Project over a filter limit | `project_too_large` |
 | 8 | Snapshot invalid | `snapshot_invalid` |
 | 9 | Remote step failed: Docker, Convex deploy or `fly deploy` during `push`, state store unreachable or secret refused during `log export`, service unreachable or session creation failed for every case during `eval` | `deploy_failed`, `state_unreachable`, `service_unreachable` |
@@ -33,7 +33,7 @@ Decision (this document), shared by all commands:
 | 11 | `eval` score below threshold | `eval_failed` |
 | 12 | Another CLI process holds the workspace lock (`.askfolio/.busy`) | `workspace_busy` |
 
-Decision (this document): two more error codes leave with exit 6, `card_missing` (no prepared directory, or no `card.json` in it, for a card the command needs) and `card_stale` (the prepared inputs no longer match the project), both from `card check` and `build --cards local` (sections 2.5 and 2.10). No exit code is added: `card prepare` fails like the files stage of `build` (3, 4, 5, 7, 12), and `card check` like its card stage (3, 5, 6), or with 12 while the workspace lock is held.
+Decision (this document): `card_missing` (no prepared directory, or no `card.json` in it, for a card the command needs) and `card_stale` (the prepared inputs no longer match the project) come from `card check` and `build --cards local` (sections 2.5 and 2.10). No exit code is added: `card prepare` fails like the files stage of `build` (3, 4, 5, 7, 12), and `card check` like its card stage (3, 5, 6), or with 12 while the workspace lock is held.
 
 
 ### 1.3 Environment
@@ -291,6 +291,8 @@ With `--json`: `{ "projects": [{ "id", "tier", "status": "prepared"|"failed", "d
 
 Decision (this document): `card prepare` always prepares, even for a project whose card is current, so the owner may have any card rewritten; `build --cards local` then takes the new card (section 2.5). The prepared `files/` of a `summary-only` project stays on the owner's machine under `.askfolio/` and never enters the snapshot (doc 04 section 6.7).
 
+Decision (this document), the details of `card prepare`: a pin the pin step moves is written to `lock.json` only for a project that prepared, like the build's lock entries, and `lock.json` is not rewritten when no pin moved; `previous-card.json` is the `card.json` this run found, so a run that finds none leaves none; the directory is assembled in `.askfolio/work/<id>/`, which never outlives the run, and replaces `.askfolio/cards/<id>/` through the backup `.askfolio/cards/<id>.previous`, which the next `card prepare` of the project restores (or deletes) after an interruption; `input.json` and `prepare.json` end with a newline; in the `--json` document a failed project has `dir`, `fileCount` and `bytes` `null` and `previousCard` false; the human output starts the line of a failed project with `✖` and its error code, and the messages follow on stderr, `<id>: <message>` each, as in `build`.
+
 ### 2.10 `askfolio card check`
 
 ```
@@ -332,6 +334,8 @@ With `--json`:
 ```
 
 `status` is `passed`, `failed`, `missing` or `stale`. `step` is one of `stale`, `missing`, `json`, `schema`, `code`, `url`, `evidence`, `number`, `scan` (the card's own text) and `card-scan` (the rendered card). `field` is the path the error names (`links[0].url`; `card` for the whole object; `null` for `stale` and `missing`). `errors` lists at most 50 entries and `errorCount` counts them all. `warnings` holds the `injection-phrase` matches, which never fail. `preview` is the path of `CARD.preview.md` when the card passed. The message of a `stale` or `missing` error is the one of section 2.5.
+
+Decision (this document), the details of `card check`: a `card.json` that is not JSON is one `json` error with `field` `card`, naming its line and column but never quoting it (it may hold a secret); a UTF-8 byte order mark before it is ignored; `message` is the validator's text after the field (the text of the API writer's repair message), and for `scan` and `card-scan` errors `<rule> <fingerprint> <preview>`; a `card-scan` error has `field` `CARD.md` and starts its message with `line <n>: `, and a scanner that fails on the rendered card is a `card-scan` error too (exit 5, as in `build`); the rendered card is scanned only once the card's own scan passed, so a match the card holds is reported once, as `scan`; a warning is `{ "step": "scan", "field", "message", "rule", "fingerprint", "preview" }`; `check.json` is written only into a prepared directory (a project never prepared gets none), and a card that does not pass loses an older `CARD.preview.md`, so a preview always shows a card that passed; `.askfolio/.busy` is checked when the command starts and again before it writes, and a `.busy` whose process is gone does not count; the human output lists at most the 50 errors of `errors`, the step padded to 10 columns and a scan match with two spaces between rule, fingerprint and preview, and ends each failed card with the allow entries of its `scan` and `card-scan` errors and the line `Fix …, then run: askfolio card check <id>`; the messages on stderr are `<id>: <code>: …`, one per card that did not pass.
 
 The iteration loop of an agent (section 3.11): write `card.json`, run `askfolio card check <id> --json`, fix each field an error names, and run it again until `passed` is true. A `scan` or `card-scan` error that is not an evident false positive, and a card still failing after five rounds, go to the owner.
 

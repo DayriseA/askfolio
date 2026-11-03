@@ -23,6 +23,7 @@ export {
   type CardWriter,
   cardWriterId,
   computeCardKey,
+  ownerInputsSha256,
 } from "./card-key.js";
 export {
   assembleCardInputs,
@@ -32,6 +33,10 @@ export {
   type CollapsedTree,
   cardTree,
   collapseTree,
+  messageFacts,
+  messageProject,
+  README_NAMES,
+  readmePathOf,
 } from "./inputs.js";
 export {
   type CardLanguageModel,
@@ -92,18 +97,31 @@ export function repairMessage(validation: Extract<CardValidation, { ok: false }>
   ].join("\n");
 }
 
+/**
+ * The full texts card URLs may come from (§6.3): the README and every manifest of the filtered set
+ * (the build and package manifests of §6.1 and of §4.2 stage 7), in path order.
+ */
+export async function urlSourcesOf(
+  paths: readonly string[],
+  readmePath: string | null,
+  read: (path: string) => Promise<string>,
+): Promise<string[]> {
+  const urlSources: string[] = [];
+  for (const path of paths) {
+    const name = path.slice(path.lastIndexOf("/") + 1);
+    if (path === readmePath || isBuildManifest(path) || isManifest(name)) {
+      urlSources.push(await read(path));
+    }
+  }
+  return urlSources;
+}
+
 async function validationContext(
   input: GenerateCardInput,
   inputs: CardInputs,
   read: (path: string) => Promise<string>,
 ): Promise<CardValidationContext> {
-  const urlSources: string[] = [];
-  for (const path of inputs.paths) {
-    const name = path.slice(path.lastIndexOf("/") + 1);
-    if (path === inputs.readmePath || isBuildManifest(path) || isManifest(name)) {
-      urlSources.push(await read(path));
-    }
-  }
+  const urlSources = await urlSourcesOf(inputs.paths, inputs.readmePath, read);
   return {
     projectId: input.project.id,
     tier: input.project.tier,

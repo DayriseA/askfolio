@@ -10,7 +10,9 @@ import { sampleScore } from "../../src/cards/samples.js";
 import { cardResponseJsonSchema, wordCount } from "../../src/cards/schema.js";
 import {
   type CardValidationContext,
+  checkCard,
   codeProblems,
+  errorText,
   extractUrls,
   tokenValues,
   validateCard,
@@ -453,4 +455,62 @@ describe("linear running time", () => {
     slowest.sort((a, b) => b[1] - a[1]);
     expect(slowest[0]?.[1] ?? 0, JSON.stringify(slowest.slice(0, 3))).toBeLessThan(5_000);
   }, 120_000);
+
+  // The every-error mode also scans a card that failed an earlier step: 2 × 262,144 one-letter
+  // lines take about 2 s alone, so the bound is wider than above, still far below what a quadratic
+  // pattern would take (minutes), and leaves room for a loaded machine running the whole suite.
+  it("the every-error mode (checkCard) runs every step, the scan included, in linear time", () => {
+    const size = 512 * 1024;
+    const slowest: [string, number][] = [];
+    for (const unit of [" ", "a ", "`", "` a=", "{", "https://", "1,000.", "1.1", "#", "a\n"]) {
+      const line = unit.repeat(Math.ceil(size / unit.length)).slice(0, size);
+      const card = {
+        ...validCard(),
+        architecture: line,
+        metricsAndFacts: [{ label: "x", value: line }],
+      };
+      const started = performance.now();
+      checkCard(card, { ...CONTEXT, inputText: line, urlSources: [line] });
+      slowest.push([JSON.stringify(unit), performance.now() - started]);
+    }
+    slowest.sort((a, b) => b[1] - a[1]);
+    expect(slowest[0]?.[1] ?? 0, JSON.stringify(slowest.slice(0, 3))).toBeLessThan(15_000);
+  }, 120_000);
+});
+
+describe("every-error mode (checkCard, the local writer, docs/04 §6.3)", () => {
+  const several = {
+    ...validCard(),
+    architecture: "The parser calls `splitLinesIntoParagraphsAndRenderThemAsHtml()` first.",
+    links: [{ label: "Blog", url: "https://blog.example.org/post" }],
+    evidence: [{ claim: "Parsing.", paths: ["src/missing.ts"] }],
+    metricsAndFacts: [{ label: "Users", value: "987654 users" }],
+  };
+
+  it("reports every error of every step; the API mode reports the first failing step's", () => {
+    const checked = checkCard(several, CONTEXT);
+    expect([...new Set(checked.errors.map((error) => error.step))]).toEqual([
+      "no-code",
+      "urls",
+      "evidence",
+      "numbers",
+    ]);
+    const first = validateCard(several, CONTEXT);
+    expect(first.ok).toBe(false);
+    if (first.ok) return;
+    expect(first.step).toBe("no-code");
+    expect(first.errors).toEqual(
+      checked.errors.filter((error) => error.step === "no-code").map(errorText),
+    );
+  });
+
+  it("pass or fail does not depend on the mode", () => {
+    for (const card of [validCard(), several, { ...validCard(), whatItIs: "Too short." }]) {
+      expect(checkCard(card, CONTEXT).errors.length === 0).toBe(validateCard(card, CONTEXT).ok);
+    }
+    // Schema errors come alone, with the card null.
+    const schema = checkCard({ ...several, whatItIs: "Too short." }, CONTEXT);
+    expect(schema.card).toBeNull();
+    expect(schema.errors.map((error) => error.step)).toEqual(["schema"]);
+  });
 });

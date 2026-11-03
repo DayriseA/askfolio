@@ -6,6 +6,7 @@ import { parseArgs } from "node:util";
 import type { CliCommand, CliConfig } from "@askfolio/shared";
 import type { BuildServices } from "./build/orchestrate.js";
 import { build } from "./commands/build.js";
+import { cardCheck, cardPrepare, checkCardSelection } from "./commands/card.js";
 import { checkEvalFlags, type EvalServices, evalCommand } from "./commands/eval.js";
 import { init } from "./commands/init.js";
 import { type LogExportServices, logExport, logExportFormat } from "./commands/log-export.js";
@@ -61,11 +62,13 @@ type CommandSpec = {
   /** Positional arguments after the command words: names, and how many are required. */
   readonly positionals: readonly string[];
   readonly required: number;
+  /** The last positional repeats (`<id>...`). */
+  readonly variadic?: true;
   readonly usage: string;
   /** `--json` has no effect: the command writes its own machine-readable output (`log export`). */
   readonly ignoresJson?: true;
   /** Checks the flag values before the environment is read, so a usage error is reported first. */
-  readonly check?: (values: Values) => void;
+  readonly check?: (values: Values, positionals: readonly string[]) => void;
   readonly run: (
     context: CliContext,
     values: Values,
@@ -120,6 +123,46 @@ const COMMANDS: readonly CommandSpec[] = [
           force: values.force === true,
           noCards: values["no-cards"] === true,
         },
+        output,
+        command.services,
+      ),
+  },
+  {
+    name: "card prepare",
+    configCommand: "card",
+    options: ["all"],
+    positionals: ["<id>..."],
+    required: 0,
+    variadic: true,
+    usage:
+      "askfolio card prepare (<id>... | --all)\n  (fetches, filters and scans each project into .askfolio/cards/<id>/ for a local agent; no model call)",
+    check: (values, positionals) => {
+      checkCardSelection("card prepare", positionals, values.all === true);
+    },
+    run: (context, values, positionals, output, command) =>
+      cardPrepare(
+        context,
+        { workspace: values.workspace, ids: positionals, all: values.all === true },
+        output,
+        command.services,
+      ),
+  },
+  {
+    name: "card check",
+    configCommand: "card",
+    options: ["all"],
+    positionals: ["<id>..."],
+    required: 0,
+    variadic: true,
+    usage:
+      "askfolio card check (<id>... | --all)\n  (runs the build's checks on .askfolio/cards/<id>/card.json and lists every error; no model call)",
+    check: (values, positionals) => {
+      checkCardSelection("card check", positionals, values.all === true);
+    },
+    run: (context, values, positionals, output, command) =>
+      cardCheck(
+        context,
+        { workspace: values.workspace, ids: positionals, all: values.all === true },
         output,
         command.services,
       ),
@@ -270,9 +313,12 @@ function wantsJson(argv: readonly string[]): boolean {
 function findCommand(positionals: readonly string[]): { spec: CommandSpec; rest: string[] } {
   const [first, second] = positionals;
   if (first === undefined) throw usageError(`missing command\n${GLOBAL_USAGE}`);
-  const words = first === "project" || first === "log" ? 2 : 1;
+  const words = first === "project" || first === "log" || first === "card" ? 2 : 1;
   if (first === "project" && second === undefined) {
     throw usageError("missing project subcommand: add, update or remove");
+  }
+  if (first === "card" && second === undefined) {
+    throw usageError("missing card subcommand: prepare or check");
   }
   if (first === "log" && second === undefined) throw usageError("missing log subcommand: export");
   const name = positionals.slice(0, words).join(" ");
@@ -336,13 +382,13 @@ export async function run(
     if (rest.length < spec.required) {
       throw usageError(`missing argument ${spec.positionals[rest.length]}\nUsage: ${spec.usage}`);
     }
-    if (rest.length > spec.positionals.length) {
+    if (spec.variadic !== true && rest.length > spec.positionals.length) {
       throw usageError(
         `unexpected argument ${JSON.stringify(rest[spec.positionals.length])}\nUsage: ${spec.usage}`,
       );
     }
 
-    spec.check?.(values);
+    spec.check?.(values, rest);
     const config = loadCliConfig(context.env, spec.configCommand, output);
     if (config.logLevel === "debug") output.enableDebug();
     await spec.run(context, values, rest, output, { config, services });

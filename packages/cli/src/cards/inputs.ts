@@ -144,12 +144,64 @@ export function collapseTree(sortedPaths: readonly string[]): CollapsedTree {
   return { entries: written.sort(byteOrder), collapsed };
 }
 
+/** The README of a filtered set: the first of `README_NAMES` at its root, or `null`. */
+export function readmePathOf(paths: Iterable<string>): string | null {
+  const present = new Set(paths);
+  return README_NAMES.find((name) => present.has(name)) ?? null;
+}
+
+/** `project` of the message (§6.1 item 1), also written to a prepared `input.json` (§6.7). */
+export function messageProject(
+  project: ProjectConfig,
+  ownerName: string,
+): CardInputMessage["project"] {
+  return {
+    id: project.id,
+    title: project.title,
+    tier: project.tier,
+    hints: {
+      languages: [...(project.hints?.languages ?? [])],
+      stack: [...(project.hints?.stack ?? [])],
+    },
+    card: {
+      role: ownerText(project.card?.role),
+      context: ownerText(project.card?.context),
+      facts: [...(project.card?.facts ?? [])],
+      links: (project.card?.links ?? []).map((link) => ({ label: link.label, url: link.url })),
+    },
+    owner: { name: ownerName },
+  };
+}
+
+/** `facts` of the message (§6.1 item 2), also written to a prepared `input.json` (§6.7). */
+export function messageFacts(facts: CardFacts): CardInputMessage["facts"] {
+  return {
+    stats: {
+      fileCount: facts.stats.fileCount,
+      lines: facts.stats.lines,
+      bytes: facts.stats.bytes,
+    },
+    stack: {
+      languages: facts.stack.languages.map((language) => ({
+        name: language.name,
+        files: language.files,
+        lines: language.lines,
+      })),
+      dependencies: facts.stack.dependencies.map((dependency) => ({
+        ecosystem: dependency.ecosystem,
+        name: dependency.name,
+        version: dependency.version,
+      })),
+    },
+    committedAt: facts.committedAt,
+  };
+}
+
 /** Assembles the user message of a project's card call. */
 export async function assembleCardInputs(source: CardInputSource): Promise<CardInputs> {
   const { project } = source;
   const paths = [...new Set(source.paths)].sort(byteOrder);
-  const present = new Set(paths);
-  const readmePath = README_NAMES.find((name) => present.has(name)) ?? null;
+  const readmePath = readmePathOf(paths);
   let readme: CardInputMessage["readme"] = null;
   if (readmePath !== null) {
     const { text, truncated } = truncateUtf8(
@@ -163,42 +215,8 @@ export async function assembleCardInputs(source: CardInputSource): Promise<CardI
     byteOrder(a.path, b.path),
   );
   const message: CardInputMessage = {
-    project: {
-      id: project.id,
-      title: project.title,
-      tier: project.tier,
-      hints: {
-        languages: [...(project.hints?.languages ?? [])],
-        stack: [...(project.hints?.stack ?? [])],
-      },
-      card: {
-        role: ownerText(project.card?.role),
-        context: ownerText(project.card?.context),
-        facts: [...(project.card?.facts ?? [])],
-        links: (project.card?.links ?? []).map((link) => ({ label: link.label, url: link.url })),
-      },
-      owner: { name: source.ownerName },
-    },
-    facts: {
-      stats: {
-        fileCount: source.facts.stats.fileCount,
-        lines: source.facts.stats.lines,
-        bytes: source.facts.stats.bytes,
-      },
-      stack: {
-        languages: source.facts.stack.languages.map((language) => ({
-          name: language.name,
-          files: language.files,
-          lines: language.lines,
-        })),
-        dependencies: source.facts.stack.dependencies.map((dependency) => ({
-          ecosystem: dependency.ecosystem,
-          name: dependency.name,
-          version: dependency.version,
-        })),
-      },
-      committedAt: source.facts.committedAt,
-    },
+    project: messageProject(project, source.ownerName),
+    facts: messageFacts(source.facts),
     tree: tree.entries,
     readme,
     samples: samples.map((sample) => ({

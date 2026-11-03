@@ -1,0 +1,273 @@
+// The prepared directory of a card written by a local agent (docs/04-snapshot-and-manifest.md
+// §6.7): its layout under `.askfolio/cards/<id>/`, `prepare.json` and `input.json`, the
+// staleness of a prepared card against the project now, and the messages of `card_missing` and
+// `card_stale` (docs/07-maintainer-cli.md §2.5, §2.10). `card prepare` writes the directory,
+// `card check` reads it, and `build --cards local` (task 32) applies the same staleness rule.
+//
+// Decisions (this module, recorded in docs/04 §6.7 and docs/07 §2.9, §2.10):
+// - a prepared directory whose `prepare.json` or `input.json` is missing or does not parse is not
+//   prepared (`card_missing`, run `card prepare`), like a missing directory;
+// - the first changed input is looked for in the order of §6.7: the pin (ref, source, commit), the
+//   tier, the filters or limits, the title, the owner inputs, the card prompt, then `files/`; a
+//   `files/` holding anything but directories and regular files counts as modified;
+// - the `cardKey` of the check uses the `filesHash` of `lock.json` only while that entry's
+//   `filesKey` is the current one (its files are those of the current inputs); otherwise (never
+//   built, or `project update` moved the pin since the last build) it uses the tree hash of the
+//   prepared `files/`, which the build then compares with its own files stage.
+import { lstat, readFile } from "node:fs/promises";
+import { join } from "node:path";
+import {
+  type AskfolioConfig,
+  CARD_PROMPT_VERSION_PATTERN,
+  CARD_PROMPT_VERSIONS,
+  COMMIT_HASH_PATTERN,
+  DeclaredProjectIdSchema,
+  type LockProject,
+  type ProjectConfig,
+  ProjectMetaSchema,
+  SHA256_HEX_PATTERN,
+  TierSchema,
+} from "@askfolio/shared";
+import { treeHash, walk } from "@askfolio/shared/node";
+import { z } from "zod";
+import { CliError } from "../../errors.js";
+import { sameSource, shortCommit } from "../../pin.js";
+import { STATE_DIR, type WorkspacePaths } from "../../workspace.js";
+import { computeCardKey, ownerInputsSha256 } from "../card-key.js";
+import type { CardFacts } from "../inputs.js";
+
+/** The files of a prepared directory (docs/04 §6.7). */
+export const PREPARED_FILES = Object.freeze({
+  instructions: "instructions.md",
+  schema: "card.schema.json",
+  input: "input.json",
+  files: "files",
+  prepare: "prepare.json",
+  previousCard: "previous-card.json",
+  card: "card.json",
+  check: "check.json",
+  preview: "CARD.preview.md",
+});
+
+/** `.askfolio/cards/<id>/`. The id follows the scope grammar, so the path stays in `cards/`. */
+export function preparedDir(paths: WorkspacePaths, id: string): string {
+  return join(paths.cardsDir, id);
+}
+
+/** Where `card prepare` moves a prepared directory while it replaces it. */
+export function preparedBackup(paths: WorkspacePaths, id: string): string {
+  return join(paths.cardsDir, `${id}.previous`);
+}
+
+/** A prepared directory or one of its files, relative to the workspace, as printed. */
+export function preparedLabel(id: string, file?: string): string {
+  return `${STATE_DIR}/cards/${id}${file === undefined ? "" : `/${file}`}`;
+}
+
+const Sha256Schema = z.string().regex(SHA256_HEX_PATTERN);
+
+/** `prepare.json` (docs/04 §6.7, `PreparedCard`). */
+export const PreparedCardSchema = z.strictObject({
+  formatVersion: z.literal(1),
+  id: DeclaredProjectIdSchema,
+  tier: TierSchema,
+  title: z.string().min(1),
+  commit: z.string().regex(COMMIT_HASH_PATTERN),
+  filesKey: Sha256Schema,
+  filesHash: Sha256Schema,
+  cardPromptVersion: z.string().regex(CARD_PROMPT_VERSION_PATTERN),
+  cardKey: Sha256Schema,
+  ownerInputsSha256: Sha256Schema,
+  cliVersion: z.string().min(1),
+  preparedAt: z.iso.datetime(),
+});
+export type PreparedCard = z.infer<typeof PreparedCardSchema>;
+
+/** `input.json`: what `card check` reads back from it (the facts); the rest is for the agent. */
+const InputJsonSchema = z.object({
+  project: z.object({}).loose(),
+  facts: z.strictObject({
+    stats: ProjectMetaSchema.shape.stats,
+    stack: ProjectMetaSchema.shape.stack,
+    committedAt: z.iso.datetime(),
+  }),
+  tree: z.array(z.string()),
+  readme: z.string().nullable(),
+});
+
+export type Prepared = {
+  readonly dir: string;
+  readonly prepare: PreparedCard;
+  /** The computed facts written to `input.json` by `card prepare`. */
+  readonly facts: CardFacts;
+  /** The exact text of `input.json`, an input of the number check (docs/04 §6.3). */
+  readonly inputText: string;
+};
+
+async function readJson(path: string): Promise<{ text: string; value: unknown } | null> {
+  try {
+    if (!(await lstat(path)).isFile()) return null;
+    const text = await readFile(path, "utf8");
+    return { text, value: JSON.parse(text) };
+  } catch {
+    return null;
+  }
+}
+
+/** The prepared directory of `id`, or `null` when it is missing or not a complete preparation. */
+export async function readPrepared(paths: WorkspacePaths, id: string): Promise<Prepared | null> {
+  const dir = preparedDir(paths, id);
+  try {
+    if (!(await lstat(dir)).isDirectory()) return null;
+  } catch {
+    return null;
+  }
+  const prepare = await readJson(join(dir, PREPARED_FILES.prepare));
+  const input = await readJson(join(dir, PREPARED_FILES.input));
+  if (prepare === null || input === null) return null;
+  const parsedPrepare = PreparedCardSchema.safeParse(prepare.value);
+  const parsedInput = InputJsonSchema.safeParse(input.value);
+  if (!parsedPrepare.success || !parsedInput.success || parsedPrepare.data.id !== id) return null;
+  return {
+    dir,
+    prepare: parsedPrepare.data,
+    facts: parsedInput.data.facts,
+    inputText: input.text,
+  };
+}
+
+/**
+ * The tree hash of a prepared `files/`, or `null` when it holds anything but directories and
+ * regular files (a link, a device): such a directory counts as modified.
+ */
+export async function preparedFilesHash(dir: string): Promise<string | null> {
+  const files = join(dir, PREPARED_FILES.files);
+  try {
+    if (!(await lstat(files)).isDirectory()) return null;
+    const entries = await walk(files);
+    if (entries.some((entry) => entry.kind !== "file" && entry.kind !== "directory")) return null;
+    return await treeHash(files);
+  } catch {
+    return null;
+  }
+}
+
+export type StalenessInput = {
+  readonly prepare: PreparedCard;
+  readonly project: ProjectConfig;
+  readonly config: AskfolioConfig;
+  /** The project's entry of `lock.json`, if any. */
+  readonly entry: LockProject | undefined;
+  /** The `filesKey` of the project now (`filesKeyOf` with the pinned commit). */
+  readonly filesKey: string | null;
+  /** `preparedFilesHash` of the prepared directory. */
+  readonly filesTreeHash: string | null;
+  /**
+   * The `filesHash` the card's key is computed with; default: the lock's when its `filesKey` is
+   * the current one, else `filesTreeHash` (see the decisions above). The build passes its own.
+   */
+  readonly filesHash?: string;
+};
+
+/**
+ * Why a prepared card is not current (docs/04 §6.7), naming the first input that changed, or
+ * `null` when it is current.
+ */
+export function preparedStaleness(input: StalenessInput): string | null {
+  const { prepare, project, config, entry } = input;
+  const ref = project.ref ?? config.defaults.ref;
+  const prepared = shortCommit(prepare.commit);
+  if (entry === undefined) return `commit ${prepared} → not pinned in lock.json`;
+  if (!sameSource(entry, project)) return "source changed in askfolio.yaml";
+  if (entry.ref !== ref) return `ref ${entry.ref} → ${ref} in askfolio.yaml`;
+  if (entry.commit !== prepare.commit) return `commit ${prepared} → ${shortCommit(entry.commit)}`;
+  if (prepare.tier !== project.tier) return `tier ${prepare.tier} → ${project.tier}`;
+  if (input.filesKey === null || prepare.filesKey !== input.filesKey) {
+    return "filters or limits changed";
+  }
+  if (prepare.title !== project.title) return "title changed";
+  if (prepare.ownerInputsSha256 !== ownerInputsSha256(project, config.owner.name)) {
+    return "hints, card overrides or owner name changed";
+  }
+  const cardPromptVersion = CARD_PROMPT_VERSIONS[project.tier];
+  if (prepare.cardPromptVersion !== cardPromptVersion) {
+    return `card prompt ${prepare.cardPromptVersion} → ${cardPromptVersion}`;
+  }
+  if (input.filesTreeHash === null || input.filesTreeHash !== prepare.filesHash) {
+    return "files/ was modified";
+  }
+  const filesHash =
+    input.filesHash ??
+    (entry.filesHash !== null && entry.filesKey === input.filesKey
+      ? entry.filesHash
+      : input.filesTreeHash);
+  const cardKey = computeCardKey({
+    filesHash,
+    project,
+    ownerName: config.owner.name,
+    cardPromptVersion,
+    writer: { source: "local" },
+  });
+  if (cardKey !== prepare.cardKey) return "files changed since the last build";
+  return null;
+}
+
+/** The message of a project that was never prepared (docs/07 §2.5). */
+export function notPreparedMessage(id: string): string {
+  return `${id} is not prepared; run: askfolio card prepare ${id}`;
+}
+
+/** The message of a prepared directory without `card.json` (docs/07 §2.5). */
+export function noCardMessage(id: string): string {
+  return `no card at ${preparedLabel(id, PREPARED_FILES.card)}; write it following ${preparedLabel(id, PREPARED_FILES.instructions)}, then run: askfolio card check ${id}`;
+}
+
+/** The message of a stale prepared card (docs/07 §2.5). */
+export function staleMessage(id: string, detail: string): string {
+  return `the project changed since askfolio card prepare (${detail}); run: askfolio card prepare ${id}, update card.json (the previous one is ${PREPARED_FILES.previousCard}), then askfolio card check ${id}`;
+}
+
+/**
+ * The text of `card.json` as a value, a UTF-8 byte order mark ignored; `null` with a message
+ * naming the position when it is not JSON. The message never quotes the text, which may hold a
+ * secret.
+ */
+export function parseCardJson(text: string): { value: unknown } | { error: string } {
+  try {
+    return { value: JSON.parse(text.startsWith("﻿") ? text.slice(1) : text) };
+  } catch (error) {
+    const message = (error as Error).message;
+    const lineColumn = /\(line (\d+) column (\d+)\)/.exec(message);
+    const position = /at position (\d+)/.exec(message);
+    const where =
+      lineColumn !== null
+        ? ` (line ${lineColumn[1]}, column ${lineColumn[2]})`
+        : position !== null
+          ? ` (at character ${position[1]})`
+          : /end of JSON input/.test(message)
+            ? " (it ends too early)"
+            : "";
+    return { error: `card.json is not valid JSON${where}` };
+  }
+}
+
+/**
+ * The projects a `card` command names, in `askfolio.yaml` order: every project with `--all`, or
+ * those of `ids`; an unknown id fails with exit 3 before anything runs.
+ */
+export function selectCardProjects(
+  config: AskfolioConfig,
+  ids: readonly string[],
+  all: boolean,
+): ProjectConfig[] {
+  if (all) return [...config.projects];
+  const declared = new Set(config.projects.map((project) => project.id));
+  const unknown = [...new Set(ids)].filter((id) => !declared.has(id));
+  if (unknown.length > 0) {
+    throw new CliError(
+      "invalid_config",
+      unknown.map((id) => `unknown project id ${JSON.stringify(id)}`).join("\n"),
+    );
+  }
+  return config.projects.filter((project) => ids.includes(project.id));
+}
