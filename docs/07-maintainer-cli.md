@@ -1,6 +1,6 @@
 # 07 — Maintainer CLI
 
-The `askfolio` command (`packages/cli`) runs on the owner's machine, and only there, to declare projects, build the snapshot, ship it inside an owner image, and export the question log. Nothing of it runs on the host. Formats, filters, card generation and the owner image layout are defined in `docs/04-snapshot-and-manifest.md`; this document defines the commands. Vocabulary follows `docs/02-architecture.md`.
+The `askfolio` command (`packages/cli`) runs on the owner's machine, and only there, to declare projects, prepare and check cards written by a local agent, build the snapshot, ship it inside an owner image, and export the question log. Nothing of it runs on the host. Formats, filters, card generation and the owner image layout are defined in `docs/04-snapshot-and-manifest.md`; this document defines the commands. Vocabulary follows `docs/02-architecture.md`.
 
 ## 1. Conventions
 
@@ -8,7 +8,7 @@ The `askfolio` command (`packages/cli`) runs on the owner's machine, and only th
 
 | Flag | Default | Effect |
 |---|---|---|
-| `--workspace <dir>` | Nearest ancestor of the current directory containing `askfolio.yaml`; for `init`, the current directory | Workspace root. Ignored by `log export`, which needs no workspace. |
+| `--workspace <dir>` | Nearest ancestor of the current directory containing `askfolio.yaml`; for `init`, the current directory | Workspace root. Ignored by `log export` and `guide`, which need no workspace. |
 | `--verbose` | off | Debug logs on stderr: git commands, filter counts per reason, LLM request ids, timings. |
 | `--json` | off | Human output is suppressed; exactly one JSON document is written to stdout at the end. Errors use the architecture error shape `{ "error": { "code": "<snake_case>", "message": "…" } }`. Logs still go to stderr. No effect on `log export`, whose output is already the document (section 2.8). |
 | `--help`, `--version` | | Standard. |
@@ -25,7 +25,7 @@ Decision (this document), shared by all commands:
 | 3 | `askfolio.yaml` invalid, or workspace not found | `invalid_config`, `workspace_not_found` |
 | 4 | Source or git failure (clone, fetch, ref resolution, auth) | `source_unreachable`, `ref_not_found` |
 | 5 | Secret or personal data findings | `secrets_found` |
-| 6 | Card generation or validation failed, LLM unreachable | `card_invalid`, `llm_unavailable` |
+| 6 | Card generation or validation failed, LLM unreachable, local card missing or stale | `card_invalid`, `llm_unavailable` |
 | 7 | Project over a filter limit | `project_too_large` |
 | 8 | Snapshot invalid | `snapshot_invalid` |
 | 9 | Remote step failed: Docker, Convex deploy or `fly deploy` during `push`, state store unreachable or secret refused during `log export`, service unreachable or session creation failed for every case during `eval` | `deploy_failed`, `state_unreachable`, `service_unreachable` |
@@ -33,12 +33,15 @@ Decision (this document), shared by all commands:
 | 11 | `eval` score below threshold | `eval_failed` |
 | 12 | Another CLI process holds the workspace lock (`.askfolio/.busy`) | `workspace_busy` |
 
+Decision (this document): two more error codes leave with exit 6, `card_missing` (no prepared directory, or no `card.json` in it, for a card the command needs) and `card_stale` (the prepared inputs no longer match the project), both from `card check` and `build --cards local` (sections 2.5 and 2.10). No exit code is added: `card prepare` fails like the files stage of `build` (3, 4, 5, 7, 12), and `card check` like its card stage (3, 5, 6).
+
+
 ### 1.3 Environment
 
 | Variable | Needed by | Default |
 |---|---|---|
-| `ASKFOLIO_LLM_BASE_URL`, `ASKFOLIO_LLM_API_KEY`, `ASKFOLIO_LLM_MODEL` | `build` (cards), `eval` (grader) | As in `docs/10-configuration-reference.md`; same OpenAI-compatible interface as the service |
-| `ASKFOLIO_CARD_MODEL` | `build` | Value of `ASKFOLIO_LLM_MODEL`. Lets the owner use a stronger model for cards than for chat. |
+| `ASKFOLIO_LLM_BASE_URL`, `ASKFOLIO_LLM_API_KEY`, `ASKFOLIO_LLM_MODEL` | `build` with the API writer (`--cards api`, the default), `eval` (grader); not `build --cards local`, `card prepare`, `card check` or `guide` | As in `docs/10-configuration-reference.md`; same OpenAI-compatible interface as the service |
+| `ASKFOLIO_CARD_MODEL` | `build` | Value of `ASKFOLIO_LLM_MODEL`. Lets the owner use a stronger model for cards than for chat. Part of the rebuild key of cards written through the API, so `build --cards local` reads it too, without needing the key (doc 04 section 6.6). |
 | `ASKFOLIO_STATE_URL`, `ASKFOLIO_STATE_SECRET` | `log export` | None; the same values as the service's (`docs/10-configuration-reference.md` section 2.7) |
 | `ASKFOLIO_PUBLIC_URL` | `push` | None. When set, `push --target fly` checks `GET /v1/health` after the deploy |
 
@@ -48,7 +51,7 @@ Other prerequisites: `git` 2.30 or later with the owner's usual credentials (cre
 
 ### 1.4 Files the CLI owns
 
-`askfolio.yaml`, `profile/PROFILE.md` (created once, then owner-edited), and under `.askfolio/`: `cache/`, `work/`, `snapshot/`, `reports/`, `outgoing/`, `lock.json`, `push-state.json`, `.busy`. `push-state.json` records, per target string, the last successful push: `{ "<target>": { "pushId", "pushedAt", "snapshotVersion", "manifestSha256", "baseImage", "image", "projects": { "<id>": "<dirHash>" } } }`, where `image` is the owner image reference (`registry.fly.io/<app>:<pushId>`, absent for `local:` targets) and `baseImage` is `null` for `local:` targets, which build no image. The owner workspace also holds the `fly.toml` of the deployment (section 3.1).
+`askfolio.yaml`, `profile/PROFILE.md` (created once, then owner-edited), and under `.askfolio/`: `cache/`, `work/`, `cards/` (prepared directories for cards written by a local agent, doc 04 section 6.7; only `card.json` in them is written by the agent), `snapshot/`, `reports/`, `outgoing/`, `lock.json`, `push-state.json`, `.busy`. `push-state.json` records, per target string, the last successful push: `{ "<target>": { "pushId", "pushedAt", "snapshotVersion", "manifestSha256", "baseImage", "image", "projects": { "<id>": "<dirHash>" } } }`, where `image` is the owner image reference (`registry.fly.io/<app>:<pushId>`, absent for `local:` targets) and `baseImage` is `null` for `local:` targets, which build no image. The owner workspace also holds the `fly.toml` of the deployment (section 3.1).
 
 ## 2. Commands
 
@@ -58,7 +61,7 @@ Other prerequisites: `git` 2.30 or later with the owner's usual credentials (cre
 askfolio init [--owner-name <name>] [--owner-email <email>]
 ```
 
-Creates, in the current directory (or `--workspace`), only what does not exist yet: `askfolio.yaml` with `version: 1`, the owner block, `profile: profile/PROFILE.md` and `projects: []`; `profile/PROFILE.md` from the template in doc 04 section 7; `.askfolio/`; and appends `.askfolio/` to `.gitignore` (creating it) if missing. Never overwrites a file. Exit 0, or 3 if `askfolio.yaml` exists and is invalid.
+Creates, in the current directory (or `--workspace`), only what does not exist yet: `askfolio.yaml` with `version: 1`, the owner block, `profile: profile/PROFILE.md` and `projects: []`; `profile/PROFILE.md` from the template in doc 04 section 7; `.askfolio/`; and appends `.askfolio/` to `.gitignore` (creating it) if missing. Never overwrites a file. Exit 0, or 3 if `askfolio.yaml` exists and is invalid. Decision (this document): `init` creates no agent instruction file (`AGENTS.md`, `CLAUDE.md` or the like), because the owner's workspace may hold their own and a generated one could contradict it; an agent that operates Askfolio reads the operator guide, `docs/12-operator-guide.md`, which `askfolio guide` prints (section 2.11).
 
 ```
 ✔ created askfolio.yaml
@@ -99,22 +102,30 @@ Fetches and re-resolves the ref, moving the pin in `lock.json` to its latest com
 askfolio project remove <id>
 ```
 
-Removes the entry from `askfolio.yaml` and `lock.json`, deletes `.askfolio/snapshot/projects/<id>/` and `.askfolio/cache/<id>.git`, then regenerates `index.md` and `manifest.json` in the local snapshot without any LLM call. The deployed service keeps serving the project until the next `push`. Exit 0, or 3 if the id is unknown.
+Removes the entry from `askfolio.yaml` and `lock.json`, deletes `.askfolio/snapshot/projects/<id>/`, `.askfolio/cache/<id>.git` and `.askfolio/cards/<id>/`, then regenerates `index.md` and `manifest.json` in the local snapshot without any LLM call. The deployed service keeps serving the project until the next `push`. Exit 0, or 3 if the id is unknown.
 
 ### 2.5 `askfolio build`
 
 ```
-askfolio build [--project <id>]... [--force] [--no-cards]
+askfolio build [--project <id>]... [--force] [--cards api|local | --no-cards]
 ```
 
 Builds `.askfolio/snapshot/` incrementally. For each project (all, or those named by `--project`, repeatable):
 
 1. Resolve a missing pin (or a pin whose recorded `ref` differs from `askfolio.yaml`), fetch the pinned commit.
 2. Files stage, run when `filesKey` changed: the commit changed, the tier changed, `include`/`exclude`/`defaults.exclude`/limits changed, or `FILTER_RULES_VERSION` changed. Filter, scan.
-3. Card stage, run when `cardKey` changed: files changed, tier, title, `hints` or `card` overrides changed, the card prompt version for the tier changed, or the card model changed. Generate, validate, scan, render.
+3. Card stage, run when `cardKey`, recomputed for the card's recorded writer, changed: files changed, tier, title, `hints` or `card` overrides changed, the card prompt version for the tier changed, or, for a card written through the API, the card model or the API inputs version changed (doc 04 section 6.6). Write the card with the writer `--cards` names (generate through the API, or take the prepared local card), validate, scan, render.
 4. Otherwise the project directory is reused as is, after checking its tree hash against `lock.json`.
 
-`--force` runs both stages for the selected projects regardless of keys (useful to regenerate an unsatisfying card). `--no-cards` runs the files stage only; projects needing a card keep their previous `CARD.md` if any (or get none) and are marked `cardPending`, which blocks `push`. Then `PROFILE.md` is copied and scanned, `index.md` and `manifest.json` are regenerated, the snapshot is validated against doc 04 section 3.3, and `lock.json` is written. A failure in one project leaves its previous directory and lock entry untouched; other projects still build; the exit code is the highest-priority failure (5, then 7, 6, 4).
+`--cards api|local` (default `api`) names the writer of the cards the build must write (doc 04 sections 6 and 6.6); it never makes a current card stale. `api` generates them through `ASKFOLIO_LLM_*`. `local` takes each one from `.askfolio/cards/<id>/card.json`, prepared by `card prepare` (section 2.9) and written by a local agent: it makes no model call and needs no `ASKFOLIO_LLM_API_KEY`. A project whose card must be written and whose prepared card is missing or not current fails with `card_missing` or `card_stale` (exit 6), its previous directory and lock entry untouched; the build never falls back to the API. With `local`, a project whose prepared `card.json` is current and differs from its recorded card also gets that card, and a stale prepared card of a project that needs no card prints a note (`· checkout-surge: prepared card is stale (commit 4f0c2a9e1d → 9e8d7c6b5a); the current card is kept`). The checks are those of `card check`, run against the build's own filtered set. `--cards` with `--no-cards` is a usage error (exit 2). The message of a failed project names what to run next:
+
+```
+billing-engine: card_missing: no card at .askfolio/cards/billing-engine/card.json; write it following .askfolio/cards/billing-engine/instructions.md, then run: askfolio card check billing-engine
+hg-poc: card_missing: hg-poc is not prepared; run: askfolio card prepare hg-poc
+checkout-surge: card_stale: the project changed since askfolio card prepare (commit 4f0c2a9e1d → 9e8d7c6b5a); run: askfolio card prepare checkout-surge, update card.json (the previous one is previous-card.json), then askfolio card check checkout-surge
+```
+
+`--force` runs both stages for the selected projects regardless of keys (useful to regenerate an unsatisfying card; with `--cards local`, every selected project needs a current prepared card). `--no-cards` runs the files stage only; projects needing a card keep their previous `CARD.md` if any (or get none) and are marked `cardPending`, which blocks `push`. Then `PROFILE.md` is copied and scanned, `index.md` and `manifest.json` are regenerated, the snapshot is validated against doc 04 section 3.3, and `lock.json` is written. A failure in one project leaves its previous directory and lock entry untouched; other projects still build; the exit code is the highest-priority failure (5, then 7, 6, 4).
 
 Output ends with the card diff and a summary:
 
@@ -133,16 +144,16 @@ client-x-platform   files ✔ (dropped, summary-only)   card ✔ regenerated (ca
 2 cards changed. Review them, then run: askfolio push --target <target>
 ```
 
-With `--json`: `{ "projects": [{ "id", "status": "built"|"reused"|"failed", "filesRebuilt", "cardRebuilt", "error"? }], "cardsChanged": [ids], "snapshot": ".askfolio/snapshot" }`.
+With `--json`: `{ "cards": "api"|"local"|"none", "projects": [{ "id", "status": "built"|"reused"|"failed", "filesRebuilt", "cardRebuilt", "cardSource": "api"|"local"|"none"|null, "error"? }], "cardsChanged": [ids], "notes": [string], "snapshot": ".askfolio/snapshot" }`, where `cards` is the mode (`none` for `--no-cards`), `cardSource` the writer of the project's card after the build (`null` when the project has none), and `notes` the lines printed with `·` (for example a stale prepared card that was not needed).
 
 Decision (this document), the details of the steps above:
 
 - **Pins.** A pin whose source differs from `askfolio.yaml` is resolved again, as a new lock entry, like a missing one; a pin whose `ref` differs is resolved again and keeps its build fields, which the keys are then compared with. Each re-pin prints `· <id>: <ref> → <commit> (pinned)`, with the old and new `ref` when it changed.
 - **Reuse check.** Whenever the files stage does not run, part of the previous directory is reused (`files/`, `meta.json` or `CARD.md`), so its tree hash is checked against `dirHash` first; a mismatch fails the project with `snapshot_invalid` (exit 8). The exit priority is 5, 7, 6, 4, then 8. When only the card of a `summary-only` project must change, its files stage runs again, in `work/` only. A build first restores a project directory an interrupted build left at `work/<id>.previous`, then deletes everything else in `work/`.
-- **Card records.** Each generated card is also written to `.askfolio/reports/<id>.card.json` (the validated card JSON with its `cardKey`, prompt version and model). `index.md` takes `oneLiner` and `stack.frameworks` from it for reused cards, and `project remove` regenerates `index.md` from the records. A card whose record is missing or carries another `cardKey` than `lock.json` is generated again.
+- **Card records.** Each card, whichever its writer, is also written to `.askfolio/reports/<id>.card.json` (the validated card JSON with its `cardKey`, prompt version, model and `cardSource`). `index.md` takes `oneLiner` and `stack.frameworks` from it for reused cards, and `project remove` regenerates `index.md` from the records. A card whose record is missing or carries another `cardKey` than `lock.json` is generated again.
 - **`--no-cards`.** A project needing a card keeps its previous `CARD.md` when that directory is intact and its card is of the same tier; otherwise it gets the placeholder `# <title>`, blank line, `> Card pending: run askfolio build to generate it. Tier: <tier>.`, so the snapshot stays valid. Either way it is `cardPending` and `push` refuses it.
 - **`lock.json`** is written at the end of every build, with the new entries of the projects that built and the previous entries of those that failed. `configSha256` takes the hash of the bytes read only when every project of `askfolio.yaml` is built (or `cardPending`) from its current inputs and the profile scan, the index scan and the validation passed; otherwise it keeps its previous value, so `push` reports `build_stale`. A project directory whose id is no longer in `askfolio.yaml` is deleted with its lock entry.
-- **Output.** A project line is the id padded to the longest selected id plus 3 spaces, then `reused` (`reused   card · pending (--no-cards)`), or a files part (`files ✔ <n> files, <size>`, `files ✔ (dropped, summary-only)`, `files · unchanged`) and a card part (`card ✔ regenerated (<cardPromptVersion>)`, `card · unchanged`, `card · pending (--no-cards)`) three spaces apart, or `✖ <code>`. The diff shows each run of changed lines as one hunk without context lines, headed `@@ <nearest heading of the new card> @@`; a new card is printed under `--- <path> (none)` with every line added. The summary is `N cards changed.`, followed by `Review them, then run: askfolio push --target <target>` (`Run: askfolio push --target <target>` when no card changed), without the hint when the build failed. With `--json`, a failed build still writes its document, with the `error` member of section 1.1 added.
+- **Output.** A project line is the id padded to the longest selected id plus 3 spaces, then `reused` (`reused   card · pending (--no-cards)`), or a files part (`files ✔ <n> files, <size>`, `files ✔ (dropped, summary-only)`, `files · unchanged`) and a card part (`card ✔ regenerated (<cardPromptVersion>)` for the API writer, `card ✔ local (<cardPromptVersion>)` for a local card, `card · unchanged`, `card · pending (--no-cards)`) three spaces apart, or `✖ <code>`. The diff shows each run of changed lines as one hunk without context lines, headed `@@ <nearest heading of the new card> @@`; a new card is printed under `--- <path> (none)` with every line added. The summary is `N cards changed.`, followed by `Review them, then run: askfolio push --target <target>` (`Run: askfolio push --target <target>` when no card changed), without the hint when the build failed. With `--json`, a failed build still writes its document, with the `error` member of section 1.1 added.
 
 ### 2.6 `askfolio push`
 
@@ -261,14 +272,85 @@ Decision (this document):
 
 `ASKFOLIO_STATE_URL=https://<deployment>.convex.cloud ASKFOLIO_STATE_SECRET=… askfolio log export --format csv > questions.csv`. A development service without `ASKFOLIO_STATE_URL` keeps its log in memory only, so there is nothing to export. The log is untrusted visitor input: analyse it only with tools that have no side effects (`docs/06-security-and-abuse.md` section 9).
 
+### 2.9 `askfolio card prepare`
+
+```
+askfolio card prepare (<id>... | --all)
+```
+
+Prepares the inputs a local agent writes a card from (doc 04 section 6.7). For each project named, or every project of `askfolio.yaml` with `--all`, in `askfolio.yaml` order: it resolves a missing pin (or one whose `ref` or source differs from `askfolio.yaml`) and records it in `lock.json` as step 1 of `build` does, changing no other lock field; fetches the pinned commit; runs the files stage and its scan of the filtered set (doc 04 sections 4 and 5) in `.askfolio/work/`; then replaces `.askfolio/cards/<id>/` atomically with `instructions.md`, `card.schema.json`, `input.json`, `files/` and `prepare.json`, moving an existing `card.json` to `previous-card.json`. It makes no model call, needs no `ASKFOLIO_LLM_*` variable and never touches `.askfolio/snapshot/`. It holds the workspace lock. A project that fails keeps its previous prepared directory and the others still prepare; the exit code is the highest-priority failure (5, then 7, then 4). Exit 0, 3 (an unknown id, before anything runs), 4, 5, 7 or 12.
+
+```
+✔ checkout-surge   prepared .askfolio/cards/checkout-surge (card-public@2, 773 files, 7.4 MiB)
+✔ billing-engine   prepared .askfolio/cards/billing-engine (card-private@2, 27 files, 124.8 KiB; card.json moved to previous-card.json)
+✖ hg-poc           secrets_found
+Next: write .askfolio/cards/<id>/card.json following its instructions.md, then run: askfolio card check <id>
+```
+
+With `--json`: `{ "projects": [{ "id", "tier", "status": "prepared"|"failed", "dir", "cardPromptVersion", "fileCount", "bytes", "previousCard", "error"? }] }`, with `dir` relative to the workspace and `previousCard` true when a `card.json` was moved; a scan failure prints and writes the report of doc 04 section 5.4, as in `build`.
+
+Decision (this document): `card prepare` always prepares, even for a project whose card is current, so the owner may have any card rewritten; `build --cards local` then takes the new card (section 2.5). The prepared `files/` of a `summary-only` project stays on the owner's machine under `.askfolio/` and never enters the snapshot (doc 04 section 6.7).
+
+### 2.10 `askfolio card check`
+
+```
+askfolio card check (<id>... | --all)
+```
+
+Runs on each prepared `card.json` the checks `build --cards local` applies (doc 04 sections 6.3 and 6.7): staleness against the current inputs, the JSON parse, the Zod schema of the tier, no code, verifiable links, evidence paths when present, verifiable numbers, and the built-in scan with the card entries of `scan.allow`; then it renders the card and scans the rendered `CARD.md` as the build does. Once the card passes the schema, every error of every check is reported, so one round of fixes can address all of them. It writes `.askfolio/cards/<id>/check.json` (the JSON entry below for that card) and, when the card passes, `.askfolio/cards/<id>/CARD.preview.md`. It makes no model call, needs no `ASKFOLIO_LLM_*` variable, writes nothing else, and takes no workspace lock, so one agent per card may run it in parallel (no `card prepare` of a project should run while its card is checked). Exit 0 when every card passes; otherwise the highest-priority failure: 5 (`secrets_found`, a finding in the rendered card, which only the owner's overrides can cause once the card's own scan passed), then 6 (`card_invalid`, `card_missing`, `card_stale`); 3 for an unknown id or an invalid `askfolio.yaml`.
+
+```
+✖ billing-engine   card.json failed 3 checks (card-private@2)
+    code      architecture: inline code span longer than 40 characters
+    url       links[0].url: https://billing.example.org/docs is not in the README, a manifest or card.links
+    scan      whatItIs: builtin:email  cf8bb8e170ee0f60  jane…
+  To accept a false positive, add to askfolio.yaml under scan.allow:
+    - { target: billing-engine, path: CARD.md, rule: "builtin:email", fingerprint: cf8bb8e170ee0f60, reason: "<why>" }
+  Fix .askfolio/cards/billing-engine/card.json, then run: askfolio card check billing-engine
+✔ checkout-surge   passed (card-public@2); review .askfolio/cards/checkout-surge/CARD.preview.md
+```
+
+With `--json`:
+
+```json
+{ "passed": false,
+  "cards": [
+    { "id": "billing-engine", "tier": "private", "cardPromptVersion": "card-private@2",
+      "status": "failed", "card": ".askfolio/cards/billing-engine/card.json", "errorCount": 3,
+      "errors": [
+        { "step": "code", "field": "architecture", "message": "inline code span longer than 40 characters" },
+        { "step": "url", "field": "links[0].url",
+          "message": "https://billing.example.org/docs is not in the README, a manifest or card.links" },
+        { "step": "scan", "field": "whatItIs", "message": "builtin:email cf8bb8e170ee0f60 jane…",
+          "rule": "builtin:email", "fingerprint": "cf8bb8e170ee0f60", "preview": "jane…",
+          "allow": { "target": "billing-engine", "path": "CARD.md", "rule": "builtin:email",
+                     "fingerprint": "cf8bb8e170ee0f60", "reason": "<why>" } } ],
+      "warnings": [], "preview": null },
+    { "id": "checkout-surge", "tier": "public", "cardPromptVersion": "card-public@2",
+      "status": "passed", "card": ".askfolio/cards/checkout-surge/card.json", "errorCount": 0,
+      "errors": [], "warnings": [], "preview": ".askfolio/cards/checkout-surge/CARD.preview.md" } ] }
+```
+
+`status` is `passed`, `failed`, `missing` or `stale`. `step` is one of `stale`, `missing`, `json`, `schema`, `code`, `url`, `evidence`, `number`, `scan` (the card's own text) and `card-scan` (the rendered card). `field` is the path the error names (`links[0].url`; `card` for the whole object; `null` for `stale` and `missing`). `errors` lists at most 50 entries and `errorCount` counts them all. `warnings` holds the `injection-phrase` matches, which never fail. `preview` is the path of `CARD.preview.md` when the card passed. The message of a `stale` or `missing` error is the one of section 2.5.
+
+The iteration loop of an agent (section 3.11): write `card.json`, run `askfolio card check <id> --json`, fix each field an error names, and run it again until `passed` is true. A `scan` or `card-scan` error that is not an evident false positive, and a card still failing after five rounds, go to the owner.
+
+### 2.11 `askfolio guide`
+
+```
+askfolio guide
+```
+
+Prints the operator guide, `docs/12-operator-guide.md` of the CLI's own version, to stdout, byte for byte: how to operate Askfolio for an owner (projects and tiers, cards by either writer, build, local push, eval, deployment), the commands with their `--json` output and exit codes, and the points where an agent stops and asks the owner. The guide is embedded in the npm package, so it is available without a clone of the repository. The command needs no workspace, no variable and no network, writes no file, and ignores `--json`. Exit 0.
+
 ## 3. Workflows
 
 ### 3.1 First setup
 
 1. `mkdir portfolio-agent && cd portfolio-agent && askfolio init --owner-name "Jane Doe" --owner-email jane@janedoe.dev`.
 2. Edit `profile/PROFILE.md` (no phone, no postal address).
-3. Export `ASKFOLIO_LLM_BASE_URL`, `ASKFOLIO_LLM_API_KEY`, `ASKFOLIO_LLM_MODEL`.
-4. Add projects (3.2 to 3.4), then `askfolio build` and review every card in the diff.
+3. Export `ASKFOLIO_LLM_BASE_URL`, `ASKFOLIO_LLM_API_KEY`, `ASKFOLIO_LLM_MODEL` (the API writer needs them; an owner whose cards are all written by a local agent needs them only for `eval`, section 3.11).
+4. Add projects (3.2 to 3.4), then `askfolio build` (or the local path of section 3.11) and review every card in the diff.
 5. Local test: `askfolio push --target local:<askfolio checkout>/snapshot`, then `docker compose up` in `deploy/` of the Askfolio checkout; open the demo page. State stays in memory unless `ASKFOLIO_STATE_URL` is set.
 6. Production state store, once: create a Convex project whose production deployment is in region `aws-eu-west-1`. Pick the region at creation: a deployment's region cannot be changed later, and moving means an export and an import into a new deployment. V1 stays on Convex's Free plan, which offers EU regions (news.convex.dev/we-finally-got-our-eu-visa, 2026-02-06) with hard caps and no billing (1M function calls a month, 0.5 GB of storage, 1 GB of egress, checked 2026-10-21); when a cap is reached new mutations may fail, which degraded mode covers (`docs/05-agent-runtime.md` section 8.5). On paid plans, EU deployments get no included usage and are billed on demand with a 30 % regional surcharge (about 0.06 USD a month at Askfolio's volume), and spending limits need a paid subscription. Then create a production deploy key and export it as `CONVEX_DEPLOY_KEY`; generate the state secret (`openssl rand -base64 48`) and set it in Convex with `npx convex env set ASKFOLIO_STATE_SECRET` (prompted, so the value stays out of the shell history), plus `ASKFOLIO_LOG_RETENTION_DAYS` if not 30.
 7. Production service, once: `fly auth login`; `fly apps create <app>`; copy `deploy/fly.toml.example` to the workspace as `fly.toml` and set `app` and the `[env]` values, including `ASKFOLIO_STATE_URL` (`docs/10-configuration-reference.md` section 6); `fly secrets set` the secrets, including the same `ASKFOLIO_STATE_SECRET`.
@@ -293,7 +375,7 @@ Decision (this document):
 
 1. `askfolio project add client-x-platform --source ../work/client-x --tier summary-only --ref v2.3.0`.
 2. Give rich `card` overrides: role, team size, context, facts you are allowed to state. Check confidentiality obligations first: the card is fully public.
-3. `askfolio build --project client-x-platform`. The code is read locally and sent to your LLM provider for the card; nothing but `CARD.md` and `meta.json` enters the snapshot.
+3. `askfolio build --project client-x-platform`. The code is read locally and sent to your LLM provider for the card (or read by your local agent, and so sent to its provider, section 3.11); nothing but `CARD.md` and `meta.json` enters the snapshot.
 4. Review the card carefully, then push.
 
 ### 3.5 Update one project after new commits
@@ -338,6 +420,17 @@ The machine holds no data, so moving it is one command plus checks. A problem wi
 
 The region expression is an owner-side setting of this runbook, not a service variable. Command reference, checked 2026-10-21: `fly machine clone [machine_id]` with `-r, --region` and `-a, --app` (https://docs.fly.io/flyctl/machine-clone); `fly machine status [id]` with `-d, --display-config` (https://docs.fly.io/flyctl/machine-status); `fly machine update` with repeatable `-m, --metadata NAME=VALUE` and `-y, --yes` (https://docs.fly.io/flyctl/machine-update); prioritized region lists and aliases such as `eu` apply to `fly machine clone` and machine creation, not to `fly deploy`, `fly launch` or `fly scale` (https://docs.fly.io/machines/guides-examples/machine-placement).
 
+### 3.11 Write the cards with a local agent
+
+The owner's agent (for example a coding agent on a subscription) writes the cards; the CLI prepares the inputs and checks the result, and no `ASKFOLIO_LLM_*` variable is needed. `docs/12-operator-guide.md` gives the same steps for an agent, with the points where it stops and asks the owner.
+
+1. `askfolio card prepare --all`, or the ids of the cards to write.
+2. For each project (one sub-agent per card works), the agent reads `.askfolio/cards/<id>/instructions.md`, `input.json`, `card.schema.json` and the files it needs under `files/`, and writes `card.json` in that directory. It reads nothing else: not the source repository, not `.askfolio/cache/`.
+3. `askfolio card check <id> --json`; fix every field an error names; repeat until the card passes (section 2.10). A scan finding that is not an evident false positive goes to the owner.
+4. The owner reviews each `.askfolio/cards/<id>/CARD.preview.md`.
+5. `askfolio build --cards local`; review the card diff. A `card_stale` project goes back to step 1, a `card_missing` one to step 2.
+6. Push (3.7). Later builds keep these cards while their projects are unchanged, with or without `--cards local`; after `project update`, repeat from step 1 for the projects that changed, or let `askfolio build` regenerate them through the API.
+
 ## 4. Troubleshooting
 
 | Symptom | Cause | Fix |
@@ -354,7 +447,10 @@ The region expression is an owner-side setting of this runbook, not a service va
 | `build_stale` (exit 10) | `askfolio.yaml` changed after the last build | `askfolio build` |
 | `build_stale` naming a project (exit 10) | `project update` moved its pin after the last build, or its directory in `.askfolio/snapshot/` was modified by hand | `askfolio build` (`--project <id> --force` for a modified directory) |
 | `target_not_snapshot` (exit 10) | `push --target local:<dir>` names a file, a directory holding other files than a snapshot, or a directory overlapping `.askfolio/` | Pass an empty directory or the one a previous push wrote |
-| `card_pending` (exit 10) | Last build used `--no-cards` | `askfolio build` |
+| `card_pending` (exit 10) | Last build used `--no-cards` | `askfolio build`, or the local path of section 3.11 |
+| `card_missing` (exit 6) | `build --cards local` or `card check` found no prepared directory, or no `card.json` in it, for a card it needs | `askfolio card prepare <id>`; write `card.json`; `askfolio card check <id>`; build again |
+| `card_stale` (exit 6) | The project changed after `card prepare` (commit, tier, filters or limits, title, hints, overrides, owner name, card prompt), or the prepared `files/` was modified | `askfolio card prepare <id>`, update `card.json` from `previous-card.json`, `askfolio card check <id>` |
+| `card_invalid` (exit 6) from `card check` or `build --cards local` | The local card fails a check | Fix the fields the errors name (`askfolio card check <id> --json` lists them all), then check again |
 | `deploy_failed` at the image step (exit 9) | Docker not running, flyctl missing or not logged in, or the new machine did not stay up | `docker info`; `fly auth whoami`; `fly logs -a <app>` (a `private` project without `ASKFOLIO_JUDGE_API_KEY` makes startup fatal); retry the push (a new `pushId` is used) |
 | `deploy_failed` at the state step (exit 9) | `CONVEX_DEPLOY_KEY` missing or for another deployment | Export the production deploy key of the right deployment, then retry |
 | `version_mismatch` (exit 10) | Base image and CLI versions differ | Build or obtain the generic image of the CLI's version, or pass `--base-image` |

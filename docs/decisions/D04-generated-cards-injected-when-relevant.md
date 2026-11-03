@@ -1,6 +1,6 @@
 # D4 — Auto-generated cards, injected only when relevant
 
-- **Status:** accepted
+- **Status:** accepted, amended by D21 (cards written through the API or by a local agent)
 - **Date:** 2026-10-19
 
 ## Context
