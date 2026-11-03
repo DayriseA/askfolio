@@ -331,7 +331,10 @@ export const CARD_SAMPLE_BUDGET_BYTES = 192 * KIB;
  * allowance is twice as large, so the worst case stays at or under about 110,000 tokens.
  */
 export const CARD_SUMMARY_ONLY_SAMPLE_BUDGET_BYTES = 176 * KIB;
-/** Bound of the card tree: the UTF-8 bytes of its entries plus one byte per entry (§6.1). */
+/**
+ * Bound of the card tree: its bytes as the message writes it, from `[` to `]`, indent, quotes,
+ * escapes, commas and line breaks included (§6.1).
+ */
 export const CARD_TREE_MAX_BYTES = 48 * KIB;
 /**
  * The collapse levels tried, in this order, when the whole card tree does not fit in

@@ -128,6 +128,12 @@ describe("assembleCardInputs", () => {
   });
 });
 
+/** `tree` as the message writes it (a key of the top-level object, two-space indent). */
+function serialisedTree(entries: readonly string[]): string {
+  const text = JSON.stringify({ tree: entries }, null, 2);
+  return text.slice('{\n  "tree": '.length, -"\n}".length);
+}
+
 /** The shape of a tree, with the SHA-256 of its entries (one per line) as its golden value. */
 function shapeOf(tree: CollapsedTree) {
   return {
@@ -145,9 +151,15 @@ describe("the tree bound (§6.1)", () => {
     expect(CARD_TREE_COLLAPSE_LEVELS).toEqual([4, 3, 2, 1]);
   });
 
-  it("counts the UTF-8 bytes of the entries plus one byte per entry", () => {
-    expect(treeBytes([])).toBe(0);
-    expect(treeBytes(["a.ts", "é.ts"])).toBe(5 + 6);
+  it("counts the tree as the message writes it: brackets, indent, quotes, escapes, commas", () => {
+    expect(treeBytes([])).toBe(2);
+    // [, then per entry a line break, 4 spaces and its JSON string, a comma between entries,
+    // then a line break, 2 spaces and ].
+    expect(treeBytes(["a.ts", "é.ts"])).toBe(1 + (1 + 4 + 6) + 1 + (1 + 4 + 7) + 4);
+    expect(treeBytes(['a"b'])).toBe(1 + (1 + 4 + 6) + 4);
+    for (const entries of [["a.ts", "é.ts"], ['a"b', "c\\d", "tab\tname"], ["x"]]) {
+      expect(Buffer.byteLength(serialisedTree(entries))).toBe(treeBytes(entries));
+    }
   });
 
   it("lists every path that fits, however many and however deep: the 400-path rule is gone", () => {
@@ -165,14 +177,14 @@ describe("the tree bound (§6.1)", () => {
   });
 
   it("lists every path of a tree of exactly CARD_TREE_MAX_BYTES, and collapses one byte more", () => {
-    const name = (i: number) => `d/${String(i).padStart(5, "0")}.ts`; // 10 bytes, 11 in the bound
-    const count = Math.floor(CARD_TREE_MAX_BYTES / 11) - 1;
+    const name = (i: number) => `d/${String(i).padStart(5, "0")}.ts`; // 10 bytes, 18 in the bound
+    const count = Math.floor((CARD_TREE_MAX_BYTES - 4) / 18) - 1;
     const paths = Array.from({ length: count }, (_, i) => name(i));
     const rest = CARD_TREE_MAX_BYTES - treeBytes(paths);
-    paths.push(`d/${"z".repeat(rest - 3)}`);
+    paths.push(`d/${"z".repeat(rest - 10)}`);
     expect(treeBytes(paths)).toBe(CARD_TREE_MAX_BYTES);
     expect(collapseTree(paths).level).toBeNull();
-    paths[paths.length - 1] = `d/${"z".repeat(rest - 2)}`;
+    paths[paths.length - 1] = `d/${"z".repeat(rest - 9)}`;
     expect(collapseTree(paths)).toEqual({
       entries: [`d/ (${count + 1} files)`],
       collapsed: new Map([[`d/ (${count + 1} files)`, "d/"]]),
@@ -211,10 +223,10 @@ describe("the tree bound (§6.1)", () => {
       flatTreePaths,
       {
         level: 1,
-        omitted: 415,
-        entries: 2586,
-        bytes: 49_134,
-        sha256: "59b0b8ce7574daa0b404f5ef8b8930653143e80efa65456a89ce191db5dad6a6",
+        omitted: 1111,
+        entries: 1890,
+        bytes: 49_145,
+        sha256: "88f10bfa1ad2d809dbcee407e464f34f978561f9574bad40c2b5a064ef29c987",
       },
     ],
     [
@@ -224,7 +236,7 @@ describe("the tree bound (§6.1)", () => {
         level: 3,
         omitted: 0,
         entries: 1200,
-        bytes: 38_400,
+        bytes: 46_804,
         sha256: "ea1b8a4aea1d797c3038efd04276bb0945e2445d60ee449d0cf8061e434fa1e9",
       },
     ],
@@ -235,7 +247,7 @@ describe("the tree bound (§6.1)", () => {
         level: 2,
         omitted: 0,
         entries: 1103,
-        bytes: 25_237,
+        bytes: 32_962,
         sha256: "6aef904f64df78a8a212b0bc126627d756e42dc6dff6d0db6dfb9ce44cd735ce",
       },
     ],
@@ -246,7 +258,7 @@ describe("the tree bound (§6.1)", () => {
         level: 1,
         omitted: 0,
         entries: 30,
-        bytes: 630,
+        bytes: 844,
         sha256: "b55942035ea262bf105be1d41955e598136626574f44d355da2093e70658f110",
       },
     ],
@@ -255,10 +267,10 @@ describe("the tree bound (§6.1)", () => {
       fallbackTreePaths,
       {
         level: 1,
-        omitted: 416,
-        entries: 2587,
-        bytes: 49_150,
-        sha256: "ef99160e60a8dbcf462886a9823fc5057f57ffa677969aad46cd79212150c064",
+        omitted: 1113,
+        entries: 1890,
+        bytes: 49_142,
+        sha256: "1f1791f110f4825e343a7e92cced8be78da9db1bbc700d20f35e61561362de38",
       },
     ],
   ])("%s: golden tree within the bound", (_, paths, golden) => {
@@ -267,6 +279,7 @@ describe("the tree bound (§6.1)", () => {
     const tree = collapseTree(all);
     expect(shapeOf(tree)).toEqual(golden);
     expect(treeBytes(tree.entries)).toBeLessThanOrEqual(CARD_TREE_MAX_BYTES);
+    expect(Buffer.byteLength(serialisedTree(tree.entries))).toBe(treeBytes(tree.entries));
     expect(cardTree(all)).toEqual(tree.entries);
   });
 
@@ -325,6 +338,31 @@ describe("the tree bound (§6.1)", () => {
       level: 1,
       omitted: 1,
     });
+  });
+
+  it("bounds the tree as sent in the message, for names of 2 bytes", async () => {
+    // 93 printable characters without "/", quotes and backslashes included: 8,649 root names.
+    const chars = Array.from({ length: 94 }, (_, i) => String.fromCharCode(33 + i)).filter(
+      (char) => char !== "/",
+    );
+    const paths = chars.flatMap((a) => chars.map((b) => a + b)).sort();
+    expect(paths).toHaveLength(8649);
+    const inputs = await assembleCardInputs({
+      project: fixtureProject(fixtureConfig("public")),
+      ownerName: OWNER_NAME,
+      facts: FIXTURE_FACTS,
+      paths,
+      files: { read: async () => "", size: async () => 0 },
+    });
+    expect(inputs.treeOmitted).toBeGreaterThan(0);
+    const start = inputs.text.indexOf('"tree": [') + '"tree": '.length;
+    const end = inputs.text.indexOf("\n  ],", start) + "\n  ]".length;
+    const sent = inputs.text.slice(start, end);
+    expect(sent).toBe(serialisedTree(inputs.message.tree));
+    expect(Buffer.byteLength(sent)).toBeLessThanOrEqual(CARD_TREE_MAX_BYTES);
+    expect(Buffer.byteLength(sent)).toBe(treeBytes(inputs.message.tree));
+    // Counted as bytes plus one per entry, the whole tree (26 KiB) would have been sent: 86 KiB.
+    expect(Buffer.byteLength(serialisedTree(paths))).toBeGreaterThan(80 * 1024);
   });
 
   it("assembleCardInputs sends the bounded tree and reports its level", async () => {

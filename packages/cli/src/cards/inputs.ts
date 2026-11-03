@@ -5,8 +5,8 @@
 // `card.links`) keep the order of `askfolio.yaml`. Absent owner fields are written as `null` or
 // `[]`, so the model sees the same shape for every project. The same inputs give the same bytes.
 //
-// The tree bound (§6.1, S96 (b)): every path when the entries fit in `CARD_TREE_MAX_BYTES` (their
-// UTF-8 bytes plus one byte per entry); otherwise the first level L of `CARD_TREE_COLLAPSE_LEVELS`
+// The tree bound (§6.1, S96 (b)): every path when the tree fits in `CARD_TREE_MAX_BYTES` (its bytes
+// as the message writes it, from `[` to `]`); otherwise the first level L of `CARD_TREE_COLLAPSE_LEVELS`
 // (4, 3, 2, 1) whose tree fits, where every directory L levels deep (`a/b/c/d/` for L = 4) is one
 // entry `a/b/c/d/ (N files)` counting every file below it and every file of a shallower directory
 // is listed; when level 1 does not fit, the level-1 entries in byte order while they fit, then one
@@ -135,10 +135,30 @@ export function cardTree(sortedPaths: readonly string[]): string[] {
   return collapseTree(sortedPaths).entries;
 }
 
-/** The size of a tree in the bound of §6.1: the UTF-8 bytes of its entries plus one per entry. */
+/** The line break (1) and indent (4) before an entry of `tree`, and its comma (1). */
+const ENTRY_LINE_BYTES = 6;
+/**
+ * `[`, and the line break, indent of two spaces and `]` that close a non-empty `tree`, less the
+ * comma the last entry does not have.
+ */
+const ARRAY_BYTES = 4;
+
+/**
+ * The bytes one entry takes in the message: its JSON string (quotes and escapes included), its
+ * indent of four spaces, its comma and its line break.
+ */
+function entryBytes(entry: string): number {
+  return Buffer.byteLength(JSON.stringify(entry), "utf8") + ENTRY_LINE_BYTES;
+}
+
+/**
+ * The size of a tree in the bound of §6.1: the bytes of `tree` as the message writes it, from its
+ * `[` to its `]`, exactly.
+ */
 export function treeBytes(entries: readonly string[]): number {
-  let total = 0;
-  for (const entry of entries) total += Buffer.byteLength(entry, "utf8") + 1;
+  if (entries.length === 0) return 2;
+  let total = ARRAY_BYTES;
+  for (const entry of entries) total += entryBytes(entry);
   return total;
 }
 
@@ -181,17 +201,17 @@ function collapseAt(sortedPaths: readonly string[], level: number): Level {
 
 /**
  * The level-1 entries kept in byte order while they fit, then `(N more entries)`, all within the
- * bound. Each kept entry adds at least 2 bytes and removes at most 1 digit from the last entry, so
+ * bound. Each kept entry adds at least 9 bytes and shortens the last entry by at most 2 bytes, so
  * the size grows with every entry kept and the first that does not fit ends the list.
  */
 function cutAfterLastLevel(tree: Level): CollapsedTree {
   const { entries } = tree;
   let kept = 0;
-  let size = 0;
+  let size = ARRAY_BYTES;
   while (kept < entries.length) {
-    const next = size + Buffer.byteLength(entries[kept] ?? "", "utf8") + 1;
+    const next = size + entryBytes(entries[kept] ?? "");
     const omitted = entries.length - kept - 1;
-    const last = omitted === 0 ? 0 : Buffer.byteLength(moreEntriesEntry(omitted), "utf8") + 1;
+    const last = omitted === 0 ? 0 : entryBytes(moreEntriesEntry(omitted));
     if (next + last > CARD_TREE_MAX_BYTES) break;
     size = next;
     kept += 1;
