@@ -90,7 +90,8 @@ Task 02 provides every resource except the production ones: the R3 production pa
 | 28a | [A neutral pronoun for the owner](28a-neutral-owner-pronoun.md) | 28 | no | S | done |
 | 28b | [Portfolio integration and browser checks of production](28b-portfolio-integration.md) | 28 | yes | S | blocked |
 | 28c | [The "hard stream bound" test flake](28c-hard-stream-bound-flake.md) | 28 | no | S | done |
-| 28d | [Real-time races in other service tests](28d-real-time-test-races.md) | 28c | no | S | todo |
+| 28d | [Real-time races in other service tests](28d-real-time-test-races.md) | 28c | no | S | done |
+| 28e | [Load timeouts in other service tests](28e-load-timeouts-other-service-tests.md) (deferred until after 29 to 35: stress-only, no production risk) | 28d | no | S | todo |
 
 Sizes: S fits easily in one session; M is one full session; L is one long session and the task file lists what may be split off as `NNa` if the session runs out.
 

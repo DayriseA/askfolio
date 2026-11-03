@@ -26,6 +26,10 @@ services:
     security_opt: ["no-new-privileges:true"]
     mem_limit: 512m
     pids_limit: 128
+    # No core dump (docs/06 section 7): a crashed PDF worker's dump would hold the PDF and its text
+    # (rule 9), and a piped dump (WSL 2) delays the child's exit. 1, not 0: the kernel ignores 0
+    # for a piped `core_pattern` and skips the dump at 1.
+    ulimits: { core: 1 }
   demo:
     image: nginx:1.27-alpine
     volumes: ["../examples/portfolio-demo:/usr/share/nginx/html:ro"]

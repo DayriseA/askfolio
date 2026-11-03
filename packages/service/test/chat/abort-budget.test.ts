@@ -2,7 +2,7 @@
 // criteria 5 and 6; docs/03 §8.1, §8.3, §10; docs/05 §2.4, §9.2, §9.3; docs/06 §4.2, §4.7, §13
 // "Kill switch").
 import { APICallError } from "ai";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { spendRow } from "../../src/state/cost.js";
 import type { JudgeClient } from "../../src/validation/index.js";
 import { KEY_LIMIT_403_BODY, MODERATION_403_BODY, providerRefusal } from "../agent/helpers.js";
@@ -119,6 +119,10 @@ describe("client disconnect", () => {
 });
 
 describe("turn deadline", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it("ends a turn past its deadline with error service_unavailable, then done", async () => {
     const harness = await chatHarness(snapshot(), {
       steps: [{ text: "slow ".repeat(200), delayMs: 5 }],
@@ -136,24 +140,63 @@ describe("turn deadline", () => {
     const late = new Promise<void>((resolve) => {
       release = resolve;
     });
+    let judged = false;
     const judge: JudgeClient = {
       model: "gpt-6-luna",
       rubricVersion: "rubric-v1",
       // A judge that ignores the abort signal.
       judge: async () => {
+        judged = true;
         await late;
         return { ok: true, probability: 0.01, call: { model: "m", attempts: 1, chars: 10 } };
       },
     };
+    const deadlineMs = 50;
     const harness = await chatHarness(snapshot(), {
       steps: [{ text: "Prose only." }],
       judge,
-      chatOptions: { deadlineMs: 50, graceMs: 50, flushMs: 20 },
+      chatOptions: { deadlineMs, graceMs: 50, flushMs: 20 },
     });
-    const started = Date.now();
-    const { events } = await postChat(harness, { scope: "project:demo-private", message: "Hi" });
-    expect(Date.now() - started).toBeLessThan(2000);
+    // The deadline (50 ms), the bound (deadline + grace - flush = 80 ms) and the flush run on fake
+    // timers that only the test advances (task 28d): under load, a real 50 ms deadline could pass
+    // before the turn reached `verifying`, or the bound before the deadline.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
+    const response = await harness.app.request(
+      "/v1/chat",
+      chatRequest({ scope: "project:demo-private", message: "Hi" }, sessionOf().headers),
+    );
+    expect(response.status).toBe(200);
+    let raw = "";
+    let ended = false;
+    const reading = (async () => {
+      const reader = (response.body as ReadableStream<Uint8Array>).getReader();
+      const decoder = new TextDecoder();
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        raw += decoder.decode(value, { stream: true });
+      }
+      ended = true;
+    })();
+    let elapsed = 0;
+    const advanceTo = async (ms: number) => {
+      for (; elapsed < ms; elapsed += 1) await vi.advanceTimersByTimeAsync(1);
+    };
+    // The scripted model streams behind 0 ms timers: 1 ms at a time until the judge is called.
+    while (!judged && !ended && elapsed < deadlineMs - 1) await advanceTo(elapsed + 1);
+    // A turn that ended, or reached the deadline, before its judge call fails here at once.
+    expect({ judged, ended }).toEqual({ judged: true, ended: false });
+    // The deadline passes, but the judge ignores the abort: the turn cannot end, only the bound
+    // ends the stream.
+    await advanceTo(79);
+    expect(ended).toBe(false);
+    expect(shapeOf(decodeStream(raw))).toEqual(["progress:writing", "progress:verifying"]);
+    await advanceTo(80);
+    expect(ended).toBe(true);
+    await reading;
+    const events = decodeStream(raw);
     expect(shapeOf(events)).toEqual(["progress:writing", "progress:verifying", "error", "done"]);
+    expect(eventOf(events, "error").data.code).toBe("service_unavailable");
     expect(eventOf(events, "done").data.status).toBe("error");
     // The turn still finishes once the judge answers, and nothing is delivered late.
     release();

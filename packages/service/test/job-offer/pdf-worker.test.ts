@@ -23,6 +23,17 @@ import { PDF_MARKER, pdfFixture, watchDiskWrites, workerFixture } from "./helper
 const MIB = 1024 * 1024;
 const DEFAULTS = { maxPages: 20, maxChars: 30_000, timeoutMs: 10_000, maxMemoryMb: 128 } as const;
 
+/**
+ * The test timeout of at most `count` real extractions in a row (task 28d). Each child starts Node
+ * and compiles about 3.5 MB of pdf.js: about 0.25 s alone, up to 2.5 s each when whole suites run
+ * in parallel under CPU load, past Vitest's 5 s default for a test of two or three children. Every
+ * extraction ends by its own `SIGKILL` at `timeoutMs`, so this timeout never fires before the code
+ * under test decides: a fork slower than `timeoutMs` fails on its `timeout` outcome instead.
+ */
+function forks(count: number, timeoutMs: number = DEFAULTS.timeoutMs): { timeout: number } {
+  return { timeout: count * timeoutMs + 5_000 };
+}
+
 type Forked = {
   readonly modulePath: string;
   readonly args: readonly string[];
@@ -64,7 +75,7 @@ afterAll(() => {
   expect(existsSync(workerFixture("probe-output.txt"))).toBe(false);
 });
 
-describe("fork arguments", () => {
+describe("fork arguments", forks(2), () => {
   it("forks the extractor with env {}, the heap flag and the permission model, nothing to write with", () => {
     const { args, options } = workerForkArguments(workerFixture("hang.mjs"), 96);
     expect(args).toEqual([]);
@@ -136,7 +147,7 @@ describe("fork arguments", () => {
   });
 });
 
-describe("text extraction", () => {
+describe("text extraction", forks(3), () => {
   it("extracts the text of a two-page offer, one line per text line", async () => {
     const outcome = await extract("offer.pdf");
     expect(outcome.ok).toBe(true);
@@ -190,7 +201,7 @@ describe("text extraction", () => {
   });
 });
 
-describe("hostile documents and failing children", () => {
+describe("hostile documents and failing children", forks(2), () => {
   it("kills a decompression bomb past the memory ceiling, without hurting this process", async () => {
     const before = process.memoryUsage().rss;
     let peak = 0;
