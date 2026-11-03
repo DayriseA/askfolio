@@ -1,5 +1,5 @@
 # 28d — Real-time races in other service tests
-**Status:** todo
+**Status:** done
 **Depends on:** 28c
 **Human required:** no
 **Size:** S
@@ -32,3 +32,45 @@ pnpm --filter @askfolio/service test abort-budget pdf-worker   # container
 pnpm lint && pnpm typecheck && pnpm test && pnpm build         # container
 ```
 ## Execution notes
+### Diagnosis
+- Load harness (container, 16 CPUs): N `while :; do :; done` burners, then `seq 1 RUNS | xargs -P PAR` running `vitest run <files> --reporter=verbose` under `timeout`, counting non-zero exits and listing `×` lines and the slowest tests. "Stress" means 28c's load: the whole service suite 6 times, 3 in parallel, 16 burners.
+- `abort-budget.test.ts` > "never lets the stream outlive the deadline plus its margin": test only. Two races, both on real timers with tiny test margins (deadline 50 ms, bound `deadline + grace - flush` = 80 ms, abort at 100 ms):
+  - The deadline passes before the turn reaches `verifying`. Under stress, 2 failures `expected [ 'error', 'done' ] to deeply equal [ 'progress:writing', …(3) ]`: the deadline even passed before the model's answer. Then the turn does what it should: `error service_unavailable`, then `done`.
+  - The bound passes before the deadline. Seen once in 24 runs of the file (8 in parallel, 32 burners): the question-log row was `client_abort`, not `error`. The bound timer is armed when the stream opens and the deadline a few steps later, in `runChatTurn`. A preempted process can let 30 ms pass between them. The bound then ends the stream cleanly (its `error` and `done` reach a client that reads, so the writer is not aborted), the test releases the judge before the deadline, and `turnFinish` sees no deadline and no abort. A fake-timer probe (grace 0, so the bound passes first) reproduced `client_abort`. With grace 50 and the first write taken 31 to 40 fake ms late it stayed `error`: the deadline does not wait for the client.
+  - Not a production defect. With the real constants the bound passes `SSE_STREAM_GRACE_MS - SSE_ABORT_FLUSH_MS` = 9 s after the deadline, and both are armed within the same few microtask steps after the headers. An inversion would need the event loop stalled for 9 s at that point. Latent only: if the grace margin ever became small, `timedOut` in `turnFinish` (and in `job-offer/run.ts`) should also count a writer the bound finished. No follow-up opened.
+- `pdf-worker.test.ts`: test only, real child processes.
+  - Measured in the container: a child with the production flags starts and exits in about 45 ms idle (130 to 170 ms with 32 burners). One extraction of `offer.pdf` takes 240 to 310 ms idle (630 to 930 ms with 32 burners). The cost is Node compiling about 3.5 MB of pdf.js (`pdf.mjs` and `pdf.worker.mjs`) in every fresh child, which the design requires (one child per document, no compile cache: the child cannot write).
+  - Under stress, a test of two or three extractions took up to 9.6 s, past Vitest's 5 s default. That is the "fork arguments" and "text extraction" timeouts of 28c: in the stress run before the fix, every one of the 6 runs failed, 6 pdf-worker timeouts in run 1 alone.
+  - Each extraction is bounded by the code itself: its `SIGKILL` at `timeoutMs` (10 s in these tests, as in production). No hang was seen: every slow test finished, just later.
+  - Found on the way, "reports a child that runs out of heap as a crash": 4 s idle, 29 s under stress, 52 s and then 106 s with 8 and 12 runs of the file in parallel (32 burners). Its child timer was 60 s, so it was close to failing on a `timeout` outcome. The cause is the development host, not the code. `--trace-gc` shows V8 reaching the 32 MiB ceiling about 0.2 s after the request. But SIGABRT dumps core, and the WSL 2 kernel's `core_pattern` (`|/wsl-capture-crash %t %E %p %s`) pipes the dump to the Windows host even with `ulimit -c 0`. The kernel reaps the child only after that: `node -e "process.abort()"` takes about 9.7 s under load, against 60 ms for `SIGKILL`. Fly's guest has no such helper.
+### What was done
+- `test/chat/abort-budget.test.ts`, "never lets the stream outlive the deadline plus its margin":
+  - Fake `setTimeout`/`setInterval` stepped by the test, as in 28c, and an `afterEach` that restores real timers.
+  - The fake clock moves 1 ms at a time until the judge is called (the scripted model streams behind 0 ms timers). A guard fails at once if the stream ended first or the deadline came first.
+  - Then the checks: at 79 ms the stream is still open with only `progress:writing` and `progress:verifying` (the deadline has passed, but the judge ignores the abort); at 80 ms it has ended with `error service_unavailable` and `done { status: "error" }`.
+  - After that, as before, releasing the judge finishes the turn with `finish = 'error'`, unsaved.
+  - The wall-clock check (`< 2000 ms`) is gone: the fake clock gives the exact bound.
+- `test/job-offer/pdf-worker.test.ts`:
+  - `forks(count, timeoutMs)` gives `count × timeoutMs + 5 s` as Vitest options. Applied per describe: "fork arguments" `forks(2)`, "text extraction" `forks(3)`, "hostile documents and failing children" `forks(2)`. Tests with their own timeouts keep them.
+  - Since each extraction ends by its own `SIGKILL`, the test's timeout never fires before the code under test decides. A fork slower than 10 s would fail on its `timeout` outcome, which names the cause.
+  - The heap test: child timeout 240 s and test timeout `forks(1, 240_000)`, with a comment on the core dump.
+  - What the tests check is unchanged: same fixtures, same flags, same assertions.
+- New task 28e (`todo`) for the other timeouts the stress run showed (see Follow-ups).
+- No production code change, no contract change, no paid call, `docs/` unchanged.
+### Verification
+- `vitest run test/chat/abort-budget.test.ts test/job-offer/pdf-worker.test.ts`: 29 passed; service typecheck and Biome clean.
+- `abort-budget.test.ts`:
+  - Before the fix, 32 burners, 8 in parallel: 1 failure in 24 runs (`client_abort`), then 0 in 32.
+  - After the fix, 32 burners, 8 in parallel: 50 runs, 0 failures. The deadline test took at most 264 ms.
+- `pdf-worker.test.ts`:
+  - After the fix, 32 burners, 12 in parallel: 32 runs, 0 failures. Slowest: the heap test 106 s, the three-extraction test 5.8 s (a failure before the fix), the two-extraction tests 4.5 to 4.6 s.
+  - Before the fix, 8 in parallel: 16 runs, 0 failures, but the three-extraction test was already at 4.4 s and the heap test at 52 s.
+- Stress (6 full service suites, 3 in parallel, 16 burners):
+  - Before the fix: 6 of 6 runs failed, with 36 test timeouts and 2 abort-budget assertion failures.
+  - After the fix: no failure in `abort-budget` or `pdf-worker`. Slowest pdf-worker tests: 9.6 s (three extractions, `forks(3)` = 35 s) and the heap test 25.6 s.
+  - 5 of 6 runs still failed, on 6 timeouts in other files (task 28e).
+- `pnpm --filter @askfolio/service test abort-budget pdf-worker` (container): 2 files, 29 tests passed.
+- Baseline twice in the container (`pnpm lint && pnpm typecheck && pnpm test && pnpm build`): both pass. Tests: shared 279, state 273, widget 219, cli 555, service 815, all passed both times.
+### Follow-ups
+- Task 28e (new, `todo`): under stress, three other groups still hit the 5 s default. They are `job-offer/route.test.ts` "rule 9" (a real PDF worker through the route, 5 of 6 runs after the fix), `tools/resolve.test.ts` "planted symbolic links" (real ripgrep, 1 of 6) and `tools/tools.test.ts` "no write to the snapshot" (at least 4 of 6 before, none after). They are outside this task's two files.
+- Latent, not opened: `turnFinish`'s `timedOut` relies on the deadline firing before the stream bound (see Diagnosis). That holds by 9 s with the production constants.
