@@ -505,13 +505,23 @@ type CliLlmConfig = {
   readonly cardModel: string;
 };
 
+/**
+ * `build` reads the LLM variables like `eval`, but `ASKFOLIO_LLM_API_KEY` is checked lazily: only
+ * when the build reaches a card it must write through the API (docs/07 §1.3, §2.5, S95 (n)).
+ * `null` when it is not set.
+ */
+type CliBuildLlmConfig = Omit<CliLlmConfig, "llmApiKey"> & {
+  readonly llmApiKey: RedactedString | null;
+};
+
 type CliStateConfig = { readonly stateUrl: string; readonly stateSecret: RedactedString };
 
 export type CliConfig<C extends CliCommand = CliCommand> = {
   readonly command: C;
   readonly env: Environment;
   readonly logLevel: LogLevel;
-} & (C extends "build" | "eval" ? CliLlmConfig : unknown) &
+} & (C extends "build" ? CliBuildLlmConfig : unknown) &
+  (C extends "eval" ? CliLlmConfig : unknown) &
   (C extends "eval" ? { readonly allowedOrigins: readonly string[] | null } : unknown) &
   (C extends "push" ? { readonly publicUrl: string | null } : unknown) &
   (C extends "log export" ? CliStateConfig : unknown);
@@ -553,7 +563,8 @@ export function parseCliConfig<C extends CliCommand>(
       errors.push({ variable: name, rule: `is required by askfolio ${command}` });
     }
   };
-  if (command === "build" || command === "eval") requireValue("ASKFOLIO_LLM_API_KEY");
+  // build: the key is required only for a card written through the API, checked by the build.
+  if (command === "eval") requireValue("ASKFOLIO_LLM_API_KEY");
   if (command === "log export") {
     requireValue("ASKFOLIO_STATE_URL");
     requireValue("ASKFOLIO_STATE_SECRET");
@@ -573,13 +584,14 @@ export function parseCliConfig<C extends CliCommand>(
     const llmModel = required(v.ASKFOLIO_LLM_MODEL);
     Object.assign(config, {
       llmBaseUrl,
-      llmApiKey: required(v.ASKFOLIO_LLM_API_KEY),
+      llmApiKey:
+        command === "eval" ? required(v.ASKFOLIO_LLM_API_KEY) : (v.ASKFOLIO_LLM_API_KEY ?? null),
       llmModel,
       llmProviderOptions: v.ASKFOLIO_LLM_PROVIDER_OPTIONS ?? defaultProviderOptions(llmBaseUrl),
       llmTimeoutMs: required(v.ASKFOLIO_LLM_TIMEOUT_MS),
       llmMaxRetries: required(v.ASKFOLIO_LLM_MAX_RETRIES),
       cardModel: v.ASKFOLIO_CARD_MODEL ?? llmModel,
-    } satisfies CliLlmConfig);
+    } satisfies CliBuildLlmConfig);
   }
   if (command === "eval") config.allowedOrigins = v.ASKFOLIO_ALLOWED_ORIGINS ?? null;
   if (command === "push") config.publicUrl = v.ASKFOLIO_PUBLIC_URL ?? null;

@@ -41,6 +41,7 @@ export {
 export {
   type CardLanguageModel,
   type CardLlmConfig,
+  cardLlmConfigOf,
   createCardModel,
   type FetchFunction,
 } from "./llm.js";

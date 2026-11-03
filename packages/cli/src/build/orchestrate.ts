@@ -6,8 +6,15 @@
 //    said so; the files stage fetches the pinned commit;
 // 2. the files stage runs when `filesKey` differs from `lock.json` (or with `--force`), and its
 //    filtered set is scanned, every tier, before any card call;
-// 3. the card stage runs when `cardKey` differs (or with `--force`): generate, write, scan;
+// 3. the card stage runs when `cardKey`, recomputed for the card's recorded writer, differs (or
+//    with `--force`): the writer `--cards` names writes the card (the API, or the prepared local
+//    card, `cards/local/take.ts`), then it is written and scanned;
 // 4. otherwise the directory is reused, after its tree hash is checked against `lock.json`.
+//
+// With `--cards local`, a project whose card is current also takes its prepared card when that
+// card is current and differs from its record, and a stale prepared card is only a note (docs/04
+// §6.6, §6.7). A local card that is missing or stale fails its project: the build never falls back
+// to the API. `ASKFOLIO_LLM_API_KEY` is checked only when a card must be written through the API.
 //
 // A project is assembled in `.askfolio/work/<id>/` (`CARD.md`, `meta.json`, `files/`) and then
 // replaces `.askfolio/snapshot/projects/<id>/`. A `summary-only` project's `files/` feed its card
@@ -29,6 +36,7 @@ import {
   type CliConfig,
   cardProvenanceLine,
   INDEX_PATH,
+  LOCAL_AGENT_CARD_MODEL,
   type LockFile,
   type LockProject,
   PROFILE_PATH,
@@ -41,10 +49,13 @@ import { renameWithRetry, replaceDirectory, writeFileAtomic } from "../atomic-wr
 import {
   type CardLanguageModel,
   type CardLlmConfig,
+  type CardWriter,
+  cardLlmConfigOf,
   computeCardKey,
   createCardModel,
   generateCard,
 } from "../cards/index.js";
+import { probeLocalCard, takeLocalCard } from "../cards/local/take.js";
 import type { CliContext } from "../environment.js";
 import { CLI_EXIT_CODES, CliError, type CliErrorCode } from "../errors.js";
 import { pinnedProject, UNBUILT_HASH, writeLockFile } from "../lock-file.js";
@@ -92,11 +103,14 @@ import {
   readProjectMeta,
 } from "./meta.js";
 
+/** Who writes the cards a build must write: `--cards api|local`, or `none` for `--no-cards`. */
+export type CardsMode = "api" | "local" | "none";
+
 export type BuildOptions = {
   /** Ids named by `--project`; empty for every project. */
   readonly projects: readonly string[];
   readonly force: boolean;
-  readonly noCards: boolean;
+  readonly cards: CardsMode;
 };
 
 /** What tests inject through the command's programmatic entry point. */
@@ -128,12 +142,17 @@ export type ProjectResult = {
   readonly status: "built" | "reused" | "failed";
   readonly filesRebuilt: boolean;
   readonly cardRebuilt: boolean;
+  /** The writer of the project's card after the build; `null` when the project has none. */
+  readonly cardSource: CardSource | null;
   readonly error?: { readonly code: CliErrorCode; readonly message: string };
 };
 
 export type BuildResult = {
+  readonly cards: CardsMode;
   readonly projects: readonly ProjectResult[];
   readonly cardsChanged: readonly string[];
+  /** The lines printed with `·`: re-pins, stale prepared cards that were not needed. */
+  readonly notes: readonly string[];
   readonly snapshot: string;
 };
 
@@ -167,6 +186,14 @@ export function modifiedByHand(id: string): CliError {
   return new CliError(
     "snapshot_invalid",
     `projects/${id} was modified by hand; run askfolio build --project ${id} --force`,
+  );
+}
+
+/** The failure of a card the build must write through the API without a key (docs/07 §2.5). */
+export function missingKeyError(id: string): CliError {
+  return new CliError(
+    "invalid_request",
+    `ASKFOLIO_LLM_API_KEY is not set, and the card of ${id} must be written through the API (--cards api); set the variable, or have a local agent write the card: askfolio card prepare ${id}, then askfolio build --cards local`,
   );
 }
 
@@ -291,10 +318,16 @@ class Builder {
   readonly #scan: ScanContext;
   #model: CardLanguageModel | undefined;
   readonly #pinNotes = new Map<string, string | null>();
+  readonly #notes = new Map<string, string[]>();
 
   /** The re-pin note of a project this build handled (`pinStep`), or `null`. */
   pinNote(id: string): string | null {
     return this.#pinNotes.get(id) ?? null;
+  }
+
+  /** The other notes of a project this build handled (a stale prepared card it did not need). */
+  notes(id: string): readonly string[] {
+    return this.#notes.get(id) ?? [];
   }
 
   constructor(input: BuildInput) {
@@ -314,8 +347,16 @@ class Builder {
     return this.#builtAt;
   }
 
-  #modelOf(): CardLanguageModel {
-    this.#model ??= (this.#input.services.createModel ?? createCardModel)(this.#input.cli);
+  /**
+   * The card model, created for the first card written through the API; `invalid_request` when
+   * `ASKFOLIO_LLM_API_KEY` is not set (docs/07 §1.3, §2.5: the key is required only then).
+   */
+  #modelOf(id: string): CardLanguageModel {
+    if (this.#model === undefined) {
+      const llm = cardLlmConfigOf(this.#input.cli);
+      if (llm === null) throw missingKeyError(id);
+      this.#model = (this.#input.services.createModel ?? createCardModel)(llm);
+    }
     return this.#model;
   }
 
@@ -324,13 +365,22 @@ class Builder {
     await scanOrFail(this.#input.paths, input, this.#scan);
   }
 
-  #cardKeyOf(project: ProjectConfig, filesHash: string): string {
+  /**
+   * `cardKey` for the writer `source` (docs/04 §6.6): the build compares the key of the writer
+   * `lock.json` records, so `--cards` never makes a current card stale. A placeholder (`none`) has
+   * the key `UNBUILT_HASH`, which no computed key equals.
+   */
+  #cardKeyOf(project: ProjectConfig, filesHash: string, source: CardSource): string {
+    const writer: CardWriter =
+      source === "local"
+        ? { source: "local" }
+        : { source: "api", model: this.#input.cli.cardModel };
     return computeCardKey({
       filesHash,
       project,
       ownerName: this.#input.config.owner.name,
       cardPromptVersion: CARD_PROMPT_VERSIONS[project.tier],
-      writer: { source: "api", model: this.#input.cli.cardModel },
+      writer,
     });
   }
 
@@ -343,7 +393,8 @@ class Builder {
       sameSource(entry, project) &&
       entry.tier === project.tier &&
       entry.filesKey === filesKeyOf(config, project, entry.commit) &&
-      (entry.cardPending || entry.cardKey === this.#cardKeyOf(project, entry.filesHash)) &&
+      (entry.cardPending ||
+        entry.cardKey === this.#cardKeyOf(project, entry.filesHash, entry.cardSource)) &&
       existsSync(projectDir(paths, project.id))
     );
   }
@@ -365,6 +416,9 @@ class Builder {
           status: "failed",
           filesRebuilt: false,
           cardRebuilt: false,
+          // The previous directory stays, with the card of its previous lock entry.
+          cardSource:
+            original !== undefined && original.dirHash !== null ? original.cardSource : null,
           error: { code: failure.code, message: failure.message },
         },
         entry: undefined,
@@ -392,6 +446,29 @@ class Builder {
     const filesKey = filesKeyOf(config, project, entry.commit);
     const record = await readCardRecord(paths, id, tier);
     const recordCurrent = (key: string) => record !== null && record.cardKey === key;
+    const recorded = entry.cardSource;
+    const noCards = options.cards === "none";
+
+    // --cards local, for a project whose card is current: its prepared card is taken when it is
+    // current and differs from the record, and a stale one is a note (docs/04 §6.6, §6.7). Looked
+    // at once, with the build's files.
+    let probed = false;
+    let takeLocal = false;
+    const probe = async (files: { filesKey: string; filesHash: string }): Promise<void> => {
+      if (options.cards !== "local" || probed || record === null) return;
+      probed = true;
+      const result = await probeLocalCard({
+        paths,
+        config,
+        project,
+        entry,
+        filesKey: files.filesKey,
+        filesHash: files.filesHash,
+        recorded: record.card,
+      });
+      if (result.kind === "take") takeLocal = true;
+      if (result.kind === "note") this.#notes.set(id, [result.note]);
+    };
 
     let intact = false;
     const checkIntact = async (): Promise<void> => {
@@ -409,15 +486,25 @@ class Builder {
 
     const needFiles = options.force || entry.filesHash === null || filesKey !== entry.filesKey;
     if (!needFiles && entry.filesHash !== null) {
-      const cardKey = this.#cardKeyOf(project, entry.filesHash);
-      const needCard =
+      const cardKey = this.#cardKeyOf(project, entry.filesHash, recorded);
+      let needCard =
         options.force || cardOutdated || cardKey !== entry.cardKey || !recordCurrent(entry.cardKey);
-      if (!needCard || (options.noCards && !cardOutdated)) {
+      if (!needCard) {
+        await probe({ filesKey, filesHash: entry.filesHash });
+        needCard = takeLocal;
+      }
+      if (!needCard || (noCards && !cardOutdated)) {
         // Nothing in the directory changes: it is reused as it is.
         await checkIntact();
         const pending = needCard;
         return {
-          result: { id, status: "reused", filesRebuilt: false, cardRebuilt: false },
+          result: {
+            id,
+            status: "reused",
+            filesRebuilt: false,
+            cardRebuilt: false,
+            cardSource: entry.cardSource,
+          },
           entry: { ...entry, cardPending: pending },
           line: pending ? "reused   card · pending (--no-cards)" : "reused",
           diff: [],
@@ -429,7 +516,11 @@ class Builder {
     await rm(work, { recursive: true, force: true, maxRetries: 3 });
     await realDirectory(work);
     const generateNow = (key: string) =>
-      options.force || cardOutdated || key !== entry.cardKey || !recordCurrent(entry.cardKey);
+      options.force ||
+      cardOutdated ||
+      takeLocal ||
+      key !== entry.cardKey ||
+      !recordCurrent(entry.cardKey);
     let files: FilesState;
     // Past the reuse above, a card is due whenever the files stage does not have to run: a
     // summary-only project then filters its files again, since only work/ ever holds them.
@@ -487,8 +578,10 @@ class Builder {
       };
     }
 
-    const cardKey = this.#cardKeyOf(project, files.filesHash);
+    const cardKey = this.#cardKeyOf(project, files.filesHash, recorded);
+    if (!generateNow(cardKey)) await probe(files);
     const cardPath = join(work, CARD_FILE);
+    const facts = { stats: files.stats, stack: files.stack, committedAt: entry.committedAt };
     let card: {
       text: string;
       cardKey: string;
@@ -496,17 +589,50 @@ class Builder {
       cardModel: string;
       cardSource: CardSource;
       pending: boolean;
-      state: "generated" | "kept" | "pending";
+      state: "generated" | "local" | "kept" | "pending";
     };
     let generatedRecord: Parameters<typeof writeCardRecord>[1] | null = null;
-    if (generateNow(cardKey) && !options.noCards) {
+    if (generateNow(cardKey) && options.cards === "local") {
+      // The prepared card, checked against this build's own filtered set; never the API.
+      const taken = await takeLocalCard({
+        paths,
+        config,
+        project,
+        entry,
+        filesKey: files.filesKey,
+        filesHash: files.filesHash,
+        filesDir: files.filesDir,
+        kept: files.kept,
+        facts,
+      });
+      await writeFileAtomic(cardPath, taken.markdown, output);
+      await this.scan({ target: id, root: work, files: [CARD_FILE], kind: "card" });
+      card = {
+        text: taken.markdown,
+        cardKey: taken.cardKey,
+        cardPromptVersion: taken.cardPromptVersion,
+        cardModel: LOCAL_AGENT_CARD_MODEL,
+        cardSource: "local",
+        pending: false,
+        state: "local",
+      };
+      generatedRecord = {
+        id,
+        cardKey: taken.cardKey,
+        cardPromptVersion: taken.cardPromptVersion,
+        cardModel: LOCAL_AGENT_CARD_MODEL,
+        cardSource: "local",
+        card: taken.card,
+      };
+    } else if (generateNow(cardKey) && options.cards === "api") {
+      const model = this.#modelOf(id);
       const generated = await generateCard({
         config,
         project,
-        facts: { stats: files.stats, stack: files.stack, committedAt: entry.committedAt },
+        facts,
         paths: files.kept,
         filesDir: files.filesDir,
-        model: this.#modelOf(),
+        model,
         cardModel: this.#input.cli.cardModel,
         providerOptions: this.#input.cli.llmProviderOptions,
         output,
@@ -567,7 +693,9 @@ class Builder {
               state: "pending",
             };
     }
-    if (card.state !== "generated") await writeFileAtomic(cardPath, card.text, output);
+    if (card.state === "kept" || card.state === "pending") {
+      await writeFileAtomic(cardPath, card.text, output);
+    }
 
     const meta = projectMeta({
       project,
@@ -601,15 +729,18 @@ class Builder {
     const cardPart =
       card.state === "generated"
         ? `card ✔ regenerated (${card.cardPromptVersion})`
-        : card.state === "kept"
-          ? "card · unchanged"
-          : "card · pending (--no-cards)";
+        : card.state === "local"
+          ? `card ✔ local (${card.cardPromptVersion})`
+          : card.state === "kept"
+            ? "card · unchanged"
+            : "card · pending (--no-cards)";
     return {
       result: {
         id,
         status: "built",
         filesRebuilt: files.ran,
-        cardRebuilt: card.state === "generated",
+        cardRebuilt: card.state === "generated" || card.state === "local",
+        cardSource: card.cardSource,
       },
       entry: {
         ...entry,
@@ -758,14 +889,23 @@ export async function runBuild(input: BuildInput): Promise<BuildResult> {
   const results: ProjectResult[] = [];
   const diffs: (readonly string[])[] = [];
   const cardsChanged: string[] = [];
+  const notes: string[] = [];
   const width = Math.max(0, ...selected.map((project) => project.id.length)) + 3;
 
   for (const project of selected) {
     const outcome = await builder.project(project, lock.projects[project.id]);
     const note = builder.pinNote(project.id);
-    if (note !== null) output.line(pinNoteLine(note, outcome.entry !== undefined));
+    if (note !== null) {
+      const line = pinNoteLine(note, outcome.entry !== undefined);
+      notes.push(line);
+      output.line(line);
+    }
     results.push(outcome.result);
     output.line(`${project.id.padEnd(width)}${outcome.line}`);
+    for (const line of builder.notes(project.id)) {
+      notes.push(line);
+      output.line(line);
+    }
     if (outcome.entry === undefined) {
       const error = outcome.result.error;
       if (error !== undefined) {
@@ -862,8 +1002,10 @@ export async function runBuild(input: BuildInput): Promise<BuildResult> {
   } else output.line(`${changed} Run: askfolio push --target <target>`);
 
   const result: BuildResult = {
+    cards: options.cards,
     projects: results,
     cardsChanged,
+    notes,
     snapshot: `${STATE_DIR}/snapshot`,
   };
   if (failures.length > 0) {

@@ -396,10 +396,17 @@ describe("askfolio build (docs/07 §2.5)", () => {
       projects: { id: string; status: string; filesRebuilt: boolean; cardRebuilt: boolean }[];
       cardsChanged: string[];
     };
+    const reused = { status: "reused", filesRebuilt: false, cardRebuilt: false, cardSource: "api" };
     expect(document.projects).toEqual([
-      { id: "demo-public", status: "built", filesRebuilt: false, cardRebuilt: true },
-      { id: "demo-private", status: "reused", filesRebuilt: false, cardRebuilt: false },
-      { id: "demo-summary", status: "reused", filesRebuilt: false, cardRebuilt: false },
+      {
+        id: "demo-public",
+        status: "built",
+        filesRebuilt: false,
+        cardRebuilt: true,
+        cardSource: "api",
+      },
+      { id: "demo-private", ...reused },
+      { id: "demo-summary", ...reused },
     ]);
     expect(document.cardsChanged).toEqual(["demo-public"]);
     const lock2 = await lockOf(fx);
@@ -427,9 +434,15 @@ describe("askfolio build (docs/07 §2.5)", () => {
     expect(bumped.code, bumped.stderr).toBe(0);
     expect(bump.calls()).toEqual(["demo-private"]);
     expect((JSON.parse(bumped.stdout) as typeof document).projects).toEqual([
-      { id: "demo-public", status: "reused", filesRebuilt: false, cardRebuilt: false },
-      { id: "demo-private", status: "built", filesRebuilt: true, cardRebuilt: true },
-      { id: "demo-summary", status: "reused", filesRebuilt: false, cardRebuilt: false },
+      { id: "demo-public", ...reused },
+      {
+        id: "demo-private",
+        status: "built",
+        filesRebuilt: true,
+        cardRebuilt: true,
+        cardSource: "api",
+      },
+      { id: "demo-summary", ...reused },
     ]);
     expect(existsSync(projectPath(fx, "demo-private", "files", "src", "extra.ts"))).toBe(true);
     await expectValid(fx);
@@ -664,11 +677,29 @@ describe("askfolio build (docs/07 §2.5)", () => {
     const result = await cliRun(fx, ["--json", "build"], model);
     expect(result.code, result.stderr).toBe(0);
     const document = JSON.parse(result.stdout) as Record<string, unknown>;
-    expect(Object.keys(document).sort()).toEqual(["cardsChanged", "projects", "snapshot"]);
+    expect(Object.keys(document)).toEqual([
+      "cards",
+      "projects",
+      "cardsChanged",
+      "notes",
+      "snapshot",
+    ]);
+    expect(document.cards).toBe("api");
     expect(document.snapshot).toBe(".askfolio/snapshot");
     expect(document.cardsChanged).toEqual([...IDS]);
+    expect(document.notes).toEqual(
+      IDS.map((id) =>
+        expect.stringMatching(new RegExp(`^· ${id}: main → [0-9a-f]{10} \\(pinned\\)$`)),
+      ),
+    );
     expect(document.projects).toEqual(
-      IDS.map((id) => ({ id, status: "built", filesRebuilt: true, cardRebuilt: true })),
+      IDS.map((id) => ({
+        id,
+        status: "built",
+        filesRebuilt: true,
+        cardRebuilt: true,
+        cardSource: "api",
+      })),
     );
   });
 
