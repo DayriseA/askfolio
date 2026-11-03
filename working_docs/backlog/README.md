@@ -1,6 +1,6 @@
 # Askfolio V1 implementation backlog
 
-Sequential backlog that turns the specification in `docs/` into the V1 implementation defined by the checklist of `docs/11-roadmap.md`. It is written for autonomous AI coding agents executing one task per working session, mostly without a human present. Three tasks need a human by design: 02 (readiness: accounts, keys, tools, owner content), 24 (production readiness: production allowed origins and Turnstile keys, collected ahead of the production deployment) and 28 (production deployment: only the owner's go-ahead, right before it runs). Tasks 03 to 23 and 25 to 27e run without a human and never touch production: everything is proven locally first.
+Sequential backlog that turns the specification in `docs/` into the V1 implementation defined by the checklist of `docs/11-roadmap.md`. It is written for autonomous AI coding agents executing one task per working session, mostly without a human present. Four tasks need a human by design: 02 (readiness: accounts, keys, tools, owner content), 24 (production readiness: production allowed origins and Turnstile keys, collected ahead of the production deployment), 28 (production deployment: only the owner's go-ahead, right before it runs) and 35 (the same go-ahead for the production push that closes the card-writer series, tasks 29 to 35). Tasks 03 to 23 and 25 to 27e run without a human and never touch production: everything is proven locally first.
 
 Sources of truth, in order: `docs/02-architecture.md`, the owning document of the area (`docs/02-architecture.md` §13), the decision records in `docs/decisions/`, `AGENTS.md`. This backlog never overrides them; when a task file and a document disagree, the document wins and the task file is fixed.
 
@@ -8,7 +8,7 @@ Sources of truth, in order: `docs/02-architecture.md`, the owning document of th
 
 ## How an agent uses this backlog
 
-1. Open this README. Pick the **first** row of the sequence table whose status is `todo` and whose dependencies are all `done`. If the first `todo` row has a dependency that is not `done`, stop: do not skip ahead.
+1. Open this README. Pick the **first** row of the sequence table whose status is `todo` and whose dependencies are all `done`. If the first `todo` row has a dependency that is not `done`, stop: do not skip ahead. A row whose title says it is deferred is skipped until the tasks it names are done.
 2. Create the task branch from an up-to-date `dev`: `git switch dev && git pull --ff-only && git switch -c backlog/NN-<slug>` (the slug of the task file name). Set the status to `in-progress` in the table below and in the task file header.
 3. Read `AGENTS.md`, then every document listed under "Governing documents" of the task, then the items of `00-spec-feedback.md` the task cites (and their answers, if the human filled them).
 4. Do the work described under "Scope / In" and "Deliverables". Nothing from "Scope / Out".
@@ -21,7 +21,7 @@ Sources of truth, in order: `docs/02-architecture.md`, the owning document of th
 ## Working rules
 
 - Tasks are strictly sequential unless a task says otherwise. Never start a task whose dependencies are not `done`, and never work on two tasks at once.
-- Never change `docs/` except to fix a verified error or to record a "Decision (this document):" that a task explicitly asks for. If a contract changes (API, schema, SSE event, tool, configuration variable, snapshot or image layout, state store operation or Convex function, CLI command), update the owning document in the same commit; if `docs/02-architecture.md` changes or a decision is reversed, add a record in `docs/decisions/` (`D21`, `D22`, …) first, as `AGENTS.md` requires.
+- Never change `docs/` except to fix a verified error or to record a "Decision (this document):" that a task explicitly asks for. If a contract changes (API, schema, SSE event, tool, configuration variable, snapshot or image layout, state store operation or Convex function, CLI command), update the owning document in the same commit; if `docs/02-architecture.md` changes or a decision is reversed, add a record in `docs/decisions/` (`D22`, `D23`, …) first, as `AGENTS.md` requires.
 - Never widen a task's scope. Extra work discovered on the way becomes a new task file (`NNa-<slug>.md`, inserted after the current task in the table, status `todo`), not part of the current commit.
 - If blocked (a failing external dependency, a contradiction with no default in `00-spec-feedback.md`, a secret finding in the owner's content, a missing resource from task 02): write the blocker in "Execution notes", set the status to `blocked` in both places, commit, and stop. Never guess on a contract.
 - `working_docs/` is temporary work material (plans, notes, this backlog); `docs/` is the persistent specification. Nothing in `working_docs/` is a contract.
@@ -92,6 +92,13 @@ Task 02 provides every resource except the production ones: the R3 production pa
 | 28c | [The "hard stream bound" test flake](28c-hard-stream-bound-flake.md) | 28 | no | S | done |
 | 28d | [Real-time races in other service tests](28d-real-time-test-races.md) | 28c | no | S | done |
 | 28e | [Load timeouts in other service tests](28e-load-timeouts-other-service-tests.md) (deferred until after 29 to 35: stress-only, no production risk) | 28d | no | S | todo |
+| 29 | [Card writers: decision and specification](29-card-paths-decision.md) | 28, 28a, 28c, 28d | no | M | done |
+| 30 | [Card schema, prompts and provenance](30-card-schemas-and-provenance.md) | 29 | no | M | todo |
+| 31 | [`askfolio card prepare` and `askfolio card check`](31-card-prepare-and-check.md) | 30 | no | L | todo |
+| 32 | [`askfolio build --cards local`: staleness and provenance](32-build-cards-local.md) | 31 | no | M | todo |
+| 33 | [API card writer: generous inputs, adaptive tree bound, agentic evaluation](33-api-card-writer-inputs.md) | 30 | no | M | todo |
+| 34 | [Operator guide, `AGENTS.md` pointer and `askfolio guide`](34-operator-guide.md) | 32, 33 | no | M | todo |
+| 35 | [Acceptance of the local card path and production push](35-card-writers-acceptance.md) | 34 | yes | M | todo |
 
 Sizes: S fits easily in one session; M is one full session; L is one long session and the task file lists what may be split off as `NNa` if the session runs out.
 
