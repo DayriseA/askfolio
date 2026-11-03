@@ -87,7 +87,7 @@ Task 02 provides every resource except the production ones: the R3 production pa
 | 27d | [Widget size: a trigger threshold instead of a fixed cap](27d-widget-size-threshold.md) | 27c | no | S | done |
 | 27e | [The owner's profile drafted from their CV](27e-owner-profile-from-cv.md) | 27d | no | S | done |
 | 28 | [Production deployment: Convex and Fly](28-production-deployment.md) | 27a, 27b, 27c, 27d, 27e | yes | M | done |
-| 28a | [A neutral pronoun for the owner](28a-neutral-owner-pronoun.md) | 28 | no | S | todo |
+| 28a | [A neutral pronoun for the owner](28a-neutral-owner-pronoun.md) | 28 | no | S | done |
 | 28b | [Portfolio integration and browser checks of production](28b-portfolio-integration.md) | 28 | yes | S | blocked |
 | 28c | [The "hard stream bound" test flake](28c-hard-stream-bound-flake.md) | 28 | no | S | done |
 | 28d | [Real-time races in other service tests](28d-real-time-test-races.md) | 28c | no | S | todo |
