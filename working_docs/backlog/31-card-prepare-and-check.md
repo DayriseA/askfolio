@@ -1,5 +1,5 @@
 # 31 — `askfolio card prepare` and `askfolio card check`
-**Status:** in-progress
+**Status:** done
 **Depends on:** 30
 **Human required:** no (uses R5; no paid call)
 **Size:** L
@@ -63,5 +63,14 @@ node packages/cli/dist/bin.js card check repos-backup --json --workspace "$BACKL
 - Owner workspace, no model call: `card prepare --all` exit 0, `checkout-surge` (card-public@2, 773 files, 7.4 MiB), `repos-backup` (card-private@2, 27 files, 124.8 KiB), `hg-poc` (card-summary-only@2, 783 files, 4.8 MiB); `.askfolio/snapshot/` tree hash `29111c0c…f42c` before and after; `askfolio.yaml`, `lock.json` and `.askfolio/reports/` byte-identical before and after; `work/` empty, `.busy` released; `instructions.md` byte-equal to `prompts/card-private.md`.
 - `card check repos-backup --json`, round 0 (no `card.json` yet): exit 6, `card_missing` with the `docs/07` §2.5 message.
 
-### Open: the live rounds (acceptance criterion 3)
-- Writing `.askfolio/cards/repos-backup/card.json` in the owner workspace was refused by the permission system (classifier: modifying a shared resource). As instructed, no workaround was attempted, so the live rounds are not recorded and the status stays `in-progress`. To finish: allow that one write (or let the owner place the card), then iterate `card check repos-backup --json` until `"passed": true` and record the rounds here.
+### Live rounds (acceptance criterion 3), on a scratch copy
+- Why a scratch copy: the permission system refused the write of `card.json` under the owner workspace's `.askfolio/cards/repos-backup/`, and no workaround was attempted. By supervisor decision, the rounds ran on a scratch workspace outside the repository, holding only a copy of the owner's `askfolio.yaml` and `profile/`, with no `.askfolio/`. The owner workspace's `.askfolio/` was not touched except by `card prepare --all` and check round 0 above: they wrote the three prepared directories and `repos-backup/check.json` (`card_missing`). The scratch copy was deleted afterwards.
+- `card prepare repos-backup` in the scratch copy: pinned `main → de02d844b6`, `card-private@2, 27 files, 124.8 KiB`, with the same commit and `filesHash` (`43dd43d8…1931`) as the owner workspace's preparation. The fetch used the host git credentials. No model call.
+- The card was written by the implementing agent as the local agent. It read only the prepared directory: `instructions.md`, `input.json`, the README, the specification and the modules under `files/`.
+- Round 1: exit 6, `card_invalid`, 2 errors: `url` `links[0].url` (a repository URL the agent assumed, which appears in neither the README, a manifest nor `card.links`), and `evidence` `evidence[3].paths[1]` (`src/reposaver/safety.py`, not a path of the filtered tree). Both messages name the field and the cause; fix: remove the link, and keep `src/reposaver/extract.py` as the evidence.
+- Round 2: exit 0, `"passed": true`. `CARD.preview.md` was written; its line 3 is the local provenance line (`> Card written by a local agent following the public prompt `card-private@2`. Tier: private.`). No `snapshot/` was created.
+- Two rounds; the errors pointed at what to fix, with nothing to interpret.
+
+### Follow-ups
+- Tasks 34 and 35: the real local-card flow writes `card.json` under the owner workspace's `.askfolio/cards/<id>/`. The permission system blocked that write here, so the owner must allow it for the operator guide's flow (34) and for the acceptance run (35). The supervisor is raising this with the owner.
+- Task 32: reuse `preparedStaleness` (with the build's own `filesHash`), `parseCardJson`, `checkCard` and the messages of `cards/local/prepared.ts`.
