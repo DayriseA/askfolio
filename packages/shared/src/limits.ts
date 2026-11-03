@@ -314,26 +314,32 @@ export const HTTP_CONNECTIONS_CHECK_INTERVAL_MS = 1000;
 // variable. `ASKFOLIO_LLM_TIMEOUT_MS` and `ASKFOLIO_LLM_MAX_RETRIES` do not apply to the card call.
 
 const KIB = 1024;
-/** Timeout of one card call (§6.3). */
-export const CARD_LLM_TIMEOUT_MS = 120_000;
+/** Timeout of one card call (§6.3): it covers the largest message of §6.1 at a slow pace. */
+export const CARD_LLM_TIMEOUT_MS = 300_000;
 /** `max_tokens` of a `public` or `private` card call (§6.3). */
-export const CARD_MAX_OUTPUT_TOKENS = 4000;
+export const CARD_MAX_OUTPUT_TOKENS = 8000;
 /** `max_tokens` of a `summary-only` card call (§6.3). */
-export const CARD_SUMMARY_ONLY_MAX_OUTPUT_TOKENS = 8000;
+export const CARD_SUMMARY_ONLY_MAX_OUTPUT_TOKENS = 16_000;
 /** Waits before the 3 retries of a card call answered with HTTP 429 or 5xx (§6.3). */
 export const CARD_RETRY_DELAYS_MS: readonly number[] = Object.freeze([1000, 4000, 16_000]);
-/** Each card sample holds at most the first 16 KiB of its file (§6.1). */
-export const CARD_SAMPLE_MAX_BYTES = 16 * KIB;
+/** Each card sample holds at most the first 32 KiB of its file (§6.1). */
+export const CARD_SAMPLE_MAX_BYTES = 32 * KIB;
 /** Sample budget of a `public` or `private` card (§6.1). */
-export const CARD_SAMPLE_BUDGET_BYTES = 120 * KIB;
-/** Sample budget of a `summary-only` card (§6.1). */
-export const CARD_SUMMARY_ONLY_SAMPLE_BUDGET_BYTES = 240 * KIB;
-/** Above this many paths, the card tree is collapsed (§6.1). */
-export const CARD_TREE_COLLAPSE_THRESHOLD = 400;
-/** Directories deeper than this many levels are collapsed in the card tree (§6.1). */
-export const CARD_TREE_COLLAPSE_DEPTH = 3;
-/** The README given to the card model is truncated to 24 KiB (§6.1). */
-export const CARD_README_MAX_BYTES = 24 * KIB;
+export const CARD_SAMPLE_BUDGET_BYTES = 192 * KIB;
+/**
+ * Sample budget of a `summary-only` card (§6.1): smaller than the other tiers' because its output
+ * allowance is twice as large, so the worst case stays at or under about 110,000 tokens.
+ */
+export const CARD_SUMMARY_ONLY_SAMPLE_BUDGET_BYTES = 176 * KIB;
+/** Bound of the card tree: the UTF-8 bytes of its entries plus one byte per entry (§6.1). */
+export const CARD_TREE_MAX_BYTES = 48 * KIB;
+/**
+ * The collapse levels tried, in this order, when the whole card tree does not fit in
+ * `CARD_TREE_MAX_BYTES` (§6.1): at level L, every directory L levels deep is one entry.
+ */
+export const CARD_TREE_COLLAPSE_LEVELS: readonly number[] = Object.freeze([4, 3, 2, 1]);
+/** The README given to the card model is truncated to 32 KiB (§6.1). */
+export const CARD_README_MAX_BYTES = 32 * KIB;
 /** Validation errors listed in a card repair message or a `card_invalid` message (S68). */
 export const CARD_MAX_LISTED_ERRORS = 50;
 

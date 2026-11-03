@@ -2,10 +2,12 @@
 // AGENTS.md "LLM provider"). The model is always built from configuration through one explicit
 // `@ai-sdk/openai-compatible` provider instance named `askfolio`, never from a bare model id
 // (which would route through the Vercel AI Gateway). Each call: temperature 0, the card JSON
-// Schema as `response_format` (schema mode), a 120 s timeout, at most 4,000 output tokens (8,000
-// for `summary-only`), the provider options of `ASKFOLIO_LLM_PROVIDER_OPTIONS` or their default.
+// Schema as `response_format` (schema mode), a timeout of `CARD_LLM_TIMEOUT_MS` (300 s), at most
+// `CARD_MAX_OUTPUT_TOKENS` output tokens (8,000; 16,000 for `summary-only`), the provider options
+// of `ASKFOLIO_LLM_PROVIDER_OPTIONS` or their default.
 // HTTP 429 and 5xx are retried 3 times after 1 s, 4 s and 16 s; anything else that prevents an
-// answer is `llm_unavailable` (exit 6).
+// answer is `llm_unavailable` (exit 6), with the provider's message: a provider that refuses the
+// message for its length fails the card that way (§6.1).
 //
 // Decisions (S28, S29, S68): the AI SDK's own retries are off (`maxRetries: 0`), the backoff above
 // is applied here; a 4xx answer whose body or message names `response_format` switches the call,
@@ -220,6 +222,10 @@ export class CardLlm {
           },
         },
       });
+      const { inputTokens, outputTokens } = result.usage;
+      this.#options.output?.debug(
+        `${request.projectId}: card call used ${inputTokens ?? "?"} input and ${outputTokens ?? "?"} output tokens`,
+      );
       return result.text;
     } catch (error) {
       // The SDK parses the answer as JSON; a text that does not parse is the validation's to

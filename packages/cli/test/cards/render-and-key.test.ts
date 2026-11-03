@@ -207,8 +207,8 @@ describe("computeCardKey", () => {
   });
 
   it("ends with the writer: api:<model>:<CARD_API_INPUTS_VERSION> or local (§6.6)", () => {
-    expect(CARD_API_INPUTS_VERSION).toBe(1);
-    expect(cardWriterId({ source: "api", model: "vendor/model" })).toBe("api:vendor/model:1");
+    expect(CARD_API_INPUTS_VERSION).toBe(2);
+    expect(cardWriterId({ source: "api", model: "vendor/model" })).toBe("api:vendor/model:2");
     expect(cardWriterId({ source: "api", model: "m", inputsVersion: 7 })).toBe("api:m:7");
     expect(cardWriterId({ source: "local" })).toBe("local");
     // The default inputs version is CARD_API_INPUTS_VERSION, and nothing else enters the key.
@@ -218,6 +218,20 @@ describe("computeCardKey", () => {
         writer: { source: "api", model: "vendor/model", inputsVersion: CARD_API_INPUTS_VERSION },
       }),
     ).toBe(computeCardKey(base));
+  });
+
+  it("the bump to inputs version 2 (task 33) changes an API card's key, not a local card's", () => {
+    // Recorded before the bump, with CARD_API_INPUTS_VERSION 1, for the same inputs.
+    const LOCAL_KEY_BEFORE = "5fb36f913251c84379d9ee1e0d29ca1d7b41f75860339f1b4aa80f6163ac8667";
+    const API_KEY_AT_VERSION_1 = "4b5c6d983bc37a7253e90614dbe545ebada6442f4a5a2980edf84d03dfc9e14e";
+    const local = { ...base, writer: { source: "local" } } as const;
+    expect(computeCardKey(local)).toBe(LOCAL_KEY_BEFORE);
+    const apiAt1 = {
+      ...base,
+      writer: { source: "api", model: "vendor/model", inputsVersion: 1 },
+    } as const;
+    expect(computeCardKey(apiAt1)).toBe(API_KEY_AT_VERSION_1);
+    expect(computeCardKey(base)).not.toBe(API_KEY_AT_VERSION_1);
   });
 
   it("a local card's key ignores the model and the API inputs version", () => {

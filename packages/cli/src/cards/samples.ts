@@ -1,6 +1,8 @@
 // The sample heuristic of the card inputs (docs/04-snapshot-and-manifest.md §6.1): which filtered
 // files the model reads, highest score first, ties by depth ascending then path in byte order, each
-// truncated to its first 16 KiB, until the budget (120 KiB, 240 KiB for `summary-only`) is spent.
+// truncated to its first `CARD_SAMPLE_MAX_BYTES` (32 KiB), until the budget is spent:
+// `CARD_SAMPLE_BUDGET_BYTES` (192 KiB), `CARD_SUMMARY_ONLY_SAMPLE_BUDGET_BYTES` (176 KiB) for
+// `summary-only`.
 //
 // Decisions (S68): the depth of a path is its number of directories (`main.ts` is 0, `src/main.ts`
 // is 1); the rules are tried in this order and the first that matches gives the score: tests (20),
@@ -9,8 +11,8 @@
 // files are files with a language of the `meta.stack` table; a score of 0 or less is never sampled;
 // a sample that does not fit in the remaining budget is skipped and the next ones are tried.
 //
-// Changing a rule or a number here changes what the model reads: bump the version of every card
-// prompt it affects (§6.2).
+// Changing a rule or a number here changes what the API writer reads: bump
+// `CARD_API_INPUTS_VERSION` (`inputs.ts`, §6.2), not the prompt versions.
 import {
   CARD_SAMPLE_BUDGET_BYTES,
   CARD_SAMPLE_MAX_BYTES,

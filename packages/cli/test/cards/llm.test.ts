@@ -3,7 +3,13 @@
 // (no network); no AI SDK call receives a bare model id; 429 and 5xx are retried 3 times with the
 // documented backoff; JSON object mode is used once the endpoint refuses the schema.
 import { readdir, readFile } from "node:fs/promises";
-import { CARD_RETRY_DELAYS_MS, parseCliConfig, RedactedString } from "@askfolio/shared";
+import {
+  CARD_MAX_OUTPUT_TOKENS,
+  CARD_RETRY_DELAYS_MS,
+  CARD_SUMMARY_ONLY_MAX_OUTPUT_TOKENS,
+  parseCliConfig,
+  RedactedString,
+} from "@askfolio/shared";
 import { describe, expect, it } from "vitest";
 import { generateCard } from "../../src/cards/index.js";
 import {
@@ -122,7 +128,8 @@ describe("createCardModel", () => {
     const body = request?.body ?? {};
     expect(body.model).toBe("vendor/card-model-1");
     expect(body.temperature).toBe(0);
-    expect(body.max_tokens).toBe(4000);
+    expect(CARD_MAX_OUTPUT_TOKENS).toBe(8000);
+    expect(body.max_tokens).toBe(CARD_MAX_OUTPUT_TOKENS);
     expect(body.provider).toEqual({ data_collection: "deny" });
     expect(body).not.toHaveProperty("strictJsonSchema");
     expect(body.response_format).toMatchObject({
@@ -134,12 +141,13 @@ describe("createCardModel", () => {
     expect(messages[1]?.content).toBe(result.inputs.text);
   });
 
-  it("asks for 8,000 tokens for summary-only", async () => {
+  it("asks for CARD_SUMMARY_ONLY_MAX_OUTPUT_TOKENS (16,000) for summary-only", async () => {
     const { fetch, requests } = stubFetch([
       () => chatCompletion(JSON.stringify(validSummaryOnlyCard())),
     ]);
     await generateWith(createCardModel(CONFIG, { fetch }), "summary-only");
-    expect(requests[0]?.body.max_tokens).toBe(8000);
+    expect(CARD_SUMMARY_ONLY_MAX_OUTPUT_TOKENS).toBe(16_000);
+    expect(requests[0]?.body.max_tokens).toBe(CARD_SUMMARY_ONLY_MAX_OUTPUT_TOKENS);
   });
 
   it("falls back once to JSON object mode when the endpoint refuses response_format", async () => {
@@ -178,6 +186,28 @@ describe("createCardModel", () => {
     expect((error as CliError).exitCode).toBe(6);
     expect((error as CliError).message).toContain("HTTP 401");
     expect((error as CliError).message).not.toContain("test-key-not-a-secret");
+    expect(requests).toHaveLength(1);
+  });
+
+  it("fails a message refused for its length with llm_unavailable and the provider's message", async () => {
+    const tooLong = () =>
+      new Response(
+        JSON.stringify({
+          error: {
+            message:
+              "This endpoint's maximum context length is 65536 tokens. However, you requested about 104000 tokens.",
+            code: 400,
+          },
+        }),
+        { status: 400, headers: { "content-type": "application/json" } },
+      );
+    const { fetch, requests } = stubFetch([tooLong]);
+    const error = await generateWith(createCardModel(CONFIG, { fetch })).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(CliError);
+    expect((error as CliError).code).toBe("llm_unavailable");
+    expect((error as CliError).exitCode).toBe(6);
+    expect((error as CliError).message).toContain("HTTP 400");
+    expect((error as CliError).message).toContain("maximum context length is 65536 tokens");
     expect(requests).toHaveLength(1);
   });
 

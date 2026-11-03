@@ -2,7 +2,7 @@
 // the golden CARD.md; each kind of invalid output fails its validation step with a specific error,
 // triggers exactly one repair call, and a second failure is `card_invalid` (exit 6).
 import { readFile } from "node:fs/promises";
-import { type AskfolioConfig, CARD_TREE_COLLAPSE_THRESHOLD, type Tier } from "@askfolio/shared";
+import { type AskfolioConfig, CARD_MAX_OUTPUT_TOKENS, type Tier } from "@askfolio/shared";
 import { describe, expect, it } from "vitest";
 import { generateCard } from "../../src/cards/index.js";
 import { renderCard } from "../../src/cards/render.js";
@@ -15,6 +15,7 @@ import {
   fixtureProject,
   type MockAnswer,
   mockModel,
+  paddingPaths,
   validCard,
   validSummaryOnlyCard,
   writeFiles,
@@ -81,7 +82,7 @@ describe("generateCard with a valid answer", () => {
     const result = await run;
     const call = model.doGenerateCalls[0];
     expect(call?.temperature).toBe(0);
-    expect(call?.maxOutputTokens).toBe(4000);
+    expect(call?.maxOutputTokens).toBe(CARD_MAX_OUTPUT_TOKENS);
     expect(call?.responseFormat).toMatchObject({ type: "json", name: "card" });
     const [system, user] = call?.prompt ?? [];
     expect(system?.role).toBe("system");
@@ -243,18 +244,13 @@ describe("summary-only schema refinements (criterion 6)", () => {
   });
 });
 
-describe("a project of more than 400 paths (S92)", () => {
+describe("a project whose tree is collapsed (S92)", () => {
   const LARGE_FILES: Readonly<Record<string, string>> = Object.freeze({
     ...FIXTURE_FILES,
     "apps/api/src/queue/jobs.ts": "export const jobs = [];\n",
     "apps/api/src/queue/retry.ts": "export const retry = 3;\n",
     "apps/api/src/queue/workers/pool.ts": "export const pool = 2;\n",
-    ...Object.fromEntries(
-      Array.from({ length: CARD_TREE_COLLAPSE_THRESHOLD }, (_, i) => [
-        `lib/f${String(i).padStart(3, "0")}.txt`,
-        "filler\n",
-      ]),
-    ),
+    ...Object.fromEntries(paddingPaths().map((path) => [path, "filler\n"])),
   });
   const COLLAPSED = "apps/api/src/queue/ (3 files)";
   const withEvidence = (card: CardJson, ...paths: string[]) => ({

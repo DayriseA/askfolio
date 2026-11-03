@@ -212,3 +212,66 @@ export function recordingSleep(): { sleep: (ms: number) => Promise<void>; waits:
     },
   };
 }
+
+// Tree shapes for the bound of docs/04 §6.1 (task 33): each is sorted in byte order.
+const pad = (n: number, width: number) => String(n).padStart(width, "0");
+
+/**
+ * Paths under one directory 4 levels deep (`lib/generated/fixtures/padding/`), long enough that
+ * the whole tree exceeds `CARD_TREE_MAX_BYTES`, while their level-4 collapse is one entry.
+ */
+export function paddingPaths(count = 600): string[] {
+  return Array.from(
+    { length: count },
+    (_, i) => `lib/generated/fixtures/padding/filler-${pad(i, 4)}-${"x".repeat(60)}.txt`,
+  );
+}
+
+/** A flat project: 3,000 files at the root, and nothing else. */
+export function flatTreePaths(): string[] {
+  return Array.from({ length: 3000 }, (_, i) => `component-${pad(i, 4)}.tsx`).sort();
+}
+
+/** A deep project: 1,200 modules of three files, four or more levels deep. */
+export function deepTreePaths(): string[] {
+  const paths: string[] = [];
+  for (let i = 0; i < 1200; i += 1) {
+    const mod = `src/modules/mod-${pad(i, 4)}`;
+    paths.push(`${mod}/handlers/create.ts`, `${mod}/handlers/delete.ts`, `${mod}/models/record.ts`);
+  }
+  return paths.sort();
+}
+
+/** A mixed project: root files, 300 shallow scripts, and 800 apps of five files each. */
+export function mixedTreePaths(): string[] {
+  const paths = ["README.md", "package.json", "tsconfig.json"];
+  for (let i = 0; i < 300; i += 1) paths.push(`scripts/task-${pad(i, 3)}.sh`);
+  for (let i = 0; i < 800; i += 1) {
+    const app = `apps/app-${pad(i, 3)}`;
+    paths.push(`${app}/src/main.ts`, `${app}/test/main.test.ts`);
+    for (let k = 0; k < 3; k += 1) paths.push(`${app}/src/lib/util-${k}.ts`);
+  }
+  return paths.sort();
+}
+
+/** Many shallow files in directories: 30 root directories of 100 files each. */
+export function shallowDirsTreePaths(): string[] {
+  const paths: string[] = [];
+  for (let d = 0; d < 30; d += 1) {
+    for (let i = 0; i < 100; i += 1) {
+      paths.push(`area-${pad(d, 2)}/document-with-a-long-name-${pad(i, 3)}.md`);
+    }
+  }
+  return paths.sort();
+}
+
+/** A root holding thousands of files and two directories: the tree needs its last entry. */
+export function fallbackTreePaths(): string[] {
+  return [
+    ...flatTreePaths(),
+    "apps/web/src/main.ts",
+    "apps/web/src/view.ts",
+    "zeta/one.ts",
+    "zeta/two.ts",
+  ].sort();
+}
