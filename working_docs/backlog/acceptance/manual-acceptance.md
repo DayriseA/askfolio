@@ -52,7 +52,7 @@ back() { docker compose -f deploy/docker-compose.yml up -d askfolio; }   # back 
 
 Read each file in full; they ship publicly with Askfolio.
 
-- [ ] `packages/service/prompts/system.md` (`system-v1`): rules, grounding, refusal and off-topic sentences, language rule.
+- [ ] `packages/service/prompts/system.md` (`system-v2`): rules, grounding, refusal and off-topic sentences, language rule.
 - [ ] `packages/service/prompts/judge-rubric.md` (`rubric-v1`): what counts as private code.
 - [ ] `packages/service/prompts/job-offer.md` (`job-offer-v2`): no score, no commitment, gaps and questions.
 - [ ] `packages/cli/prompts/card-public.md`, `card-private.md`, `card-summary-only.md` (`card-*@1`).

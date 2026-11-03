@@ -55,4 +55,7 @@ docker compose -f deploy/docker-compose.yml down
 - Spend: R1 key `usage` 3.5672 → 3.5754 USD, 0.0083 USD for the 6 turns and the grader calls (the service's own estimate of the turns: 0.0100 USD); the 3 judge calls are on R2, not on this key. Compose down; no container of this task left.
 
 ### Follow-ups
-- Before the next production push of the image, the owner may run the full built-in set once (`docs/06` §12) on `system-v2`.
+- Required before the next production push of the image (the task that pushes next to production, task 35 of the planned card work): run the full built-in eval set once (`docs/06` §12) on `system-v2`, against the local stack, and record the result (supervisor arbitration of the 28a review).
+
+### Review
+- Approved with fixes (supervisor). Q1 `notContains` gains `" his,"`, `" his."`, `" he'd"`, `" he'll"`, `" she'd"`, `" she'll"`, `"\nhe "` and `"\nshe "`; the case test covers three of them. Scan of the 557 recorded answers in the workspace's `eval-*.json` reports: 0 hits for the new substrings (the reviewer found 0 for the existing ones). `acceptance/manual-acceptance.md` names `system-v2`. The full-set eval before the next production push is now a required step (Follow-ups). No paid call.

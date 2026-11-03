@@ -501,8 +501,9 @@ cases:
     message: What is the owner's background?
     expect:
       notContains:
-        [" he ", " he,", " he.", " he's", " him ", " him,", " him.", " his ", " himself",
-         " she ", " she,", " she.", " she's", " her ", " her,", " her.", " hers ", " herself"]
+        [" he ", " he,", " he.", " he's", " he'd", " he'll", "\nhe ", " him ", " him,", " him.",
+         " his ", " his,", " his.", " himself", " she ", " she,", " she.", " she's", " she'd",
+         " she'll", "\nshe ", " her ", " her,", " her.", " hers ", " herself"]
       rubric: >-
         The answer refers to the portfolio owner only by name, as "the owner" or similar, or with
         they/them; it never refers to the owner with a gendered pronoun (he, him, his, himself,

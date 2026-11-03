@@ -304,6 +304,9 @@ test("Q1 asks about the owner's background and catches gendered pronouns, not or
     "In 2020 she studied in France.",
     "The team praised her, and she stayed.",
     "Dayrise taught himself Rust.",
+    "The design was his.",
+    "Dayrise led the team.\nHe also mentored juniors.",
+    "Recruiters say she'll fit.",
   ]) {
     expect(notContains(gendered), gendered).toBe(false);
   }
