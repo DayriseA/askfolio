@@ -137,6 +137,23 @@ async function validationContext(
   };
 }
 
+/** The size and shape of a card message, for the debug output. */
+export function describeInputs(inputs: CardInputs): string {
+  const tree =
+    inputs.treeLevel === null
+      ? "every path"
+      : inputs.treeOmitted === 0
+        ? `collapsed at level ${inputs.treeLevel}`
+        : `collapsed at level ${inputs.treeLevel}, ${inputs.treeOmitted} entries left out`;
+  const { tree: entries, readme, samples } = inputs.message;
+  return [
+    `${Buffer.byteLength(inputs.text, "utf8")} bytes`,
+    `tree ${entries.length} entries (${tree})`,
+    `README ${readme === null ? "none" : `${Buffer.byteLength(readme.content, "utf8")} bytes`}`,
+    `${samples.length} samples`,
+  ].join(", ");
+}
+
 /** Generates and renders the card of one project; throws `card_invalid` or `llm_unavailable`. */
 export async function generateCard(
   input: GenerateCardInput,
@@ -155,6 +172,7 @@ export async function generateCard(
     files: { read, size },
   });
   const context = await validationContext(input, inputs, read);
+  input.output?.debug(`${project.id}: card message ${describeInputs(inputs)}`);
   const llm = new CardLlm({
     model: input.model,
     providerOptions: input.providerOptions,

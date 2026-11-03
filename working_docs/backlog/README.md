@@ -96,7 +96,7 @@ Task 02 provides every resource except the production ones: the R3 production pa
 | 30 | [Card schema, prompts and provenance](30-card-schemas-and-provenance.md) | 29 | no | M | done |
 | 31 | [`askfolio card prepare` and `askfolio card check`](31-card-prepare-and-check.md) | 30 | no | L | done |
 | 32 | [`askfolio build --cards local`: staleness and provenance](32-build-cards-local.md) | 31 | no | M | done |
-| 33 | [API card writer: generous inputs, adaptive tree bound, agentic evaluation](33-api-card-writer-inputs.md) | 30 | no | M | todo |
+| 33 | [API card writer: generous inputs, adaptive tree bound, agentic evaluation](33-api-card-writer-inputs.md) | 30 | no | M | done |
 | 34 | [Operator guide, `AGENTS.md` pointer and `askfolio guide`](34-operator-guide.md) | 32, 33 | no | M | todo |
 | 35 | [Acceptance of the local card path and production push](35-card-writers-acceptance.md) | 34 | yes | M | todo |
 

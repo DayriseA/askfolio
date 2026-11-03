@@ -1,9 +1,9 @@
 // The validation steps of docs/04 §6.3 one by one (S32, S68), and linear running time of every
 // pattern of the card module on long adversarial lines.
 
-import { CARD_TREE_COLLAPSE_THRESHOLD } from "@askfolio/shared";
+import { CARD_TREE_MAX_BYTES } from "@askfolio/shared";
 import { describe, expect, it } from "vitest";
-import { cardTree, collapseTree } from "../../src/cards/inputs.js";
+import { cardTree, collapseTree, treeBytes } from "../../src/cards/inputs.js";
 import { parseCardPrompt } from "../../src/cards/prompts.js";
 import { renderCard } from "../../src/cards/render.js";
 import { sampleScore } from "../../src/cards/samples.js";
@@ -20,8 +20,11 @@ import {
 } from "../../src/cards/validate.js";
 import {
   FIXTURE_FACTS,
+  fallbackTreePaths,
   fixtureConfig,
   fixtureProject,
+  mixedTreePaths,
+  paddingPaths,
   validCard,
   validSummaryOnlyCard,
 } from "./fixture.js";
@@ -195,7 +198,7 @@ describe("evidence", () => {
     ]);
   });
 
-  it("refuses an annotation below the collapse threshold", () => {
+  it("refuses an annotation when the tree is not collapsed", () => {
     const card = { ...validCard(), evidence: [{ claim: "x", paths: ["src/render/ (1 file)"] }] };
     expect(errorsOf(card)?.errors).toEqual([
       'evidence[0].paths[0]: "src/render/ (1 file)" is not a path of the filtered tree',
@@ -203,11 +206,8 @@ describe("evidence", () => {
   });
 });
 
-describe("evidence above the collapse threshold (S92)", () => {
-  const filler = Array.from(
-    { length: CARD_TREE_COLLAPSE_THRESHOLD },
-    (_, i) => `src/f${String(i).padStart(3, "0")}.ts`,
-  );
+describe("evidence in a tree collapsed at level 4 (S92)", () => {
+  const filler = paddingPaths();
   const deep = [
     "apps/api/src/queue/jobs.ts",
     "apps/api/src/queue/retry.ts",
@@ -223,14 +223,16 @@ describe("evidence above the collapse threshold (S92)", () => {
     evidence: [{ claim: "x", paths: evidencePaths }],
   });
 
-  it("collapses the deep directories of a project of more than 400 paths", () => {
-    expect(paths.length).toBeGreaterThan(CARD_TREE_COLLAPSE_THRESHOLD);
+  it("collapses the deep directories of a project whose whole tree does not fit", () => {
+    expect(treeBytes(paths)).toBeGreaterThan(CARD_TREE_MAX_BYTES);
+    expect(tree.level).toBe(4);
     expect(tree.entries).toContain("apps/api/src/queue/ (3 files)");
     expect(tree.entries).toContain("apps/web/src/pages/ (1 file)");
     expect(tree.entries).toContain("apps/web/src/main.tsx");
     expect([...tree.collapsed]).toEqual([
       ["apps/api/src/queue/ (3 files)", "apps/api/src/queue/"],
       ["apps/web/src/pages/ (1 file)", "apps/web/src/pages/"],
+      ["lib/generated/fixtures/padding/ (600 files)", "lib/generated/fixtures/padding/"],
     ]);
     expect(tree.entries).toEqual(cardTree(paths));
   });
@@ -288,6 +290,60 @@ describe("evidence above the collapse threshold (S92)", () => {
       { ...context, tier: "summary-only" },
     );
     expect(result.ok && result.card.evidence?.[0]?.paths).toEqual(["apps/api/src/queue/"]);
+  });
+});
+
+describe("evidence in a tree collapsed at level 2 or cut after level 1 (task 33)", () => {
+  const contextFor = (paths: string[]): CardValidationContext => ({
+    ...CONTEXT,
+    paths,
+    collapsed: collapseTree(paths).collapsed,
+  });
+  const withEvidence = (...evidencePaths: string[]) => ({
+    ...validCard(),
+    evidence: [{ claim: "x", paths: evidencePaths }],
+  });
+
+  it("accepts an entry copied from a level-2 tree and keeps its directory", () => {
+    const paths = mixedTreePaths();
+    expect(collapseTree(paths).level).toBe(2);
+    const result = validateCard(withEvidence("apps/app-042/ (5 files)"), contextFor(paths));
+    expect(result.ok && result.card.evidence?.[0]?.paths).toEqual(["apps/app-042/"]);
+  });
+
+  it("refuses a level-4 annotation of a directory the level-2 tree did not collapse", () => {
+    const paths = mixedTreePaths();
+    expect(errorsOf(withEvidence("apps/app-042/src/lib/ (3 files)"), contextFor(paths))).toEqual({
+      step: "evidence",
+      errors: [
+        'evidence[0].paths[0]: "apps/app-042/src/lib/ (3 files)" is not a path of the filtered tree',
+      ],
+    });
+  });
+
+  it("accepts a kept level-1 entry of a cut tree, and refuses its (N more entries) entry", () => {
+    const paths = fallbackTreePaths();
+    const tree = collapseTree(paths);
+    const last = tree.entries.at(-1) ?? "";
+    expect(last).toMatch(/^\(\d+ more entries\)$/);
+    const context = contextFor(paths);
+    const kept = validateCard(withEvidence("apps/ (2 files)"), context);
+    expect(kept.ok && kept.card.evidence?.[0]?.paths).toEqual(["apps/"]);
+    expect(errorsOf(withEvidence(last), context)).toEqual({
+      step: "evidence",
+      errors: [`evidence[0].paths[0]: "${last}" is not a path of the filtered tree`],
+    });
+  });
+
+  it("refuses the annotation of a level-1 entry the cut left out; its directory still passes", () => {
+    const paths = fallbackTreePaths();
+    expect(collapseTree(paths).entries).not.toContain("zeta/ (2 files)");
+    const context = contextFor(paths);
+    expect(errorsOf(withEvidence("zeta/ (2 files)"), context)).toEqual({
+      step: "evidence",
+      errors: ['evidence[0].paths[0]: "zeta/ (2 files)" is not a path of the filtered tree'],
+    });
+    expect(errorsOf(withEvidence("zeta/", "zeta/one.ts"), context)).toBeNull();
   });
 });
 
