@@ -83,7 +83,14 @@ import {
   snapshotProjects,
   writeManifest,
 } from "./manifest.js";
-import { CARD_FILE, META_FILE, metaText, projectMeta, readProjectMeta } from "./meta.js";
+import {
+  CARD_FILE,
+  META_FILE,
+  metaText,
+  projectMeta,
+  readPreviousMeta,
+  readProjectMeta,
+} from "./meta.js";
 
 export type BuildOptions = {
   /** Ids named by `--project`; empty for every project. */
@@ -142,6 +149,17 @@ export function pendingCard(project: ProjectConfig): string {
     tier: project.tier,
   });
   return `# ${oneLine(project.title)}\n\n${provenance}\n`;
+}
+
+/**
+ * Whether the `meta.json` of a project directory passes the current schema and line 3 of its
+ * `CARD.md` is the provenance line it gives (docs/04 §3.3 rule 5, §6.4).
+ */
+async function provenanceCurrent(dir: string): Promise<boolean> {
+  const meta = await readProjectMeta(dir);
+  if (meta === null) return false;
+  const card = await readOptionalText(join(dir, CARD_FILE));
+  return card !== null && card.split("\n", 3)[2] === cardProvenanceLine(meta);
 }
 
 /** The message of a reused directory whose tree hash differs from `lock.json` (docs/04 §6.5). */
@@ -349,11 +367,17 @@ class Builder {
       intact = true;
     };
 
+    // A directory whose meta.json fails the current schema (no `cardSource`, written before
+    // task 30) or whose CARD.md line 3 is not its provenance line cannot be kept as it is: its card
+    // is due again (the API writer, or the placeholder under --no-cards); its files stay reused.
+    const cardOutdated = existsSync(dir) && !(await provenanceCurrent(dir));
+
     const needFiles = options.force || entry.filesHash === null || filesKey !== entry.filesKey;
     if (!needFiles && entry.filesHash !== null) {
       const cardKey = this.#cardKeyOf(project, entry.filesHash);
-      const needCard = options.force || cardKey !== entry.cardKey || !recordCurrent(entry.cardKey);
-      if (!needCard || options.noCards) {
+      const needCard =
+        options.force || cardOutdated || cardKey !== entry.cardKey || !recordCurrent(entry.cardKey);
+      if (!needCard || (options.noCards && !cardOutdated)) {
         // Nothing in the directory changes: it is reused as it is.
         await checkIntact();
         const pending = needCard;
@@ -370,7 +394,7 @@ class Builder {
     await rm(work, { recursive: true, force: true, maxRetries: 3 });
     await realDirectory(work);
     const generateNow = (key: string) =>
-      options.force || key !== entry.cardKey || !recordCurrent(entry.cardKey);
+      options.force || cardOutdated || key !== entry.cardKey || !recordCurrent(entry.cardKey);
     let files: FilesState;
     // Past the reuse above, a card is due whenever the files stage does not have to run: a
     // summary-only project then filters its files again, since only work/ ever holds them.
@@ -401,7 +425,7 @@ class Builder {
     } else {
       // public or private: the card changes, the files are those of the previous directory.
       await checkIntact();
-      const previous = await readProjectMeta(dir);
+      const previous = await readPreviousMeta(dir);
       const filesDir = join(work, "files");
       if (previous === null || entry.filesHash === null || !existsSync(join(dir, "files"))) {
         throw modifiedByHand(id);

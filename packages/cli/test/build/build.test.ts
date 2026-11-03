@@ -733,6 +733,74 @@ describe("askfolio build (docs/07 §2.5)", () => {
     await expectValid(fx);
   });
 
+  describe("a project directory written before task 30 (no cardSource, the review line)", () => {
+    const OLD_LINE = (tier: string) =>
+      `> Card generated with the public prompt \`card-${tier}@2\` and reviewed by the owner. Tier: ${tier}.`;
+
+    /** Turns every project of a first build into a pre-task-30 directory, intact for lock.json. */
+    async function makePreTask30(fx: Fixture): Promise<void> {
+      const lockPath = join(fx.ws, ".askfolio", "lock.json");
+      const lock = JSON.parse(await readFile(lockPath, "utf8"));
+      for (const id of IDS) {
+        const metaPath = projectPath(fx, id, "meta.json");
+        const meta = JSON.parse(await readFile(metaPath, "utf8"));
+        delete meta.cardSource;
+        await writeFile(metaPath, `${JSON.stringify(meta, null, 2)}\n`);
+        const cardPath = projectPath(fx, id, "CARD.md");
+        const lines = (await readFile(cardPath, "utf8")).split("\n");
+        lines[2] = OLD_LINE(meta.tier);
+        await writeFile(cardPath, lines.join("\n"));
+        lock.projects[id].dirHash = await treeHash(projectPath(fx, id));
+        delete lock.projects[id].cardSource;
+      }
+      await writeFile(lockPath, `${JSON.stringify(lock, null, 2)}\n`);
+    }
+
+    test("build --no-cards gives each untouched project the placeholder; the snapshot validates", async () => {
+      const fx = await fixture();
+      await firstBuild(fx);
+      const files = await readFile(projectPath(fx, "demo-public", "files", "README.md"), "utf8");
+      await makePreTask30(fx);
+      const { model, calls } = cardModel();
+      const result = await cliRun(fx, ["build", "--no-cards"], model, T2);
+      expect(result.code, result.stderr).toBe(0);
+      expect(calls()).toEqual([]);
+      expect(result.stdout).toMatch(
+        /^demo-public +files · unchanged {3}card · pending \(--no-cards\)$/m,
+      );
+      const lock = await lockOf(fx);
+      for (const id of IDS) {
+        const card = await readFile(projectPath(fx, id, "CARD.md"), "utf8");
+        expect(card.split("\n")[2]).toMatch(/^> Card pending: run askfolio build to generate it\./);
+        expect((await metaOf(fx, id)).cardSource).toBe("none");
+        expect(lock.projects[id]?.cardPending).toBe(true);
+      }
+      // The files were reused, not rebuilt.
+      expect(await readFile(projectPath(fx, "demo-public", "files", "README.md"), "utf8")).toBe(
+        files,
+      );
+      await expectValid(fx);
+      await expectNoSummaryContent(fx);
+    });
+
+    test("a default build writes each card again through the API; the snapshot validates", async () => {
+      const fx = await fixture();
+      await firstBuild(fx);
+      await makePreTask30(fx);
+      const { model, calls } = cardModel();
+      const result = await cliRun(fx, ["build"], model, T2);
+      expect(result.code, result.stderr).toBe(0);
+      expect(calls().sort()).toEqual([...IDS].sort());
+      expect(result.stdout).toMatch(/^demo-public +files · unchanged {3}card ✔ regenerated/m);
+      for (const id of IDS) {
+        expect((await metaOf(fx, id)).cardSource).toBe("api");
+        expect((await lockOf(fx)).projects[id]?.cardSource).toBe("api");
+      }
+      await expectValid(fx);
+      await expectNoSummaryContent(fx);
+    });
+  });
+
   test("an unknown --project id exits 3", async () => {
     const fx = await fixture();
     const result = await cliRun(fx, ["build", "--project", "nope"], cardModel().model);

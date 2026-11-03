@@ -74,6 +74,19 @@ export function metaText(meta: ProjectMeta): string {
 
 /** The `meta.json` of a project directory, or `null` when it is missing or invalid. */
 export async function readProjectMeta(dir: string): Promise<ProjectMeta | null> {
+  return readMeta(dir, false);
+}
+
+/**
+ * The `meta.json` of a previous project directory, whose `stack` and `stats` describe the files a
+ * build reuses: as `readProjectMeta`, except that a `meta.json` written before `cardSource` was
+ * recorded reads as `api`, like a lock entry (docs/04 §2). Its card is never kept as it is.
+ */
+export async function readPreviousMeta(dir: string): Promise<ProjectMeta | null> {
+  return readMeta(dir, true);
+}
+
+async function readMeta(dir: string, legacy: boolean): Promise<ProjectMeta | null> {
   let text: string;
   try {
     text = await readFile(join(dir, META_FILE), "utf8");
@@ -81,7 +94,11 @@ export async function readProjectMeta(dir: string): Promise<ProjectMeta | null> 
     return null;
   }
   try {
-    const result = ProjectMetaSchema.safeParse(JSON.parse(text));
+    let value: unknown = JSON.parse(text);
+    if (legacy && typeof value === "object" && value !== null && !("cardSource" in value)) {
+      value = { ...value, cardSource: "api" };
+    }
+    const result = ProjectMetaSchema.safeParse(value);
     return result.success ? result.data : null;
   } catch {
     return null;
