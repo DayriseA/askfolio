@@ -1,6 +1,6 @@
 # 28b — Portfolio integration and browser checks of production
 **Status:** blocked
-**Depends on:** 28, 36, 38 (36 gates public exposure: the off-topic residual risk of task 35; 38 replaces the development content before the portfolio opens)
+**Depends on:** 28, 36, 38, 39 (36 gates public exposure: the off-topic residual risk of task 35; 38 replaces the development content before the portfolio opens; 39 prepares and validates the integration branch against the local service)
 **Human required:** yes: the owner's site repository (`dayrisea.github.io`) and a browser on the portfolio origin, the only place a real Turnstile token can be produced (S38). The agent runs the machine-side and Convex-side checks with the owner.
 **Size:** S
 ## Goal
@@ -16,7 +16,7 @@ The widget is embedded in the owner's portfolio and talks to the production serv
 - Task 28: its Execution notes (production values, runbook O2, O3 and O4 (f), Follow-ups)
 ## Scope
 ### In
-- Portfolio integration (task 28 O2), in the owner's site repository. Copy `packages/widget/dist/askfolio-chat.js` to the site as `/assets/askfolio-chat.js`, then add to the page:
+- Portfolio integration (task 28 O2), in the owner's site repository. It starts from the local branch that task 39 prepared and validated against the local service. That branch is switched to the production values below, then the owner publishes it. Copy `packages/widget/dist/askfolio-chat.js` to the site as `/assets/askfolio-chat.js`, then add to the page:
 
 ```html
 <askfolio-chat service-url="https://redacted-fly-app.fly.dev" scope="all" lang="en"
