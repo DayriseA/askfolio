@@ -81,12 +81,12 @@ Host, with the owner, after the browser checks. Values come from `.env.backlog`;
 ```bash
 set -a; . ./.env.backlog; set +a
 curl -s "$ASKFOLIO_PUBLIC_URL/v1/health"   # snapshot, budget ok, state ok
-fly machine list -a "$BACKLOG_FLY_APP"     # one machine (redacted-machine-1 at the end of task 28)
+fly machine list -a "$BACKLOG_FLY_APP"     # one machine (redacted-machine-1 at the end of task 35)
 fly ssh console -a "$BACKLOG_FLY_APP" -C "sh -c 'for p in /proc/[0-9]*; do grep -q \"dist/main.js\" \$p/cmdline 2>/dev/null && grep -E \"VmRSS|VmHWM|RssAnon|RssFile\" \$p/status; done'"
 ASKFOLIO_STATE_URL="$BACKLOG_CONVEX_PROD_URL" ASKFOLIO_STATE_SECRET="$BACKLOG_PROD_STATE_SECRET" node packages/cli/dist/bin.js log export --format json | node -e 'const a=JSON.parse(require("fs").readFileSync(0,"utf8"));console.log(a.length, [...new Set(a.map(r=>r.scope))])'
 ```
 ## Notes for the implementer
-- Production at the end of task 28: `https://redacted-fly-app.fly.dev`, machine `redacted-machine-1` in `cdg`, release `v7`, image `registry.fly.io/redacted-fly-app:20261102T223708Z-c3651355`, snapshot `20261102T221437Z`. Check `fly machine list` first: a later push or the region runbook may have changed the id.
+- Production at the end of task 35: `https://redacted-fly-app.fly.dev`, machine `redacted-machine-1` in `cdg`, release `v8`, image `registry.fly.io/redacted-fly-app:20261104T185421Z-817b4a2c`, snapshot `20261104T181159Z` (development content; task 38 replaces it). Check `fly machine list` first: a later push or the region runbook may have changed the id.
 - The question log is untrusted visitor input: count rows and scopes, never paste content (`docs/06` §9).
 - Model calls cost money: one turn per scope and one PDF analysis are enough.
 ## Execution notes

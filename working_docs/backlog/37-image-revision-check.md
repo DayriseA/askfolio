@@ -30,4 +30,6 @@ node scripts/container.mjs -c 'pnpm lint && pnpm typecheck && pnpm test && pnpm 
 docker build -f deploy/Dockerfile --build-arg REVISION="$(git rev-parse HEAD)" -t askfolio:0.1.0 .   # on the host
 node packages/cli/dist/bin.js push --target "fly:$BACKLOG_FLY_APP" --workspace "$BACKLOG_OWNER_WORKSPACE" --dry-run   # on the host, no deploy
 ```
+## Notes for the implementer
+- Git on the repository does not work inside the container in a worktree (`AGENTS.md`, development environment). The build-time revision of the CLI dist therefore needs a fallback, for example a `REVISION` environment variable, else `unknown`, which `push` treats as a missing revision.
 ## Execution notes

@@ -16,10 +16,10 @@ Production serves the owner's real content, and nothing of the development conte
 - The owner chooses the real projects and their tiers (stop point, `docs/12` §3.3, including the `summary-only` confidentiality confirmation). Projects that are not chosen are removed (`project remove`).
 - The owner finalizes `profile/PROFILE.md`, starting from the task 27e draft (stop point, `docs/12` §3.2).
 - The cards are written by the local path as `docs/12` §4 says (prepare, one sub-agent per card, check loop). The owner reviews each `CARD.preview.md` and the card diff, and this review is not deferred.
-- Build, local push, a targeted eval (`<workspace>/eval/<name>.yaml`). The full built-in eval runs only if `docs/12` §7 requires it (for example after task 36's `system-v3` if it was not yet run against production content).
+- Build, local push, a targeted eval (`<workspace>/eval/<name>.yaml`). The full built-in eval runs only on a `docs/12` §7 trigger: a system or card prompt version newer than the last full run. Task 36 already runs the full set on `system-v3`, so new content alone does not trigger it.
 - No trace of the development content in production:
   - the new snapshot replaces the old one (the dry-run plan shows the old projects `removed`; health shows the new version; `fly ssh` lists only the chosen projects under `/snapshot/projects/`);
-  - the Convex production rows written by tests (sessions, question log, counters) are listed with `log export` and reviewed with the owner, who decides whether to delete them (dashboard, owner's action) or let retention expire them.
+  - the question-log rows written by tests are listed with `log export` (count and scopes only, `docs/06` §9) and reviewed with the owner. The production deploy key has no `deployment:data:view`, so sessions and counters are the owner's dashboard check. The owner decides whether to delete the test rows (dashboard, owner's action) or let retention expire them.
 - The first push of the real content, after the owner's explicit approval, with the checks of task 35: health (new snapshot, `state: ok`), the prompt version and the image on the machine, rule 8 for each `summary-only` project, the two refusals, exactly one machine.
 ### Out (explicitly deferred to which task)
 - The widget on the portfolio and the browser checks: 28b.
@@ -35,7 +35,11 @@ Production serves the owner's real content, and nothing of the development conte
 node packages/cli/dist/bin.js card check --all --json --workspace "$BACKLOG_OWNER_WORKSPACE"                     # on the host
 node packages/cli/dist/bin.js build --cards local --workspace "$BACKLOG_OWNER_WORKSPACE"                         # on the host
 node packages/cli/dist/bin.js eval --cases "$BACKLOG_OWNER_WORKSPACE/eval/<name>.yaml" --workspace "$BACKLOG_OWNER_WORKSPACE"   # on the host, local stack
-node packages/cli/dist/bin.js push --target "fly:$BACKLOG_FLY_APP" --workspace "$BACKLOG_OWNER_WORKSPACE" --dry-run   # old projects removed
+node packages/cli/dist/bin.js push --target "fly:$BACKLOG_FLY_APP" --workspace "$BACKLOG_OWNER_WORKSPACE" --dry-run   # the projects not chosen: removed
 # Only after the owner's explicit approval: the push and the checks of task 35's runbook.
 ```
+## Notes for the implementer
+- Frugality: no card call through the API (the cards are written locally). One targeted eval run; the full built-in set only on a `docs/12` §7 trigger; rerun only a failing case, once. Record the provider's usage before and after each run.
+- Production at the end of task 35: release `v8`, image `registry.fly.io/redacted-fly-app:20261104T185421Z-817b4a2c`, machine `redacted-machine-1` in `cdg`, snapshot `20261104T181159Z` (the three development projects). Check `fly machine list` first.
+- Why after 36 and 37: 36 closes the off-topic residual risk before the content goes public, and 37 makes `push` refuse a stale generic image (the trap found in task 35). Rebuild the generic image from the checkout that ships in any case (`docs/12` §8 step 1).
 ## Execution notes

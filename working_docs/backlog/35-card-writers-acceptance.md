@@ -1,5 +1,5 @@
 # 35 — Acceptance of the local card path and production push
-**Status:** in-progress
+**Status:** done
 **Depends on:** 34
 **Human required:** yes (the owner's approval of the production push, nothing else)
 **Size:** M
@@ -52,6 +52,7 @@ CONVEX_DEPLOY_KEY="$BACKLOG_CONVEX_PROD_DEPLOY_KEY" node packages/cli/dist/bin.j
   - Three sub-agents wrote the cards. `card check --all` passed: `checkout-surge` and `repos-backup` in 1 round each, `hg-poc` in 2 (round 1: `code` and `number` on `metricsAndFacts[3].value`, where "2,000" was not in the inputs).
   - `build --cards local`: exit 0, provenance line "Card written by a local agent following the public prompt `card-<tier>@2`. Tier: <tier>.", `cardSource: local`.
   - `push --target local:<checkout>/snapshot`: snapshot `20261104T181159Z`, 809 files.
+  - Rule 8 in the local target: `snapshot/projects/hg-poc` holds only `CARD.md` and `meta.json`, and no other `hg-poc` path exists in it (checked by the final review). The owner image is built from the same archive; it is checked on the machine below.
   - Compose health ok; targeted eval 5/5 (`.askfolio/reports/eval-20261104T181354Z.json`), about 0.015 USD. Its cases file was in the agent's session scratch directory (gap 1 below).
   - `push --target fly:redacted-fly-app --dry-run`: 3 projects `changed`, nothing deployed.
   - It stopped at the production approval point, as required.
@@ -81,13 +82,12 @@ CONVEX_DEPLOY_KEY="$BACKLOG_CONVEX_PROD_DEPLOY_KEY" node packages/cli/dist/bin.j
 - Host: `pnpm install --frozen-lockfile && pnpm build` pass; `card --help` exit 0; `card check --all` passes all three (writes only `check.json` and `CARD.preview.md`; `card.json` untouched).
 - The owner's cards were not modified.
 
-### Production push, waiting for the owner's approval (not run)
-It ships the new cards (snapshot `20261104T181159Z`), `system-v2` (task 28a) and the task 28c socket fix: production still runs image `20261102T223708Z-c3651355`, which has neither. On the host, from the checkout at the commit that ships (this branch or `dev` after its merge; the service is the same):
+### Production runbook (run on 2026-11-04, see "Approval and production push" below)
+It ships the new cards (snapshot `20261104T181159Z`), `system-v2` (task 28a) and the task 28c socket fix: before it, production ran image `20261102T223708Z-c3651355`, which had neither. On the host, from the checkout at the commit that ships (this branch or `dev` after its merge; the service is the same):
 ```bash
 cd /c/Users/dayri/Repos/askfolio
 # Only the non-secret values are exported; the production deploy key is read in the push's subshell alone.
-eval "$(set -a; . ./.env.backlog; for v in BACKLOG_FLY_APP BACKLOG_OWNER_WORKSPACE BACKLOG_PROD_ALLOWED_ORIGINS ASKFOLIO_PUBLIC_URL; do printf 'export %s=%q
-' "$v" "${!v}"; done)"
+eval "$(set -a; . ./.env.backlog; for v in BACKLOG_FLY_APP BACKLOG_OWNER_WORKSPACE BACKLOG_PROD_ALLOWED_ORIGINS ASKFOLIO_PUBLIC_URL; do printf 'export %s=%q\n' "$v" "${!v}"; done)"
 pnpm install --frozen-lockfile && pnpm build
 version=$(node -p "require('./packages/cli/package.json').version")
 docker build -f deploy/Dockerfile -t "askfolio:$version" .   # required: the local askfolio:0.1.0 predates 28a and 28c
@@ -144,10 +144,22 @@ Amended after the approval: the owner pointed out that the three projects and th
 - Not done here: the chat turn of Scope (Turnstile, 28b) and the owner's content review (task 38).
 
 ### Follow-ups
-- Production push and its checks: done, above. The status stays `in-progress` until the supervisor and the owner close the task.
+- Production push and its checks: done, above. The task is closed after the final review (below).
 - Task 38 (new, `todo`, human): launch content: the owner's real projects, tiers, profile and reviewed cards, the development content removed from production, and the first real push. Task 28b now depends on 36 and 38.
 - Task 36 (new, `todo`): robust off-topic detection (review, major).
 - Task 37 (new, `todo`): the generic image's git revision checked by `push` (review, minor; the stale `askfolio:0.1.0` above).
 
 ### Review
 The independent review approved with fixes, none blocking the production push; all applied in one commit: the runbook keeps the production deploy key out of the shell (a subshell around the push reads `.env.backlog`; only the app, the workspace, the origins and `ASKFOLIO_PUBLIC_URL` are exported); `loadCliConfig` alone enables debug from `ASKFOLIO_LOG_LEVEL` (the duplicate in `main.ts` removed); a stray comma in `docs/12` §7; tasks 36 and 37 created; "Before the production push" added. `docs/12` §8 already sets the key on the push command only. No paid call.
+
+Final review (after the push, `a6a0535..38824ac`): approved with fixes, none blocking.
+- Every acceptance criterion is met and backed by evidence.
+- The `60a1bae` fixes hold.
+- No secret or personal data is in the commits.
+- The reviewer re-checked, read-only, on the machine (`system-v2`, the 28c fix, rule 8 for `hg-poc`), the two 403 refusals, one machine on release `v8`, and the local target.
+- Applied in the closing commit:
+  - this runbook's heading, put in the past tense, and its `printf` newline;
+  - rule 8 recorded for the local target;
+  - task 38: the Convex check limited to what `log export` reads; a frugality and starting-state section; the full-eval trigger; the dry-run comment;
+  - 28b: the production values at the end of task 35;
+  - 37: a note on the build-time revision when git is unavailable in the container.
