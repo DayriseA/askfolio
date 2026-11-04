@@ -91,7 +91,7 @@ Task 02 provides every resource except the production ones: the R3 production pa
 | 28b | [Portfolio integration and browser checks of production](28b-portfolio-integration.md) (after 36, 38 and 39) | 28, 36, 38, 39 | yes | S | blocked |
 | 28c | [The "hard stream bound" test flake](28c-hard-stream-bound-flake.md) | 28 | no | S | done |
 | 28d | [Real-time races in other service tests](28d-real-time-test-races.md) | 28c | no | S | done |
-| 28e | [Load timeouts in other service tests](28e-load-timeouts-other-service-tests.md) (deferred until after 29 to 35: stress-only, no production risk) | 28d | no | S | todo |
+| 28e | [Load timeouts in other service tests](28e-load-timeouts-other-service-tests.md) (deferred until after 29 to 35: stress-only, no production risk) | 28d | no | S | done |
 | 29 | [Card writers: decision and specification](29-card-paths-decision.md) | 28, 28a, 28c, 28d | no | M | done |
 | 30 | [Card schema, prompts and provenance](30-card-schemas-and-provenance.md) | 29 | no | M | done |
 | 31 | [`askfolio card prepare` and `askfolio card check`](31-card-prepare-and-check.md) | 30 | no | L | done |

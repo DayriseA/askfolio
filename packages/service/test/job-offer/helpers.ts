@@ -9,7 +9,13 @@ import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { JobOfferReportDraft, ServiceConfig, SseEvent, StateStore } from "@askfolio/shared";
+import {
+  type JobOfferReportDraft,
+  LIMIT_DEFAULTS,
+  type ServiceConfig,
+  type SseEvent,
+  type StateStore,
+} from "@askfolio/shared";
 import { MemoryStateStore } from "@askfolio/state";
 import type { MockLanguageModelV4 } from "ai/test";
 import { vi } from "vitest";
@@ -51,6 +57,22 @@ export const WORKER_FIXTURES = fileURLToPath(new URL("../fixtures/workers/", imp
 
 export async function pdfFixture(name: string): Promise<Uint8Array> {
   return new Uint8Array(await readFile(join(PDF_FIXTURES, name)));
+}
+
+/**
+ * The Vitest options of a test (or describe) of at most `count` real extractions in a row (tasks
+ * 28d and 28e). Each child starts Node and compiles about 3.5 MB of pdf.js: about 0.25 s alone, up
+ * to 2.5 s or more each when whole suites run in parallel under CPU load, past Vitest's 5 s default
+ * for a test of two or three children. Every extraction ends by its own `SIGKILL` at `timeoutMs`
+ * (`ASKFOLIO_PDF_TIMEOUT_MS`), so this timeout never fires before the code under test decides: a
+ * fork slower than `timeoutMs` fails on its `timeout` outcome instead. The 5 s on top cover the
+ * rest of the test (scripted models, the in-memory store).
+ */
+export function forks(
+  count: number,
+  timeoutMs: number = LIMIT_DEFAULTS.ASKFOLIO_PDF_TIMEOUT_MS,
+): { timeout: number } {
+  return { timeout: count * timeoutMs + 5_000 };
 }
 
 /** A stub extractor of `test/fixtures/workers/`. */

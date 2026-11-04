@@ -24,6 +24,7 @@ import { eventOf, shapeOf } from "../chat/helpers.js";
 import { ALLOWED_ORIGIN, TEST_IP, testApp } from "../helpers.js";
 import {
   evidenceSteps,
+  forks,
   jobOfferHarness,
   MULTIPART_TYPE,
   multipartBody,
@@ -725,7 +726,9 @@ describe("checks before the stream", () => {
   });
 });
 
-describe("rule 9: the offer is never stored, logged or written", () => {
+// Two real extractions (offer.pdf, then pages-21.pdf), each bounded by its own SIGKILL at the
+// default ASKFOLIO_PDF_TIMEOUT_MS: see `forks` (task 28e).
+describe("rule 9: the offer is never stored, logged or written", forks(2), () => {
   it("keeps the pasted and the extracted text out of every state store argument and every log line", async () => {
     const harness = await jobOfferHarness(snapshot(), {
       steps: evidenceSteps(PRIVATE_FILE),

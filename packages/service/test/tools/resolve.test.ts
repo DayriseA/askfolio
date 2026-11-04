@@ -4,11 +4,13 @@
 import { mkdir, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { TOOL_ERROR_MESSAGES, TOOL_PATH_MAX_BYTES, ToolErrorSchema } from "@askfolio/shared";
+import { FIXTURE_PROJECTS } from "@askfolio/shared/node";
 import { describe, expect, it, type TestContext } from "vitest";
 import { isToolError, parseVirtualPath, resolvePath } from "../../src/tools/resolve.js";
 import {
   call,
   contextOf,
+  DEFAULT_BUDGETS,
   errorOf,
   requireRipgrep,
   toolSnapshot,
@@ -265,10 +267,29 @@ async function plant(target: string, path: string, context: TestContext): Promis
   }
 }
 
+/**
+ * The projects the links point into and out of. Not the full tool fixture: its 400-file project,
+ * which none of these tests reads, made writing the snapshot take 1.5 to 4 s under CPU load (task
+ * 28e), most of the first test's time.
+ */
+const LINK_PROJECTS = [FIXTURE_PROJECTS.demoPublic, FIXTURE_PROJECTS.demoPrivate];
+
+const SCOPES = ["project:demo-public", "all"] as const;
+const QUERIES = ["root:", "needle-outside", "totalCents", "formatVersion"] as const;
+
 describe("planted symbolic links (never followed)", () => {
-  it("refuses links to outside, to another project and inside the same root, in every tool", async (test) => {
+  // Real ripgrep: one process per query and scope, 8 in all (the searches of refused paths return
+  // before any spawn), each killed by search_files at its own timeout
+  // (ASKFOLIO_TOOL_SEARCH_TIMEOUT_MS), plus 5 s for the snapshot and the other tools (task 28e). A search killed at its timeout fails on its
+  // `truncated` below, not on this timeout.
+  const searches = SCOPES.length * QUERIES.length;
+  const timeout = searches * DEFAULT_BUDGETS.toolSearchTimeoutMs + 5_000;
+
+  it("refuses links to outside, to another project and inside the same root, in every tool", {
+    timeout,
+  }, async (test) => {
     requireRipgrep();
-    const version = await toolSnapshot();
+    const version = await toolSnapshot({ projects: LINK_PROJECTS });
     const files = join(version.dir, "projects/demo-public/files");
     await mkdir(join(version.dir, "outside"), { recursive: true });
     await writeFile(join(version.dir, "outside/secret.txt"), "needle-outside\n");
@@ -283,7 +304,6 @@ describe("planted symbolic links (never followed)", () => {
       test,
     );
 
-    const scopes = ["project:demo-public", "all"] as const;
     const paths = [
       "projects/demo-public/files/passwd",
       "projects/demo-public/files/secret.txt",
@@ -295,7 +315,7 @@ describe("planted symbolic links (never followed)", () => {
       "projects/demo-public/files/dir/CARD.md",
       "projects/demo-public/files/dir/meta.json",
     ];
-    for (const scope of scopes) {
+    for (const scope of SCOPES) {
       const view = viewOf(version, scope);
       for (const path of paths) {
         expectRefused(await resolvePath(view, path), version.dir);
@@ -316,21 +336,24 @@ describe("planted symbolic links (never followed)", () => {
       expect(listed.entries.map((entry) => entry.path)).toEqual(
         expect.not.arrayContaining([expect.stringMatching(/passwd|secret|private|link|dir/)]),
       );
-      for (const query of ["root:", "needle-outside", "totalCents", "formatVersion"]) {
+      for (const query of QUERIES) {
         const found = (await call(
           "search_files",
           { query, path: "projects/demo-public/files" },
           context,
         )) as {
           matches: unknown[];
+          truncated: boolean;
         };
         expect(found.matches, query).toEqual([]);
+        // A complete search: one killed at its timeout would find nothing without proving it.
+        expect(found.truncated, query).toBe(false);
       }
     }
   });
 
   it("refuses a link that replaces an allowed root", async (test) => {
-    const version = await toolSnapshot();
+    const version = await toolSnapshot({ projects: LINK_PROJECTS });
     const { rename } = await import("node:fs/promises");
     const card = join(version.dir, "projects/demo-public/CARD.md");
     await rename(card, join(version.dir, "projects/demo-public/CARD.real"));
