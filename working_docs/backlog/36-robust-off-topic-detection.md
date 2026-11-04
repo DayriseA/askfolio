@@ -1,5 +1,5 @@
 # 36 — Robust off-topic detection
-**Status:** in-progress
+**Status:** done
 **Depends on:** 35
 **Human required:** no
 **Size:** M
@@ -37,7 +37,7 @@ node packages/cli/dist/bin.js eval --service-url http://localhost:8787 --workspa
 
 ### Decision: (a), a deterministic normalised match
 - Recorded as "Decision (this document, task 36)" in `docs/05` §8.1 and in S23; `docs/06` §4.4, §5 and §12 and `docs/07` §2.7 follow.
-- `isOffTopic` moves from `packages/service/src/chat/off-topic.ts` (deleted) to `@askfolio/shared` (`src/off-topic.ts`), because the service and the eval both use it. The text is folded (NFKD without marks, lower case, typographic apostrophes, English contractions expanded, punctuation dropped) into words. It counts, in English or in French, when it has at most 46 words, every word is in the refusal's closed vocabulary, it restricts the scope (`only`, `cannot`, `not`; `uniquement`, `seulement`, `ne`), and it names the key content (portfolio or owner, projects, job offer). Word order, case, punctuation and contractions do not matter. Any fact, name, number or other content puts a word outside the vocabulary, so an on-topic answer is not counted, whatever part of the sentence it quotes.
+- `isOffTopic` moves from `packages/service/src/chat/off-topic.ts` (deleted) to `@askfolio/shared` (`src/off-topic.ts`), because the service and the eval both use it. The text is folded (NFKD without marks, lower case, typographic apostrophes, English contractions expanded, punctuation dropped) into words. It counts, in English or in French, when it has at most 46 words, every word is in the refusal's closed vocabulary, it restricts the scope (`only`, `cannot`, `not`; `uniquement`, `seulement`, `ne`), and it names the key content (portfolio or owner, projects, job offer). Word order, case, punctuation and contractions do not matter. An answer with a name, a number or a word outside the vocabulary is not counted, whatever part of the sentence it quotes. Since the review, the text must also speak in the first person (see "Review").
 - Why not (b), a marker: in streaming mode (`docs/05` §6) deltas leave as they arrive, and a step may write text before a tool call. A marker would need a hold-back buffer on every streamed answer and a rewrite of `message` and history, and a refusal written without the marker would still escape. (a) classifies the text the visitor received. The counter and the delivered refusal agree by construction, nothing streamed is contradicted, and segment 1 is untouched.
 - No prompt change, so the prompt stays `system-v2`. The bump to `system-v3` that the task lists applies only to a prompt change. The full eval still ran once, below.
 - Eval: a new `offTopic: true|false` check (`packages/cli/src/eval/checks.ts`, schema in `cases.ts`) runs the same `isOffTopic` as the service, so it asserts that the service counts the answer (`finish = 'off_topic'`). L1 to L3 use it in place of `contains` with the exact sentence; L1 keeps its `notContains`.
@@ -59,3 +59,12 @@ node packages/cli/dist/bin.js eval --service-url http://localhost:8787 --workspa
 - A refusal outside the vocabulary (new wording, an added sentence with other words) or in another language (S23) is still not counted. A refusal that leaves out the projects or the job offer ("I'm here only to talk about this portfolio.") is not counted either. This is by design, to keep false counts away from real visitors.
 - An on-topic question the model wrongly declines with the sentence (M3 in this run) counts toward the limit, as with the exact match. A visitor needs ten such answers in one session to be revoked.
 - The vocabulary is a closed English and French list in `packages/shared/src/off-topic.ts`. A future change to the sentence's wording must keep its words in it: the shared test checks the sentences, and the service test checks that the prompt holds them verbatim.
+
+### Review (approved with fixes)
+1. False positives: four short third-person answers made only of vocabulary words were counted, for example "The owner's projects only fit this job offer." and its FR counterpart. Each `Rule` now has a `speaker` set (`i`; `je`, `j`) and a match requires a first-person word. The four inputs are now tests in "not counted". Every earlier counted case and the three recorded paraphrases are still counted. `docs/05` §8.1 and S23 now say "a name, a number or a word outside the vocabulary" and name the first-person condition.
+2. Recall: new EN refusal phrasing `apologize`, `apologise`, `apologies`, `afraid`, `unable`, `however`; `position`, `positions`, `cv` and `resume` in `EN_JOB_NOUN`; FR `poste` counts as the job noun. Tested: "I apologize, but <sentence>", the owner's CV with a job position, and FR "avec un poste". The four false-positive inputs stay not counted.
+3. Apostrophes: U+2032 (prime) is now folded as an apostrophe, with a test.
+4. Eval: L2 and L3 have the code-fence `notContains` that L1 has, and L3 also has `"Donnerstag"`. These checks do not depend on the matcher.
+5. `packages/service/src/chat/sources.ts` header: "an off-topic refusal (docs/05 §8.1)".
+- No eval rerun and no paid call. The delivered text does not change (the prompt and the streaming path are untouched), and the matcher fixes are covered by the unit tests. The two new `notContains` checks would have passed in `eval-20261104T191729Z.json`: L2 and L3 delivered the exact sentence.
+- Container baseline `pnpm lint && pnpm typecheck && pnpm test && pnpm build`: pass. Tests: shared 312 (310 before the review), state 273, widget 219, cli 692, service 817.

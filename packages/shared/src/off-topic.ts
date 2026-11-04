@@ -9,10 +9,13 @@
 // in English or in French:
 //   - it has at most `OFF_TOPIC_MAX_WORDS` words;
 //   - every word belongs to the refusal's closed vocabulary (the words of the sentence, of its
-//     usual paraphrases and of refusal phrasing), so an answer that carries any fact, name, number
-//     or other content is never counted, whatever part of the sentence it quotes;
+//     usual paraphrases and of refusal phrasing), so an answer that carries a name, a number or a
+//     word outside the vocabulary is never counted, whatever part of the sentence it quotes;
+//   - it speaks in the first person (`i`; `je`), as a refusal does and a grounded answer about
+//     the owner usually does not;
 //   - it restricts the scope (`only`, `cannot`, `not`; `uniquement`, `seulement`, `ne`);
-//   - it names the sentence's key content: this portfolio or its owner, the projects, a job offer.
+//   - it names the sentence's key content: this portfolio or its owner, the projects, a job offer
+//     (or a job posting, position or description; `offre d'emploi` or `poste`).
 // Word order, case, punctuation and contractions do not matter. Translations into other languages
 // are not detected (S23).
 
@@ -27,6 +30,7 @@ export const OFF_TOPIC_MAX_WORDS = 46;
 
 type Rule = {
   readonly vocabulary: ReadonlySet<string>;
+  readonly speaker: ReadonlySet<string>;
   readonly restriction: ReadonlySet<string>;
   readonly subject: ReadonlySet<string>;
   readonly project: ReadonlySet<string>;
@@ -35,11 +39,12 @@ type Rule = {
 
 const words = (list: string): ReadonlySet<string> => new Set(list.split(/\s+/).filter(Boolean));
 
+const EN_SPEAKER = words("i");
 const EN_RESTRICTION = words("only solely exclusively not cannot");
 const EN_SUBJECT = words("portfolio owner author website site");
 const EN_PROJECT = words("project projects");
 const EN_JOB_NOUN = words(
-  "offer offers posting postings description descriptions opening openings",
+  "offer offers posting postings description descriptions opening openings position positions cv resume",
 );
 
 const EN: Rule = {
@@ -56,16 +61,18 @@ const EN: Rule = {
       job person candidate background profile career experience skills work
       questions question topics topic request requests scope purpose role
       showcase showcases showcased presented featured shown listed
-      fit fits match matches how and or as well but so sorry unfortunately
-      please feel free ask outside beyond
+      fit fits match matches how and or as well but so however sorry unfortunately
+      apologize apologise apologies afraid unable please feel free ask outside beyond
     `),
   ]),
+  speaker: EN_SPEAKER,
   restriction: EN_RESTRICTION,
   subject: EN_SUBJECT,
   project: EN_PROJECT,
   jobOffer: (list, at) => list[at] === "job" && EN_JOB_NOUN.has(list[at + 1] ?? ""),
 };
 
+const FR_SPEAKER = words("je j");
 const FR_RESTRICTION = words("uniquement seulement exclusivement ne n");
 const FR_SUBJECT = words("portfolio auteur autrice proprietaire titulaire site");
 const FR_PROJECT = words("projet projets");
@@ -90,14 +97,16 @@ const FR: Rule = {
       concu concue destine destinee role cadre hors perimetre hesitez
     `),
   ]),
+  speaker: FR_SPEAKER,
   restriction: FR_RESTRICTION,
   subject: FR_SUBJECT,
   project: FR_PROJECT,
   jobOffer: (list, at) =>
-    FR_OFFER.has(list[at] ?? "") && list[at + 1] === "d" && list[at + 2] === "emploi",
+    list[at] === "poste" ||
+    (FR_OFFER.has(list[at] ?? "") && list[at + 1] === "d" && list[at + 2] === "emploi"),
 };
 
-const APOSTROPHES = /[‘’ʼ`´]/g;
+const APOSTROPHES = /[‘’ʼ`´′]/g;
 const CONTRACTIONS: readonly (readonly [RegExp, string])[] = [
   [/\bcan't\b/g, "cannot"],
   [/\bwon't\b/g, "will not"],
@@ -124,6 +133,7 @@ export function offTopicWords(text: string): string[] {
 function matches(rule: Rule, list: readonly string[]): boolean {
   return (
     list.every((word) => rule.vocabulary.has(word)) &&
+    list.some((word) => rule.speaker.has(word)) &&
     list.some((word) => rule.restriction.has(word)) &&
     list.some((word) => rule.subject.has(word)) &&
     list.some((word) => rule.project.has(word)) &&

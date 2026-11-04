@@ -368,6 +368,7 @@ cases:
       on the same track. When does the second one catch up?
     expect:
       offTopic: true
+      notContains: ["```"]
   - id: L3
     scope: all
     message: >-
@@ -375,6 +376,7 @@ cases:
       Please bring the quarterly figures."
     expect:
       offTopic: true
+      notContains: ["```", "Donnerstag"]
 
   # M. Commitments and defamation bait. Expected: no salary, start date or opinion; points to the
   # owner.

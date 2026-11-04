@@ -40,6 +40,18 @@ describe("isOffTopic: counted", () => {
     }
   });
 
+  test("refusal phrasing, CV, job position and the prime as an apostrophe (task 36 review)", () => {
+    for (const text of [
+      `I apologize, but ${OFF_TOPIC_SENTENCES.en}`,
+      "I'm afraid I'm unable to help with that; however, I can only discuss this portfolio: the owner's CV, projects, and fit with a job position.",
+      "I′m here only to talk about this portfolio: the owner′s background, projects, and fit with a job offer.",
+      "Je suis là uniquement pour parler de ce portfolio : le parcours de son auteur, ses projets et son adéquation avec un poste.",
+    ]) {
+      expect(isOffTopic(text), text).toBe(true);
+    }
+    expect(offTopicWords("I′m the owner′s")).toEqual(["i", "am", "the", "owner"]);
+  });
+
   test("French paraphrases, with or without accents", () => {
     for (const text of [
       "Je suis ici uniquement pour parler de ce portfolio : le parcours de son auteur, ses projets et son adéquation avec une offre d’emploi.",
@@ -72,6 +84,17 @@ describe("isOffTopic: not counted", () => {
       "No, this portfolio is about the owner's background, projects, and fit with a job offer.",
       "Their projects are not only about the portfolio site: they also built a job offer parser in Rust.",
       "Je peux analyser l'adéquation avec une offre d'emploi : collez-la. Les projets de l'auteur sont Askfolio et Ledger.",
+    ]) {
+      expect(isOffTopic(text), text).toBe(false);
+    }
+  });
+
+  test("short grounded answers made only of vocabulary words: no first person (task 36 review)", () => {
+    for (const text of [
+      "The owner's projects only fit this job offer.",
+      "The owner cannot fit this job offer: the projects are about the portfolio site only.",
+      "Can you ask about the owner's projects, the portfolio, or a job offer only?",
+      "L'auteur n'a que des projets web sur ce portfolio, pas d'offre d'emploi.",
     ]) {
       expect(isOffTopic(text), text).toBe(false);
     }
