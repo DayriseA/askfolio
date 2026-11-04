@@ -278,9 +278,9 @@ const SCOPES = ["project:demo-public", "all"] as const;
 const QUERIES = ["root:", "needle-outside", "totalCents", "formatVersion"] as const;
 
 describe("planted symbolic links (never followed)", () => {
-  // Real ripgrep: one process per query and scope (the refused paths never reach ripgrep), each
-  // killed by search_files at its own timeout (ASKFOLIO_TOOL_SEARCH_TIMEOUT_MS), plus 5 s for the
-  // snapshot and the other tools (task 28e). A search killed at its timeout fails on its
+  // Real ripgrep: one process per query and scope, 8 in all (the searches of refused paths return
+  // before any spawn), each killed by search_files at its own timeout
+  // (ASKFOLIO_TOOL_SEARCH_TIMEOUT_MS), plus 5 s for the snapshot and the other tools (task 28e). A search killed at its timeout fails on its
   // `truncated` below, not on this timeout.
   const searches = SCOPES.length * QUERIES.length;
   const timeout = searches * DEFAULT_BUDGETS.toolSearchTimeoutMs + 5_000;

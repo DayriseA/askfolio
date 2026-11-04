@@ -1,5 +1,5 @@
 # 28e — Load timeouts in other service tests
-**Status:** in-progress
+**Status:** done
 **Depends on:** 28d
 **Human required:** no
 **Size:** S
@@ -54,7 +54,7 @@ pnpm lint && pnpm typecheck && pnpm test && pnpm build     # container
 - `forks` moved from `pdf-worker.test.ts` to `test/job-offer/helpers.ts`, so both files share one derivation. Its default is `LIMIT_DEFAULTS.ASKFOLIO_PDF_TIMEOUT_MS`. `pdf-worker.test.ts` passes its own `DEFAULTS.timeoutMs` (10 s, unchanged), so its timeouts do not change.
 - No production code change, no contract change, no paid call, `docs/` unchanged.
 ### Verification
-- Idle, container: `vitest run` of the three files and `pdf-worker.test.ts`: 75 passed. Rule 4 went from 485 ms to 23 ms, the links test from 413 ms to 128 ms, the root-link test from 296 ms to 17 ms. Rule 9 stayed at 522 ms. Service Biome and typecheck clean.
+- Idle, container: `vitest run` of the three files and `pdf-worker.test.ts`: 75 passed. Rule 4 went from 485 ms to 23 ms, the links test from 413 ms to 128 ms, the root-link test from 296 ms to 17 ms. Rule 9 stayed at 522 ms. Biome (`npx biome check` on the changed files; the root `pnpm lint` runs `biome check .`) and the service typecheck clean.
 - Acceptance load run, container, after the fix (commit `4dceb57`): 32 burners on 16 CPUs, 12 in parallel, 32 runs of `vitest run test/job-offer/route.test.ts test/tools/resolve.test.ts test/tools/tools.test.ts --reporter=verbose`, each under `timeout 300`. Result: 32 runs, 0 failures, so each group passed 32 times. Durations (median / max):
   - rule 9: 2.7 s / 3.4 s (bound 25 s);
   - links: 0.74 s / 1.2 s (bound 29 s; 4.6 s before);
@@ -64,3 +64,6 @@ pnpm lint && pnpm typecheck && pnpm test && pnpm build     # container
 - At this load rule 9 peaked at 3.4 s, so this run does not reach the 5 s that the full-suite stress run reached. Its fix does not depend on the load: the test's timeout is derived from the extraction's own `SIGKILL`. The full-suite stress run was not repeated (frugality: three files only).
 - Baseline once in the container (`pnpm lint && pnpm typecheck && pnpm test && pnpm build`): passes. Tests: shared 312, state 273, widget 219, cli 701, service 818, all passed.
 - No container or burner left running.
+
+### Review
+Independent review: approved, no blocking or should-fix finding. The reviewer confirmed that each group keeps its intent (the same read-only snapshot for rule 4, the same six links and nine refused paths, both real PDF extractions for rule 9), that the bounds are derived correctly (2 × 4 × 3 s + 5 s = 29 s; `forks(2)` = 25 s at `ASKFOLIO_PDF_TIMEOUT_MS` 10 s) and that `truncated: false` removes a vacuous pass. Its own load check (32 burners, 8 runs of the three files): 8/8 passed. Two nits applied: the ripgrep count comment in `resolve.test.ts`, and the Biome wording above.
