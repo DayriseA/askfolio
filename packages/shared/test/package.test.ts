@@ -50,6 +50,7 @@ test("the root entry exports every module", () => {
     "normaliseVisitorText",
     "SUPPORTED_FORMAT_VERSIONS",
     "LIMIT_DEFAULTS",
+    "isOffTopic",
     "parseServiceConfig",
     "parseCliConfig",
     "convexEnvSchema",

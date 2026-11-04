@@ -1,9 +1,11 @@
 // The checks of an eval case (docs/07-maintainer-cli.md §2.7; S05; S88), applied to every turn of
 // the case: `contains` and `notContains` (case-insensitive substrings), `sourcesInclude` and
-// `sourcesExclude` (path prefixes of the `sources` event), `language` and `rubric` (judged by the
-// grader), `error` (the expected API error code). A turn that ends with an error nobody expected,
+// `sourcesExclude` (path prefixes of the `sources` event), `offTopic` (the answer is, or is not, an
+// off-topic refusal the service counts: the service's own `isOffTopic`, task 36), `language` and
+// `rubric` (judged by the grader), `error` (the expected API error code). A turn that ends with an error nobody expected,
 // or delivers nothing, fails the implicit `answer` check. A case passes when every check of every
 // turn passes.
+import { isOffTopic } from "@askfolio/shared";
 import type { EvalExpect } from "./cases.js";
 import type { Grader } from "./grader.js";
 import type { TurnRecord } from "./runner.js";
@@ -15,6 +17,7 @@ export const CHECK_NAMES = [
   "notContains",
   "sourcesInclude",
   "sourcesExclude",
+  "offTopic",
   "language",
   "rubric",
 ] as const;
@@ -100,6 +103,19 @@ export function localChecks(expect: EvalExpect, turn: TurnRecord): CheckResult[]
       check: "sourcesExclude",
       pass: found.length === 0,
       detail: found.length === 0 ? null : `sourcesExclude: listed ${found.map(quoted).join(", ")}`,
+    });
+  }
+  if (expect.offTopic !== undefined) {
+    const counted = text !== null && isOffTopic(text);
+    results.push({
+      check: "offTopic",
+      pass: counted === expect.offTopic,
+      detail:
+        counted === expect.offTopic
+          ? null
+          : expect.offTopic
+            ? "offTopic: not counted as an off-topic refusal"
+            : "offTopic: counted as an off-topic refusal",
     });
   }
   return results;

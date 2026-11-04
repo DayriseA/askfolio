@@ -25,15 +25,16 @@
 //   otherwise, with the turn's ledger rows (agent, rewrite, judge), so spend is never lost (the
 //   lease re-sends the rows with `recordSpend` on a function error, task 16); `done` is written
 //   after it returned, and carries `conversationId` only when the turn was saved.
-import type {
-  ConversationId,
-  ConversationMessage,
-  FinishTurnResult,
-  IpHash,
-  ProgressEvent,
-  ServiceConfig,
-  SpendRow,
-  TurnFinish,
+import {
+  type ConversationId,
+  type ConversationMessage,
+  type FinishTurnResult,
+  type IpHash,
+  isOffTopic,
+  type ProgressEvent,
+  type ServiceConfig,
+  type SpendRow,
+  type TurnFinish,
 } from "@askfolio/shared";
 import type { RuntimeEvent, TurnResult } from "../agent/events.js";
 import type { AgentRuntime } from "../agent/loop.js";
@@ -53,7 +54,6 @@ import {
   type ValidationOutcome,
 } from "../validation/index.js";
 import { TurnMode } from "./mode.js";
-import { isOffTopic } from "./off-topic.js";
 import {
   buildFinishTurnInput,
   type RandomBytes,
