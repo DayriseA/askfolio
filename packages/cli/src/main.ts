@@ -329,6 +329,22 @@ const GLOBAL_USAGE = [
   "  --help, --version",
 ].join("\n");
 
+/** Command words that take a subcommand (`askfolio card check`). */
+const COMMAND_GROUPS: readonly string[] = ["project", "log", "card"];
+
+/** `askfolio <group> --help`: the usage of every subcommand of the group, or `null`. */
+function groupUsage(word: string | undefined): string | null {
+  if (word === undefined || !COMMAND_GROUPS.includes(word)) return null;
+  return [
+    `Usage: askfolio ${word} <subcommand> [options]`,
+    "",
+    "Subcommands:",
+    ...COMMANDS.filter((command) => command.name.startsWith(`${word} `)).map(
+      (command) => `  ${command.usage}`,
+    ),
+  ].join("\n");
+}
+
 /** `--json` is known before parsing succeeds, so that a usage error is reported as JSON too. */
 function wantsJson(argv: readonly string[]): boolean {
   const end = argv.indexOf("--");
@@ -338,7 +354,7 @@ function wantsJson(argv: readonly string[]): boolean {
 function findCommand(positionals: readonly string[]): { spec: CommandSpec; rest: string[] } {
   const [first, second] = positionals;
   if (first === undefined) throw usageError(`missing command\n${GLOBAL_USAGE}`);
-  const words = first === "project" || first === "log" || first === "card" ? 2 : 1;
+  const words = COMMAND_GROUPS.includes(first) ? 2 : 1;
   if (first === "project" && second === undefined) {
     throw usageError("missing project subcommand: add, update or remove");
   }
@@ -391,6 +407,15 @@ export async function run(
       return 0;
     }
 
+    const group =
+      values.help === true && positionals.length === 1 ? groupUsage(positionals[0]) : null;
+    if (group !== null) {
+      output.line(group);
+      output.setResult({ usage: group });
+      output.finish();
+      return 0;
+    }
+
     const { spec, rest } = findCommand(positionals);
     if (spec.ignoresJson === true) output.ignoreJson();
     if (values.help === true) {
@@ -416,7 +441,6 @@ export async function run(
     spec.check?.(values, rest);
     const config =
       spec.configFree === true ? null : loadCliConfig(context.env, spec.configCommand, output);
-    if (config?.logLevel === "debug") output.enableDebug();
     await spec.run(context, values, rest, output, { config, services });
     output.finish();
     return 0;

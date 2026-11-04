@@ -36,9 +36,11 @@ export function processContext(): CliContext {
 }
 
 /**
- * Validates the variables `command` reads. Warnings (unknown or other-component variables) are
- * printed on stderr; an invalid variable fails with exit 2, one line per variable, naming the
- * variable and its rule but never its value.
+ * Validates the variables `command` reads. An unknown `ASKFOLIO_*` name (a typo) is a warning on
+ * stderr; a name another component reads is a debug line (`--verbose` or `ASKFOLIO_LOG_LEVEL=debug`),
+ * since the documented path loads the local stack's `.env` for the CLI too (docs/10 §7). An invalid
+ * variable fails with exit 2, one line per variable, naming the variable and its rule but never
+ * its value.
  */
 export function loadCliConfig<C extends CliCommand>(
   env: EnvInput,
@@ -46,7 +48,11 @@ export function loadCliConfig<C extends CliCommand>(
   output: Output,
 ): CliConfig<C> {
   const result = parseCliConfig(env, command);
-  for (const warning of result.warnings) output.warn(warning.message);
+  if (result.ok && result.config.logLevel === "debug") output.enableDebug();
+  for (const warning of result.warnings) {
+    if (warning.code === "other_component_variable") output.debug(warning.message);
+    else output.warn(warning.message);
+  }
   if (!result.ok) {
     throw new CliError("invalid_request", result.errors.map(formatConfigError).join("\n"));
   }
