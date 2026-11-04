@@ -1,0 +1,110 @@
+# 39 — Integration guide for a portfolio's agent
+**Status:** todo
+**Depends on:** 35
+**Human required:** yes: the owner says when their site repository (`DayriseA.github.io`) is ready for the validation run, and reviews the integration branch there. Nothing is pushed in that repository.
+**Size:** M
+## Goal
+Someone who clones the public repository next to their own portfolio repository can integrate the widget by following one guide. They can do it by hand, or through their coding agent (Claude Code, Codex, …) asked to "integrate this widget into my portfolio".
+
+Today the pieces are scattered:
+- the README snippet;
+- `docs/08` §1, §14 and §15;
+- a pointer to the human steps in `docs/12` §12.
+
+Nothing gives an ordered path for an agent working in the site's repository. The README and `docs/08` §1 also describe an npm package and a GitHub release asset that are not published (checked on 2026-11-04: `npm view @askfolio/widget` answers 404, and the repository has no release; S39, after 28b).
+
+The new `docs/13-integration-guide.md` gives that path, with stop points for what only a human can do. It is validated like task 35: an agent briefed with the guide alone integrates the widget into the owner's portfolio, on a local branch, against a local service.
+## Governing documents
+- `docs/08-widget.md`:
+  - §1 (loading, embedding, CSP);
+  - §2 to §7 (attributes, API, events, lifecycle, Turnstile, states);
+  - §13 (theming);
+  - §14 (integration recipe);
+  - §15 (development recipe).
+- `docs/06-security-and-abuse.md` §4.3 (Turnstile hostnames), §10 (notices the integrator displays)
+- `docs/03-api-contract.md` §4 (sessions), §9 (health)
+- `docs/10-configuration-reference.md` (`ASKFOLIO_ALLOWED_ORIGINS`, the Turnstile keys)
+- `docs/12-operator-guide.md` (getting a service: workspace, cards, build, local push, deployment) and its §12 human steps
+- `docs/07-maintainer-cli.md` §2.11 (`askfolio guide`)
+- Task 35 (validation by an agent briefed with a guide alone), task 28b (the owner's production integration)
+## Scope
+### In
+- `docs/13-integration-guide.md`, written for an agent that works in the portfolio's repository, with the Askfolio checkout next to it. In order:
+  1. **A running service comes first.**
+     - Locally: the owner path of `docs/12`, up to the local push.
+     - Then `deploy/docker-compose.yml`, with the Turnstile always-pass test keys and the site's local origin in `ASKFOLIO_ALLOWED_ORIGINS`.
+     - Production comes later (`docs/12` §8 and §12).
+  2. **Getting `askfolio-chat.js`.**
+     - Today: run `pnpm install && pnpm build` in the checkout, then copy `packages/widget/dist/askfolio-chat.js` into the site.
+     - The copy is pinned: the version and the commit are noted next to it.
+     - The npm package and the release asset are named as the future channel, not as available, until S39 publishes them.
+  3. **Embedding.**
+     - Where the script and the element go for common static generators. Plain HTML, Jekyll, Hugo, Astro and a static Next export are examples, not an exhaustive list.
+     - The attributes, and `lang`.
+     - One scope button per project page, with the project ids from the snapshot: `/v1/health`, or the workspace's `askfolio.yaml`.
+     - The job-offer button.
+     - Theming (§13).
+  4. **The site's side of security.**
+     - The CSP entries (`docs/08` §1).
+     - The origins in `ASKFOLIO_ALLOWED_ORIGINS`.
+     - The Turnstile hostnames.
+     - The privacy page and the notices (`docs/06` §10).
+  5. **The checks.**
+     - Health is reachable from the page.
+     - A session opens, with the Turnstile test keys.
+     - One question in one project scope gets an answer.
+     - With the service stopped, the widget shows the `unavailable` state (`docs/08` §15 step 4).
+     - The other degraded states are optional.
+  - **Stop points**, where the agent asks the human:
+    - the production Turnstile widget and its hostnames;
+    - the production service URL;
+    - the contact address shown to visitors;
+    - the wording of the privacy page;
+    - going live, which means any push of the site repository: GitHub Pages and similar hosts publish on push.
+- **The README and `docs/08` §1.**
+  - Fix the README "Integration" section and `docs/08` §1, so that they no longer present the npm package or the release asset as published.
+  - Link `docs/13` from the README and from `docs/12` §12.
+- **`askfolio guide integration`.**
+  - It prints `docs/13` byte for byte, the way `askfolio guide` prints `docs/12`: embedded at build, and tested against the file with no normalisation.
+  - `askfolio guide` is unchanged.
+  - Update `docs/07` §2.11 and the `--help`.
+- **Validation, like task 35.**
+  - A fresh agent session works in the owner's site repository (`C:\Users\dayri\Repos\DayriseA.github.io`), on a new local branch.
+  - It is briefed with `docs/13` alone, or `askfolio guide integration`, and the request "integrate the Askfolio widget into this portfolio".
+  - It works against the local service, which already runs with the current snapshot (the supervisor starts it). Step 1 of the guide is therefore checked by reading, since task 35 already validated the `docs/12` path.
+  - It stops where the guide says. The supervising agent answers within the owner's standing instructions and records each stop.
+  - Every place where the agent had to look beyond `docs/13`, or went wrong because of it, is fixed in `docs/13` in this task.
+### Out (explicitly deferred to which task)
+- The production values, publishing the site and the browser checks on the portfolio origin: 28b.
+- Publishing `@askfolio/widget` to npm and as a release asset: S39, the owner, after 28b.
+## Deliverables
+- `docs/13-integration-guide.md`.
+- The changes to the README, `docs/08` §1 and `docs/12` §12.
+- `askfolio guide integration`, its test, and `docs/07` §2.11.
+- In the owner's site repository: a local branch with the integration, not pushed, for the owner's review and for 28b.
+- Execution notes:
+  - a summary of the agent's transcript;
+  - the stop points and their answers;
+  - the gaps found and fixed;
+  - the checks and their cost.
+## Acceptance criteria
+1. An agent briefed with `docs/13` alone integrates the widget into the owner's site, on a local branch, and the checks of step 5 pass against the local service.
+2. The README and `docs/08` no longer present an unpublished channel as available.
+3. `askfolio guide integration` prints `docs/13` byte for byte; `askfolio guide` still prints `docs/12`.
+4. Nothing is pushed in the site repository, and the owner reviewed the branch.
+## Verification
+```bash
+node scripts/container.mjs -c 'pnpm lint && pnpm typecheck && pnpm test && pnpm build'
+node packages/cli/dist/bin.js guide integration | cmp - docs/13-integration-guide.md   # on the host, after the host build
+docker compose -f deploy/docker-compose.yml up -d --build askfolio                     # on the host: test keys, the site's local origin allowed
+git -C /c/Users/dayri/Repos/DayriseA.github.io status -sb                              # on the host: the integration branch, nothing pushed
+```
+## Notes for the implementer
+- **The site repository belongs to the owner.**
+  - Work only on a new local branch there.
+  - Never push it, and never touch its default branch: GitHub Pages publishes on push.
+- **The browser checks run on a local origin**, with the Turnstile always-pass test keys. The real production token stays with 28b (S38).
+- **Frugality.** The checks of step 5 need one chat turn in one project scope. Run no eval unless a prompt changes; none should.
+- **The guide is for any integrator, not only the owner.** It holds no owner-specific value: use placeholders in the style of `example.com`, as `docs/08` §14 does.
+- **Timing.** The owner is finishing their site's update. Start the validation run only after the owner says the site repository is ready. The guide itself can be written before that.
+## Execution notes

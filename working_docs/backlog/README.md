@@ -88,7 +88,7 @@ Task 02 provides every resource except the production ones: the R3 production pa
 | 27e | [The owner's profile drafted from their CV](27e-owner-profile-from-cv.md) | 27d | no | S | done |
 | 28 | [Production deployment: Convex and Fly](28-production-deployment.md) | 27a, 27b, 27c, 27d, 27e | yes | M | done |
 | 28a | [A neutral pronoun for the owner](28a-neutral-owner-pronoun.md) | 28 | no | S | done |
-| 28b | [Portfolio integration and browser checks of production](28b-portfolio-integration.md) (after 36 and 38) | 28, 36, 38 | yes | S | blocked |
+| 28b | [Portfolio integration and browser checks of production](28b-portfolio-integration.md) (after 36, 38 and 39) | 28, 36, 38, 39 | yes | S | blocked |
 | 28c | [The "hard stream bound" test flake](28c-hard-stream-bound-flake.md) | 28 | no | S | done |
 | 28d | [Real-time races in other service tests](28d-real-time-test-races.md) | 28c | no | S | done |
 | 28e | [Load timeouts in other service tests](28e-load-timeouts-other-service-tests.md) (deferred until after 29 to 35: stress-only, no production risk) | 28d | no | S | todo |
@@ -102,6 +102,7 @@ Task 02 provides every resource except the production ones: the R3 production pa
 | 36 | [Robust off-topic detection](36-robust-off-topic-detection.md) | 35 | no | M | todo |
 | 37 | [Generic image revision check in `push`](37-image-revision-check.md) | 35 | no | S | todo |
 | 38 | [Launch content](38-launch-content.md) | 36, 37 | yes | M | todo |
+| 39 | [Integration guide for a portfolio's agent](39-integration-guide.md) | 35 | yes | M | todo |
 
 Sizes: S fits easily in one session; M is one full session; L is one long session and the task file lists what may be split off as `NNa` if the session runs out.
 
