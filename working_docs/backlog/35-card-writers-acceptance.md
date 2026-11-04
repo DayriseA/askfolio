@@ -114,14 +114,38 @@ fly machine list -a "$BACKLOG_FLY_APP"; fly releases -a "$BACKLOG_FLY_APP" --ima
 
 ### Before the production push
 The owner's approval covers:
-- the three new cards (`checkout-surge`, `repos-backup`, `hg-poc`, written by the local path under the `@2` prompts);
+- the three new cards (`checkout-surge`, `repos-backup`, `hg-poc`, written by the local path under the `@2` prompts), as a technical push only (below);
 - `system-v2` (task 28a);
 - the task 28c socket fix;
 - the residual risk that a paraphrased off-topic refusal does not count toward `ASKFOLIO_MAX_OFF_TOPIC_PER_SESSION` until task 36 (L1 and L3 here);
 - the production chat turn, deferred to task 28b because it needs the portfolio browser.
 
+Amended after the approval: the owner pointed out that the three projects and their cards are development fixtures, not the content they want in production. Until the portfolio is published (task 28b), production is a closed pre-production: no chat opens without a Turnstile token from the portfolio origin, and nothing links to the service. This push is therefore a technical push. It validates on the real infrastructure `system-v2`, the 28c fix, the rebuilt image and the local-card chain through to Fly. The approval covers the code; the cards' content is not reviewed now. The owner's content review, with the real projects and profile, moves to task 38 (Launch content), before 28b.
+
+### Approval and production push (2026-11-04)
+- Approval: the owner approved the push in chat, verbatim « Oui, pousse », after the discussion above (relayed by the supervisor).
+- Runbook run as written, on the host, from commit `60a1bae` of this branch:
+  - `pnpm install --frozen-lockfile && pnpm build`: exit 0.
+  - `docker build -f deploy/Dockerfile -t askfolio:0.1.0 .`: exit 0, image `sha256:b782f38c…`, created 2026-11-04T18:53:40Z, label `0.1.0`. In the image: `/app/prompts/system.md` `version: system-v2`; `/app/dist/sse/writer.js` holds `abortedByService` (5 matches).
+  - Preconditions: `fly auth whoami` and `docker info` ok.
+  - Dry run: exit 0, the three projects `changed`, `snapshot.tar` 8.2 MiB, nothing deployed.
+  - Push, from the owner workspace, `.env.backlog` read in the push's subshell only: exit 0, 44 s (18:54:20Z to 18:55:04Z). `Deploying state functions (convex deploy)… done (3.3 s)`, with no index deleted, came before `Building and deploying owner image (fly deploy --local-only)… done (31.8 s)`. Then `✔ health: snapshot 20261104T181159Z, state ok`.
+  - Image `registry.fly.io/redacted-fly-app:20261104T185421Z-817b4a2c` (529 MB), release `v8`; flyctl updated machine `redacted-machine-1` in place (rolling).
+  - Stderr carried the known Convex `ExperimentalWarning` about `localStorage` and a flyctl `WARN` that `ASKFOLIO_TURNSTILE_SITE_KEY` in `[env]` may be sensitive. Both are harmless: the site key is public by design.
+- Checks, one request each, all passed at the first request:
+  - `GET /v1/health`: `{"version":"0.1.0","snapshot":{"version":"20261104T181159Z","formatVersion":1},"budget":"ok","state":"ok","turnstileSiteKey":"0x4A…"}` (the production site key).
+  - `fly ssh console -C "head -3 /app/prompts/system.md"`: `version: system-v2`.
+  - `grep -c abortedByService /app/dist/sse/writer.js`: 5, so the 28c fix is on the machine.
+  - `ls -A /snapshot/projects/hg-poc`: `CARD.md`, `meta.json` only (rule 8 in the deployed image).
+  - Dummy token with the allowed origin: `403 turnstile_failed`.
+  - Origin `https://not-allowed.example`: `403 origin_not_allowed`.
+  - `fly machine list`: exactly one machine, `redacted-machine-1` (`red-brook-7522`), `started`, `cdg`, process group `app`, `shared-cpu-1x:512MB`, no volume, on image `20261104T185421Z-817b4a2c`. `fly releases --image`: `v8` `complete` with that image, `v7` before it.
+- No paid model call: the push and the checks call no provider.
+- Not done here: the chat turn of Scope (Turnstile, 28b) and the owner's content review (task 38).
+
 ### Follow-ups
-- Production push and its checks, after the owner's approval; then status `done`.
+- Production push and its checks: done, above. The status stays `in-progress` until the supervisor and the owner close the task.
+- Task 38 (new, `todo`, human): launch content: the owner's real projects, tiers, profile and reviewed cards, the development content removed from production, and the first real push. Task 28b now depends on 36 and 38.
 - Task 36 (new, `todo`): robust off-topic detection (review, major).
 - Task 37 (new, `todo`): the generic image's git revision checked by `push` (review, minor; the stale `askfolio:0.1.0` above).
 

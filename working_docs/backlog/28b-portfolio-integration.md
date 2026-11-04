@@ -1,6 +1,6 @@
 # 28b — Portfolio integration and browser checks of production
 **Status:** blocked
-**Depends on:** 28
+**Depends on:** 28, 36, 38 (36 gates public exposure: the off-topic residual risk of task 35; 38 replaces the development content before the portfolio opens)
 **Human required:** yes: the owner's site repository (`dayrisea.github.io`) and a browser on the portfolio origin, the only place a real Turnstile token can be produced (S38). The agent runs the machine-side and Convex-side checks with the owner.
 **Size:** S
 ## Goal
