@@ -2,8 +2,8 @@
 // and 7): the exact sequence docker image inspect → fly auth whoami → convex deploy → fly deploy
 // (the login check of docs/07 §1.3 before anything is deployed, task 28), the environment
 // passed through unchanged, the working directories, every failing step (exit 9 naming it,
-// push-state.json untouched, outgoing directory kept), the version check, the health check, and
-// `--dry-run`, which runs no step at all.
+// push-state.json untouched, outgoing directory kept), the version and revision checks (task
+// 37), the health check, and `--dry-run`, which runs the base image check only.
 import { existsSync } from "node:fs";
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
@@ -18,6 +18,8 @@ import {
   type PushWorkspace,
   pushWorkspace,
   runCli,
+  TEST_CREATED,
+  TEST_REVISION,
 } from "./fixture.js";
 
 const APP = "jane-askfolio";
@@ -40,13 +42,19 @@ async function pushFly(
     readonly extra?: string[];
     readonly env?: Record<string, string>;
     readonly fetch?: (url: string, init: { signal: AbortSignal }) => Promise<Response>;
+    /** The CLI's revision; default `TEST_REVISION`, the fake image's. */
+    readonly cliRevision?: string;
   } = {},
 ) {
   const env = options.env ?? (await testEnv({ CONVEX_DEPLOY_KEY: SECRET }));
   const result = await runCli(["push", "--target", `fly:${APP}`, ...(options.extra ?? [])], {
     cwd: ws.root,
     env,
-    services: { runner: runner.run, ...(options.fetch ? { fetch: options.fetch } : {}) },
+    services: {
+      runner: runner.run,
+      cliRevision: options.cliRevision ?? TEST_REVISION,
+      ...(options.fetch ? { fetch: options.fetch } : {}),
+    },
   });
   return { ...result, env };
 }
@@ -84,7 +92,7 @@ describe("push --target fly:<app>", () => {
       "image",
       "inspect",
       "--format",
-      "{{json .Config.Labels}}",
+      '{"labels":{{json .Config.Labels}},"created":{{json .Created}}}',
       `askfolio:${cliVersion()}`,
     ]);
     // The flyctl login is checked before anything is deployed; its output is captured, not shown.
@@ -128,6 +136,7 @@ describe("push --target fly:<app>", () => {
     expect(entry).toMatchObject({
       snapshotVersion: ws.version,
       baseImage: `askfolio:${cliVersion()}`,
+      baseImageRevision: TEST_REVISION,
       image: `registry.fly.io/${APP}:${pushId}`,
     });
     expect(entry.projects).toEqual(
@@ -140,20 +149,25 @@ describe("push --target fly:<app>", () => {
       `Target fly:${APP}   base image askfolio:${cliVersion()}   snapshot ${ws.version}`,
     );
     expect(stdout).toMatch(/Packaging snapshot\.tar… [\d.]+ KiB/);
+    expect(stdout).toContain(
+      `Base image askfolio:${cliVersion()}: version ${cliVersion()}, revision ${TEST_REVISION}, created ${TEST_CREATED}`,
+    );
     expect(stdout).toMatch(/Deploying state functions \(convex deploy\)… done \(\d+\.\d s\)/);
     expect(stdout).toMatch(
       /Building and deploying owner image \(fly deploy --local-only\)… done \(\d+\.\d s\)/,
     );
 
-    // Unchanged: nothing to push; --force pushes again with a new push id.
+    // Unchanged: nothing to push (the base image is inspected first, since its revision is
+    // compared); --force pushes again with a new push id.
     const again = new FakeRunner();
     const second = await pushFly(ws, again);
     expect(second.code).toBe(0);
     expect(second.stdout).toContain("nothing to push");
-    expect(again.calls).toEqual([]);
-    const forced = await pushFly(ws, again, { extra: ["--force"] });
+    expect(again.names()).toEqual(["docker"]);
+    const forcedRunner = new FakeRunner();
+    const forced = await pushFly(ws, forcedRunner, { extra: ["--force"] });
     expect(forced.code).toBe(0);
-    expect(again.names()).toEqual(["docker", "whoami", "convex", "fly"]);
+    expect(forcedRunner.names()).toEqual(["docker", "whoami", "convex", "fly"]);
     const after = JSON.parse(await readFile(pushStatePath(ws), "utf8"));
     expect(after[`fly:${APP}`].pushId).not.toBe(pushId);
   });
@@ -179,6 +193,62 @@ describe("push --target fly:<app>", () => {
     expect(dockerfile.split("\n")[0]).toBe("FROM ghcr.io/jane/askfolio:custom");
   });
 
+  test("an unchanged snapshot is pushed again when the base image's revision changed", async () => {
+    const ws = await flyWorkspace();
+    expect((await pushFly(ws, new FakeRunner())).code).toBe(0);
+    const NEW_REVISION = "89abcdef0123456789abcdef0123456789abcdef";
+
+    // Same snapshot, same revision: nothing to push, after the inspect alone.
+    const same = new FakeRunner();
+    const unchanged = await pushFly(ws, same, { extra: ["--dry-run"] });
+    expect(unchanged.code).toBe(0);
+    expect(unchanged.stdout).toContain("nothing to push");
+    expect(same.names()).toEqual(["docker"]);
+
+    // Same snapshot, image and CLI rebuilt from a new commit: a plan, the dry run and the push.
+    const rebuilt = (): FakeRunner => {
+      const runner = new FakeRunner();
+      runner.labels = {
+        "org.opencontainers.image.version": cliVersion(),
+        "org.opencontainers.image.revision": NEW_REVISION,
+      };
+      return runner;
+    };
+    const dry = await pushFly(ws, rebuilt(), { extra: ["--dry-run"], cliRevision: NEW_REVISION });
+    expect(dry.code).toBe(0);
+    expect(dry.stdout).not.toContain("nothing to push");
+    expect(dry.stdout).toContain(
+      `  base image revision changed since the last push (${TEST_REVISION} → ${NEW_REVISION})`,
+    );
+    expect(dry.stdout).toMatch(/dry run: .+ kept for inspection; nothing deployed/);
+    const runner = rebuilt();
+    const pushed = await pushFly(ws, runner, { cliRevision: NEW_REVISION });
+    expect(pushed.code).toBe(0);
+    expect(runner.names()).toEqual(["docker", "whoami", "convex", "fly"]);
+    const state = JSON.parse(await readFile(pushStatePath(ws), "utf8"));
+    expect(state[`fly:${APP}`].baseImageRevision).toBe(NEW_REVISION);
+  });
+
+  test("a push recorded before task 37, without a revision, is followed by a plan", async () => {
+    const ws = await flyWorkspace();
+    expect((await pushFly(ws, new FakeRunner())).code).toBe(0);
+    const state = JSON.parse(await readFile(pushStatePath(ws), "utf8"));
+    delete state[`fly:${APP}`].baseImageRevision;
+    await writeFile(pushStatePath(ws), `${JSON.stringify(state, null, 2)}\n`);
+
+    const result = await pushFly(ws, new FakeRunner(), { extra: ["--dry-run", "--json"] });
+    expect(result.code).toBe(0);
+    const document = JSON.parse(result.stdout);
+    expect(document.nothingToPush).toBe(false);
+    expect(document.plan.map((entry: { status: string }) => entry.status)).toEqual(
+      ws.manifest.projects.map(() => "unchanged"),
+    );
+    const human = await pushFly(ws, new FakeRunner(), { extra: ["--dry-run"] });
+    expect(human.stdout).toContain(
+      `  base image revision changed since the last push (not recorded → ${TEST_REVISION})`,
+    );
+  });
+
   test("a version label mismatch exits 10 version_mismatch before any deploy step", async () => {
     const ws = await flyWorkspace();
     for (const labels of [{ "org.opencontainers.image.version": "0.0.1" }, null]) {
@@ -192,13 +262,77 @@ describe("push --target fly:<app>", () => {
     expect(existsSync(pushStatePath(ws))).toBe(false);
   });
 
+  const OTHER_REVISION = "fedcba9876543210fedcba9876543210fedcba98";
+  const errorMessage = (result: { stdout: string }): string =>
+    (JSON.parse(result.stdout) as { error: { message: string } }).error.message;
+  const BUILD_COMMAND = `pnpm install --frozen-lockfile && pnpm build && docker build -f deploy/Dockerfile --build-arg REVISION="$(git rev-parse HEAD)" -t askfolio:${cliVersion()} .`;
+
+  test("a base image built from another commit exits 10 version_mismatch before any deploy step", async () => {
+    const ws = await flyWorkspace();
+    const runner = new FakeRunner();
+    runner.labels = {
+      "org.opencontainers.image.version": cliVersion(),
+      "org.opencontainers.image.revision": OTHER_REVISION,
+    };
+    const result = await pushFly(ws, runner, { extra: ["--json"] });
+    expect(result.code).toBe(10);
+    expect(errorCode(result.stdout)).toBe("version_mismatch");
+    expect(errorMessage(result)).toBe(
+      `base image askfolio:${cliVersion()} is revision ${OTHER_REVISION}, askfolio is revision ${TEST_REVISION}: build both from one commit, with no uncommitted change, in the Askfolio checkout: ${BUILD_COMMAND}`,
+    );
+    expect(runner.names()).toEqual(["docker"]);
+    expect(existsSync(pushStatePath(ws))).toBe(false);
+  });
+
+  test("a missing or empty revision label exits 10 version_mismatch", async () => {
+    const ws = await flyWorkspace();
+    for (const revision of [undefined, "", " "]) {
+      const runner = new FakeRunner();
+      runner.labels = {
+        "org.opencontainers.image.version": cliVersion(),
+        ...(revision === undefined ? {} : { "org.opencontainers.image.revision": revision }),
+      };
+      const result = await pushFly(ws, runner, { extra: ["--json"] });
+      expect(result.code).toBe(10);
+      expect(errorCode(result.stdout)).toBe("version_mismatch");
+      expect(errorMessage(result)).toContain(
+        `is revision unknown (no org.opencontainers.image.revision label), askfolio is revision ${TEST_REVISION}:`,
+      );
+      expect(errorMessage(result)).toContain(BUILD_COMMAND);
+      expect(runner.names()).toEqual(["docker"]);
+    }
+    expect(existsSync(pushStatePath(ws))).toBe(false);
+  });
+
+  test("a CLI without a revision, or built from uncommitted changes, matches no image", async () => {
+    const ws = await flyWorkspace();
+    for (const [cliRevision, shown] of [
+      ["unknown", "unknown (built without git and without REVISION)"],
+      [`${TEST_REVISION}-dirty`, `${TEST_REVISION}-dirty (built from uncommitted changes)`],
+    ] as const) {
+      const runner = new FakeRunner();
+      // Even an image labelled with the same string is refused: `unknown` is no revision, and
+      // uncommitted changes are not identified by their `-dirty` commit.
+      runner.labels = {
+        "org.opencontainers.image.version": cliVersion(),
+        "org.opencontainers.image.revision": cliRevision,
+      };
+      const result = await pushFly(ws, runner, { extra: ["--json"], cliRevision });
+      expect(result.code).toBe(10);
+      expect(errorCode(result.stdout)).toBe("version_mismatch");
+      expect(errorMessage(result)).toContain(`askfolio is revision ${shown}:`);
+      expect(runner.names()).toEqual(["docker"]);
+    }
+    expect(existsSync(pushStatePath(ws))).toBe(false);
+  });
+
   test.each([
     ["base image", "docker", ["docker"]],
     ["image deploy", "whoami", ["docker", "whoami"]],
     ["state functions", "convex", ["docker", "whoami", "convex"]],
     ["image deploy", "fly", ["docker", "whoami", "convex", "fly"]],
   ] as const)(
-    "a failing %s step (%s) exits 9 naming it, records nothing and keeps the outgoing directory",
+    "a failing %s step (%s) exits 9 naming it, records nothing and keeps any outgoing directory",
     async (step, failing, expected) => {
       const ws = await flyWorkspace();
       expect((await pushFly(ws, new FakeRunner())).code).toBe(0);
@@ -218,8 +352,13 @@ describe("push --target fly:<app>", () => {
       expect(runner.names()).toEqual(expected);
       expect(await readFile(pushStatePath(ws), "utf8")).toBe(before);
       const recorded = JSON.parse(before)[`fly:${APP}`].pushId as string;
-      const kept = (await outgoingDirs(ws)).find((dir) => dir !== recorded) ?? "";
-      expect((await readdir(join(ws.paths.stateDir, "outgoing", kept))).sort()).toEqual([
+      const kept = (await outgoingDirs(ws)).find((dir) => dir !== recorded);
+      if (failing === "docker") {
+        // Step 1 runs before packaging: nothing was written.
+        expect(kept).toBeUndefined();
+        return;
+      }
+      expect((await readdir(join(ws.paths.stateDir, "outgoing", kept ?? ""))).sort()).toEqual([
         "Dockerfile",
         "push.json",
         "snapshot.tar",
@@ -299,7 +438,7 @@ describe("push --target fly:<app>", () => {
     expect(await outgoingDirs(ws)).toEqual([]);
   });
 
-  test("--dry-run packages into the outgoing directory and runs no step", async () => {
+  test("--dry-run packages, inspects the base image only and prints its revision and creation time", async () => {
     const ws = await flyWorkspace();
     const runner = new FakeRunner();
     const fetchSpy = vi.fn();
@@ -310,16 +449,42 @@ describe("push --target fly:<app>", () => {
       fetch: fetchSpy,
     });
     expect(result.code).toBe(0);
-    expect(runner.calls).toEqual([]);
+    expect(runner.names()).toEqual(["docker"]);
     expect(fetchSpy).not.toHaveBeenCalled();
     const document = JSON.parse(result.stdout);
-    expect(document).toMatchObject({ target: `fly:${APP}`, dryRun: true, nothingToPush: false });
+    expect(document).toMatchObject({
+      target: `fly:${APP}`,
+      dryRun: true,
+      nothingToPush: false,
+      baseImageRevision: TEST_REVISION,
+      baseImageCreated: TEST_CREATED,
+    });
     expect(document.tarBytes).toBeGreaterThan(0);
     expect((await readdir(document.outgoing)).sort()).toEqual([
       "Dockerfile",
       "push.json",
       "snapshot.tar",
     ]);
+    expect(existsSync(pushStatePath(ws))).toBe(false);
+
+    // The human output names the revision and the creation time.
+    const human = await pushFly(ws, new FakeRunner(), { extra: ["--dry-run"] });
+    expect(human.code).toBe(0);
+    expect(human.stdout).toContain(
+      `Base image askfolio:${cliVersion()}: version ${cliVersion()}, revision ${TEST_REVISION}, created ${TEST_CREATED}`,
+    );
+    expect(human.stdout).toMatch(/dry run: .+ kept for inspection; nothing deployed/);
+
+    // A stale image fails the dry run as it would fail the push.
+    const stale = new FakeRunner();
+    stale.labels = {
+      "org.opencontainers.image.version": cliVersion(),
+      "org.opencontainers.image.revision": OTHER_REVISION,
+    };
+    const refused = await pushFly(ws, stale, { extra: ["--dry-run", "--json"] });
+    expect(refused.code).toBe(10);
+    expect(errorCode(refused.stdout)).toBe("version_mismatch");
+    expect(stale.names()).toEqual(["docker"]);
     expect(existsSync(pushStatePath(ws))).toBe(false);
   });
 

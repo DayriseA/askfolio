@@ -2,14 +2,18 @@
 // [--fly-config <path>]` (docs/07-maintainer-cli.md §2.6), under the workspace lock:
 //
 // 1. preconditions and validation (`push/preconditions.ts`, exit 10 or 8);
-// 2. the plan against `push-state.json[target]`, `nothing to push` (exit 0) unless `--force`;
-// 3. `local:` — the validated snapshot copied into `<dir>` (`push/target-local.ts`);
-//    `fly:` — packaging into `.askfolio/outgoing/<pushId>/`, then the base image check, the
-//    Convex functions, `fly deploy --local-only` (`push/target-fly.ts`) and the health check;
-// 4. `push-state.json[target]` recorded on success only.
+// 2. `fly:` — the fly.toml check and the base image check (`push/target-fly.ts`, step 1), whose
+//    revision is part of the comparison with the last push;
+// 3. the plan against `push-state.json[target]`, `nothing to push` (exit 0) unless `--force`;
+// 4. `local:` — the validated snapshot copied into `<dir>` (`push/target-local.ts`);
+//    `fly:` — packaging into `.askfolio/outgoing/<pushId>/`, then the Convex functions,
+//    `fly deploy --local-only` (`push/target-fly.ts`) and the health check;
+// 5. `push-state.json[target]` recorded on success only.
 //
-// `--dry-run` stops after the plan and the size: for `fly:` it packages into the outgoing
-// directory (kept for inspection) and runs no target step; for `local:` it writes nothing.
+// `--dry-run` stops after the plan and the size: for `fly:` it runs the base image check
+// (`docker image inspect`, read-only), so it prints the image's revision and creation time and
+// fails as the push would, then packages into the outgoing directory (kept for inspection); for
+// `local:` it writes nothing.
 // Neither target nor `--dry-run` sends any request unless a `fly:` push reached step 4 with
 // `ASKFOLIO_PUBLIC_URL` set. Decisions (S70-S73): docs/07 §2.6.
 import { existsSync, statSync } from "node:fs";
@@ -29,6 +33,7 @@ import { checkSnapshot } from "../push/preconditions.js";
 import { readPushState, recordPush } from "../push/push-state.js";
 import { type CommandRunner, spawnRunner } from "../push/runner.js";
 import {
+  type BaseImageInfo,
   checkBaseImage,
   checkFlyLogin,
   deployFailed,
@@ -45,7 +50,7 @@ import {
   pushLocal,
   snapshotSize,
 } from "../push/target-local.js";
-import { cliVersion } from "../version.js";
+import { cliRevision, cliVersion } from "../version.js";
 import { findWorkspace, withWorkspaceLock } from "../workspace.js";
 
 /** Services a test injects in place of the real tools and network. */
@@ -53,6 +58,8 @@ export type PushServices = {
   readonly runner?: CommandRunner;
   readonly fetch?: FetchFunction;
   readonly resolveStatePackage?: () => StatePackage;
+  /** The CLI revision compared with the base image's; default `cliRevision()`. */
+  readonly cliRevision?: string;
 };
 
 export type PushCommandOptions = {
@@ -94,6 +101,8 @@ type PushResult = {
   nothingToPush: boolean;
   snapshotVersion: string;
   baseImage: string | null;
+  baseImageRevision: string | null;
+  baseImageCreated: string | null;
   plan: readonly PlanEntry[];
   pushId: string | null;
   outgoing: string | null;
@@ -135,12 +144,50 @@ export async function push(
     const snapshotVersion = snapshotVersionOf(checked.manifest.builtAt);
     if (target.kind === "local") await checkLocalTarget(target.dir, paths);
 
+    const step = {
+      runner: services.runner ?? spawnRunner,
+      env: context.env,
+      cwd: paths.root,
+      log: context.stderr,
+    };
+    // fly: the configuration, then step 1, before the plan: the base image's revision is compared
+    // with the last push's, so an image rebuilt from a new commit is something to push.
+    let base: BaseImageInfo | null = null;
+    if (target.kind === "fly") {
+      if (flyConfig === null || baseImage === null)
+        throw new Error("fly target without its settings");
+      // Checked before step 1 and packaging: a dry run reports it, and nothing is deployed.
+      if (!existsSync(flyConfig) || !statSync(flyConfig).isFile()) {
+        throw deployFailed(
+          "image deploy",
+          `fly configuration ${flyConfig} not found; copy deploy/fly.toml.example there (docs/07 §3.1) or pass --fly-config`,
+        );
+      }
+      base = await checkBaseImage(baseImage, services.cliRevision ?? cliRevision(), step);
+    }
+
     const previous = (await readPushState(paths))[target.key];
-    const plan = computePlan(checked.manifest, checked.manifestSha256, baseImage, previous);
+    const plan = computePlan(
+      checked.manifest,
+      checked.manifestSha256,
+      baseImage,
+      base?.revision ?? null,
+      previous,
+    );
     output.line(
       `Target ${target.key}   ${baseImage === null ? "" : `base image ${baseImage}   `}snapshot ${snapshotVersion}`,
     );
     for (const line of planLines(plan)) output.line(line);
+    if (base !== null) {
+      output.line(
+        `Base image ${baseImage}: version ${base.version}, revision ${base.revision}, created ${base.created}`,
+      );
+      if (previous !== undefined && previous.baseImageRevision !== base.revision) {
+        output.line(
+          `  base image revision changed since the last push (${previous.baseImageRevision ?? "not recorded"} → ${base.revision})`,
+        );
+      }
+    }
     // A local target counts as pushed only while it still holds that manifest: a directory
     // emptied by hand, or a fresh checkout whose gitignored snapshot/ is gone, is pushed again.
     let targetIntact = true;
@@ -157,6 +204,8 @@ export async function push(
       nothingToPush: plan.nothingToPush && targetIntact && !options.force,
       snapshotVersion,
       baseImage,
+      baseImageRevision: base?.revision ?? null,
+      baseImageCreated: base?.created ?? null,
       plan: plan.entries,
       pushId: null,
       outgoing: null,
@@ -177,6 +226,7 @@ export async function push(
       snapshotVersion,
       manifestSha256: checked.manifestSha256,
       baseImage,
+      ...(base === null ? {} : { baseImageRevision: base.revision }),
       projects: Object.fromEntries(
         checked.manifest.projects.map((project) => [project.id, project.dirHash]),
       ),
@@ -204,17 +254,10 @@ export async function push(
       return;
     }
 
-    // fly:<app>
+    // fly:<app>, whose configuration and base image were checked above.
     const app = target.app;
     if (flyConfig === null || baseImage === null)
       throw new Error("fly target without its settings");
-    // Checked before packaging and step 1: a dry run reports it, and nothing is deployed.
-    if (!existsSync(flyConfig) || !statSync(flyConfig).isFile()) {
-      throw deployFailed(
-        "image deploy",
-        `fly configuration ${flyConfig} not found; copy deploy/fly.toml.example there (docs/07 §3.1) or pass --fly-config`,
-      );
-    }
     const packaged = await packageSnapshot({
       paths,
       pushId,
@@ -235,15 +278,6 @@ export async function push(
       output.setResult(result);
       return;
     }
-
-    const step = {
-      runner: services.runner ?? spawnRunner,
-      env: context.env,
-      cwd: paths.root,
-      log: context.stderr,
-    };
-    await checkBaseImage(baseImage, step);
-    output.debug(`base image ${baseImage}: version ${cliVersion()}`);
     await checkFlyLogin(step);
 
     const statePackage = (services.resolveStatePackage ?? resolveStatePackage)();

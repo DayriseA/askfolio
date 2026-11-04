@@ -97,15 +97,25 @@ export function callName(call: Pick<RunRequest, "command" | "args">): string {
   return call.command;
 }
 
+/** The CLI revision the push tests inject (`PushServices.cliRevision`), and the image's. */
+export const TEST_REVISION = "0123456789abcdef0123456789abcdef01234567";
+/** The creation time `docker image inspect` reports for the fake image. */
+export const TEST_CREATED = "2026-11-04T18:53:40.123456789Z";
+
 /**
- * A fake runner: `docker image inspect` prints `labels`, `fly auth whoami`, `convex deploy` and
- * `fly deploy` succeed,
- * unless `respond` says otherwise for that command. Each call is recorded, with the listing of the
- * `fly deploy` working directory at the time of the call.
+ * A fake runner: `docker image inspect` prints `labels` and `created` as the `--format` of
+ * docs/07 §2.6 step 1 does (the version and revision labels of the CLI by default), `fly auth
+ * whoami`, `convex deploy` and `fly deploy` succeed, unless `respond` says otherwise for that
+ * command. Each call is recorded, with the listing of the `fly deploy` working directory at the
+ * time of the call.
  */
 export class FakeRunner {
   readonly calls: Recorded[] = [];
-  labels: Record<string, string> | null = { "org.opencontainers.image.version": cliVersion() };
+  labels: Record<string, string> | null = {
+    "org.opencontainers.image.version": cliVersion(),
+    "org.opencontainers.image.revision": TEST_REVISION,
+  };
+  created: string = TEST_CREATED;
   respond: (request: RunRequest) => RunResult | null | undefined = () => undefined;
 
   readonly run: CommandRunner = async (request) => {
@@ -117,7 +127,8 @@ export class FakeRunner {
     const custom = this.respond(request);
     if (custom !== undefined) return custom;
     if (request.command === "docker") {
-      return { code: 0, stdout: `${JSON.stringify(this.labels)}\n`, stderr: "" };
+      const inspected = { labels: this.labels, created: this.created };
+      return { code: 0, stdout: `${JSON.stringify(inspected)}\n`, stderr: "" };
     }
     return { code: 0, stdout: "", stderr: "" };
   };

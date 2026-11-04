@@ -2,7 +2,9 @@
 // compared with the last successful push to the same target, as `changed` (its `dirHash`
 // differs), `new` or `unchanged`, then the projects of that push the manifest no longer lists, as
 // `removed`. The plan is informational: every push ships the whole snapshot (D3). Nothing is to
-// push when the manifest and the base image both equal the last successful push to the target.
+// push when the manifest, the base image reference and its revision all equal the last
+// successful push to the target (task 37: a push recorded without a revision differs from any
+// `fly:` image; a `local:` target has neither).
 import type { ResolvedManifest } from "@askfolio/shared";
 import type { PushStateEntry } from "./push-state.js";
 
@@ -26,6 +28,7 @@ export function computePlan(
   manifest: ResolvedManifest,
   manifestSha256: string,
   baseImage: string | null,
+  baseImageRevision: string | null,
   previous: PushStateEntry | undefined,
 ): Plan {
   const before = previous?.projects ?? {};
@@ -47,7 +50,8 @@ export function computePlan(
   const nothingToPush =
     previous !== undefined &&
     previous.manifestSha256 === manifestSha256 &&
-    previous.baseImage === baseImage;
+    previous.baseImage === baseImage &&
+    (previous.baseImageRevision ?? null) === baseImageRevision;
   return { entries, nothingToPush };
 }
 
