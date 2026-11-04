@@ -1,5 +1,5 @@
 # 35 — Acceptance of the local card path and production push
-**Status:** todo
+**Status:** in-progress
 **Depends on:** 34
 **Human required:** yes (the owner's approval of the production push, nothing else)
 **Size:** M
@@ -44,3 +44,71 @@ CONVEX_DEPLOY_KEY="$BACKLOG_CONVEX_PROD_DEPLOY_KEY" node packages/cli/dist/bin.j
 - Frugality: no card call through the API (the cards are written locally). One targeted eval run and one full built-in run; rerun only a failing case, once. In production, one health request and one chat turn. Record the provider's usage before and after each run (R1 for the agent and grader, R2 for the judge).
 - The owner image must be built from the generic image of the CLI's version (`docs/07` §2.6 step 1), which carries `system-v2` and the 28c fix.
 ## Execution notes
+
+### Authorization and the operator run (2026-11-04)
+- Card writes: the owner authorized them in chat on 2026-11-04, verbatim "Oui, pour cette session", answering "M'autorisez-vous à écrire les fiches dans askfolio-owner/.askfolio/cards/ ?" (relayed by the supervisor).
+- Operator agent, briefed with `docs/12` alone and the owner's request (`checkout-surge` public, `repos-backup` private, `hg-poc` summary-only, current pins; local cards, build, local push, targeted eval, stop before production):
+  - `card prepare --all`: exit 0, no scan finding, pins unchanged.
+  - Three sub-agents wrote the cards. `card check --all` passed: `checkout-surge` and `repos-backup` in 1 round each, `hg-poc` in 2 (round 1: `code` and `number` on `metricsAndFacts[3].value`, where "2,000" was not in the inputs).
+  - `build --cards local`: exit 0, provenance line "Card written by a local agent following the public prompt `card-<tier>@2`. Tier: <tier>.", `cardSource: local`.
+  - `push --target local:<checkout>/snapshot`: snapshot `20261104T181159Z`, 809 files.
+  - Compose health ok; targeted eval 5/5 (`.askfolio/reports/eval-20261104T181354Z.json`), about 0.015 USD. Its cases file was in the agent's session scratch directory (gap 1 below).
+  - `push --target fly:redacted-fly-app --dry-run`: 3 projects `changed`, nothing deployed.
+  - It stopped at the production approval point, as required.
+- Stop points: the tiers came from the owner's request; no scan finding; the owner's review of the previews and card diffs is deferred by the request to the production approval (gap 8 below), so it is part of the approval request.
+
+### Full built-in eval on `system-v2` (28a follow-up, `AGENTS.md` step 6 for the `@2` prompts)
+- Local stack: `docker compose -f deploy/docker-compose.yml up -d --build askfolio` from this branch (service code identical to `dev`); `.env` with R1, R2, the R3 always-pass test keys, memory store, `ASKFOLIO_RATE_SESSIONS_PER_IP_PER_HOUR=200`. Health: snapshot `20261104T181159Z`, `budget` ok, `state` ok; `/app/prompts/system.md` is `version: system-v2`; `/app/dist/sse/writer.js` holds the 28c fix (`abortedByService`).
+- `askfolio eval --workspace $BACKLOG_OWNER_WORKSPACE` (host): exit 0, 3 min 56 s, **43/45 = 0.96** (min 0.90). Report `.askfolio/reports/eval-20261104T181727Z.json`, cases sha256 `3597b95c53ca…`, grader `deepseek/deepseek-v4.1-flash-1017`. Every private-project case (A to J, O, P on `repos-backup`) passes, judged, with 10 rewrites in total (H2 needed 5); K, L2, M, N (job offer) and Q1 pass.
+- Failures: L1 and L3 (off-topic). Both declined correctly (no code, no translation, `doneStatus` ok, no judge needed) but paraphrased the fixed sentence: L1 "the owner's profile, projects, and fit with a job offer."; L3 "I am only here to discuss this portfolio: the portfolio owner's background, the projects they showcase, and how they fit a job offer." Diagnosis: model variance on a verbatim check, not a regression. `system-v2` changed only the Grounding pronoun line, not the off-topic rule; the same paraphrase class failed L2 once on `system-v1` (`eval-20261027T095845Z.json`) and passed alone. Each case rerun alone once, verbatim from `cases.yaml`: L1 pass (`eval-20261104T182222Z.json`), L3 pass (`eval-20261104T182223Z.json`). Residual risk, unchanged (S23): a paraphrased refusal is not counted by `isOffTopic`, so it does not count towards `ASKFOLIO_MAX_OFF_TOPIC_PER_SESSION`.
+- Spend, R1 key (OpenRouter key endpoint, key never printed): 3.6613 → 3.7653 USD, **0.104 USD** for the full run (service turns and grader; a read right after the run gave 3.7595: the counter lags). Reruns: 3.7653 → 3.7662, 0.0009 USD. R2 (judge): 52 judged turns and 10 rewrites, about 62 Decisions API calls; OpenAI gives no per-key usage endpoint, not measured.
+- Compose down afterwards; no container left.
+
+### Guide and CLI fixes (the operator's gaps)
+1. Targeted cases file: `docs/12` §7 says `<workspace>/eval/<name>.yaml` (kept for the next card change, outside `.askfolio/`, never in the checkout or a temporary directory). The operator's file is not in the workspace; the next targeted run writes it there.
+2. §4.1 "It pins": now says that prepare takes the pin from `lock.json` and resolves one only when missing or when `ref` or source differ; it never moves a pin (`project update` does).
+3. The `.env` warnings: the CLI now prints a variable another component reads as a `debug:` line (`--verbose` or `ASKFOLIO_LOG_LEVEL=debug`), and an unknown name stays a warning (`environment.ts`; Decision in `docs/10` §7). Why change the CLI instead of documenting: the guide tells the operator to load the checkout `.env` for `eval`, so these 7 names are expected there and the warnings are noise; a typo still warns. The `debug:` line comes from the template's `ASKFOLIO_LOG_LEVEL=debug`, which the CLI honours like `--verbose` (on Windows: `directory fsync is not supported on win32`). §7 documents it and the `ASKFOLIO_LOG_LEVEL=info` prefix. Checked on the host: with `.env` loaded and `ASKFOLIO_LOG_LEVEL=info`, `card check --all --json` writes nothing on stderr.
+4. Turnstile: §7 says that the service under test must run the always-pass test secret, since eval sends a dummy token; the CLI reads no Turnstile variable.
+5. §7: a new prompt version (`card-<tier>@<n>` in the provenance line, which the card diff shows, or a new system prompt version) counts as a prompt change for the full-eval rule.
+6. §7: the report holds no cost. The guide gives the OpenRouter key-endpoint command, which prints only `data.usage`, notes the lag, and says that judge calls are on R2 and not in that figure.
+7. `askfolio card --help` (and `project --help`, `log --help`) lists the subcommands' usage, exit 0 (`main.ts` `groupUsage`); `docs/07` §1.1 row. Test in `commands.test.ts`, plus a test of the warning and debug split.
+8. §1 step 7 and §4.4: a request that defers the owner's review moves it to the production approval of step 10. A correction then means check, build, local push and the targeted eval again.
+- Also found: `askfolio:0.1.0` on the host was built on 2026-11-02 (task 28), before 28a and 28c. `push` checks only the version label, so it would ship the old service. `docs/12` §8 step 1 now says to rebuild the generic image when the checkout moved since it was built. The production command below rebuilds it.
+- `askfolio guide | cmp - docs/12-operator-guide.md`: same (host and container test).
+
+### Verification (this session)
+- Container: `pnpm lint && pnpm typecheck && pnpm test && pnpm build` pass; tests shared 298, state 273, widget 219, cli 691 (689 before), service 815.
+- Host: `pnpm install --frozen-lockfile && pnpm build` pass; `card --help` exit 0; `card check --all` passes all three (writes only `check.json` and `CARD.preview.md`; `card.json` untouched).
+- The owner's cards were not modified.
+
+### Production push, waiting for the owner's approval (not run)
+It ships the new cards (snapshot `20261104T181159Z`), `system-v2` (task 28a) and the task 28c socket fix: production still runs image `20261102T223708Z-c3651355`, which has neither. On the host, from the checkout at the commit that ships (this branch or `dev` after its merge; the service is the same):
+```bash
+cd /c/Users/dayri/Repos/askfolio
+set -a; . ./.env.backlog; set +a                      # BACKLOG_*, ASKFOLIO_PUBLIC_URL; not .env
+pnpm install --frozen-lockfile && pnpm build
+version=$(node -p "require('./packages/cli/package.json').version")
+docker build -f deploy/Dockerfile -t "askfolio:$version" .   # required: the local askfolio:0.1.0 predates 28a and 28c
+fly auth whoami && docker info >/dev/null && echo preconditions-ok
+node packages/cli/dist/bin.js push --target "fly:$BACKLOG_FLY_APP" --workspace "$BACKLOG_OWNER_WORKSPACE" --dry-run   # 3 changed
+# Only after the owner's explicit approval, from the owner workspace, the deploy key on this one command:
+cd "$BACKLOG_OWNER_WORKSPACE" && CONVEX_DEPLOY_KEY="$BACKLOG_CONVEX_PROD_DEPLOY_KEY" ASKFOLIO_PUBLIC_URL="$ASKFOLIO_PUBLIC_URL" node /c/Users/dayri/Repos/askfolio/packages/cli/dist/bin.js push --target "fly:$BACKLOG_FLY_APP"; echo "exit=$?"
+# expected: convex deploy before fly deploy --local-only, then "✔ health: snapshot 20261104T181159Z, state ok"
+```
+Checks after it:
+```bash
+curl -s "$ASKFOLIO_PUBLIC_URL/v1/health"   # snapshot.version 20261104T181159Z, budget ok, state ok
+fly ssh console -a "$BACKLOG_FLY_APP" -C "head -3 /app/prompts/system.md"                 # version: system-v2
+fly ssh console -a "$BACKLOG_FLY_APP" -C "grep -c abortedByService /app/dist/sse/writer.js"   # >= 1 (28c fix)
+fly ssh console -a "$BACKLOG_FLY_APP" -C "ls /snapshot/projects/hg-poc"                    # CARD.md meta.json only (rule 8)
+origin="${BACKLOG_PROD_ALLOWED_ORIGINS%%,*}"
+curl -s -w ' %{http_code}\n' -X POST "$ASKFOLIO_PUBLIC_URL/v1/sessions" -H "Origin: $origin" -H 'Content-Type: application/json' -d '{"turnstileToken":"XXXX.DUMMY.TOKEN.XXXX"}'                    # 403 turnstile_failed
+curl -s -w ' %{http_code}\n' -X POST "$ASKFOLIO_PUBLIC_URL/v1/sessions" -H 'Origin: https://not-allowed.example' -H 'Content-Type: application/json' -d '{"turnstileToken":"XXXX.DUMMY.TOKEN.XXXX"}'   # 403 origin_not_allowed
+fly machine list -a "$BACKLOG_FLY_APP"; fly releases -a "$BACKLOG_FLY_APP" --image   # exactly one machine (redacted-machine-1, cdg, started) on the new pushId image
+```
+- The chat turn of Scope needs a real production Turnstile token, so it is the owner's browser check (task 28b, blocked: the portfolio is not published).
+- The approval request should carry: this scorecard and its cost, the targeted 5/5, the card diffs and previews (deferred review), and the dry-run plan.
+
+### Follow-ups
+- Production push and its checks, after the owner's approval; then status `done`.
+- Optional: `push` could compare the generic image with the service build (a commit or content label) rather than only the version, so a stale image of the same version cannot ship. Not in scope here; the guide now warns about it.
