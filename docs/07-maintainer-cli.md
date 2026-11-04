@@ -11,7 +11,7 @@ The `askfolio` command (`packages/cli`) runs on the owner's machine, and only th
 | `--workspace <dir>` | Nearest ancestor of the current directory containing `askfolio.yaml`; for `init`, the current directory | Workspace root. Ignored by `log export` and `guide`, which need no workspace. |
 | `--verbose` | off | Debug logs on stderr: git commands, filter counts per reason, LLM request ids, timings. |
 | `--json` | off | Human output is suppressed; exactly one JSON document is written to stdout at the end. Errors use the architecture error shape `{ "error": { "code": "<snake_case>", "message": "…" } }`. Logs still go to stderr. No effect on `log export`, whose output is already the document (section 2.8). |
-| `--help`, `--version` | | Standard. |
+| `--help`, `--version` | | Standard. `askfolio <command> --help` prints the command's usage; on a command group (`card`, `project`, `log`) it lists the usage of each subcommand (Decision (this document), task 35). |
 
 ### 1.2 Exit codes
 

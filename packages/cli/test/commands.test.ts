@@ -570,6 +570,63 @@ describe("global flags, JSON mode and exit codes (docs/07 §1.1, §1.2)", () => 
     expect(invalid.stderr).toContain("ASKFOLIO_LOG_LEVEL");
     expect(invalid.stderr).not.toContain("loud");
   });
+
+  test("--help on a command group lists its subcommands (task 35)", async () => {
+    const cwd = await tempDir();
+    for (const [group, subcommands] of [
+      [
+        "card",
+        ["askfolio card prepare (<id>... | --all)", "askfolio card check (<id>... | --all)"],
+      ],
+      [
+        "project",
+        ["askfolio project add <id>", "askfolio project update", "askfolio project remove"],
+      ],
+      ["log", ["askfolio log export"]],
+    ] as const) {
+      const help = await cli([group, "--help"], { cwd });
+      expect(help.code, help.stderr).toBe(0);
+      expect(help.stderr).toBe("");
+      expect(help.stdout).toContain(`Usage: askfolio ${group} <subcommand> [options]`);
+      for (const usage of subcommands) expect(help.stdout).toContain(usage);
+      const json = await cli(["--json", group, "-h"], { cwd });
+      expect(json.code).toBe(0);
+      expect(JSON.parse(json.stdout).usage).toContain(subcommands[0]);
+    }
+    const bare = await cli(["card"], { cwd });
+    expect(bare.code).toBe(2);
+    expect(bare.stderr).toContain("missing card subcommand: prepare or check");
+  });
+
+  test("a variable another component reads is a debug line, a typo a warning (task 35)", async () => {
+    const ws = await workspace();
+    const env = await testEnv({
+      ASKFOLIO_TURNSTILE_SECRET: "1x0000000000000000000000000000000AA",
+      ASKFOLIO_PORT: "8787",
+      ASKFOLIO_UNKNOWN_TEST: "1",
+    });
+    const quiet = await cli(["project", "update", "--all"], { cwd: ws, env });
+    expect(quiet.code, quiet.stderr).toBe(0);
+    expect(quiet.stderr).toContain(
+      "warning: ASKFOLIO_UNKNOWN_TEST is not an Askfolio variable and is ignored",
+    );
+    expect(quiet.stderr).not.toContain("ASKFOLIO_TURNSTILE_SECRET");
+    expect(quiet.stderr).not.toContain("ASKFOLIO_PORT");
+    for (const verbose of [
+      await cli(["--verbose", "project", "update", "--all"], { cwd: ws, env }),
+      await cli(["project", "update", "--all"], {
+        cwd: ws,
+        env: { ...env, ASKFOLIO_LOG_LEVEL: "debug" },
+      }),
+    ]) {
+      expect(verbose.code, verbose.stderr).toBe(0);
+      expect(verbose.stderr).toContain(
+        "debug: ASKFOLIO_TURNSTILE_SECRET is read by the service, not the CLI, and is ignored here",
+      );
+      expect(verbose.stderr).not.toContain("warning: ASKFOLIO_PORT");
+      expect(verbose.stderr).not.toContain("1x0000000000000000000000000000000AA");
+    }
+  });
 });
 
 describe("workspace lock (docs/07 §1.2, exit 12)", () => {
