@@ -56,7 +56,7 @@ Check before anything else, and ask the owner for what is missing:
 - For a local stack and for production: `docker info` succeeds.
 - For production: `fly auth whoami` succeeds. A flyctl login ends 30 days after `fly auth login` (a debug run says `token expired (… since login, timeout is 720h0m0s)`), and then every Fly command fails, read-only ones included. Check it first, every session; logging in again opens a browser, so it is the owner's action. `push --target fly` checks it too, before it deploys anything.
 
-On Windows, keep the checkout at a short path: a host build under a deep directory failed on the 260-character path limit. Git Bash and PowerShell both work; in Git Bash, `local:/c/Users/…` means `C:\Users\…`.
+On Windows, keep the checkout at a short path: a host build under a deep directory failed on the 260-character path limit. Git Bash and PowerShell 7 both work (the commands of this guide chain with `&&`, which Windows PowerShell 5.1 does not support); in Git Bash, `local:/c/Users/…` means `C:\Users\…`.
 
 ### 3.2 The workspace and the profile
 
@@ -250,7 +250,7 @@ The counter lags the calls by a few seconds to a minute: read it again before ta
    Order: version and revision check of the base image, flyctl login check, `convex deploy` of the state functions, `fly deploy --local-only` of the owner image, then `GET /v1/health`. Expected end: `✔ health: snapshot <version>, state ok`. A Convex `ExperimentalWarning` about `localStorage` on stderr is harmless.
 5. Verify: health reports the new `snapshot.version` and `state: "ok"` (`curl -s https://<app>.fly.dev/v1/health` without `ASKFOLIO_PUBLIC_URL`). A chat turn in production needs a real Turnstile token, so it is the owner's check in a browser on their portfolio.
 
-`nothing to push` (exit 0) means the snapshot and the base image reference equal the last push to that target; `--force` pushes anyway (after a rollback, or to ship a generic image rebuilt under the same tag when the snapshot did not change: the plan compares the reference, not the revision). A failing step stops with `deploy_failed` (exit 9) naming it, and leaves `.askfolio/outgoing/<pushId>/` for inspection; retrying is safe, since the Convex functions stay compatible with the running image. Rolling back is `docs/07-maintainer-cli.md` section 3.8 (`fly releases --image`, `fly deploy --image …`, then `push --force` after the fix).
+`nothing to push` (exit 0) means the snapshot, the base image reference and its revision equal the last push to that target, so a generic image rebuilt from a new commit is pushed even when the snapshot did not change (`base image revision changed since the last push`); `--force` pushes anyway (after a rollback). A failing step stops with `deploy_failed` (exit 9) naming it, and leaves `.askfolio/outgoing/<pushId>/` for inspection; retrying is safe, since the Convex functions stay compatible with the running image. Rolling back is `docs/07-maintainer-cli.md` section 3.8 (`fly releases --image`, `fly deploy --image …`, then `push --force` after the fix).
 
 ## 9. Exit codes and what to do
 

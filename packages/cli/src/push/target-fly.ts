@@ -39,6 +39,9 @@ export function baseImageBuildCommand(ref: string): string {
   return `docker build -f deploy/Dockerfile --build-arg REVISION="$(git rev-parse HEAD)" -t ${ref} .`;
 }
 
+/** The suffix of a revision built from uncommitted changes (scripts/embed-revision.mjs). */
+export const DIRTY_SUFFIX = "-dirty";
+
 /** What step 1 read from the generic image. */
 export type BaseImageInfo = {
   readonly version: string;
@@ -103,8 +106,8 @@ type StepContext = {
 
 /**
  * Step 1: the generic image's version label must equal the CLI version, and its revision label
- * the CLI's revision (`version_mismatch`). A missing label, an empty one and a CLI revision of
- * `unknown` never match.
+ * the CLI's revision (`version_mismatch`). A missing label, an empty one, a CLI revision of
+ * `unknown` and a `-dirty` revision on either side never match.
  */
 export async function checkBaseImage(
   baseImage: string,
@@ -157,11 +160,16 @@ export async function checkBaseImage(
     );
   }
   const imageRevision = label(REVISION_LABEL);
-  if (revision === UNKNOWN_REVISION || imageRevision !== revision) {
+  if (
+    revision === UNKNOWN_REVISION ||
+    imageRevision !== revision ||
+    revision.endsWith(DIRTY_SUFFIX) ||
+    imageRevision.endsWith(DIRTY_SUFFIX)
+  ) {
     const cliSide =
       revision === UNKNOWN_REVISION
         ? `${UNKNOWN_REVISION} (built without git and without REVISION)`
-        : revision.endsWith("-dirty")
+        : revision.endsWith(DIRTY_SUFFIX)
           ? `${revision} (built from uncommitted changes)`
           : revision;
     throw new CliError(
