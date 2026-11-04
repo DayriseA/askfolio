@@ -13,7 +13,7 @@ import {
   TOOL_DESCRIPTIONS,
   TurnTrace,
 } from "../../src/tools/index.js";
-import { call, contextOf, requireRipgrep, toolSnapshot, useToolSnapshot } from "./helpers.js";
+import { call, contextOf, requireRipgrep, useToolSnapshot } from "./helpers.js";
 
 // Every file-system entry point that could write, wrapped to record calls.
 vi.mock("node:fs/promises", async (importOriginal) => {
@@ -149,7 +149,10 @@ describe("tools never throw", () => {
 
 describe("no write to the snapshot (rule 4)", () => {
   it("opens files read only without following links, and calls no writing function", async () => {
-    const version = await toolSnapshot({ readOnly: true });
+    // The read-only snapshot of the file (the owner image's modes), written once by its beforeAll:
+    // writing and loading a fresh one here took 2.7 to 5.8 s under CPU load (task 28e), most of
+    // this test's time. The spies are cleared below, after every write of the fixture.
+    const version = snapshot();
     const spies = Object.entries(fsPromises)
       .filter(([, value]) => vi.isMockFunction(value))
       .map(([name, value]) => [name, value as unknown as ReturnType<typeof vi.fn>] as const);
