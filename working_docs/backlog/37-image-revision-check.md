@@ -1,5 +1,5 @@
 # 37 — Generic image revision check in `push`
-**Status:** todo
+**Status:** in-progress
 **Depends on:** 35
 **Human required:** no
 **Size:** S
