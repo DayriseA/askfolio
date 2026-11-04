@@ -99,6 +99,8 @@ Task 02 provides every resource except the production ones: the R3 production pa
 | 33 | [API card writer: generous inputs, adaptive tree bound, agentic evaluation](33-api-card-writer-inputs.md) | 30 | no | M | done |
 | 34 | [Operator guide, `AGENTS.md` pointer and `askfolio guide`](34-operator-guide.md) | 32, 33 | no | M | done |
 | 35 | [Acceptance of the local card path and production push](35-card-writers-acceptance.md) | 34 | yes | M | in-progress |
+| 36 | [Robust off-topic detection](36-robust-off-topic-detection.md) | 35 | no | M | todo |
+| 37 | [Generic image revision check in `push`](37-image-revision-check.md) | 35 | no | S | todo |
 
 Sizes: S fits easily in one session; M is one full session; L is one long session and the task file lists what may be split off as `NNa` if the session runs out.
 

@@ -85,14 +85,17 @@ CONVEX_DEPLOY_KEY="$BACKLOG_CONVEX_PROD_DEPLOY_KEY" node packages/cli/dist/bin.j
 It ships the new cards (snapshot `20261104T181159Z`), `system-v2` (task 28a) and the task 28c socket fix: production still runs image `20261102T223708Z-c3651355`, which has neither. On the host, from the checkout at the commit that ships (this branch or `dev` after its merge; the service is the same):
 ```bash
 cd /c/Users/dayri/Repos/askfolio
-set -a; . ./.env.backlog; set +a                      # BACKLOG_*, ASKFOLIO_PUBLIC_URL; not .env
+# Only the non-secret values are exported; the production deploy key is read in the push's subshell alone.
+eval "$(set -a; . ./.env.backlog; for v in BACKLOG_FLY_APP BACKLOG_OWNER_WORKSPACE BACKLOG_PROD_ALLOWED_ORIGINS ASKFOLIO_PUBLIC_URL; do printf 'export %s=%q
+' "$v" "${!v}"; done)"
 pnpm install --frozen-lockfile && pnpm build
 version=$(node -p "require('./packages/cli/package.json').version")
 docker build -f deploy/Dockerfile -t "askfolio:$version" .   # required: the local askfolio:0.1.0 predates 28a and 28c
 fly auth whoami && docker info >/dev/null && echo preconditions-ok
 node packages/cli/dist/bin.js push --target "fly:$BACKLOG_FLY_APP" --workspace "$BACKLOG_OWNER_WORKSPACE" --dry-run   # 3 changed
-# Only after the owner's explicit approval, from the owner workspace, the deploy key on this one command:
-cd "$BACKLOG_OWNER_WORKSPACE" && CONVEX_DEPLOY_KEY="$BACKLOG_CONVEX_PROD_DEPLOY_KEY" ASKFOLIO_PUBLIC_URL="$ASKFOLIO_PUBLIC_URL" node /c/Users/dayri/Repos/askfolio/packages/cli/dist/bin.js push --target "fly:$BACKLOG_FLY_APP"; echo "exit=$?"
+# Only after the owner's explicit approval, from the owner workspace. The subshell reads .env.backlog without
+# exporting it, so the deploy key exists only in this push's environment, as CONVEX_DEPLOY_KEY:
+(cd "$BACKLOG_OWNER_WORKSPACE" && . /c/Users/dayri/Repos/askfolio/.env.backlog && CONVEX_DEPLOY_KEY="$BACKLOG_CONVEX_PROD_DEPLOY_KEY" ASKFOLIO_PUBLIC_URL="$ASKFOLIO_PUBLIC_URL" node /c/Users/dayri/Repos/askfolio/packages/cli/dist/bin.js push --target "fly:$BACKLOG_FLY_APP"); echo "exit=$?"
 # expected: convex deploy before fly deploy --local-only, then "✔ health: snapshot 20261104T181159Z, state ok"
 ```
 Checks after it:
@@ -109,6 +112,18 @@ fly machine list -a "$BACKLOG_FLY_APP"; fly releases -a "$BACKLOG_FLY_APP" --ima
 - The chat turn of Scope needs a real production Turnstile token, so it is the owner's browser check (task 28b, blocked: the portfolio is not published).
 - The approval request should carry: this scorecard and its cost, the targeted 5/5, the card diffs and previews (deferred review), and the dry-run plan.
 
+### Before the production push
+The owner's approval covers:
+- the three new cards (`checkout-surge`, `repos-backup`, `hg-poc`, written by the local path under the `@2` prompts);
+- `system-v2` (task 28a);
+- the task 28c socket fix;
+- the residual risk that a paraphrased off-topic refusal does not count toward `ASKFOLIO_MAX_OFF_TOPIC_PER_SESSION` until task 36 (L1 and L3 here);
+- the production chat turn, deferred to task 28b because it needs the portfolio browser.
+
 ### Follow-ups
 - Production push and its checks, after the owner's approval; then status `done`.
-- Optional: `push` could compare the generic image with the service build (a commit or content label) rather than only the version, so a stale image of the same version cannot ship. Not in scope here; the guide now warns about it.
+- Task 36 (new, `todo`): robust off-topic detection (review, major).
+- Task 37 (new, `todo`): the generic image's git revision checked by `push` (review, minor; the stale `askfolio:0.1.0` above).
+
+### Review
+The independent review approved with fixes, none blocking the production push; all applied in one commit: the runbook keeps the production deploy key out of the shell (a subshell around the push reads `.env.backlog`; only the app, the workspace, the origins and `ASKFOLIO_PUBLIC_URL` are exported); `loadCliConfig` alone enables debug from `ASKFOLIO_LOG_LEVEL` (the duplicate in `main.ts` removed); a stray comma in `docs/12` §7; tasks 36 and 37 created; "Before the production push" added. `docs/12` §8 already sets the key on the push command only. No paid call.

@@ -441,7 +441,6 @@ export async function run(
     spec.check?.(values, rest);
     const config =
       spec.configFree === true ? null : loadCliConfig(context.env, spec.configCommand, output);
-    if (config?.logLevel === "debug") output.enableDebug();
     await spec.run(context, values, rest, output, { config, services });
     output.finish();
     return 0;
