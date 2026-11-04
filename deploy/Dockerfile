@@ -5,7 +5,7 @@
 # on top of it at /snapshot (`askfolio push --target fly`, docs/04-snapshot-and-manifest.md
 # section 9.1); local development bind-mounts it there read-only (deploy/docker-compose.yml).
 #
-#   docker build -f deploy/Dockerfile -t askfolio:<version> .
+#   docker build -f deploy/Dockerfile --build-arg REVISION="$(git rev-parse HEAD)" -t askfolio:<version> .
 #
 # The build context is the repository root, narrowed by deploy/Dockerfile.dockerignore to the
 # workspace manifests and the package sources: `.env*`, `snapshot/`, `.git` and `working_docs/`
@@ -14,6 +14,9 @@
 # The version label must equal the CLI version: `askfolio push` reads it and deploys the Convex
 # functions of the CLI's own version (docs/07-maintainer-cli.md section 2.6 step 1). The default is
 # the version of the workspace's package.json files; the build stage refuses any other value.
+# The revision label must equal the git commit the CLI was built from (`REVISION`, the same
+# section): the build passes it, since `.git` never enters the build context and nothing in the
+# image runs git (AGENTS.md rule 3). Without it the label is empty and `push` refuses the image.
 ARG ASKFOLIO_VERSION=0.1.0
 # The pnpm of the root `packageManager` field (checked by the build stage and by image.test.ts).
 ARG PNPM_VERSION=12.11.2
@@ -90,3 +93,6 @@ USER node
 ENTRYPOINT []
 # The `start` script of @askfolio/service: the entry point built by task 14.
 CMD ["node", "dist/main.js"]
+# Last, so a new commit rebuilds no layer: a label is metadata only.
+ARG REVISION=""
+LABEL org.opencontainers.image.revision="${REVISION}"

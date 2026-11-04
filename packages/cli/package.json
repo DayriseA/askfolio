@@ -19,7 +19,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
-    "build": "node scripts/embed-guide.mjs && tsc -p tsconfig.build.json"
+    "build": "node scripts/embed-guide.mjs && node scripts/embed-revision.mjs && tsc -p tsconfig.build.json"
   },
   "dependencies": {
     "@ai-sdk/openai-compatible": "3.0.75",

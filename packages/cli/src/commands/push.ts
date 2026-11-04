@@ -9,7 +9,9 @@
 // 4. `push-state.json[target]` recorded on success only.
 //
 // `--dry-run` stops after the plan and the size: for `fly:` it packages into the outgoing
-// directory (kept for inspection) and runs no target step; for `local:` it writes nothing.
+// directory (kept for inspection) and runs only the base image check (`docker image inspect`,
+// read-only), so it prints the image's revision and creation time and fails as the push would;
+// for `local:` it writes nothing.
 // Neither target nor `--dry-run` sends any request unless a `fly:` push reached step 4 with
 // `ASKFOLIO_PUBLIC_URL` set. Decisions (S70-S73): docs/07 §2.6.
 import { existsSync, statSync } from "node:fs";
@@ -45,7 +47,7 @@ import {
   pushLocal,
   snapshotSize,
 } from "../push/target-local.js";
-import { cliVersion } from "../version.js";
+import { cliRevision, cliVersion } from "../version.js";
 import { findWorkspace, withWorkspaceLock } from "../workspace.js";
 
 /** Services a test injects in place of the real tools and network. */
@@ -53,6 +55,8 @@ export type PushServices = {
   readonly runner?: CommandRunner;
   readonly fetch?: FetchFunction;
   readonly resolveStatePackage?: () => StatePackage;
+  /** The CLI revision compared with the base image's; default `cliRevision()`. */
+  readonly cliRevision?: string;
 };
 
 export type PushCommandOptions = {
@@ -94,6 +98,8 @@ type PushResult = {
   nothingToPush: boolean;
   snapshotVersion: string;
   baseImage: string | null;
+  baseImageRevision: string | null;
+  baseImageCreated: string | null;
   plan: readonly PlanEntry[];
   pushId: string | null;
   outgoing: string | null;
@@ -157,6 +163,8 @@ export async function push(
       nothingToPush: plan.nothingToPush && targetIntact && !options.force,
       snapshotVersion,
       baseImage,
+      baseImageRevision: null,
+      baseImageCreated: null,
       plan: plan.entries,
       pushId: null,
       outgoing: null,
@@ -230,11 +238,6 @@ export async function push(
       outgoing: packaged.dir,
       tarBytes: packaged.descriptor.tarBytes,
     });
-    if (options.dryRun) {
-      output.line(`dry run: ${packaged.dir} kept for inspection; nothing deployed`);
-      output.setResult(result);
-      return;
-    }
 
     const step = {
       runner: services.runner ?? spawnRunner,
@@ -242,8 +245,16 @@ export async function push(
       cwd: paths.root,
       log: context.stderr,
     };
-    await checkBaseImage(baseImage, step);
-    output.debug(`base image ${baseImage}: version ${cliVersion()}`);
+    const base = await checkBaseImage(baseImage, services.cliRevision ?? cliRevision(), step);
+    output.line(
+      `Base image ${baseImage}: version ${base.version}, revision ${base.revision}, created ${base.created}`,
+    );
+    Object.assign(result, { baseImageRevision: base.revision, baseImageCreated: base.created });
+    if (options.dryRun) {
+      output.line(`dry run: ${packaged.dir} kept for inspection; nothing deployed`);
+      output.setResult(result);
+      return;
+    }
     await checkFlyLogin(step);
 
     const statePackage = (services.resolveStatePackage ?? resolveStatePackage)();

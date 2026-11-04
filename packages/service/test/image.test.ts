@@ -79,6 +79,20 @@ describe("deploy/Dockerfile", () => {
     expect(checks.map((ins) => ins.args).join(" ")).toContain("process.env.ASKFOLIO_VERSION");
   });
 
+  test("labels the image with the git revision of a build argument, after every layer", () => {
+    // The final stage declares REVISION, empty by default, and only a label follows it: a new
+    // commit invalidates no layer, and the image itself never runs git (AGENTS.md rule 3).
+    const revisionArg = finalStage.findIndex(
+      (ins) => ins.keyword === "ARG" && /^REVISION(=""|=)?$/.test(ins.args),
+    );
+    expect(revisionArg).toBeGreaterThan(-1);
+    const after = finalStage.slice(revisionArg + 1);
+    expect(after.map((ins) => ins.keyword)).toEqual(["LABEL"]);
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: a Dockerfile build argument, not a template
+    expect(after[0]?.args).toBe('org.opencontainers.image.revision="${REVISION}"');
+    expect(globalArgs.some((ins) => ins.args.startsWith("REVISION"))).toBe(false);
+  });
+
   test("installs the pnpm of packageManager", () => {
     const manifest = JSON.parse(read("package.json")) as { packageManager: string };
     expect(`pnpm@${argDefault("PNPM_VERSION")}`).toBe(manifest.packageManager);

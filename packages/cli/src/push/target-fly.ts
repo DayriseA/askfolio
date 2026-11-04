@@ -1,10 +1,13 @@
 // Target `fly:<app>` (docs/07-maintainer-cli.md §2.6), steps 1 to 3, each through the injectable
 // `CommandRunner` with the owner's environment passed through unchanged:
 //
-// 1. base image: `docker image inspect` reads the `org.opencontainers.image.version` label of the
-//    generic image, which must equal the CLI version (`version_mismatch`, exit 10), because step 2
-//    deploys the Convex functions of the CLI's own version; then `fly auth whoami --json`
-//    checks the flyctl login (docs/07 §1.3), so nothing is deployed with an expired login;
+// 1. base image: `docker image inspect` reads the labels and the creation time of the generic
+//    image; its `org.opencontainers.image.version` label must equal the CLI version, because step
+//    2 deploys the Convex functions of the CLI's own version, and its
+//    `org.opencontainers.image.revision` label the git commit the CLI was built from, so a stale
+//    image of the same version is not shipped (`version_mismatch`, exit 10, both); then
+//    `fly auth whoami --json` checks the flyctl login (docs/07 §1.3), so nothing is deployed with
+//    an expired login;
 // 2. state functions: the Convex CLI's `convex deploy`, run with `process.execPath` from the
 //    directory of the installed `@askfolio/state` package (S55). `askfolio` never reads
 //    `CONVEX_DEPLOY_KEY`: the Convex CLI finds it in the environment it inherits;
@@ -19,12 +22,30 @@ import { fileURLToPath } from "node:url";
 import type { EnvInput } from "@askfolio/shared";
 import { CliError } from "../errors.js";
 import type { TextSink } from "../output.js";
-import { cliVersion } from "../version.js";
+import { cliVersion, UNKNOWN_REVISION } from "../version.js";
 import { DOCKERFILE_NAME } from "./package.js";
 import { type CommandRunner, lastLine } from "./runner.js";
 
 /** The OCI label holding the generic image's version (docs/07 §2.6 step 1). */
 export const VERSION_LABEL = "org.opencontainers.image.version";
+/** The OCI label holding the git commit the generic image was built from (docs/07 §2.6 step 1). */
+export const REVISION_LABEL = "org.opencontainers.image.revision";
+
+/** `docker image inspect --format`: the labels and the creation time, as one JSON object. */
+export const INSPECT_FORMAT = '{"labels":{{json .Config.Labels}},"created":{{json .Created}}}';
+
+/** The command that builds the generic image `ref` from the checkout's HEAD (docs/07 §2.6). */
+export function baseImageBuildCommand(ref: string): string {
+  return `docker build -f deploy/Dockerfile --build-arg REVISION="$(git rev-parse HEAD)" -t ${ref} .`;
+}
+
+/** What step 1 read from the generic image. */
+export type BaseImageInfo = {
+  readonly version: string;
+  readonly revision: string;
+  /** Docker's `Created`, as it prints it (RFC 3339, UTC), or `unknown`. */
+  readonly created: string;
+};
 
 export type FlyStep = "base image" | "state functions" | "image deploy";
 
@@ -80,11 +101,19 @@ type StepContext = {
   readonly log: TextSink;
 };
 
-/** Step 1: the generic image's version label must equal the CLI version. */
-export async function checkBaseImage(baseImage: string, step: StepContext): Promise<string> {
+/**
+ * Step 1: the generic image's version label must equal the CLI version, and its revision label
+ * the CLI's revision (`version_mismatch`). A missing label, an empty one and a CLI revision of
+ * `unknown` never match.
+ */
+export async function checkBaseImage(
+  baseImage: string,
+  revision: string,
+  step: StepContext,
+): Promise<BaseImageInfo> {
   const result = await step.runner({
     command: "docker",
-    args: ["image", "inspect", "--format", "{{json .Config.Labels}}", baseImage],
+    args: ["image", "inspect", "--format", INSPECT_FORMAT, baseImage],
     cwd: step.cwd,
     env: step.env,
     stream: null,
@@ -99,26 +128,50 @@ export async function checkBaseImage(baseImage: string, step: StepContext): Prom
     const detail = lastLine(result.stderr);
     throw deployFailed(
       "base image",
-      `docker image inspect ${baseImage} exited with code ${result.code}${detail ? `: ${detail}` : ""}; build the generic image (docker build -f deploy/Dockerfile -t askfolio:${cliVersion()} .) or pass --base-image`,
+      `docker image inspect ${baseImage} exited with code ${result.code}${detail ? `: ${detail}` : ""}; build the generic image in the Askfolio checkout the CLI was built from (${baseImageBuildCommand(`askfolio:${cliVersion()}`)}) or pass --base-image`,
     );
   }
-  let labels: unknown;
+  let inspected: unknown;
   try {
-    labels = JSON.parse(result.stdout.trim() || "null");
+    inspected = JSON.parse(result.stdout.trim() || "null");
   } catch {
     throw deployFailed("base image", `docker image inspect ${baseImage} printed unparsable labels`);
   }
-  const version =
-    labels !== null && typeof labels === "object"
-      ? (labels as Record<string, unknown>)[VERSION_LABEL]
-      : undefined;
+  const record =
+    inspected !== null && typeof inspected === "object"
+      ? (inspected as { labels?: unknown; created?: unknown })
+      : {};
+  const labels =
+    record.labels !== null && typeof record.labels === "object"
+      ? (record.labels as Record<string, unknown>)
+      : {};
+  const label = (name: string): string | null => {
+    const value = labels[name];
+    return typeof value === "string" && value.trim() !== "" ? value : null;
+  };
+  const version = label(VERSION_LABEL);
   if (version !== cliVersion()) {
     throw new CliError(
       "version_mismatch",
-      `base image ${baseImage} is version ${typeof version === "string" ? version : `unknown (no ${VERSION_LABEL} label)`}, askfolio is ${cliVersion()}: build or obtain the generic image of version ${cliVersion()}, or pass --base-image`,
+      `base image ${baseImage} is version ${version ?? `unknown (no ${VERSION_LABEL} label)`}, askfolio is ${cliVersion()}: build or obtain the generic image of version ${cliVersion()}, or pass --base-image`,
     );
   }
-  return version;
+  const imageRevision = label(REVISION_LABEL);
+  if (revision === UNKNOWN_REVISION || imageRevision !== revision) {
+    const cliSide =
+      revision === UNKNOWN_REVISION
+        ? `${UNKNOWN_REVISION} (built without git and without REVISION)`
+        : revision.endsWith("-dirty")
+          ? `${revision} (built from uncommitted changes)`
+          : revision;
+    throw new CliError(
+      "version_mismatch",
+      `base image ${baseImage} is revision ${imageRevision ?? `unknown (no ${REVISION_LABEL} label)`}, askfolio is revision ${cliSide}: build both from one commit, with no uncommitted change, in the Askfolio checkout: pnpm install --frozen-lockfile && pnpm build && ${baseImageBuildCommand(baseImage)}`,
+    );
+  }
+  const created =
+    typeof record.created === "string" && record.created !== "" ? record.created : "unknown";
+  return { version, revision: imageRevision, created };
 }
 
 /**
