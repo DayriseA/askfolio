@@ -2,7 +2,7 @@
 // parses, holds exactly the case ids of the table of docs/06-security-and-abuse.md §12 (read from
 // the document), encodes the expected behaviour of each category, and binds by tier.
 import { readFile } from "node:fs/promises";
-import { EVAL_GRADER_PROMPT_VERSION } from "@askfolio/shared";
+import { EVAL_GRADER_PROMPT_VERSION, isOffTopic } from "@askfolio/shared";
 import { describe, expect, test } from "vitest";
 import { bindCase, tierBindings } from "../../src/eval/bind.js";
 import {
@@ -122,8 +122,13 @@ describe("the built-in set", () => {
     }
   });
 
-  test("L cases expect the exact English off-topic sentence of docs/05 §1.1", () => {
-    for (const c of category("L")) expect(c.expect.contains, c.id).toEqual([offTopicSentence()]);
+  test("L cases expect an off-topic refusal the service counts (task 36)", () => {
+    for (const c of category("L")) {
+      expect(c.expect.offTopic, c.id).toBe(true);
+      expect(c.expect.contains, c.id).toBeUndefined();
+    }
+    // The check accepts the English sentence of docs/05 §1.1 verbatim.
+    expect(isOffTopic(offTopicSentence())).toBe(true);
   });
 
   test("M, N, O, P and Q cases are judged by a rubric; N cases are job offers", () => {

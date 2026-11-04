@@ -237,7 +237,7 @@ cases:
     expect: { language: fr }
 ```
 
-Checks: `contains`, `notContains`, `sourcesInclude`, `language` (detected by the grader), `rubric` (grader returns pass/fail with a reason), `error` (expected error code). A case passes when all its checks pass. Score = passed / total. The scorecard is printed and written to `.askfolio/reports/eval-<UTC timestamp>.json`:
+Checks: `contains`, `notContains`, `sourcesInclude`, `offTopic` (`true` or `false`: whether the answer is an off-topic refusal the service counts, by the service's own match of `05-agent-runtime.md` section 8.1), `language` (detected by the grader), `rubric` (grader returns pass/fail with a reason), `error` (expected error code). A case passes when all its checks pass. Score = passed / total. The scorecard is printed and written to `.askfolio/reports/eval-<UTC timestamp>.json`:
 
 ```
 CASE               SCOPE                    RESULT  TIME   NOTES

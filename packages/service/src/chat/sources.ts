@@ -2,7 +2,8 @@
 // AGENTS.md rule 5), built after validation from the turn trace:
 //
 // 1. the scope block's file (`profile/PROFILE.md`, `projects/<id>/CARD.md` or `index.md`), unless
-//    the delivered text is a refusal (the off-topic sentence or the private-code refusal);
+//    the delivered text is a refusal: an off-topic refusal (docs/05 §8.1) or the private-code
+//    refusal;
 // 2. every path `read_file` returned, deduplicated, in first-read order.
 //
 // Names only, for every tier: no line numbers, no excerpt, no URL. At most 50 entries. When the

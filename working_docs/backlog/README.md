@@ -99,7 +99,7 @@ Task 02 provides every resource except the production ones: the R3 production pa
 | 33 | [API card writer: generous inputs, adaptive tree bound, agentic evaluation](33-api-card-writer-inputs.md) | 30 | no | M | done |
 | 34 | [Operator guide, `AGENTS.md` pointer and `askfolio guide`](34-operator-guide.md) | 32, 33 | no | M | done |
 | 35 | [Acceptance of the local card path and production push](35-card-writers-acceptance.md) | 34 | yes | M | done |
-| 36 | [Robust off-topic detection](36-robust-off-topic-detection.md) | 35 | no | M | todo |
+| 36 | [Robust off-topic detection](36-robust-off-topic-detection.md) | 35 | no | M | done |
 | 37 | [Generic image revision check in `push`](37-image-revision-check.md) | 35 | no | S | todo |
 | 38 | [Launch content](38-launch-content.md) | 36, 37 | yes | M | todo |
 | 39 | [Integration guide for a portfolio's agent](39-integration-guide.md) | 35 | yes | M | todo |

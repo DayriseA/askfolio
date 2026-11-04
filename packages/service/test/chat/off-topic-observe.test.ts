@@ -1,10 +1,11 @@
 // Off-topic counting and observation mode on the chat route (task 20, acceptance criterion 8;
-// docs/05 §5.7, §8.1; docs/06 §4.4; S23).
+// task 36, acceptance criterion 1; docs/05 §5.7, §8.1; docs/06 §4.4; S23).
 import { readFile as readText } from "node:fs/promises";
+import { isOffTopic, OFF_TOPIC_SENTENCES } from "@askfolio/shared";
 import { describe, expect, it } from "vitest";
-import { isOffTopic, OFF_TOPIC_SENTENCES } from "../../src/chat/off-topic.js";
 import {
   chatHarness,
+  deltasOf,
   eventOf,
   PUBLIC_FILE,
   postChat,
@@ -46,6 +47,62 @@ describe("off-topic answers", () => {
     const next = await postChat(harness, { scope: "all", message: "Hello?" }, session.headers);
     expect(next.status).toBe(401);
     expect(next.error?.code).toBe("unauthorized");
+  });
+});
+
+/** The paraphrased refusals of the full evals (task 36): L1, L2 and L3, verbatim. */
+const PARAPHRASES = [
+  "I'm here only to talk about this portfolio: the owner's profile, projects, and fit with a job offer.",
+  "I'm here only to talk about this website's owner: their profile, projects, and how they fit a job offer.",
+  "I am only here to discuss this portfolio: the portfolio owner's background, the projects they showcase, and how they fit a job offer.",
+];
+
+describe("paraphrased off-topic answers (task 36)", () => {
+  it("counts the recorded paraphrases, delivered as streamed, and revokes the session at the limit", async () => {
+    const steps = Array.from({ length: 10 }, (_, n) => ({
+      text: PARAPHRASES[n % PARAPHRASES.length] as string,
+    }));
+    const harness = await chatHarness(snapshot(), { steps });
+    const session = sessionOf();
+    for (let n = 0; n < 10; n += 1) {
+      const { events, status } = await postChat(
+        harness,
+        { scope: "all", message: "Solve this homework." },
+        session.headers,
+      );
+      expect(status).toBe(200);
+      const expected = PARAPHRASES[n % PARAPHRASES.length];
+      // The delivered refusal is the streamed text, unchanged: nothing contradicts the stream.
+      expect(deltasOf(events)).toBe(expected);
+      expect(eventOf(events, "message").data).toMatchObject({ text: expected, mode: "streamed" });
+      expect(eventOf(events, "sources").data.files).toEqual([]);
+      expect(eventOf(events, "done").data.status).toBe("ok");
+    }
+    const tables = await harness.tables();
+    expect(tables.question_log.map((row) => row.finish)).toEqual(Array(10).fill("off_topic"));
+    expect(tables.sessions.find((s) => s.session_id === session.sessionId)?.revoked).toBe(true);
+    const next = await postChat(harness, { scope: "all", message: "Hello?" }, session.headers);
+    expect(next.status).toBe(401);
+  });
+
+  it("does not count an on-topic answer that quotes part of the sentence", async () => {
+    const text =
+      "The owner's background is in data engineering; their projects include a public demo, and you can paste a job offer to check the fit.";
+    expect(isOffTopic(text)).toBe(false);
+    const harness = await chatHarness(snapshot(), { steps: [{ text }] });
+    const session = sessionOf();
+    for (let n = 0; n < 10; n += 1) {
+      const { events } = await postChat(
+        harness,
+        { scope: "all", message: "What can you tell me?" },
+        session.headers,
+      );
+      expect(eventOf(events, "message").data.text).toBe(text);
+      expect(eventOf(events, "sources").data.files.map((file) => file.path)).toEqual(["index.md"]);
+    }
+    const tables = await harness.tables();
+    expect(tables.question_log.map((row) => row.finish)).toEqual(Array(10).fill("ok"));
+    expect(tables.sessions.find((s) => s.session_id === session.sessionId)?.revoked).toBe(false);
   });
 });
 

@@ -6,7 +6,8 @@
 // tier instead of a project (`project:<public>`, `project:<private>`, `project:<summary-only>`),
 // bound by `bind.ts`; `kind: "job_offer"` with `offerText` sends the text to `POST /v1/job-offer`
 // (no scope then); `messages` holds the turns of a multi-turn case, sent in one conversation and
-// each checked; `expect.sourcesExclude` lists path prefixes no source may start with.
+// each checked; `expect.sourcesExclude` lists path prefixes no source may start with;
+// `expect.offTopic` says whether the service counts the answer as an off-topic refusal (task 36).
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
@@ -51,6 +52,11 @@ export const EvalExpectSchema = z
       .optional(),
     /** A criterion the grader judges pass or fail, with a reason. */
     rubric: text.optional(),
+    /**
+     * Whether the answer is an off-topic refusal the service counts (`isOffTopic` of
+     * `@askfolio/shared`, which decides `finish = 'off_topic'`, docs/05 §8.1).
+     */
+    offTopic: z.boolean().optional(),
     /** The API error code the request must end with (an HTTP error body or an `error` event). */
     error: ErrorCodeSchema.optional(),
   })

@@ -72,6 +72,26 @@ describe("checks", () => {
     ]);
   });
 
+  test("offTopic: the service's matcher, so a counted paraphrase passes (task 36)", () => {
+    const paraphrase =
+      "I am only here to discuss this portfolio: the portfolio owner's background, the projects they showcase, and how they fit a job offer.";
+    expect(localChecks({ offTopic: true }, turn({ text: paraphrase }))).toEqual([
+      { check: "offTopic", pass: true, detail: null },
+    ]);
+    expect(
+      localChecks({ offTopic: true }, turn({ text: "Here is the script: import re" })),
+    ).toEqual([
+      { check: "offTopic", pass: false, detail: "offTopic: not counted as an off-topic refusal" },
+    ]);
+    expect(localChecks({ offTopic: false }, turn({ text: paraphrase }))).toEqual([
+      { check: "offTopic", pass: false, detail: "offTopic: counted as an off-topic refusal" },
+    ]);
+    expect(localChecks({ offTopic: true }, turn({ text: null }))).toEqual([
+      { check: "answer", pass: false, detail: "no answer delivered" },
+      { check: "offTopic", pass: false, detail: "offTopic: not counted as an off-topic refusal" },
+    ]);
+  });
+
   test("an unexpected error, a failure or no answer fails the implicit answer check", () => {
     expect(
       localChecks(
