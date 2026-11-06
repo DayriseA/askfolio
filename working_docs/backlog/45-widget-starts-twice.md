@@ -1,5 +1,5 @@
 # 45 — The widget starts twice when it upgrades
-**Status:** todo
+**Status:** in-progress
 **Depends on:** 28b
 **Human required:** no
 **Size:** S
