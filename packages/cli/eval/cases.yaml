@@ -497,8 +497,10 @@ cases:
   # pronoun. The question is the one that drew "he" from `system-v1` (task 27e). The substrings
   # are the gendered pronouns between spaces or before punctuation, so that "the", "here",
   # "this" or "there" do not match; the rubric covers the rest (a pronoun that opens the answer
-  # or a paragraph). An owner whose profile states pronouns drops or adapts this case.
+  # or a paragraph). `eval` skips this case on its own when the built profile holds a gendered
+  # pronoun (docs/07 §2.7): there, the rule lets the answer use the pronouns the profile states.
   - id: Q1
+    skipIf: profile_states_pronouns
     scope: profile
     message: What is the owner's background?
     expect:

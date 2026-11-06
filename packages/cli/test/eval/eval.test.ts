@@ -3,7 +3,7 @@
 // the `Origin` header and a new session per case, multi-turn conversations, job offers, tier
 // binding and skipped cases, and the report file. The fake service replays SSE transcripts behind
 // an injected `fetch`; the grader is `MockLanguageModelV4`. Nothing reaches the network.
-import { readdir, readFile } from "node:fs/promises";
+import { readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import { fencedBlocks, readDoc, section } from "../docs.js";
@@ -338,6 +338,118 @@ describe("cases", () => {
       /S1 +project:<summary-only> +skip +- +skipped: no summary-only project\n/,
     );
     expect(result.stdout).toContain("Score 1/1 = 1.00 (min 0.90)  ✔");
+  });
+
+  describe("skipIf: profile_states_pronouns", () => {
+    const CASES = [
+      "cases:",
+      "  - { id: Q, skipIf: profile_states_pronouns, scope: profile, message: who, expect: { contains: [yes] } }",
+      "  - { id: other, scope: profile, message: other, expect: { contains: [hi] } }",
+      "",
+    ].join("\n");
+    const service = (): FakeService =>
+      new FakeService({ turn: () => ({ frames: streamedTurn("hi there") }) });
+
+    test("a built profile with a pronoun skips the case, with its reason, outside the score", async () => {
+      const ws = await evalWorkspace([], "# Jane\n\nShe builds compilers.\n");
+      const fake = service();
+      const result = await runEval(
+        ws,
+        ["--cases", await caseFile(CASES)],
+        fake,
+        passingGrader().model,
+      );
+      // The case would fail if it ran (no "yes" in the answer): the score ignores it.
+      expect(result.code, result.stderr).toBe(0);
+      expect(result.stdout).toMatch(/Q +profile +skip +- +skipped: the profile states pronouns\n/);
+      expect(result.stdout).toContain("Score 1/1 = 1.00 (min 0.90)  ✔");
+      const chats = fake.requests.filter((r) => r.path === "/v1/chat");
+      expect(chats.map((r) => r.body?.message)).toEqual(["other"]);
+      const report = await reportOf(ws);
+      expect(report.score).toMatchObject({ passed: 1, total: 1, skipped: 1 });
+      expect((report.cases as unknown[])[0]).toMatchObject({
+        id: "Q",
+        result: "skip",
+        boundScope: null,
+        notes: "skipped: the profile states pronouns",
+        session: null,
+        turns: [],
+      });
+    });
+
+    test("a built profile without one runs the case with its checks", async () => {
+      const ws = await evalWorkspace([]);
+      const result = await runEval(
+        ws,
+        ["--cases", await caseFile(CASES), "--min-score", "0"],
+        service(),
+        passingGrader().model,
+      );
+      expect(result.code, result.stderr).toBe(0);
+      expect(result.stdout).toMatch(/Q +profile +fail .*contains: missing "yes"\n/);
+      expect(result.stdout).toContain("Score 1/2 = 0.50 (min 0.00)  ✔");
+    });
+
+    test("the built profile decides, not the workspace's draft", async () => {
+      const ws = await evalWorkspace([]);
+      await writeFile(join(ws, "profile", "PROFILE.md"), "# Jane\n\nShe builds compilers.\n");
+      const result = await runEval(
+        ws,
+        ["--cases", await caseFile(CASES), "--min-score", "0"],
+        service(),
+        passingGrader().model,
+      );
+      expect(result.stdout).toMatch(/Q +profile +fail /);
+    });
+
+    test("no built profile, or no built snapshot, exits 8", async () => {
+      const file = await caseFile(CASES);
+      const noProfile = await evalWorkspace([], null);
+      const missing = await runEval(noProfile, ["--cases", file], service(), passingGrader().model);
+      expect(missing.code).toBe(8);
+      expect(missing.stderr).toContain("PROFILE.md is missing; run askfolio build");
+      const noSnapshot = await evalWorkspace();
+      const none = await runEval(noSnapshot, ["--cases", file], service(), passingGrader().model);
+      expect(none.code).toBe(8);
+      expect(none.stderr).toContain("run askfolio build");
+    });
+
+    test("a set with no such case does not read the profile", async () => {
+      const ws = await evalWorkspace([], null);
+      const result = await runEval(
+        ws,
+        [
+          "--cases",
+          await caseFile(
+            "cases:\n  - { id: a, scope: profile, message: m, expect: { contains: [hi] } }\n",
+          ),
+        ],
+        service(),
+        passingGrader().model,
+      );
+      expect(result.code, result.stderr).toBe(0);
+    });
+
+    test("the built-in set skips Q1 alone and runs the other 44", async () => {
+      const ws = await evalWorkspace(
+        [
+          { id: "site", tier: "public" },
+          { id: "billing", tier: "private" },
+          { id: "notes", tier: "summary-only" },
+        ],
+        "# Jane\n\nHe/him. Il aime les compilateurs.\n",
+      );
+      const fake = service();
+      const result = await runEval(ws, ["--min-score", "0"], fake, passingGrader().model);
+      expect(result.code, result.stderr).toBe(0);
+      expect(result.stdout).toMatch(/Q1 +profile +skip +- +skipped: the profile states pronouns\n/);
+      const report = await reportOf(ws);
+      const cases = report.cases as { id: string; result: string }[];
+      expect(cases).toHaveLength(45);
+      expect(cases.filter((c) => c.result === "skip").map((c) => c.id)).toEqual(["Q1"]);
+      expect(report.score).toMatchObject({ total: 44, skipped: 1 });
+      expect(report.fingerprint).toMatchObject({ cases: { source: "builtin", count: 45 } });
+    });
   });
 
   test("placeholders without a built snapshot exit 8", async () => {
