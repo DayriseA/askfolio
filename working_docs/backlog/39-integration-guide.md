@@ -41,7 +41,7 @@ The new `docs/13-integration-guide.md` gives that path, with stop points for wha
   3. **Embedding.**
      - Where the script and the element go for common static generators. Plain HTML, Jekyll, Hugo, Astro and a static Next export are examples, not an exhaustive list.
      - The attributes, and `lang`.
-     - One scope button per project page, with the project ids from the snapshot: `/v1/health`, or the workspace's `askfolio.yaml`.
+     - One scope button per project page, with the project ids from the snapshot: `<checkout>/snapshot/manifest.json`, or the workspace's `askfolio.yaml` (`/v1/health` holds none, S98 (a)).
      - The job-offer button.
      - Theming (§13).
   4. **The site's side of security.**
