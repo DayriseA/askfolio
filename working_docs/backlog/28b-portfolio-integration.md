@@ -16,11 +16,11 @@ The widget is embedded in the owner's portfolio and talks to the production serv
 - Task 28: its Execution notes (production values, runbook O2, O3 and O4 (f), Follow-ups)
 ## Scope
 ### In
-- Portfolio integration (task 28 O2), in the owner's site repository. It starts from the local branch that task 39 prepared and validated against the local service. That branch is switched to the production values below, then the owner publishes it. Copy `packages/widget/dist/askfolio-chat.js` to the site as `/assets/askfolio-chat.js`, then add to the page:
+- Portfolio integration (task 28 O2), in the owner's site repository. It starts from the local branch that task 39 prepared and validated against the local service: `feat/askfolio-widget`, cut from the site's `dev`, holds the file, the buttons, the theme and the privacy pages, in English and French. That branch is switched to the production values below, then the owner publishes it (GitHub Pages publishes from `main`). The branch is the reference; this is the shape of what it holds:
 
 ```html
-<askfolio-chat service-url="https://redacted-fly-app.fly.dev" scope="all" lang="en"
-  contact-url="mailto:<contact e-mail>" privacy-url="/privacy" hide-when-unavailable></askfolio-chat>
+<askfolio-chat service-url="https://redacted-fly-app.fly.dev" scope="all"
+  contact-url="mailto:<contact e-mail>" privacy-url="/privacy/" hide-when-unavailable></askfolio-chat>
 
 <!-- On a project page, one button per scope -->
 <button class="ask" data-scope="project:checkout-surge"
@@ -53,7 +53,7 @@ connect-src 'self' https://redacted-fly-app.fly.dev;
 - Browser checks on `https://dayrisea.github.io` (task 28 O3, S38):
   - the launcher appears: health reachable, real site key;
   - the Turnstile challenge passes and the session is created;
-  - one question per scope: `profile`, `project:checkout-surge`, and the private `repos-backup`, which must give a judged answer with no code;
+  - one question per scope: `profile`, `project:checkout-surge`, and the `summary-only` `project:social-media-coach`, which must answer from its card alone. Production holds no `private` project since task 38, so the judged path is not exercised here;
   - one PDF job-offer analysis.
 - After the PDF analysis (agent, with the owner): the service's resident set on the machine (`VmRSS`, `VmHWM`, `RssAnon`, `RssFile`) against the `docs/06` §7 budget. Then `log export` from production, which must list the rows of these turns.
 - Task 28 O4 (f): the owner opens the production deployment's Convex dashboard (Schedules, Cron jobs) and sees `retention`, hourly at minute 7 (`docs/05` §8.4). The production deploy key has no read permission (`deployment:data:view`), so the agent cannot check it.
@@ -72,7 +72,7 @@ To check against production before the site is public:
 ## Acceptance criteria
 1. The widget appears on the published portfolio, and with the service unreachable it hides (`hide-when-unavailable`, rule 1).
 2. Turnstile passes with the real keys on the portfolio origin, and a session is created.
-3. One answer per scope (`profile`, `project:checkout-surge`, `repos-backup`); the private one is judged and has no code. One PDF job-offer analysis ends with a report.
+3. One answer per scope (`profile`, `project:checkout-surge`, `project:social-media-coach`); the `summary-only` one answers from its card alone. One PDF job-offer analysis ends with a report.
 4. The resident set after the PDF analysis is recorded against the `docs/06` §7 budget; `log export` from production prints the new rows and exits 0.
 5. The owner has seen the `retention` cron in the Convex dashboard.
 6. The CSP `style-src` question is settled: either nothing restricts styles on the portfolio, or `docs/08` §1 and §14 are corrected.
@@ -81,12 +81,13 @@ Host, with the owner, after the browser checks. Values come from `.env.backlog`;
 ```bash
 set -a; . ./.env.backlog; set +a
 curl -s "$ASKFOLIO_PUBLIC_URL/v1/health"   # snapshot, budget ok, state ok
-fly machine list -a "$BACKLOG_FLY_APP"     # one machine (redacted-machine-1 at the end of task 35)
+fly machine list -a "$BACKLOG_FLY_APP"     # one machine (redacted-machine-1 at the end of task 38)
 fly ssh console -a "$BACKLOG_FLY_APP" -C "sh -c 'for p in /proc/[0-9]*; do grep -q \"dist/main.js\" \$p/cmdline 2>/dev/null && grep -E \"VmRSS|VmHWM|RssAnon|RssFile\" \$p/status; done'"
 ASKFOLIO_STATE_URL="$BACKLOG_CONVEX_PROD_URL" ASKFOLIO_STATE_SECRET="$BACKLOG_PROD_STATE_SECRET" node packages/cli/dist/bin.js log export --format json | node -e 'const a=JSON.parse(require("fs").readFileSync(0,"utf8"));console.log(a.length, [...new Set(a.map(r=>r.scope))])'
 ```
 ## Notes for the implementer
-- Production at the end of task 35: `https://redacted-fly-app.fly.dev`, machine `redacted-machine-1` in `cdg`, release `v8`, image `registry.fly.io/redacted-fly-app:20261104T185421Z-817b4a2c`, snapshot `20261104T181159Z` (development content; task 38 replaces it). Check `fly machine list` first: a later push or the region runbook may have changed the id.
+- Production at the end of task 38: `https://redacted-fly-app.fly.dev`, machine `redacted-machine-1` in `cdg`, release `v9`, image `registry.fly.io/redacted-fly-app:20261106T135227Z-0c7f3f64`, snapshot `20261106T134500Z` (the owner's real content). Check `fly machine list` first: a later push or the region runbook may have changed the id.
+- At the end of task 39 the site sets no Content Security Policy. If that still holds, criterion 6 is settled by "nothing restricts styles on the portfolio".
 - The question log is untrusted visitor input: count rows and scopes, never paste content (`docs/06` §9).
 - Model calls cost money: one turn per scope and one PDF analysis are enough.
 ## Execution notes

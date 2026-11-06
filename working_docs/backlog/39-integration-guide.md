@@ -142,3 +142,42 @@ Independent review of this phase (Fable 5.1 High, 2026-11-06): approve with fixe
 - Low: the shell assumption stated; how to install pnpm; Hugo's current `baseof.html` path; a plain script tag first for Next; `<checkout>/snapshot`; the scope-change divider only after messages; a console listener so that check 2 can observe `askfolio:error`.
 - `docs/06` §4.3: the test secret's hostname claim corrected (S98 (g)).
 - Left as is, after review: `docs/02` §3.1 and §13 (S98 (b)), and the `docs/08` §1 CSP sentence, which task 28b owns (S98 (c)). The reviewer could not verify the Jekyll address that `jekyll serve` prints or the dev-server ports from primary pages; §1.3 has the reader take the origin from the address bar, so a wrong one does no harm.
+
+### Validation run (2026-11-06)
+Setup, by the supervisor: `dev` merged into this branch (`7cb39eb`), so that the widget holds no built-in suggestion (task 40); host build; `push --target local:` of the owner's snapshot `20261106T134500Z`; the stack started with the test keys and the origins `http://localhost:4000` and `http://127.0.0.1:4000` allowed. A fresh agent (Opus 5.5 High) worked in the site repository, briefed with `docs/13` alone and the owner's request "Integrate the Askfolio widget into this portfolio. Work from the `dev` branch, not `main`."
+
+Transcript summary: it read the guide, found the service running and not its own, checked the origin with the preflight (`204`, so `.env` was neither read nor changed), then followed the plain HTML path: the file and its pin, one button in each of the six project boxes and one job-offer button in the contact section, on the English and the French page, a theme, and draft privacy pages for both languages. It finished everything else before it stopped at its questions. Beyond the guide it looked only at `ls` and `tail` on `dist/`, `git status --ignored` and `git log -1` in the checkout, and `docker ps`.
+
+Result in the site repository: branch `feat/askfolio-widget`, cut from `dev` at `fb188f2`, not pushed; `main` and `dev` untouched. The committed widget file is byte-identical to the build.
+
+Checks of section 5 (`curl` commands and browser pane):
+- The two commands: health as expected, `POST /v1/sessions` `201`.
+- 1 to 4 passed. Check 3 was one question on `checkout-surge` (`public`): `waiting`, `streaming`, `idle` in about 6 s, 1103 characters, `validation: not_required`, a Sources list.
+- 5 passed through the console fallback, since the stack was not the agent's: state `unavailable`, the 7 buttons hidden, the page still rendered, a reload restored them. A real stop of the service and the muted launcher (excluded by `hide-when-unavailable`) were not seen.
+- Also seen: a French widget on `/fr/` without `lang`, no horizontal overflow at 375 px, `/privacy/` rendering. `/fr/privacy/` was not opened over HTTP.
+
+Cost: one paid question, not measured separately; no eval, no job-offer analysis.
+
+Stop points the agent raised, and their answers:
+- Contact address: open.
+- Privacy wording: open. The drafts carry placeholders (contact, processors, transfer safeguards), and a sentence on the rest of the site that the footer's third-party iframe contradicts.
+- Production service URL and Turnstile widget: known from task 28, applied in task 28b.
+- Going live: not asked; the branch holds local values.
+
+Gaps found and fixed in `docs/13`:
+- Section 3.1 contradicted section 3.2 on `lang`: copied literally, its markup gives an English widget on a French page. `lang` left the markup.
+- No warning about a fixed element of the site over the launcher (here a back-to-top button). Added to section 3.6 and check 1.
+- "One button per project page" did not fit a single page with project boxes; `service-url` "in one place" had no case for a site with no generator; nothing on a privacy page per language, or on what `/privacy` means on plain HTML. All covered in sections 3.1, 3.3 and 3.4.
+- Section 2: building "from the commit the service was built from" gave no way to find it (health holds only the version), the build was not required when `dist` exists, and `core.autocrlf` would change the copy's line ends at a later checkout.
+- Section 3.4: the sample draft may not suit a `summary-only` project; an `open()` with no scope also starts a new conversation after a project button.
+- Section 3.6: nothing for a site that is always dark.
+- Section 4.4: whether the contact stop point covers the privacy page's contact, who states the transfer safeguards, and that the list does not cover what the rest of the site loads.
+- Section 5: hidden text in the shadow root reads like a failure, and the network list can report `POST /v1/chat` as aborted because the widget closes the stream after `done` (`stream.ts`).
+- Section 6: the contact stop point did not say to propose what the site already shows.
+- Section 1 of "The path": the branch to start from.
+
+Not a gap in the guide, raised with the owner: the answer's prose names internal paths such as `projects/checkout-surge/CARD.md`. The system prompt asks for it ("Cite the files you relied on, inline, as code-formatted paths"), so changing it is a prompt change, with a new version and an eval.
+
+Task 28b updated: the branch as its reference, no `private` project left in production (its checks now use the `summary-only` project), the production values at the end of task 38.
+
+Remaining: the owner's answers to the two open stop points, and the owner's review of the branch (criterion 4).

@@ -17,7 +17,7 @@ Commands are for a POSIX shell. On Windows, use Git Bash or PowerShell 7 (Window
 
 ## The path
 
-1. Create a new local branch in `<site>` and work only there.
+1. Create a new local branch in `<site>`, from the branch the human names (otherwise the default branch), and work only there.
 2. Get a running service that allows the site's local origin (section 1).
 3. Build the widget, and copy the file and its pin into the site (section 2).
 4. Embed the element, the scripts, the project buttons and the job-offer button, then theme it (section 3).
@@ -100,9 +100,9 @@ git -C <checkout> status --porcelain      # should print nothing; otherwise say 
 cd <checkout> && pnpm install --frozen-lockfile && pnpm build
 ```
 
-This needs Node 26 and the pnpm version of `packageManager` in `<checkout>/package.json`. Node 26 bundles neither pnpm nor corepack: install that version with `npm install -g pnpm@<version>`. The file is `<checkout>/packages/widget/dist/askfolio-chat.js`.
+This needs Node 26 and the pnpm version of `packageManager` in `<checkout>/package.json`. Node 26 bundles neither pnpm nor corepack: install that version with `npm install -g pnpm@<version>`. Run the build even if `dist` already exists: only a build at `HEAD` makes the pin below true. The file is `<checkout>/packages/widget/dist/askfolio-chat.js`.
 
-- **Copy it** into the folder the site's generator copies unchanged (section 3.1), so that it is served at `/assets/askfolio-chat.js`. Do not edit it and do not pass it through the site's bundler. `askfolio-chat.js.map` next to it is optional: without it, a browser's developer tools only report a missing source map.
+- **Copy it** into the folder the site's generator copies unchanged (section 3.1), so that it is served at `/assets/askfolio-chat.js`. Do not edit it and do not pass it through the site's bundler. `askfolio-chat.js.map` next to it is optional: without it, a browser's developer tools only report a missing source map. Add `assets/askfolio-chat.js -text` (with the file's path in your site) to the site's `.gitattributes`: with `core.autocrlf` on Windows, git would otherwise change its line ends at a later checkout, and the copy would no longer match the build.
 - **Pin it.** Write the version and the commit next to it, in `assets/askfolio-chat.js.version`, and commit both files on the branch:
 
   ```text
@@ -111,7 +111,7 @@ This needs Node 26 and the pnpm version of `packageManager` in `<checkout>/packa
   ```
 
   `<version>` comes from `node -p "require('<checkout>/packages/widget/package.json').version"`, `<commit>` from `git -C <checkout> rev-parse HEAD`.
-- **Upgrade** by repeating this section. The copy never changes by itself. Build it from the commit the service was built from when you can.
+- **Upgrade** by repeating this section. The copy never changes by itself. If the human knows the commit the service was built from, build from that one; health reports only the version, so you cannot find it yourself.
 
 The npm package `@askfolio/widget` and a GitHub release asset are the planned channels. Neither is published yet, so do not try to install them.
 
@@ -132,14 +132,16 @@ A site served under a sub-path (a GitHub Pages project site, for example) needs 
 The markup:
 
 ```html
-<askfolio-chat service-url="http://localhost:8787" scope="all" lang="en"
-  contact-url="mailto:contact@example.com" privacy-url="/privacy" hide-when-unavailable></askfolio-chat>
+<askfolio-chat service-url="http://localhost:8787" scope="all"
+  contact-url="mailto:contact@example.com" privacy-url="/privacy/" hide-when-unavailable></askfolio-chat>
 
 <script type="module" async src="/assets/askfolio-chat.js"></script>
 <script type="module" src="/assets/askfolio-buttons.js"></script>
 ```
 
-Keep `service-url` in one place (the generator's configuration, if it has one), because it changes for production. `contact-url` and the wording behind `privacy-url` are stop points (section 6): until the human answers, leave `contact-url` out.
+Keep `service-url` in one place (the generator's configuration, if it has one), because it changes for production. Without a generator it is repeated in every page, so list those files in your report. `contact-url` and the wording behind `privacy-url` are stop points (section 6): until the human answers, leave `contact-url` out.
+
+`privacy-url` must lead to a page that exists (section 4.4). On plain HTML, make it a folder with an `index.html` and write `/privacy/`: a static server does not serve `privacy.html` at `/privacy`. A site with one page per language gets one privacy page per language, each page linking to its own, and leaves `lang` out where the page's `<html lang>` already gives the right language (section 3.2).
 
 A full page load starts the widget over: the panel closes and the conversation and the session are gone, since nothing is written to storage. On a multi-page static site, that happens at every navigation. It is expected; mention it to the human. With client-side navigation, keep the element in a layout that survives it (Next's root layout, `transition:persist` on the element with Astro's `<ClientRouter />`).
 
@@ -164,14 +166,14 @@ A scope button needs the id of a project that is in the snapshot the service loa
 - `<checkout>/snapshot/manifest.json`, `projects[].id` with `title` and `tier`: the snapshot the local service loads. Read only this file there;
 - or `<workspace>/askfolio.yaml`, `projects[].id`: what the owner declared, which may be ahead of the last push.
 
-Ids follow `^[a-z0-9][a-z0-9-]{0,63}$`, and the scope is `project:<id>`. Match them with the site's project pages. A page with no project in the snapshot gets no button. When the match is not evident, ask the human; never guess an id. A well-formed id that the snapshot does not hold passes in the page and fails at the first question (`invalid_scope`).
+Ids follow `^[a-z0-9][a-z0-9-]{0,63}$`, and the scope is `project:<id>`. Match them with the site's projects, each on its own page or in its box on a single page. A project of the site that the snapshot does not hold gets no button. When the match is not evident, ask the human; never guess an id. A well-formed id that the snapshot does not hold passes in the page and fails at the first question (`invalid_scope`).
 
 ### 3.4 Buttons
 
-One button per project page, and one job-offer button where it fits (the contact or CV page, for example). They start `hidden`, so that a page without a service never shows them:
+One button per project, on its page or in its box, and one job-offer button where it fits (the contact section or the CV page, for example). They start `hidden`, so that a page without a service never shows them:
 
 ```html
-<!-- On a project page -->
+<!-- On a project page, or in a project's box -->
 <button class="ask" data-scope="project:billing-engine"
   data-draft="What was the hardest technical problem in this project?" hidden>Ask about this project</button>
 
@@ -179,7 +181,7 @@ One button per project page, and one job-offer button where it fits (the contact
 <button class="ask" data-view="job-offer" hidden>Check my fit with your job offer</button>
 ```
 
-`data-draft` is placed in the input and is never sent until the visitor sends it. Write it in the page's language. Style these buttons like the site's own, and if a site rule sets `display` on buttons, add `button.ask[hidden] { display: none; }`, or they show when they should not.
+`data-draft` is placed in the input and is never sent until the visitor sends it. Write it in the page's language. A `summary-only` project answers from its card alone, so give it a draft its card can answer. Style these buttons like the site's own, and if a site rule sets `display` on buttons, add `button.ask[hidden] { display: none; }`, or they show when they should not.
 
 The script, in a file so that a Content Security Policy needs no hash for it (`/assets/askfolio-buttons.js`, in the same folder as the widget):
 
@@ -204,7 +206,7 @@ if (chat !== null) {
 
 If the widget file fails to load, this script waits forever and the buttons stay hidden. `chat.state` is `unavailable` until the first health answer, so they appear only once the service has answered. With client-side navigation, new buttons also need a `sync`: add `new MutationObserver(sync).observe(document.body, { childList: true, subtree: true });` inside the `if`.
 
-Opening with a scope other than the current conversation's starts a new conversation, with a divider in the panel when the previous one had messages. The floating launcher opens with the `scope` attribute, so going back through it after a project button does that too.
+Opening with a scope other than the current conversation's starts a new conversation, with a divider in the panel when the previous one had messages. An `open()` with no scope uses the `scope` attribute, so after a project button, the floating launcher and the job-offer button do that too.
 
 ### 3.5 The element's API
 
@@ -222,7 +224,7 @@ Opening with a scope other than the current conversation's starts a new conversa
 
 ### 3.6 Theming
 
-Set these custom properties on the element or an ancestor, in the site's CSS. No other host CSS reaches the widget, which lives in a Shadow DOM. The colour defaults below are the light ones; the widget has its own dark defaults under `prefers-color-scheme`, and a colour you set applies to both, so a site with a dark mode sets its colours for each mode.
+Set these custom properties on the element or an ancestor, in the site's CSS. No other host CSS reaches the widget, which lives in a Shadow DOM. The colour defaults below are the light ones; the widget has its own dark defaults under `prefers-color-scheme`, and a colour you set applies to both. So a site with a dark mode sets its colours for each mode, and a site that is always dark sets them once, all of them, `--askfolio-color-error` included.
 
 | Property | Default | Purpose |
 |---|---|---|
@@ -243,7 +245,9 @@ Set these custom properties on the element or an ancestor, in the site's CSS. No
 | `--askfolio-offset` | `20px` | Distance of launcher and panel from the bottom-right corner |
 | `--askfolio-z-index` | `2147483000` | Stacking |
 
-Keep the text and surface colours readable together: the AI disclosure is drawn with them.
+Keep the text and surface colours readable together: the AI disclosure is drawn with them. Keep the accent-contrast colour readable on the accent too.
+
+The launcher sits in the bottom-right corner. If the site has its own fixed element there, such as a back-to-top button or a cookie notice, move one of them: `--askfolio-offset` for the widget, the site's CSS for its own. Only a look at the page shows this, so check it at the first check of section 5.
 
 ## 4. The site's side of security
 
@@ -292,16 +296,16 @@ The widget displays these itself, in English and French; the site only must not 
 
 The privacy page at `privacy-url` is the site's. The owner is the data controller, so it must state:
 
-- the controller and a contact;
+- the controller and a contact (the stop point of `contact-url` covers it too);
 - the purposes (answering questions, abuse prevention, improving the content) and the legal basis (legitimate interest; the visitor's request for an offer analysis);
 - the processors: the LLM provider (by default OpenRouter and the upstream inference host its routing selects), OpenAI (the judge, for answers about private projects), Cloudflare (Turnstile), Fly.io (hosting) and Convex (state store, EU region), adjusted if the owner's deployment differs;
 - that card generation sends the filtered content of every project, `private` and `summary-only` included, to the card writer's model provider, from the owner's machine at build time;
-- transfers outside the EU (United States) and their safeguards;
+- transfers outside the EU (United States) and their safeguards, which depend on the owner's agreements with the processors: leave them for the human to state;
 - retention: question log 30 days, conversations 24 hours, IP addresses only as daily-salted hashes, PDFs and offer text never stored;
 - the visitor's rights (access, erasure, objection) and the right to complain to the supervisory authority (the CNIL in France);
 - a request not to share sensitive personal data in the chat.
 
-The session token is strictly necessary and needs no consent banner. You may draft the page from this list, marked as a draft on the branch; the wording is a stop point (section 6). This list is a specification, not legal advice.
+The session token is strictly necessary and needs no consent banner. You may draft the page from this list, marked as a draft on the branch; the wording is a stop point (section 6). The list covers the assistant only. What the rest of the site loads (an embedded iframe, analytics) is for the human to add, so do not write that the site collects nothing else without asking. This list is a specification, not legal advice.
 
 ## 5. The checks
 
@@ -323,9 +327,9 @@ chat.addEventListener("askfolio:error", (e) => console.log(e.detail));
 
 Then:
 
-1. **Health is reachable from the page.** `chat.state` is `"idle"`. A round launcher sits fixed in the bottom-right corner, styled. The project and job-offer buttons are visible. The console shows no Content Security Policy violation.
-2. **A session opens.** Open the panel with the launcher. The Turnstile test challenge passes by itself, Send stops showing "Checking that you are human…", and no `askfolio:error` is logged. The network panel shows `POST /v1/sessions` answering `201`.
-3. **One question in one project scope gets an answer.** Click a project button. The draft is in the input and nothing was sent. Send it. The state goes through `waiting` and `streaming` back to `idle` (`verifying` too for a `private` project), and the answer appears with a Sources list. This is a paid model call on the owner's key, so ask one question only, and prefer a `public` project, which needs no judge call. Run no `askfolio eval` for this.
+1. **Health is reachable from the page.** `chat.state` is `"idle"`. A round launcher sits fixed in the bottom-right corner, styled, and nothing of the site overlaps it (section 3.6). The project and job-offer buttons are visible. The console shows no Content Security Policy violation.
+2. **A session opens.** Open the panel with the launcher. The Turnstile test challenge passes by itself, Send stops showing "Checking that you are human…", and no `askfolio:error` is logged. The network panel shows `POST /v1/sessions` answering `201`. Read what is visible, with a screenshot or `getClientRects()`: the shadow root's `textContent` holds the hidden "The human check failed" even when all is well.
+3. **One question in one project scope gets an answer.** Click a project button. The draft is in the input and nothing was sent. Send it. The state goes through `waiting` and `streaming` back to `idle` (`verifying` too for a `private` project), and the answer appears with a Sources list. A browser's network list can report `POST /v1/chat` as aborted once the answer is complete: the widget closes the stream after its last event, so that is not a failure. This is a paid model call on the owner's key, so ask one question only, and prefer a `public` project, which needs no judge call. Run no `askfolio eval` for this.
 4. **The job-offer button opens the form.** It shows the form with its disclaimer. Do not submit it: an analysis is paid, and it is optional.
 5. **With the service stopped, the widget shows `unavailable`.** Stop the service with `docker compose -f <checkout>/deploy/docker-compose.yml stop askfolio` and reload the page. `chat.state` is `"unavailable"`, the buttons are hidden, and the rest of the page works. With `hide-when-unavailable` there is no launcher; without it, the launcher is muted and the panel says "The assistant is currently unavailable." with the contact link. Then `docker compose -f <checkout>/deploy/docker-compose.yml start askfolio` and reload. If the stack is not yours to stop, `chat.setAttribute("service-url", "http://localhost:1")` in the console gives the same state; a reload restores the page.
 
@@ -358,7 +362,7 @@ At each of these, stop and ask the human; continue only with their answer. If yo
 
 - **Stop point: the production Turnstile widget and its hostnames.** Ask the human to create the Turnstile widget in the Cloudflare dashboard, with the hostnames the site is served from (`example.com`, `www.example.com`), and to put its keys in the service's configuration (section 7). It needs their Cloudflare account, and only they know the hostnames the site will really use. Local work does not wait for it.
 - **Stop point: the production service URL.** Ask which URL the site's `service-url` and `connect-src` must hold. The service and its domain are the owner's deployment, and nothing in the site's repository tells you. A wrong value ships a dead widget or points visitors at someone else's service. Local work does not wait for it either.
-- **Stop point: the contact address shown to visitors.** Ask which address or page `contact-url` must hold. It is published in the page source and shown to every visitor, so it is the owner's choice; an address found in a repository or in `owner.emails` is not that choice. Until they answer, leave the attribute out: the widget then shows no contact link.
+- **Stop point: the contact address shown to visitors.** Ask which address or page `contact-url` must hold. It is published in the page source and shown to every visitor, so it is the owner's choice. If the site already shows a contact, propose it; an address found in a repository or in `owner.emails` is not that choice until they confirm it. Until they answer, leave the attribute out: the widget then shows no contact link.
 - **Stop point: the wording of the privacy page.** Show the draft and ask the human to approve it. The owner is the data controller and answers for the text, and it must match their real deployment. A draft may stay on the branch, marked as such; it is not published before they approve.
 - **Stop point: going live.** Any push of the site's repository is going live: GitHub Pages and similar hosts publish on push, and the branch holds local values until section 7 is done. Never push on your own. Ask with the branch, its diff and the open stop points in hand. An approval covers that one push.
 
