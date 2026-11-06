@@ -1,6 +1,6 @@
 // The JavaScript API and DOM events (docs/08-widget.md §3, §4, §7, §10): acceptance criterion 4
-// (a draft is never sent automatically), scope changes, suggestions, opening the job-offer view
-// and the permanent AI disclosure (rule 13).
+// (a draft is never sent automatically), scope changes, the empty conversation, opening the
+// job-offer view and the permanent AI disclosure (rule 13).
 import { describe, expect, test, vi } from "vitest";
 import "../src/index.js";
 import {
@@ -105,27 +105,41 @@ describe("open({ draft })", () => {
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(fetch.to("/v1/chat")).toEqual([]);
   });
+});
 
-  test("a suggestion fills the input like a draft and is not sent (S42)", async () => {
-    installTurnstile();
-    const fetch = stubFetch({ chat: () => never() });
-    const { el } = mount({ scope: "profile" });
-    await openReady(el);
-    const suggestions = [...shadow(el).querySelectorAll<HTMLButtonElement>(".suggest button")];
-    expect(suggestions.map((button) => button.textContent)).toEqual([
-      "What is their professional background?",
-      "Which technologies do they know best?",
-      "How do they like to work in a team?",
-    ]);
-    expect(query(el, ".welcome p").textContent).toBe(
+describe("an empty conversation", () => {
+  test.each([
+    [
+      "profile",
+      "en",
       "Hi! Ask me about the background, skills and experience of the author of this portfolio.",
-    );
-    suggestions[1]?.click();
-    expect(query<HTMLTextAreaElement>(el, "textarea").value).toBe(
-      "Which technologies do they know best?",
-    );
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(fetch.to("/v1/chat")).toEqual([]);
+    ],
+    [
+      "profile",
+      "fr",
+      "Bonjour ! Posez-moi vos questions sur le parcours, les compétences et l'expérience de l'auteur de ce portfolio.",
+    ],
+    [
+      "project:askfolio",
+      "en",
+      "Hi! Ask me anything about the project askfolio: goals, architecture, choices.",
+    ],
+    [
+      "project:askfolio",
+      "fr",
+      "Bonjour ! Posez-moi vos questions sur le projet askfolio : objectifs, architecture, choix techniques.",
+    ],
+    ["all", "en", "Hi! Ask me about the author of this portfolio and any of their projects."],
+    ["all", "fr", "Bonjour ! Posez-moi vos questions sur l'auteur de ce portfolio et ses projets."],
+  ])("%s, %s: the welcome text and nothing else", async (scope, lang, text) => {
+    installTurnstile();
+    stubFetch();
+    const { el } = mount({ scope, lang });
+    await openReady(el);
+    const log = query(el, ".log");
+    expect(log.textContent).toBe(text);
+    expect(query(el, ".welcome").children).toHaveLength(1);
+    expect(log.querySelector("button")).toBeNull();
   });
 });
 

@@ -751,6 +751,7 @@ Counts: 91 items; 47 answered, S55, S56, S57, S58, S59, S60, S61, S62, S63, S64,
 - Docs: `docs/08` §7 (three suggestions per scope), §2 (`hide-when-unavailable` "at load time"), §7 (client-side checks use limits).
 - Question: does clicking a suggestion send it? Does a hidden widget reappear when the service recovers? Which limits apply before a session exists?
 - Default if unanswered: a suggestion fills the input like a draft; no re-check until reload; shared defaults until the session response provides `limits`.
+- Superseded in part in task 40: the first question no longer applies, the widget has no suggestions any more (owner's decision, 2026-11-06; `open({ draft })` is the mechanism). The other two answers stand.
 - Blocks autonomy: no. Affects tasks: 22, 23.
 - Answer: default accepted
 

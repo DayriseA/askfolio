@@ -318,11 +318,6 @@ export class Controller {
         // The retry button hides: the focus stays in the dialog.
         panel.focus();
       },
-      suggestion: (text) => {
-        panel.setDraft(text);
-        panel.focus();
-        this.#render();
-      },
       jobOffer: () => this.#switchView("job-offer"),
       offer: {
         submit: () => this.#submitOffer(),

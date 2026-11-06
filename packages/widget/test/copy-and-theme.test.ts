@@ -35,7 +35,7 @@ describe("copy table (docs/08 §8)", () => {
   const table = rows(section("## 8. UI copy", "## 9."));
 
   test("the document table is parsed", () => {
-    expect(table.length).toBeGreaterThan(70);
+    expect(table.length).toBeGreaterThan(60);
   });
 
   test("every key of the document exists in en and fr with the documented text", () => {

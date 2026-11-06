@@ -8,8 +8,8 @@
 //
 // Decisions (S04, S05, S88): the `Origin` of every request is the first entry of
 // `ASKFOLIO_ALLOWED_ORIGINS` in the CLI environment, else `http://localhost:5173`; the workspace's
-// built manifest binds the tier placeholders; the workspace lock is not taken (eval only reads the
-// snapshot and writes its own report).
+// built manifest binds the tier placeholders and its built profile decides `skipIf` (task 41); the
+// workspace lock is not taken (eval only reads the snapshot and writes its own report).
 import {
   type CliConfig,
   EVAL_DEFAULT_MIN_SCORE,
@@ -20,7 +20,14 @@ import {
 import { type CardLanguageModel, type CardLlmConfig, createCardModel } from "../cards/llm.js";
 import type { CliContext } from "../environment.js";
 import { CliError, usageError } from "../errors.js";
-import { bindCase, readWorkspaceManifest, type TierBindings, tierBindings } from "../eval/bind.js";
+import {
+  bindCase,
+  profileStatesPronouns,
+  readWorkspaceManifest,
+  readWorkspaceProfile,
+  type TierBindings,
+  tierBindings,
+} from "../eval/bind.js";
 import { type EvalCase, loadCases, placeholderTiers, turnsOf } from "../eval/cases.js";
 import { type CheckResult, gradedChecks, localChecks } from "../eval/checks.js";
 import {
@@ -143,6 +150,7 @@ type CaseRun = {
 async function runCase(
   evalCase: EvalCase,
   bindings: TierBindings,
+  statesPronouns: boolean,
   client: ServiceClient,
   grader: Grader,
   now: () => Date,
@@ -152,7 +160,7 @@ async function runCase(
     kind: evalCase.kind,
     scope: evalCase.scope ?? null,
   };
-  const bound = bindCase(evalCase, bindings);
+  const bound = bindCase(evalCase, bindings, statesPronouns);
   if (bound.status === "skipped") {
     return {
       report: {
@@ -238,13 +246,16 @@ export async function evalCommand(
   const paths = findWorkspace(context.cwd, options.workspace);
   const loaded = await loadCases(context.cwd, options.cases);
   const manifest = await readWorkspaceManifest(paths);
-  if (manifest === null && loaded.cases.some((c) => placeholderTiers(c).length > 0)) {
+  const hasCondition = loaded.cases.some((c) => c.skipIf !== undefined);
+  const hasPlaceholder = loaded.cases.some((c) => placeholderTiers(c).length > 0);
+  if (manifest === null && (hasCondition || hasPlaceholder)) {
     throw new CliError(
       "snapshot_invalid",
-      `no built snapshot in ${paths.snapshotDir} to bind the tier placeholders of the cases; run askfolio build`,
+      `no built snapshot in ${paths.snapshotDir} to bind the tier placeholders or decide the skipIf conditions of the cases; run askfolio build`,
     );
   }
   const bindings = tierBindings(manifest ?? { projects: [] });
+  const statesPronouns = hasCondition && profileStatesPronouns(await readWorkspaceProfile(paths));
   const workspaceSnapshotVersion = manifest === null ? null : snapshotVersionOf(manifest.builtAt);
 
   const graderModel = options.model?.trim() || config.cardModel;
@@ -300,7 +311,7 @@ export async function evalCommand(
   let sessionFailures = 0;
   let hinted = false;
   for (const [index, evalCase] of loaded.cases.entries()) {
-    const run = await runCase(evalCase, bindings, client, grader, context.now);
+    const run = await runCase(evalCase, bindings, statesPronouns, client, grader, context.now);
     if (run.sessionFailed) sessionFailures += 1;
     if (run.rateLimited && !hinted) {
       output.warn(RATE_HINT);

@@ -1,6 +1,6 @@
 # 39 — Integration guide for a portfolio's agent
 **Status:** in-progress
-**Depends on:** 35
+**Depends on:** 35; the validation run also needs 40, so that the copy of the widget built for the site no longer holds the removed suggestions
 **Human required:** yes: the owner says when their site repository (`DayriseA.github.io`) is ready for the validation run, and reviews the integration branch there. Nothing is pushed in that repository.
 **Size:** M
 ## Goal

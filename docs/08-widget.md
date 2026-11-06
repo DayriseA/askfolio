@@ -91,7 +91,7 @@ The widget never retries a turn after a dropped stream; it shows `message.interr
 | State | Entered when | UI |
 |---|---|---|
 | `unavailable` | Health unreachable or `snapshot: null`; `service_unavailable` on a request | Launcher shows a muted style; panel shows `unavailable.text` and the contact link. Hidden entirely at load time if `hide-when-unavailable`. |
-| `idle` | Ready for input | Input and Send enabled. Empty conversation shows the welcome text and three suggestions for the scope. |
+| `idle` | Ready for input | Input and Send enabled. Empty conversation shows the welcome text and nothing else: prewritten questions belong to the site, through `open({ draft })` (section 14). |
 | `waiting` | Request sent, no `delta` yet and not verifying | Typing indicator with the localised progress label: `status.uploading` while a PDF is being sent; `status.readingOffer` for a job offer until the first `exploring` event with a tool; for `progress` stage `exploring`, `status.reading` (with `path`) when `tool` is `read_file`, otherwise `status.searching`; for stage `writing`, `status.writing`. Payload in `03-api-contract.md` section 8.2. Waking variant: when the health request or the first request of the page (session creation or first turn) has had no response after 1 second, typically while the Fly machine resumes from suspend, the label is `status.waking` until a response or a `progress` event arrives. There is no separate waking state. |
 | `streaming` | First `delta` received | Text grows in place; Send disabled. A `progress` event received while streaming (the model called a tool between text chunks, or the turn switched to buffered mode after a private file was read) updates a transient status line under the text with the labels of `waiting` and `verifying`, without clearing the text; the next `delta` hides the status line. On `message`, the rendered text is replaced by `message.text`. |
 | `verifying` | `progress` with stage `verifying` | Indicator with `status.checking`. |
@@ -103,7 +103,7 @@ The widget never retries a turn after a dropped stream; it shows `message.interr
 
 ## 8. UI copy
 
-Every visible string. `{x}` are placeholders. The welcome and suggestion keys exist per scope kind.
+Every visible string. `{x}` are placeholders. The welcome keys exist per scope kind.
 
 | Key | en | fr |
 |---|---|---|
@@ -120,15 +120,6 @@ Every visible string. `{x}` are placeholders. The welcome and suggestion keys ex
 | `welcome.profile` | Hi! Ask me about the background, skills and experience of the author of this portfolio. | Bonjour ! Posez-moi vos questions sur le parcours, les compétences et l'expérience de l'auteur de ce portfolio. |
 | `welcome.project` | Hi! Ask me anything about the project {id}: goals, architecture, choices. | Bonjour ! Posez-moi vos questions sur le projet {id} : objectifs, architecture, choix techniques. |
 | `welcome.all` | Hi! Ask me about the author of this portfolio and any of their projects. | Bonjour ! Posez-moi vos questions sur l'auteur de ce portfolio et ses projets. |
-| `suggest.profile.1` | What is their professional background? | Quel est son parcours professionnel ? |
-| `suggest.profile.2` | Which technologies do they know best? | Quelles sont ses technologies de prédilection ? |
-| `suggest.profile.3` | How do they like to work in a team? | Quelle est sa façon de travailler en équipe ? |
-| `suggest.project.1` | What problem does this project solve? | Quel problème ce projet résout-il ? |
-| `suggest.project.2` | How is it designed? | Comment est-il conçu ? |
-| `suggest.project.3` | What was the hardest part? | Quelle a été la partie la plus difficile ? |
-| `suggest.all.1` | Which projects show backend skills? | Quels projets montrent des compétences backend ? |
-| `suggest.all.2` | What is the most complex project? | Quel est le projet le plus complexe ? |
-| `suggest.all.3` | Summarise their experience in a few lines. | Résumez son expérience en quelques lignes. |
 | `privacy.notice` | Questions are logged anonymously to improve this assistant. Do not share sensitive information. | Les questions sont journalisées anonymement pour améliorer l'assistant. Ne partagez pas d'informations sensibles. |
 | `privacy.link` | Privacy | Confidentialité |
 | `input.label` | Your question | Votre question |
