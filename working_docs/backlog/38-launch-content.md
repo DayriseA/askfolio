@@ -1,5 +1,5 @@
 # 38 — Launch content
-**Status:** todo
+**Status:** in-progress
 **Depends on:** 36, 37
 **Human required:** yes: the owner chooses the projects and their tiers, approves the profile and the card previews, and approves the production push.
 **Size:** M
@@ -16,7 +16,7 @@ Production serves the owner's real content, and nothing of the development conte
 - The owner chooses the real projects and their tiers (stop point, `docs/12` §3.3, including the `summary-only` confidentiality confirmation). Projects that are not chosen are removed (`project remove`).
 - The owner finalizes `profile/PROFILE.md`, starting from the task 27e draft (stop point, `docs/12` §3.2).
 - The cards are written by the local path as `docs/12` §4 says (prepare, one sub-agent per card, check loop). The owner reviews each `CARD.preview.md` and the card diff, and this review is not deferred.
-- Build, local push, a targeted eval (`<workspace>/eval/<name>.yaml`). The full built-in eval runs only on a `docs/12` §7 trigger: a system or card prompt version newer than the last full run. Task 36 already runs the full set on `system-v3`, so new content alone does not trigger it.
+- Build, local push, a targeted eval (`<workspace>/eval/<name>.yaml`). The full built-in eval runs only on a `docs/12` §7 trigger: a system or card prompt version newer than the last full run. Task 36 ran the full set on `system-v2` (it changed no prompt, so the version did not move), so new content alone does not trigger it.
 - No trace of the development content in production:
   - the new snapshot replaces the old one (the dry-run plan shows the old projects `removed`; health shows the new version; `fly ssh` lists only the chosen projects under `/snapshot/projects/`);
   - the question-log rows written by tests are listed with `log export` (count and scopes only, `docs/06` §9) and reviewed with the owner. The production deploy key has no `deployment:data:view`, so sessions and counters are the owner's dashboard check. The owner decides whether to delete the test rows (dashboard, owner's action) or let retention expire them.
