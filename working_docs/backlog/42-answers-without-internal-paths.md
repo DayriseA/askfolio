@@ -98,7 +98,7 @@ R1 on `parcel-tracker`: prose about the unreliable carrier webhooks, with no fil
 ### Targeted set, snapshot `20261106T134500Z` (the owner's)
 - Restored first: the tree digest matches the copy taken before the scratch push (995 files). Health reported `20261106T134500Z`.
 - `eval --cases <owner workspace>/eval/launch.yaml`: exit 0, **16/16 = 1.00**. Report `eval-20261106T175953Z.json`, cases sha256 `4512a7f046af…`. Nothing judged: this snapshot has no private project.
-- Spend on R1: 4.0220 → 4.0417 USD, **0.020 USD**.
+- Spend on R1: 4.0220 → 4.0448 USD, **0.023 USD**. A read right after the run gave 4.0417 (the counter lags).
 - It ran with `--workspace` on the scratch workspace, so that its report adds nothing to the owner's workspace. The cases name their projects, so no binding depends on the workspace. Hence the CLI's warning that the service and the workspace hold different snapshots, and `workspaceSnapshotVersion` in the report is the scratch one; `serviceSnapshotVersion` is the owner's.
 
 ### Paths seen in the answers
