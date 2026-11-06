@@ -1,5 +1,5 @@
 # 28b — Verify production
-**Status:** in-progress
+**Status:** done
 **Depends on:** 28, 36, 38, 39, 40, 42 (42 is the last change to reach production before this check)
 **Human required:** yes: a real Turnstile token needs a browser on an allowed origin (S38), the hosts entry and the local certificate authority are the owner's to set and to remove, and only the owner can see the Convex dashboard. The agent runs the machine-side checks.
 **Size:** S
@@ -69,3 +69,37 @@ ASKFOLIO_STATE_URL="$BACKLOG_CONVEX_PROD_URL" ASKFOLIO_STATE_SECRET="$BACKLOG_PR
 - Model calls cost money: one turn per scope and one PDF analysis are enough. The PDF is synthetic, with no personal data.
 ## Execution notes
 - Until 2026-11-06 this task waited for the owner's portfolio to be published. It no longer does.
+
+Run by the supervisor with the owner, 2026-11-06, against production `v10` (task 42), with the widget built at `ef78be7`. Nothing was published and the owner's site was not touched.
+
+**How the test ran, and what differs from the task's text.**
+- The default origin path, with one change: `mkcert` was not installed, so the owner ran a script that made a self-signed certificate for that one name, valid 3 days, not a certificate authority, trusted in the owner's user store. It is narrower than `mkcert -install` and needs no download.
+- The test page was served by a small Node HTTPS server on `127.0.0.1:443`, outside the repository.
+- The built-in browser pane opened the page but refused its files with `ERR_BLOCKED_BY_CLIENT`. It was not worked around: with the owner's agreement, the checks ran in the owner's Chrome through the Claude extension.
+- The PDF went into the widget's file input by script, from a same-origin copy of the fixture `packages/service/test/fixtures/pdf/offer.pdf`, since the file picker cannot be driven. The rest of the path is the widget's own.
+
+**Results.**
+
+| Check | Result |
+|---|---|
+| Launcher, health, real site key | Appears, `state` is `idle` |
+| Turnstile, real keys, allowed origin | Passes and a session is created. It passed silently on every load but the first (below). The agent never clicked a challenge |
+| `project:checkout-surge` | Answer, `ok`, 3 steps, 3 calls, 0.0012 USD. No path in the prose |
+| `profile` | Answer, `ok`, 1 step, 0.0004 USD |
+| `project:social-media-coach` (`summary-only`) | Answers from its card and says further detail is not available, 1 step, 0.0005 USD |
+| PDF job-offer analysis | Report in about 40 s, `ok`, 6 steps, 6 calls, 0.0047 USD |
+| Service unreachable (closed port, production running) | With `hide-when-unavailable`: nothing rendered, buttons hidden, `state` `unavailable`. Without it: launcher `muted`, buttons hidden |
+| CSP of `docs/08` §1 | Launcher styled, Turnstile passes, one more `profile` answer |
+| CSP adding `style-src 'self'` | The `<style>` is blocked: an unstyled launcher in the page's flow, `position: static` |
+| `retention` cron | Seen in the production dashboard, with the owner signed in: "At 7 minutes past the hour", `retention:run`, last run successful |
+
+- **Resident set**, read on the machine about a minute after the analysis: `VmRSS` 122460 kB, `VmHWM` 126880 kB, `RssAnon` 64204 kB, `RssFile` 58256 kB. That is about 120 MiB, under the 130 to 160 MiB that `docs/06` §7 measured, on the 512 MB machine. The machine had restarted with the push about 2.5 hours earlier, so this is not a long-run figure. The PDF worker is a separate process that had already ended.
+- **`log export`** from production: exit 0, 4 rows, taken before the CSP page's question: `project:checkout-surge`, `profile`, `project:social-media-coach`, and `job_offer` on `all`. All `ok`, all `system-v3`. About 0.007 USD in all.
+- **Criterion 6:** no correction needed. `docs/08` §1 points to `docs/13` §4.1, and both that section and its troubleshooting row describe exactly what the browser did.
+- **Clean-up**, checked after the owner ran the removal script: no certificate left in either store, no line in `hosts`, the key's folder gone, and the name resolves to GitHub again. Production's configuration was never changed.
+
+**The finding: the widget can start twice, and then the site's buttons do nothing.** On the first load in Chrome, the page's buttons and `open()` had no effect, while the launcher opened a panel on the default scope. The next loads worked. Cause, from the code: when the element is upgraded after the parser has placed it, which is the normal case with an `async` module, `attributeChangedCallback` runs with `isConnected` true and starts a controller, then `connectedCallback` starts a second without destroying the first (`packages/widget/src/element.ts`). Both fetch health, and both call `#mount`, whose `shadow.replaceChildren` lets the last one win. If the first controller wins, the launcher is its own, while `open()`, `close()` and `state` go to the other one, whose panel is not in the shadow root. The service's log of the earlier local trials shows it: two `GET /v1/health` within 2 ms on each page load. The tests miss it because they create the element with `createElement`. It is not a criterion of this task and it does not concern production's service, so it became task 45.
+
+**Not exercised:** the judged path (no `private` project in production), a real stop of the service (a closed port stood in for it), a pasted job offer.
+
+**The owner's question on the cron's frequency**, answered and left as it is. The free plan allows 1,000,000 function calls a month and scheduled runs count (`docs.convex.dev/production/state/limits`), so an hourly job is about 720 a month. Running it daily would save almost nothing and would loosen the retention the documents state, such as 24-hour conversations and salts deleted once their day is over.
