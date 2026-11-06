@@ -108,3 +108,31 @@ git -C /c/Users/dayri/Repos/DayriseA.github.io status -sb                       
 - **The guide is for any integrator, not only the owner.** It holds no owner-specific value: use placeholders in the style of `example.com`, as `docs/08` §14 does.
 - **Timing.** The owner is finishing their site's update. Start the validation run only after the owner says the site repository is ready. The guide itself can be written before that.
 ## Execution notes
+
+### Writing phase (2026-11-06): everything in "In" except the validation run
+The task stays `in-progress`. **What remains: the validation run, on the owner's go-ahead (see "Timing"), and with it acceptance criteria 1 and 4.** Criteria 2 and 3 are met by this phase. The transcript summary, the stop points and their answers, and the cost go below when that run happens.
+
+Done:
+- `docs/13-integration-guide.md`: sections 1 to 5 are the task's steps 1 to 5, then 6 the stop points, 7 production. No owner-specific value (a test checks for it).
+- `askfolio guide integration`: `guide` takes one optional argument, `integration`; any other is a usage error (exit 2). `scripts/embed-guide.mjs` copies both guides; `files` and `.gitignore` already cover `guide/`. `docs/07` §2.11, `--help` and the layout in `AGENTS.md` updated. `docs/02` untouched (rule 16).
+- README "Integration" and `docs/08` §1 no longer present the npm package or the release asset as published. Links to `docs/13` from the README, `docs/12` §12, `docs/08` §1 and §14, `AGENTS.md`.
+- Tests: `packages/cli/test/guide.test.ts` (byte for byte with no normalisation, flags, invalid variables, usage errors, the stop points, the test keys against `DEVELOPMENT_DEFAULTS`, no unpublished channel, no owner value) and `packages/widget/test/integration-guide.test.ts` (the attribute table, the 16 properties with their defaults, the states, the Turnstile CSP entries against the code).
+
+Where the code or a source contradicted the task or a doc:
+- **`/v1/health` holds no project ids** (`HealthResponseSchema`). The guide reads `<checkout>/snapshot/manifest.json` or `<workspace>/askfolio.yaml`; the task file is corrected (S98 (a)).
+- **`docs/02` §3.1 still says "published"**, and §13 does not list `docs/13`: left as is, rule 16 and this run's scope (S98 (b)).
+- **`docs/08` §1 CSP sentence** does not cover `style-src`, and the §14 inline script needs a hash under `script-src 'self'`. §1 and §14 now point to `docs/13`; correcting the sentence itself stays with 28b's browser check (S98 (c), (e)).
+- **`service-url`**: the code accepts more than the "origin" of `docs/08` §2 (S98 (f)). The guide follows the code.
+- **An origin that is not allowed never surfaces as `origin_not_allowed` in a browser.** The `403` is on the preflight, so `fetch` rejects and the widget shows `error.network` with `network_error`, while health works, since it answers every origin. The guide says so, and gives a `curl` preflight that tells allowed from not allowed.
+- **Turnstile facts, checked on Cloudflare's pages on 2026-11-06:** the test keys work on any hostname, and `1x00000000000000000000AA` is a visible widget. The CSP page lists `script-src` and `frame-src` and does not mention `style-src`.
+
+Not verified, because this phase runs nothing against a browser or a stack:
+- the `style-src` behaviour (the guide marks it as not checked in a browser; check 1 of section 5 covers it);
+- the `curl` commands of sections 1.3 and 5 against a running service (they follow the code and `docs/03`; the local stack belongs to task 38's session);
+- the generator specifics of section 3.1 (Jekyll, Hugo, Astro, Next), written from knowledge of these tools, not run. The validation run exercises one of them.
+
+Verification:
+- Container: `pnpm lint`, typecheck, tests and build pass (shared 312, state 273, widget 224, cli 711, service 818). The first pass failed on a format error, a wrong constant name and a `URL` under happy-dom, all in the new tests and script; after those narrow fixes the failing parts and the build were rerun, not the whole baseline.
+- The build prints that the widget is 9 bytes over its validated threshold, within the margin. No widget source changed in this task.
+- Host, at `f73a869`: `pnpm install --frozen-lockfile && pnpm build` exit 0; `guide integration | cmp - docs/13-integration-guide.md` exit 0; `guide | cmp - docs/12-operator-guide.md` exit 0; `guide bogus` exit 2.
+- No paid call, no eval, no deployment, nothing against Fly or Convex, no `docker compose`, nothing in the site repository.
