@@ -1,6 +1,6 @@
 # 43 — Limits that let a legitimate question finish
 **Status:** todo
-**Depends on:** 42 (both change the system prompt and its version)
+**Depends on:** 42 (both change the system prompt and its version). A later worksite: the owner opens it once the widget's functional scope is closed (the owner, 2026-11-06).
 **Human required:** yes: the task starts with a discussion with the owner, who decides the principle and the values. The production push needs the owner's explicit approval, as every push does.
 **Size:** L
 ## Goal

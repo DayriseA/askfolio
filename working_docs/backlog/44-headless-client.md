@@ -1,6 +1,6 @@
 # 44 — Headless client
 **Status:** todo
-**Depends on:** none to start. It blocks no other task, and the owner says when it starts. Answers that reach visitors still want task 42.
+**Depends on:** none to start. It blocks no other task. A later worksite: the owner opens it once the widget's functional scope is closed (the owner, 2026-11-06). Answers that reach visitors still want task 42.
 **Human required:** yes: the owner chooses the option below, approves the decision record and reviews the client's API.
 **Size:** L
 ## Goal
