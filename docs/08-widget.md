@@ -6,7 +6,7 @@ Choices this document makes are marked **Decision (this document):**.
 
 ## 1. Loading
 
-- One ES module file, `askfolio-chat.js`, published in the `@askfolio/widget` npm package (`dist/askfolio-chat.js`) and as a GitHub release asset. The integrator copies a pinned version into their own static site and serves it from there (`02-architecture.md` section 3.1). The service never serves the widget, so the widget can render its unavailable state when the service is down.
+- One ES module file, `askfolio-chat.js`, built by `pnpm build` at `packages/widget/dist/askfolio-chat.js`. The integrator copies a pinned build into their own static site and serves it from there (`02-architecture.md` section 3.1); `13-integration-guide.md` gives the whole path. The `@askfolio/widget` npm package (`dist/askfolio-chat.js`) and a GitHub release asset are the planned channels; neither is published yet. The service never serves the widget, so the widget can render its unavailable state when the service is down.
 - Loaded with `<script type="module" async>`: it never blocks rendering, and if it fails to load the page is unaffected.
 - No framework. Plain custom element with an open Shadow DOM, so host CSS does not leak in and widget CSS does not leak out.
 - Importing the module defines `askfolio-chat` once (`customElements.get` guard), so loading it twice is harmless.
@@ -18,7 +18,7 @@ Choices this document makes are marked **Decision (this document):**.
   contact-url="mailto:jane@example.com" privacy-url="/privacy"></askfolio-chat>
 ```
 
-Content Security Policy the integrator must allow: `script-src 'self'` (the site serves the widget itself) and `https://challenges.cloudflare.com`; `frame-src https://challenges.cloudflare.com`; `connect-src` the service URL.
+Content Security Policy the integrator must allow: `script-src 'self'` (the site serves the widget itself) and `https://challenges.cloudflare.com`; `frame-src https://challenges.cloudflare.com`; `connect-src` the service URL. `13-integration-guide.md` section 4.1 says how to merge them, and what a policy that restricts `style-src` means for the widget's `<style>`.
 
 ## 2. Attributes
 
@@ -274,7 +274,7 @@ CSS custom properties, set on the element or any ancestor, inherited through the
 </script>
 ```
 
-Buttons start `hidden` so a page without the service never shows them. Language toggles on the portfolio set the `lang` attribute; the agent still answers in the language of the visitor's question.
+Buttons start `hidden` so a page without the service never shows them. `13-integration-guide.md` gives the ordered path around this recipe, with the script in a file, which a Content Security Policy needs no hash for. Language toggles on the portfolio set the `lang` attribute; the agent still answers in the language of the visitor's question.
 
 ## 15. Development recipe
 
