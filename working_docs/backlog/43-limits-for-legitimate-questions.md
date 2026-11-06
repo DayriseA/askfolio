@@ -22,6 +22,7 @@ The local service's log for that session (scope `project:checkout-surge`, the on
 | `step_limit` | 8 of 8 | 11 | 0.0147 USD | 13 s of the 120 s allowed |
 
 So neither money nor time stopped the agent: a count of steps did. At that price the daily budget of 2.00 USD pays for about 135 such turns. No record in `docs/decisions/` gives a reason for 8 steps: `docs/06` only lists "max tool steps" among the defences against denial of wallet (T2). The daily budget's reasoning (`docs/10`, about 100 to 250 conversations a day, an order of magnitude above the expected traffic) rests on 0.007 to 0.022 USD for a ten-turn conversation, which is about what this one turn cost.
+**D7 already states the principle, for the number of questions.** Its context says a curious recruiter who asks many follow-up questions "must never be cut off", its decision that defaults are "generous for humans and hostile to scripts", and it accepts that "the budget is the real ceiling". It names three levels of ceiling: the provider key, the daily budget and the quotas. It says nothing of the depth of one question, so the per-question ceilings were never held against it.
 ## What limits a question today
 Values at the time of writing. The "allowed" column is the range the configuration accepts: going past it is a contract change (`packages/shared/src/config.ts`, `docs/10`).
 
@@ -62,11 +63,12 @@ No code before this discussion. The supervisor brings the facts in plain languag
 - `docs/09-job-offer-analysis.md` §4.3, §9
 - `docs/10-configuration-reference.md` §2.2 to §2.6 and the reasoning on the budget
 - `docs/04-snapshot-and-manifest.md` (project totals, the context window assumed for cards)
-- `docs/decisions/README.md`: a decision record is never edited; a new principle gets a new record
+- `docs/decisions/D07-generous-abuse-limits.md`, and `docs/decisions/README.md`: a decision is never edited to say something else; a new principle gets a new record
+- `AGENTS.md` rule 12, which lists the cost ceilings never to weaken: the provider key guidance, the daily budget, the degraded budget and the quotas. Steps and output caps are not on it. Any change to those it lists is the owner's decision and has its reason written
 ## Scope
 ### In
 - The owner's decisions, written down, then what they require: the values, the ranges in `config.ts` if a value passes them, the constants, the wording at a ceiling, the prompt lines, the documents above, the tests pinned to the old values.
-- A new decision record for the principle: limits protect against abuse and runaway loops, and do not ration legitimate questions.
+- A new decision record that amends D7, extending it to the depth of one question: limits protect against abuse and runaway loops, and do not ration legitimate questions. D7's status line then names it, as D4's does for D21.
 - An eval case, or a targeted set, so that the demanding questions keep finishing.
 - One full built-in eval, as a prompt change requires, and the production push after the owner's explicit approval.
 ### Out (explicitly deferred to which task)
