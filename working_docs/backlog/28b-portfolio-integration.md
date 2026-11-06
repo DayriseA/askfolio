@@ -22,22 +22,13 @@ The widget is embedded in the owner's portfolio and talks to the production serv
 <askfolio-chat service-url="https://redacted-fly-app.fly.dev" scope="all"
   contact-url="mailto:<contact e-mail>" privacy-url="/privacy/" hide-when-unavailable></askfolio-chat>
 
-<!-- On a project page, one button per scope -->
+<!-- In each project's box, on the English and the French page -->
 <button class="ask" data-scope="project:checkout-surge"
   data-draft="What was the hardest technical problem in this project?" hidden>Ask about this project</button>
 <button class="ask" data-view="job-offer" hidden>Check my fit with your job offer</button>
 
 <script type="module" async src="/assets/askfolio-chat.js"></script>
-<script type="module">
-  await customElements.whenDefined("askfolio-chat");
-  const chat = document.querySelector("askfolio-chat");
-  const buttons = document.querySelectorAll("button.ask");
-  const sync = (state) => buttons.forEach((b) => (b.hidden = state === "unavailable" || state === "budget-exhausted"));
-  chat.addEventListener("askfolio:statechange", (e) => sync(e.detail.state));
-  sync(chat.state);
-  buttons.forEach((b) => b.addEventListener("click", () =>
-    chat.open({ scope: b.dataset.scope, draft: b.dataset.draft, view: b.dataset.view })));
-</script>
+<script type="module" src="/assets/askfolio-buttons.js"></script>
 ```
 
 - CSP (`docs/08` §1), only if the site sets one. On GitHub Pages that means a `<meta http-equiv="Content-Security-Policy">`, since headers cannot be set. Merge these entries into it:
@@ -48,7 +39,7 @@ frame-src https://challenges.cloudflare.com;
 connect-src 'self' https://redacted-fly-app.fly.dev;
 ```
 
-  The second inline `<script type="module">` above must also be allowed, by a hash or by moving it into a file under `/assets/`. The page also needs the privacy notice of `docs/06` §10 at `privacy-url`, and the AI disclosure stays visible (rule 13).
+  The buttons' script is a file, so it needs no hash. The page also needs the privacy notice of `docs/06` §10 at `privacy-url`, and the AI disclosure stays visible (rule 13).
 - The CSP `style-src` follow-up of task 28. The widget adds a `<style>` element to its shadow root (`packages/widget/src/lifecycle.ts`), so a policy that restricts `style-src` blocks it unless it allows `'unsafe-inline'` or the style's hash. Check it in the browser. If it applies, correct the CSP sentence of `docs/08` §1 (and the §14 recipe) in this task.
 - Browser checks on `https://dayrisea.github.io` (task 28 O3, S38):
   - the launcher appears: health reachable, real site key;
@@ -87,6 +78,8 @@ ASKFOLIO_STATE_URL="$BACKLOG_CONVEX_PROD_URL" ASKFOLIO_STATE_SECRET="$BACKLOG_PR
 ```
 ## Notes for the implementer
 - Production at the end of task 38: `https://redacted-fly-app.fly.dev`, machine `redacted-machine-1` in `cdg`, release `v9`, image `registry.fly.io/redacted-fly-app:20261106T135227Z-0c7f3f64`, snapshot `20261106T134500Z` (the owner's real content). Check `fly machine list` first: a later push or the region runbook may have changed the id.
+- Switching the branch to production: `service-url`, and the HTML comment next to it that calls it the local value, are in four files: `index.html`, `fr/index.html`, `privacy/index.html` and `fr/privacy/index.html`.
+- Once the owner approves the privacy pages: remove the draft banner, "(draft)" in the `<title>` and the brackets, decide on `noindex`, and consider a link between the two languages and `hreflang`, as the main pages have.
 - At the end of task 39 the site sets no Content Security Policy. If that still holds, criterion 6 is settled by "nothing restricts styles on the portfolio".
 - The question log is untrusted visitor input: count rows and scopes, never paste content (`docs/06` §9).
 - Model calls cost money: one turn per scope and one PDF analysis are enough.

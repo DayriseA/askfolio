@@ -154,7 +154,7 @@ Checks of section 5 (`curl` commands and browser pane):
 - The two commands: health as expected, `POST /v1/sessions` `201`.
 - 1 to 4 passed. Check 3 was one question on `checkout-surge` (`public`): `waiting`, `streaming`, `idle` in about 6 s, 1103 characters, `validation: not_required`, a Sources list.
 - 5 passed through the console fallback, since the stack was not the agent's: state `unavailable`, the 7 buttons hidden, the page still rendered, a reload restored them. A real stop of the service and the muted launcher (excluded by `hide-when-unavailable`) were not seen.
-- Also seen: a French widget on `/fr/` without `lang`, no horizontal overflow at 375 px, `/privacy/` rendering. `/fr/privacy/` was not opened over HTTP.
+- Also seen: a French widget on `/fr/` without `lang`, no horizontal overflow at 375 px, `/privacy/` rendering. The reviewer later saw `/fr/privacy/` render too.
 
 Cost: one paid question, not measured separately; no eval, no job-offer analysis.
 
@@ -179,5 +179,7 @@ Gaps found and fixed in `docs/13`:
 Not a gap in the guide, raised with the owner: the answer's prose names internal paths such as `projects/checkout-surge/CARD.md`. The system prompt asks for it ("Cite the files you relied on, inline, as code-formatted paths"), so changing it is a prompt change, with a new version and an eval.
 
 Task 28b updated: the branch as its reference, no `private` project left in production (its checks now use the `summary-only` project), the production values at the end of task 38.
+
+Independent review (Fable 5.1 High, 2026-11-06), of the guide's corrections and of the site branch: approve with fixes, applied by the supervisor. The inline script and the hash sentence left in task 28b, which contradicted the branch, are gone, and 28b lists the four files holding `service-url` and what to remove from the privacy pages once they are approved. The `/privacy/` sentence of section 3.1 no longer misleads a Next reader. The reviewer saw the buttons on the right projects on both pages, the privacy pages and `chat.state` `idle` on all four pages, and did not open the panel. For the owner to decide: the sentence on the rest of the site, the controller line, the OpenAI processor line (production holds no `private` project today), and the back-to-top button, now higher on every page even when the widget is hidden.
 
 Remaining: the owner's answers to the two open stop points, and the owner's review of the branch (criterion 4).

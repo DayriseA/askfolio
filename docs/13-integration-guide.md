@@ -141,7 +141,7 @@ The markup:
 
 Keep `service-url` in one place (the generator's configuration, if it has one), because it changes for production. Without a generator it is repeated in every page, so list those files in your report. `contact-url` and the wording behind `privacy-url` are stop points (section 6): until the human answers, leave `contact-url` out.
 
-`privacy-url` must lead to a page that exists (section 4.4). On plain HTML, make it a folder with an `index.html` and write `/privacy/`: a static server does not serve `privacy.html` at `/privacy`. A site with one page per language gets one privacy page per language, each page linking to its own, and leaves `lang` out where the page's `<html lang>` already gives the right language (section 3.2).
+`privacy-url` must lead to a page that exists (section 4.4). On plain HTML, make it a folder with an `index.html` and write `/privacy/`: `python -m http.server` does not serve `privacy.html` at `/privacy`, and the folder works on every host. With a generator, write the URL it produces; Next's export writes `privacy.html` unless `trailingSlash` is set. A site with one page per language gets one privacy page per language, each page linking to its own, and leaves `lang` out where the page's `<html lang>` already gives the right language (section 3.2).
 
 A full page load starts the widget over: the panel closes and the conversation and the session are gone, since nothing is written to storage. On a multi-page static site, that happens at every navigation. It is expected; mention it to the human. With client-side navigation, keep the element in a layout that survives it (Next's root layout, `transition:persist` on the element with Astro's `<ClientRouter />`).
 
@@ -370,7 +370,7 @@ Also ask, as they come up:
 
 - a key the service needs (section 1.2): the human writes it in `<checkout>/.env`;
 - the owner path's own stop points (section 1.2);
-- a site page that does not clearly match a project (section 3.3);
+- a project of the site that does not clearly match an id (section 3.3);
 - a site policy that would have to be weakened (section 4.1).
 
 At the end of the local work, report: the branch, nothing pushed; the pinned version and commit; each check and its result, with those you did not see yourself; `<origin>` and what you changed in `<checkout>/.env`; the stop points answered, and those still open.
