@@ -1,5 +1,5 @@
 # 28b — Verify production
-**Status:** todo
+**Status:** in-progress
 **Depends on:** 28, 36, 38, 39, 40, 42 (42 is the last change to reach production before this check)
 **Human required:** yes: a real Turnstile token needs a browser on an allowed origin (S38), the hosts entry and the local certificate authority are the owner's to set and to remove, and only the owner can see the Convex dashboard. The agent runs the machine-side checks.
 **Size:** S
