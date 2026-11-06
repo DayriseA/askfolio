@@ -22,8 +22,15 @@ export class AskfolioChat extends HTMLElement implements AskfolioChatElement {
   }
 
   #controller: Controller | null = null;
+  /**
+   * Set between `connectedCallback` and `disconnectedCallback`. Not `isConnected`: an upgrade queues
+   * one attribute callback per attribute before `connectedCallback`, with `isConnected` already
+   * true, and only `connectedCallback` may start the controller.
+   */
+  #connected = false;
 
   connectedCallback(): void {
+    this.#connected = true;
     try {
       this.#connect();
     } catch {
@@ -32,6 +39,7 @@ export class AskfolioChat extends HTMLElement implements AskfolioChatElement {
   }
 
   disconnectedCallback(): void {
+    this.#connected = false;
     try {
       this.#controller?.destroy();
     } finally {
@@ -40,7 +48,7 @@ export class AskfolioChat extends HTMLElement implements AskfolioChatElement {
   }
 
   attributeChangedCallback(name: string, oldValue: string | null, newValue: string | null): void {
-    if (!this.isConnected || oldValue === newValue) return;
+    if (!this.#connected || oldValue === newValue) return;
     try {
       if (name === "service-url" || this.#controller === null) {
         // A new service: new health check, session discarded (docs/08 §2).
