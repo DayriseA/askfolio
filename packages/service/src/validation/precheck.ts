@@ -35,10 +35,11 @@
 // Decision (S89, task 26a): an inline code span that is exactly a regular file or a directory of
 // the scope view (`isViewPath`, `isViewEntry` over the snapshot's walked file list: no shape
 // rule, nothing resolved, a directory with at most one trailing `/`) is a name, not code:
-// `long_inline_code` does not measure it, and `base64_run` does not see its characters. The
-// system prompt has the agent cite files as code-formatted paths, and a private file path is often
-// longer than 40 characters. Every other span, shaped like a path or not, keeps both length rules,
-// and every other flag measures the text as before.
+// `long_inline_code` does not measure it, and `base64_run` does not see its characters. An answer
+// that names a private file (docs/05 §1.1: when the visitor asks about one, or the path is the
+// answer) writes its full path in inline code, and a private file path is often longer than 40
+// characters. Every other span, shaped like a path or not, keeps both length rules, and every other
+// flag measures the text as before.
 import type { ResolvedManifest } from "@askfolio/shared";
 import { countSymbols } from "./symbols.js";
 

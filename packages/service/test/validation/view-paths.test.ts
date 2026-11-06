@@ -1,5 +1,5 @@
-// The path exemption of the pre-check (docs/05 §5.2, S89; task 26a). The system prompt has the
-// agent cite files as code-formatted paths (docs/05 §1.1), and a private file path is often longer
+// The path exemption of the pre-check (docs/05 §5.2, S89; task 26a). An answer that names a file
+// usually writes it as a code-formatted path (docs/05 §1.1), and a private file path is often longer
 // than 40 characters: in the task 26 eval, `long_inline_code` fired on 11 of 53 validated turns and
 // refused the benign P3. A span is exempt only when it is, exactly, a regular file or a directory
 // of the scope view, read from the snapshot's walked file list: `long_inline_code` does not

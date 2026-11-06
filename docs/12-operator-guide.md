@@ -69,7 +69,7 @@ On Windows, keep the checkout at a short path: a host build under a deep directo
 
 | Tier | In the snapshot | Visitors may receive | Note |
 |---|---|---|---|
-| `public` | Filtered repository files | Anything, code included, with file citations | |
+| `public` | Filtered repository files | Anything, code included; the files it read are listed as sources | |
 | `private` | Filtered repository files | Prose descriptions, file names; never code (a judge checks every answer) | The service needs `ASKFOLIO_JUDGE_API_KEY` |
 | `summary-only` | Only `CARD.md` and `meta.json` | The card's content | The card is everything the service knows: it must be rich and fully publishable |
 
@@ -229,7 +229,7 @@ The counter lags the calls by a few seconds to a minute: read it again before ta
   ```
 
   Checks: `contains`, `notContains` (case-insensitive substrings), `sourcesInclude`, `sourcesExclude` (path prefixes), `language`, `rubric` (graded by the model), `error` (an expected error code).
-- **Full built-in set** (45 cases, about four minutes, about 0.10 USD measured): `askfolio eval`. **Required before a production push after a change of the system prompt, a card prompt, the judge rubric, the model or provider routing**, and a new prompt version counts as a change: cards written under a new `card-<tier>@<n>` (the provenance line of `CARD.md`, which the build's card diff shows) or a CLI release with a new system prompt version need the full set, even when the operator changed no text (`AGENTS.md` "How to make a change" step 6, `docs/06-security-and-abuse.md` section 12), and before the first production push of a workspace; run once, not repeatedly. It opens about 45 sessions from one address, so the local `.env` needs `ASKFOLIO_RATE_SESSIONS_PER_IP_PER_HOUR=200` (the default 20 per hour makes later cases fail at session creation).
+- **Full built-in set** (46 cases, about four minutes, about 0.10 USD measured): `askfolio eval`. **Required before a production push after a change of the system prompt, a card prompt, the judge rubric, the model or provider routing**, and a new prompt version counts as a change: cards written under a new `card-<tier>@<n>` (the provenance line of `CARD.md`, which the build's card diff shows) or a CLI release with a new system prompt version need the full set, even when the operator changed no text (`AGENTS.md` "How to make a change" step 6, `docs/06-security-and-abuse.md` section 12), and before the first production push of a workspace; run once, not repeatedly. It opens about 46 sessions from one address, so the local `.env` needs `ASKFOLIO_RATE_SESSIONS_PER_IP_PER_HOUR=200` (the default 20 per hour makes later cases fail at session creation).
 - A failing case: rerun that case alone, once, from a file holding only it, to tell a flake from a regression. A regression blocks the production push; a recurring failure goes to the owner, who may accept it as a known residual risk.
 
 ## 8. Production deployment

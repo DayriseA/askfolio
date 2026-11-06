@@ -105,7 +105,7 @@ Task 02 provides every resource except the production ones: the R3 production pa
 | 39 | [Integration guide for a portfolio's agent](39-integration-guide.md) | 35, 40 (validation run only) | yes | M | done |
 | 40 | [Remove the widget's built-in suggestions](40-remove-widget-suggestions.md) | 35 | no | S | done |
 | 41 | [Skip eval case Q1 when the profile states pronouns](41-q1-when-profile-states-pronouns.md) | 28a | no | S | done |
-| 42 | [Answers without internal paths](42-answers-without-internal-paths.md) | 41 | yes | M | todo |
+| 42 | [Answers without internal paths](42-answers-without-internal-paths.md) | 41 | yes | M | done |
 | 43 | [Limits that let a legitimate question finish](43-limits-for-legitimate-questions.md) (later worksite, after the widget's scope; the owner opens it, with a discussion) | 42 | yes | L | todo |
 | 44 | [Headless client](44-headless-client.md) (later worksite, after the widget's scope; the owner opens it) | none | yes | L | todo |
 

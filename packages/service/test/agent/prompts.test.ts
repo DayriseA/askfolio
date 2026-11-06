@@ -40,7 +40,7 @@ describe("prompts/system.md", () => {
 
   it("has the front matter version the shared constant mirrors (S41)", async () => {
     expect((await loadSystemPrompt()).version).toBe(SYSTEM_PROMPT_VERSION);
-    expect(SYSTEM_PROMPT_VERSION).toBe("system-v2");
+    expect(SYSTEM_PROMPT_VERSION).toBe("system-v3");
   });
 
   it("has the Grounding line on the owner's pronoun (system-v2, task 28a)", async () => {
@@ -49,6 +49,20 @@ describe("prompts/system.md", () => {
     expect(grounding).toContain(
       "\n- Refer to the owner by name or with they/them unless the profile states pronouns.\n",
     );
+  });
+
+  it("names no file or path unless asked; the widget lists the sources (system-v3, task 42)", async () => {
+    const { text } = await loadSystemPrompt();
+    const grounding = text.slice(text.indexOf("## Grounding\n"), text.indexOf("## Commitments\n"));
+    expect(grounding).toContain(
+      '\n- Do not name files or paths: the widget lists the sources under your answer. To attribute a claim, use plain words such as "the profile" or "the project\'s documentation", never "the card" or "my file view". Name a file or a path only when the visitor asks about a file, or when the path is itself the answer.\n',
+    );
+    expect(text).not.toMatch(/\bcite\b/i);
+    expect(text).not.toContain("code-formatted");
+    expect(text).toContain(
+      "You may name modules and functions in prose. If you name a file (see Grounding), write its full path as the tools give it, in inline code.",
+    );
+    expect(text).not.toContain("You may name files");
   });
 
   it("holds nothing variable: no template, date or owner name", async () => {
