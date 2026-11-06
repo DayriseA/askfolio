@@ -103,7 +103,7 @@ Task 02 provides every resource except the production ones: the R3 production pa
 | 37 | [Generic image revision check in `push`](37-image-revision-check.md) | 35 | no | S | done |
 | 38 | [Launch content](38-launch-content.md) | 36, 37 | yes | M | todo |
 | 39 | [Integration guide for a portfolio's agent](39-integration-guide.md) | 35, 40 (validation run only) | yes | M | todo |
-| 40 | [Remove the widget's built-in suggestions](40-remove-widget-suggestions.md) | 35 | no | S | in-progress |
+| 40 | [Remove the widget's built-in suggestions](40-remove-widget-suggestions.md) | 35 | no | S | done |
 
 Sizes: S fits easily in one session; M is one full session; L is one long session and the task file lists what may be split off as `NNa` if the session runs out.
 
