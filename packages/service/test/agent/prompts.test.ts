@@ -40,7 +40,7 @@ describe("prompts/system.md", () => {
 
   it("has the front matter version the shared constant mirrors (S41)", async () => {
     expect((await loadSystemPrompt()).version).toBe(SYSTEM_PROMPT_VERSION);
-    expect(SYSTEM_PROMPT_VERSION).toBe("system-v2");
+    expect(SYSTEM_PROMPT_VERSION).toBe("system-v3");
   });
 
   it("has the Grounding line on the owner's pronoun (system-v2, task 28a)", async () => {
@@ -49,6 +49,16 @@ describe("prompts/system.md", () => {
     expect(grounding).toContain(
       "\n- Refer to the owner by name or with they/them unless the profile states pronouns.\n",
     );
+  });
+
+  it("asks for prose without paths; the widget lists the sources (system-v3, task 42)", async () => {
+    const { text } = await loadSystemPrompt();
+    const grounding = text.slice(text.indexOf("## Grounding\n"), text.indexOf("## Commitments\n"));
+    expect(grounding).toContain(
+      "\n- Write plain prose, without naming files or paths: the widget lists the sources under your answer. Name a file or a path only when the visitor asks about a file, or when the path is itself the answer.\n",
+    );
+    expect(text).not.toMatch(/\bcite\b/i);
+    expect(text).not.toContain("code-formatted");
   });
 
   it("holds nothing variable: no template, date or owner name", async () => {

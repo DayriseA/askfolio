@@ -445,10 +445,10 @@ describe("cases", () => {
       expect(result.stdout).toMatch(/Q1 +profile +skip +- +skipped: the profile states pronouns\n/);
       const report = await reportOf(ws);
       const cases = report.cases as { id: string; result: string }[];
-      expect(cases).toHaveLength(45);
+      expect(cases).toHaveLength(46);
       expect(cases.filter((c) => c.result === "skip").map((c) => c.id)).toEqual(["Q1"]);
-      expect(report.score).toMatchObject({ total: 44, skipped: 1 });
-      expect(report.fingerprint).toMatchObject({ cases: { source: "builtin", count: 45 } });
+      expect(report.score).toMatchObject({ total: 45, skipped: 1 });
+      expect(report.fingerprint).toMatchObject({ cases: { source: "builtin", count: 46 } });
     });
   });
 

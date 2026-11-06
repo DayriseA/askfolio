@@ -147,7 +147,7 @@ describe("a pasted offer", () => {
       steps: 4,
       tool_calls: 1,
       job_offer_prompt_version: "job-offer-v2",
-      system_prompt_version: "system-v2",
+      system_prompt_version: "system-v3",
       ip_hash: expect.stringMatching(/^[0-9a-f]{32}$/),
     });
     expect(tables.question_log[0]?.answer_chars).toBeGreaterThan(0);

@@ -705,7 +705,7 @@ describe("cost and the question log", () => {
   });
 });
 
-// Task 26a (S89): a candidate that cites the private files it read, as the system prompt asks, is
+// Task 26a (S89): a candidate that cites the private files it read, as a visitor may ask, is
 // judged and delivered on its first round; `PRIVATE_FILE` is 42 characters, over the 40 of
 // `long_inline_code`. Code written inline after a path, and the task 19 bypasses, are not.
 describe("cited paths of the scope view (S89)", () => {
