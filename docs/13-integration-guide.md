@@ -13,6 +13,8 @@ Placeholders:
 - `askfolio`: the CLI, `node <checkout>/packages/cli/dist/bin.js`, after the build of section 2.
 - Addresses under `example.com` and the project id `billing-engine` are examples. Never publish them, and never invent a real value: the stop points of section 6 say who gives it.
 
+Commands are for a POSIX shell. On Windows, use Git Bash or PowerShell 7 (Windows PowerShell 5.1 and `cmd.exe` do not run them as written), and write `<checkout>` with forward slashes.
+
 ## The path
 
 1. Create a new local branch in `<site>` and work only there.
@@ -59,7 +61,7 @@ If you did not start the stack yourself, it is someone else's: ask before you st
   | Variable | Value | Note |
   |---|---|---|
   | `ASKFOLIO_ENV` | `development` | The test keys and memory state are refused in production. |
-  | `ASKFOLIO_ALLOWED_ORIGINS` | `<origin>` | Section 1.3. |
+  | `ASKFOLIO_ALLOWED_ORIGINS` | the list, with `<origin>` added | Section 1.3. |
   | `ASKFOLIO_TURNSTILE_SITE_KEY` | `1x00000000000000000000AA` | Cloudflare's always-pass test site key: a visible challenge that passes by itself, on any hostname. |
   | `ASKFOLIO_TURNSTILE_SECRET` | `1x0000000000000000000000000000000AA` | The matching test secret. Change both keys together: a test secret accepts only the token of a test site key, and a real secret refuses it. |
   | `ASKFOLIO_LLM_API_KEY` | the human's key | **The human writes it in the file.** Without it the service refuses to start; with the template's placeholder it starts, and every answer fails. |
@@ -67,7 +69,7 @@ If you did not start the stack yourself, it is someone else's: ask before you st
   | `ASKFOLIO_STATE_URL`, `ASKFOLIO_STATE_SECRET` | empty | State stays in memory. |
   | `ASKFOLIO_SESSION_SECRET` | empty | Development only: a random value per process. |
 
-- **Start.** `../snapshot` must exist, even empty. The `demo` service of the compose file is not needed.
+- **Start.** `<checkout>/snapshot` must exist, even empty. The `demo` service of the compose file is not needed.
 
   ```sh
   docker compose -f <checkout>/deploy/docker-compose.yml up -d --build askfolio
@@ -87,7 +89,7 @@ curl -s -o /dev/null -w '%{http_code}\n' -X OPTIONS -H 'Origin: <origin>' -H 'Ac
 
 `204` means allowed, `403` not allowed. Health cannot tell you: it is public and answers every origin.
 
-On `403`, set `ASKFOLIO_ALLOWED_ORIGINS` in `<checkout>/.env`, then run `up -d askfolio` as above. It is a comma-separated list of exact origins, without spaces, without a path and without a trailing slash, for example `http://localhost:4000,http://127.0.0.1:4000`. `http://localhost:4000` and `http://127.0.0.1:4000` are two different origins, and so are two ports. A malformed entry makes the service refuse to start.
+On `403`, add `<origin>` to `ASKFOLIO_ALLOWED_ORIGINS` in `<checkout>/.env`, keeping the entries already there, then run `up -d askfolio` as above. If you did not start the stack, ask first (section 1.1). The variable is a comma-separated list of exact origins, without spaces, without a path and without a trailing slash, for example `http://localhost:4000,http://127.0.0.1:4000`. `http://localhost:4000` and `http://127.0.0.1:4000` are two different origins, and so are two ports. A malformed entry makes the service refuse to start.
 
 ## 2. The widget file
 
@@ -98,7 +100,7 @@ git -C <checkout> status --porcelain      # should print nothing; otherwise say 
 cd <checkout> && pnpm install --frozen-lockfile && pnpm build
 ```
 
-This needs Node 26 and the pnpm version of `packageManager` in `<checkout>/package.json`. The file is `<checkout>/packages/widget/dist/askfolio-chat.js`.
+This needs Node 26 and the pnpm version of `packageManager` in `<checkout>/package.json`. Node 26 bundles neither pnpm nor corepack: install that version with `npm install -g pnpm@<version>`. The file is `<checkout>/packages/widget/dist/askfolio-chat.js`.
 
 - **Copy it** into the folder the site's generator copies unchanged (section 3.1), so that it is served at `/assets/askfolio-chat.js`. Do not edit it and do not pass it through the site's bundler. `askfolio-chat.js.map` next to it is optional: without it, a browser's developer tools only report a missing source map.
 - **Pin it.** Write the version and the commit next to it, in `assets/askfolio-chat.js.version`, and commit both files on the branch:
@@ -119,11 +121,11 @@ The npm package `@askfolio/widget` and a GitHub release asset are the planned ch
 
 Put the element and the scripts in the site's shared layout, so that they reach every page, and put the file in the folder that is copied unchanged. These are examples of the two places, not an exhaustive list; any generator has them.
 
-- **Plain HTML.** The file goes in `assets/`. The markup goes in each page, before `</body>`. Serve the folder with any static server (`python -m http.server 4000` gives `http://localhost:4000`). Opening the page as `file://` does not work: it has no usable origin, and browsers refuse module scripts there.
+- **Plain HTML.** The file goes in `assets/`. The markup goes in each page, before `</body>`. Serve the folder with any static server (`python -m http.server 4000`, or `py` for `python` on Windows, gives `http://localhost:4000`). Opening the page as `file://` does not work: it has no usable origin, and browsers refuse module scripts there.
 - **Jekyll.** The file goes in `assets/` at the root. The markup goes in `_layouts/default.html`, or in an include it uses; a theme from a gem keeps its layouts in the gem, so copy the layout into the repository to override it, or use the theme's own include hook. Write the script path as `{{ '/assets/askfolio-chat.js' | relative_url }}`. `bundle exec jekyll serve` prints `http://127.0.0.1:4000`.
-- **Hugo.** The file goes in `static/assets/`, not in the root `assets/`, which is the input of Hugo Pipes and is not copied as is. The markup goes in `layouts/_default/baseof.html` (or the base template the theme uses, overridden under the project's `layouts/`). Write the path as `{{ "assets/askfolio-chat.js" | relURL }}`. Raw HTML in Markdown content is dropped by default, so put the buttons in a template or a shortcode. `hugo server` gives `http://localhost:1313`.
+- **Hugo.** The file goes in `static/assets/`, not in the root `assets/`, which is the input of Hugo Pipes and is not copied as is. The markup goes in `layouts/baseof.html` (before Hugo 0.146, `layouts/_default/baseof.html`), or in the base template the theme uses, overridden under the project's `layouts/`. Write the path as `{{ "assets/askfolio-chat.js" | relURL }}`. Raw HTML in Markdown content is dropped by default, so put the buttons in a template or a shortcode. `hugo server` gives `http://localhost:1313`.
 - **Astro.** The file goes in `public/assets/`. The markup goes in the shared layout, and the script needs `is:inline`, or Astro tries to process it: `<script is:inline type="module" async src="/assets/askfolio-chat.js"></script>`. `astro dev` gives `http://localhost:4321`.
-- **Next.js, static export** (`output: "export"`). The file goes in `public/assets/`. The element goes in `app/layout.tsx` (Pages Router: `pages/_app.tsx`), the script through `next/script`: `<Script type="module" src="/assets/askfolio-chat.js" />`. In TypeScript, declare `askfolio-chat` among the JSX intrinsic elements. Write a boolean attribute as `hide-when-unavailable=""`. `next dev` gives `http://localhost:3000`, and so does `npx serve out` for the export.
+- **Next.js, static export** (`output: "export"`). The file goes in `public/assets/`. The element goes in the `<body>` of `app/layout.tsx` (Pages Router: `pages/_app.tsx`), with the plain tag next to it: `<script type="module" async src="/assets/askfolio-chat.js"></script>`. `next/script` is the alternative. In TypeScript, declare `askfolio-chat` among the JSX intrinsic elements. Write a boolean attribute as `hide-when-unavailable=""`. `next dev` gives `http://localhost:3000`, and so does `npx serve out` for the export.
 
 A site served under a sub-path (a GitHub Pages project site, for example) needs that prefix on the two script paths; the `relative_url` and `relURL` helpers above add it, and the other cases need it by hand.
 
@@ -202,7 +204,7 @@ if (chat !== null) {
 
 If the widget file fails to load, this script waits forever and the buttons stay hidden. `chat.state` is `unavailable` until the first health answer, so they appear only once the service has answered. With client-side navigation, new buttons also need a `sync`: add `new MutationObserver(sync).observe(document.body, { childList: true, subtree: true });` inside the `if`.
 
-Opening with a scope other than the current conversation's starts a new conversation, with a divider in the panel. The floating launcher opens with the `scope` attribute, so going back through it after a project button does that too.
+Opening with a scope other than the current conversation's starts a new conversation, with a divider in the panel when the previous one had messages. The floating launcher opens with the `scope` attribute, so going back through it after a project button does that too.
 
 ### 3.5 The element's API
 
@@ -274,7 +276,7 @@ connect-src 'self' http://localhost:8787;
 
 ### 4.2 Origins
 
-`ASKFOLIO_ALLOWED_ORIGINS` lists the exact origins allowed to open sessions and send messages (section 1.3). Locally, it is `<origin>`, in `<checkout>/.env`. In production, it is every origin the site is served from, `https` only, such as `https://example.com,https://www.example.com`, in the service's production configuration (section 7).
+`ASKFOLIO_ALLOWED_ORIGINS` lists the exact origins allowed to open sessions and send messages (section 1.3). Locally, it includes `<origin>`, in `<checkout>/.env`. In production, it is every origin the site is served from, `https` only, such as `https://example.com,https://www.example.com`, in the service's production configuration (section 7).
 
 ### 4.3 Turnstile hostnames
 
@@ -312,10 +314,17 @@ curl -s -o /dev/null -w '%{http_code}\n' -X POST -H 'Origin: <origin>' -H 'Conte
 
 The second one must print `201`: it opens a session the way the widget does, with the dummy token of the test keys. It calls Cloudflare's verification endpoint, which is free, and it needs no model.
 
-In the browser, `const chat = document.querySelector("askfolio-chat")` in the console gives you the element:
+In the browser, start by running this in the console. It gives you the element and logs its errors:
+
+```js
+const chat = document.querySelector("askfolio-chat");
+chat.addEventListener("askfolio:error", (e) => console.log(e.detail));
+```
+
+Then:
 
 1. **Health is reachable from the page.** `chat.state` is `"idle"`. A round launcher sits fixed in the bottom-right corner, styled. The project and job-offer buttons are visible. The console shows no Content Security Policy violation.
-2. **A session opens.** Open the panel with the launcher. The Turnstile test challenge passes by itself, Send stops showing "Checking that you are human…", and no `askfolio:error` fires. The network panel shows `POST /v1/sessions` answering `201`.
+2. **A session opens.** Open the panel with the launcher. The Turnstile test challenge passes by itself, Send stops showing "Checking that you are human…", and no `askfolio:error` is logged. The network panel shows `POST /v1/sessions` answering `201`.
 3. **One question in one project scope gets an answer.** Click a project button. The draft is in the input and nothing was sent. Send it. The state goes through `waiting` and `streaming` back to `idle` (`verifying` too for a `private` project), and the answer appears with a Sources list. This is a paid model call on the owner's key, so ask one question only, and prefer a `public` project, which needs no judge call. Run no `askfolio eval` for this.
 4. **The job-offer button opens the form.** It shows the form with its disclaimer. Do not submit it: an analysis is paid, and it is optional.
 5. **With the service stopped, the widget shows `unavailable`.** Stop the service with `docker compose -f <checkout>/deploy/docker-compose.yml stop askfolio` and reload the page. `chat.state` is `"unavailable"`, the buttons are hidden, and the rest of the page works. With `hide-when-unavailable` there is no launcher; without it, the launcher is muted and the panel says "The assistant is currently unavailable." with the contact link. Then `docker compose -f <checkout>/deploy/docker-compose.yml start askfolio` and reload. If the stack is not yours to stop, `chat.setAttribute("service-url", "http://localhost:1")` in the console gives the same state; a reload restores the page.

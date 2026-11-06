@@ -797,6 +797,7 @@ Counts: 91 items; 47 answered, S55, S56, S57, S58, S59, S60, S61, S62, S63, S64,
   - (d) How is a pinned copy recorded next to the file? Default: `assets/askfolio-chat.js.version`, a two-line text file (version and commit), since the bundle itself holds neither.
   - (e) Should the integration guide use the inline script of the `docs/08` §14 recipe? Default: no, a file (`askfolio-buttons.js`) with one delegated click listener: it needs no `script-src` hash and it also serves buttons that client-side navigation adds. `docs/08` §14 is unchanged and points to `docs/13`.
   - (f) `service-url`: `docs/08` §2 says "Service origin, no trailing slash"; the code accepts any absolute `http(s)` URL without credentials, query or fragment, keeps a path and removes trailing slashes. Default: `docs/13` §3.2 follows the code; no code change.
+  - (g) `docs/06` §4.3 said a test secret's siteverify answer reports `hostname: "localhost"`; Cloudflare's testing page says it always returns `example.com`. The code does not depend on it: `state/turnstile.ts` skips the hostname and action checks under a test secret (S11), and adds `localhost` in development in any case. Default: `docs/06` §4.3 corrected to say what the code does.
 - Applied in task 39.
 - Blocks autonomy: no. Affects tasks: 39, 28b.
 - Answer:

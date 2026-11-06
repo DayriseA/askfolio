@@ -136,3 +136,9 @@ Verification:
 - The build prints that the widget is 9 bytes over its validated threshold, within the margin. No widget source changed in this task.
 - Host, at `f73a869`: `pnpm install --frozen-lockfile && pnpm build` exit 0; `guide integration | cmp - docs/13-integration-guide.md` exit 0; `guide | cmp - docs/12-operator-guide.md` exit 0; `guide bogus` exit 2.
 - No paid call, no eval, no deployment, nothing against Fly or Convex, no `docker compose`, nothing in the site repository.
+
+Independent review of this phase (Fable 5.1 High, 2026-11-06): approve with fixes, all applied by the supervisor.
+- Medium: `docs/13` §1.2 and §1.3 told the reader to set `ASKFOLIO_ALLOWED_ORIGINS` with no caveat. That would drop existing entries and recreate a stack the reader may not own. It now says to add `<origin>` to the list, and to ask first if the stack is not theirs.
+- Low: the shell assumption stated; how to install pnpm; Hugo's current `baseof.html` path; a plain script tag first for Next; `<checkout>/snapshot`; the scope-change divider only after messages; a console listener so that check 2 can observe `askfolio:error`.
+- `docs/06` §4.3: the test secret's hostname claim corrected (S98 (g)).
+- Left as is, after review: `docs/02` §3.1 and §13 (S98 (b)), and the `docs/08` §1 CSP sentence, which task 28b owns (S98 (c)). The reviewer could not verify the Jekyll address that `jekyll serve` prints or the dev-server ports from primary pages; §1.3 has the reader take the origin from the address bar, so a wrong one does no harm.

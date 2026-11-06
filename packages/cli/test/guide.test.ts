@@ -195,7 +195,8 @@ describe("the integration guide's contract", () => {
 
   test("it presents no unpublished channel as available", () => {
     expect(doc).toContain("Neither is published yet");
-    expect(doc).not.toMatch(/\bnpm (install|i) |pnpm add /);
+    // Installing pnpm itself is fine; installing the unpublished package is not.
+    expect(doc).not.toMatch(/\b(npm (install|i)|pnpm add)\b[^\n]*@askfolio/);
   });
 
   test("it holds no value of this owner's deployment", () => {
