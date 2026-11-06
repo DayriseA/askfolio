@@ -45,3 +45,35 @@ docker logs deploy-askfolio-1 --since 2m 2>&1 | grep -c '"route":"/v1/health"'
 - **The local stack** runs on port 8787 and may stay up. Do not restart it unless you need to. Its allowed origins include `http://localhost:4000`, which is free for a test page you serve yourself, outside the repository. Do not touch the owner's site repository or workspace.
 - **A browser:** the built-in pane (`mcp__Claude_Browser__*`) may refuse a page's files. If no browser works for you, say so: the supervisor runs criterion 4.
 ## Execution notes
+**The cause is the one above.** It was proven before the fix, by a test and in a real browser.
+
+**The fix.** `packages/widget/src/element.ts`: a private `#connected`, set by `connectedCallback` and cleared by `disconnectedCallback`, replaces `isConnected` in the guard of `attributeChangedCallback`. Only `connectedCallback` starts the controller on an upgrade. After connection, changing `service-url`, setting a missing one and changing another attribute behave as before, and moving the element still destroys and restarts it.
+
+**The test.** `packages/widget/test/upgrade.test.ts`, 16 tests.
+- happy-dom 21 does not follow the standard on an upgrade: it calls `connectedCallback` only, with no attribute callback, so a plain upgrade test passes on the old code. The test's class therefore replays one `attributeChangedCallback` per observed attribute from its constructor, before happy-dom calls `connectedCallback`. The test holds the standard's order by hand; it does not get it from the DOM library.
+- A probe element in the real browser confirmed that order: each attribute with `isConnected=true`, then `connected`. No new dependency: `jsdom` is not in the workspace.
+- On the old `element.ts`, 10 of the 16 fail. The 6 that pass are the 5 script-created checks, which pin behaviour that must not change, and "setting a missing service-url starts it" on the upgrade path. The failures:
+  - `expected [ '/v1/health', '/v1/health' ] to deeply equal [ '/v1/health' ]`
+  - order 1, 0, `open()`: `expected null not to be null`, the panel never reaches the shadow root
+  - order 1, 0, launcher then `open()`: `expected '' to be 'A draft from a site button'`
+  - missing `service-url`: `expected "error" to be called 1 times, but got 3 times`
+  - order 0, 1 and the behaviour checks: 2 health requests where 1 is expected, or 3 where 2 is expected for a move
+- With the fix, all 16 pass. No existing widget test was changed.
+
+**Verification.**
+- `pnpm lint && pnpm typecheck && pnpm test && pnpm build` in the container: exit 0. Tests: shared 312, state 273, widget 245, cli 755, service 819.
+- Size: 36151 bytes gzipped, was 36144 (+7), threshold 36628, failure above 38676. No budget entry.
+
+**Criterion 4: met, in the built-in browser pane.** The local service on port 8787 uses the test keys. The page was served on `http://localhost:4000` from outside the repository, with a button calling `open({ scope: "project:demo", draft })` and an `async` module. The module was after the element (as in `docs/08` §14) or before it (as in §1). A local variant of the page delayed the first health response by 300 ms, so that a first controller would mount last.
+- **Old build:** 2 health requests on each of 7 loads with the module after the element, 1 to 3 ms apart in the service's log on the 5 loads read line by line. With the delay, the task's symptom: the button fired `askfolio:open` for `project:demo` but no panel reached the page, and the launcher then opened a panel on `all` with an empty input.
+- **New build:** 10 loads (5 with the module after the element, 3 before, 2 with the delay after and before), 10 `/v1/health` lines in the service's log, at least 2.4 s apart. On each load the page's own count was 1, there was 1 panel, it was visible with the draft, the launcher was expanded, `state` was `idle`, and `askfolio:open` carried `project:demo`. Turnstile children were 0 or 1. On one load, `close()` hid the panel and the launcher reopened and closed the same panel with the draft kept. No console error.
+- The log since the start of the work shows only `GET /v1/health`, and `OPTIONS` and `POST /v1/sessions` (6 sessions, all 201). No `/v1/chat` or `/v1/job-offer`: no paid call.
+
+**The service's image does not serve the widget.** `deploy/Dockerfile` builds `@askfolio/service...` only, and `packages/service` depends on `shared` and `state` only, with no reference to the widget in its sources. In the running local image `askfolio:local`, no `askfolio-chat*` file exists, `/app/node_modules/@askfolio` holds `shared` and `state`, and four likely widget paths on port 8787 answer 404. No production push follows from this task.
+
+**Not verified.**
+- The production image was not inspected: production is out of bounds here. The conclusion rests on the Dockerfile, the sources and the local image.
+- Only the pane's browser was used, no other engine.
+- Two of the new build's loads used a real mouse click. The other 8 used `click()` from a script on the same button, because the pane could not take mouse input right after a reload when it had not drawn. That is the same handler, but not the same input path.
+- `customElements.get` was undefined after the element was parsed on every browser load, including with the module before the element. The case where the class is already defined when the parser reaches the element was not seen in a browser. The fix does not touch it: the attribute callbacks then run before insertion, as before.
+- The site's copy of the widget on `feat/askfolio-widget` still has the bug until the portfolio's worksite takes a new build (Scope / Out).
