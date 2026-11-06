@@ -111,7 +111,6 @@ export type PanelHandlers = {
   close(): void;
   newConversation(): void;
   sessionRetry(): void;
-  suggestion(text: string): void;
   jobOffer(): void;
   offer: JobOfferHandlers;
 };
@@ -575,15 +574,7 @@ export class PanelView {
     const params = parsed?.kind === "project" ? { id: parsed.id } : undefined;
     const intro = make(this.#doc, "p");
     this.#copy.text(intro, `welcome.${kind}`, params);
-    const suggestions = make(this.#doc, "div", "suggest");
-    for (const n of [1, 2, 3] as const) {
-      const button = make(this.#doc, "button", undefined, suggestions);
-      button.type = "button";
-      const key: CopyKey = `suggest.${kind}.${n}`;
-      this.#copy.text(button, key);
-      button.addEventListener("click", () => this.#handlers.suggestion(this.#copy.get(key)));
-    }
-    this.#welcome.replaceChildren(intro, suggestions);
+    this.#welcome.replaceChildren(intro);
   }
 
   #scrollToEnd(): void {

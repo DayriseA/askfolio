@@ -192,12 +192,14 @@ describe("focus (acceptance criterion 5)", () => {
     await openReady(el);
     const root = shadow(el);
     const items = focusables(panel(el));
-    // The welcome text, between the job-offer button and the first suggestion.
+    // An empty conversation holds no control.
+    expect(focusables(query(el, ".log"))).toEqual([]);
+    // The welcome text, between the job-offer button and the input.
     const welcome = query(el, ".welcome");
     welcome.tabIndex = -1;
     welcome.focus();
     expect(key(welcome, "Tab").defaultPrevented).toBe(true);
-    expect(active(el)).toBe(root.querySelector(".suggest button"));
+    expect(active(el)).toBe(root.querySelector("#askfolio-input"));
     welcome.focus();
     key(welcome, "Tab", true);
     expect(active(el)).toBe(query(el, ".bar .link"));

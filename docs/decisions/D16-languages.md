@@ -10,7 +10,7 @@ The owner is French-speaking and targets both French and international recruiter
 ## Decision
 
 - Code, documentation, identifiers and generated cards are in English.
-- The widget's chrome (buttons, greeting, suggested questions, limit messages) is available in French and English, selected by the `lang` attribute, aligned with the portfolio's toggle.
+- The widget's chrome (buttons, greeting, limit messages) is available in French and English, selected by the `lang` attribute, aligned with the portfolio's toggle.
 - The agent answers in the language of the visitor's message. This is written in the system prompt.
 - The widget's `lang` is not sent to the agent or used in the prompt.
 
