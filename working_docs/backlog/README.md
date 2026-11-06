@@ -88,7 +88,7 @@ Task 02 provides every resource except the production ones: the R3 production pa
 | 27e | [The owner's profile drafted from their CV](27e-owner-profile-from-cv.md) | 27d | no | S | done |
 | 28 | [Production deployment: Convex and Fly](28-production-deployment.md) | 27a, 27b, 27c, 27d, 27e | yes | M | done |
 | 28a | [A neutral pronoun for the owner](28a-neutral-owner-pronoun.md) | 28 | no | S | done |
-| 28b | [Portfolio integration and browser checks of production](28b-portfolio-integration.md) (after 36, 38, 39 and 40) | 28, 36, 38, 39, 40 | yes | S | blocked |
+| 28b | [Portfolio integration and browser checks of production](28b-portfolio-integration.md) (after 36, 38, 39, 40 and 42) | 28, 36, 38, 39, 40, 42 | yes | S | blocked |
 | 28c | [The "hard stream bound" test flake](28c-hard-stream-bound-flake.md) | 28 | no | S | done |
 | 28d | [Real-time races in other service tests](28d-real-time-test-races.md) | 28c | no | S | done |
 | 28e | [Load timeouts in other service tests](28e-load-timeouts-other-service-tests.md) (deferred until after 29 to 35: stress-only, no production risk) | 28d | no | S | done |
@@ -105,6 +105,7 @@ Task 02 provides every resource except the production ones: the R3 production pa
 | 39 | [Integration guide for a portfolio's agent](39-integration-guide.md) | 35, 40 (validation run only) | yes | M | todo |
 | 40 | [Remove the widget's built-in suggestions](40-remove-widget-suggestions.md) | 35 | no | S | done |
 | 41 | [Skip eval case Q1 when the profile states pronouns](41-q1-when-profile-states-pronouns.md) | 28a | no | S | done |
+| 42 | [Answers without internal paths](42-answers-without-internal-paths.md) | 41 | yes | M | todo |
 
 Sizes: S fits easily in one session; M is one full session; L is one long session and the task file lists what may be split off as `NNa` if the session runs out.
 
