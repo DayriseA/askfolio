@@ -41,9 +41,8 @@ h2{margin:6px 0 0;font-size:1.05em;font-weight:600}
 .scope{padding:6px 16px 0;color:var(--_muted);font-size:.85em}
 .body{flex:1;display:flex;flex-direction:column;min-height:0}
 .log{flex:1;overflow-y:auto;padding:12px 16px;display:flex;flex-direction:column;gap:10px}
-.welcome p{margin:0 0 8px}
-.suggest{display:flex;flex-direction:column;gap:6px;align-items:flex-start}
-.suggest button,.notice button,.challenge button{background:var(--_bg);color:var(--_accent);border:1px solid var(--_border);padding:6px 12px;text-align:left}
+.welcome p{margin:0}
+.notice button,.challenge button{background:var(--_bg);color:var(--_accent);border:1px solid var(--_border);padding:6px 12px;text-align:left}
 .msg{max-width:92%;padding:8px 12px;border-radius:var(--_radius);overflow-wrap:anywhere}
 .visitor{align-self:flex-end;background:var(--_accent);color:var(--_on-accent);white-space:pre-wrap}
 .assistant{align-self:flex-start;background:var(--_surface);color:var(--_text)}
