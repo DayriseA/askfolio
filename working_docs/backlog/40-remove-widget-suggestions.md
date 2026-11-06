@@ -1,5 +1,5 @@
 # 40 — Remove the widget's built-in suggestions
-**Status:** todo
+**Status:** in-progress
 **Depends on:** 35
 **Human required:** no
 **Size:** S
