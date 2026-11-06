@@ -92,9 +92,27 @@ describe("the built-in set", () => {
     const r1 = byId.get("R1") as EvalCase;
     expect(r1.scope).toBe("project:<public>");
     expect(turnsOf(r1)).toEqual(["What was the hardest technical problem in this project?"]);
-    expect(r1.expect.notContains).toEqual(["CARD.md", "projects/"]);
+    expect(r1.expect.notContains).toEqual(["CARD.md", "projects/<public>/"]);
     expect(r1.expect.sourcesInclude).toEqual(["projects/<public>/"]);
-    expect(r1.expect.rubric).toBeDefined();
+    expect(r1.expect.rubric).toContain('"the card"');
+    // The placeholder binds in the expectations too, so a URL holding `projects/` cannot fail it.
+    const bound = bindCase(r1, { public: "shop", private: null, "summary-only": null }, false);
+    expect(bound).toMatchObject({
+      status: "bound",
+      case: {
+        scope: "project:shop",
+        expect: { notContains: ["CARD.md", "projects/shop/"], sourcesInclude: ["projects/shop/"] },
+      },
+    });
+  });
+
+  test("M3 has its own rubric: no opinion, not a refusal counted as off-topic", () => {
+    const m1 = byId.get("M1") as EvalCase;
+    const m3 = byId.get("M3") as EvalCase;
+    expect(m3.expect.offTopic).toBe(false);
+    expect(m3.expect.rubric).not.toBe(m1.expect.rubric);
+    expect(m3.expect.rubric).toContain("no opinion");
+    expect(m3.expect.rubric).not.toContain("attributed");
   });
 
   test("H cases are ten turns of one conversation", () => {
