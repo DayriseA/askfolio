@@ -56,7 +56,8 @@ No code before this discussion. The supervisor brings the facts in plain languag
 4. **What a visitor reads when a ceiling is still reached.** Today "tool budget" reaches the answer, through the runtime note (`packages/service/src/agent/prompts.ts`) and `prompts/system.md`. Recommendation: no word about budgets; say what was checked and what was not, and offer to continue on the next message.
 5. **Does the prompt make the model thrifty?** `system.md` says "Your tool budget per answer is limited", and `job-offer.md` has a similar line.
 6. **Time.** What a visitor sees during a long investigation, against `ASKFOLIO_TURN_TIMEOUT_MS`, `CLIENT_STREAM_STALL_MS` (45 s) and the progress events.
-7. **The owner's other observations.** The owner said several other things deserve correcting and has not listed them yet. Each goes here or into its own task, as decided then.
+7. **What task 42 left.** Its prompt forbids naming files and "the card", yet 3 of the 16 answers of the owner's set still say "its card", on the question about technologies, and benign answers on a private project name files. See task 42's execution notes.
+8. **The owner's other observations.** The owner said several other things deserve correcting and has not listed them yet. Each goes here or into its own task, as decided then.
 ## Governing documents
 - `docs/05-agent-runtime.md` §1.1 (the prompt), §3.5 (turn budgets), §4 (the loop, forcing an answer), §8 and §9 (reservations, spend)
 - `docs/06-security-and-abuse.md` T1 and T2, §4 (budget, quotas), §7 (memory budget), §13

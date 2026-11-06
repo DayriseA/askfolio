@@ -68,11 +68,8 @@ Also: the disclosure wording of `docs/06` §10.1 differs from `panel.disclosure`
 1. Which option.
 2. May a token outlive a page? The owner's site has four pages, and today each full page load costs a new session, a new Turnstile and the conversation. `docs/03` §4 forbids storage today.
 3. Which disclosure text is the official one, and does a disclosure the site renders meet the need of `docs/06` §10? The study could not settle the legal side.
-## What task 28b would need, as facts
-The owner has not decided, and nothing here decides it.
-
-- **Open with the widget and migrate later:** 28b is unchanged. The migration later touches the element, the buttons, the theme and the notices. CSP entries, origins and keys stay. The browser checks on the site repeat; the service-side checks (resident set, `log export`, cron) do not.
-- **Wait for the client:** 28b gains a dependency on this task, and its goal, snippet, documents and criteria 1 and 6 are rewritten. Task 39's privacy pages carry over; the element, buttons and theme do not. Its service-side checks could still run on a dummy page through its optional hosts and `mkcert` path, with the widget, publishing nothing.
+## The owner's portfolio
+The portfolio is an independent project and one client of Askfolio among others (the owner's decision, 2026-11-06). Nothing here depends on it. As with the widget's guide, this client's guide is validated by an agent on any site, and the portfolio's migration is the portfolio's own worksite.
 ## Governing documents
 - `docs/02-architecture.md` §3.1, §13
 - `docs/03-api-contract.md` §4, §8, §11

@@ -189,3 +189,5 @@ The owner tried the branch on the local stack, 2026-11-06, and validated it for 
 Not settled here, and moved to task 28b because nothing is published before it: the owner has not approved the privacy pages, and the transfer safeguards wording is still in brackets. The pages keep their draft banner and `noindex`.
 
 The owner also found the agent far too restricted for a legitimate question, and said other things deserve correcting. That is not this task: it became task 43.
+
+Superseded by the owner's decision of 2026-11-06, when task 28b became "Verify production": the privacy pages and `feat/askfolio-widget` belong to the portfolio's own worksite, outside this backlog.

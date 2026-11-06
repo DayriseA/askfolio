@@ -251,6 +251,6 @@ connect-src 'self' https://redacted-fly-app.fly.dev;
 
 ### Closing (2026-11-03)
 - Owner validation: on 2026-11-03 the owner answered "Oui, continue" to the supervisor's proposal to close task 28 and move the browser-dependent items to a new task 28b. Reason: their portfolio site is not published yet, so no browser on the portfolio origin can produce a real Turnstile token. Everything else in Scope is done and recorded above: the production deployment, the automated checks, and the manual Fly trial (a) to (e).
-- Moved to `28b-portfolio-integration.md` (status `blocked`, waiting for the owner's portfolio site to be published): O2, O3, O4 (f) and the CSP `style-src` follow-up. Acceptance criteria 5 (the resident set after a PDF analysis) and 6 (the owner's browser checks) are carried by 28b; criterion 6's Fly trial part is done.
+- Moved to `28b-verify-production.md` (at the time `28b-portfolio-integration.md`, status `blocked`, waiting for the owner's portfolio site to be published): O2, O3, O4 (f) and the CSP `style-src` follow-up. Acceptance criteria 5 (the resident set after a PDF analysis) and 6 (the owner's browser checks) are carried by 28b; criterion 6's Fly trial part is done.
 - `acceptance/roadmap-evidence.md` updated: rows 42 and 65 `met` by this task; rows 29 and 70 point to 28b.
 - The independent review and the merge into `dev` follow the README "Branching convention".
