@@ -102,7 +102,7 @@ Task 02 provides every resource except the production ones: the R3 production pa
 | 36 | [Robust off-topic detection](36-robust-off-topic-detection.md) | 35 | no | M | done |
 | 37 | [Generic image revision check in `push`](37-image-revision-check.md) | 35 | no | S | done |
 | 38 | [Launch content](38-launch-content.md) | 36, 37 | yes | M | todo |
-| 39 | [Integration guide for a portfolio's agent](39-integration-guide.md) | 35 | yes | M | todo |
+| 39 | [Integration guide for a portfolio's agent](39-integration-guide.md) | 35 | yes | M | in-progress |
 
 Sizes: S fits easily in one session; M is one full session; L is one long session and the task file lists what may be split off as `NNa` if the session runs out.
 

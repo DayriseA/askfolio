@@ -1,5 +1,5 @@
 # 39 — Integration guide for a portfolio's agent
-**Status:** todo
+**Status:** in-progress
 **Depends on:** 35
 **Human required:** yes: the owner says when their site repository (`DayriseA.github.io`) is ready for the validation run, and reviews the integration branch there. Nothing is pushed in that repository.
 **Size:** M
