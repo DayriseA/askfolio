@@ -79,7 +79,7 @@ ASKFOLIO_STATE_URL="$BACKLOG_CONVEX_PROD_URL" ASKFOLIO_STATE_SECRET="$BACKLOG_PR
 ## Notes for the implementer
 - Production at the end of task 38: `https://redacted-fly-app.fly.dev`, machine `redacted-machine-1` in `cdg`, release `v9`, image `registry.fly.io/redacted-fly-app:20261106T135227Z-0c7f3f64`, snapshot `20261106T134500Z` (the owner's real content). Check `fly machine list` first: a later push or the region runbook may have changed the id.
 - Switching the branch to production: `service-url`, and the HTML comment next to it that calls it the local value, are in four files: `index.html`, `fr/index.html`, `privacy/index.html` and `fr/privacy/index.html`.
-- Once the owner approves the privacy pages: remove the draft banner, "(draft)" in the `<title>` and the brackets, decide on `noindex`, and consider a link between the two languages and `hreflang`, as the main pages have.
+- Before publishing, the owner approves the privacy pages (task 39 left this open), the transfer safeguards wording included: it is still in brackets, and no provider's terms were checked for it. Then remove the draft banner, "(draft)" in the `<title>` and the brackets, decide on `noindex`, and consider a link between the two languages and `hreflang`, as the main pages have.
 - At the end of task 39 the site sets no Content Security Policy. If that still holds, criterion 6 is settled by "nothing restricts styles on the portfolio".
 - The question log is untrusted visitor input: count rows and scopes, never paste content (`docs/06` §9).
 - Model calls cost money: one turn per scope and one PDF analysis are enough.

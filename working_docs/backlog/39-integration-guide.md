@@ -1,5 +1,5 @@
 # 39 — Integration guide for a portfolio's agent
-**Status:** in-progress
+**Status:** done
 **Depends on:** 35; the validation run also needs 40, so that the copy of the widget built for the site no longer holds the removed suggestions
 **Human required:** yes: the owner says when their site repository (`DayriseA.github.io`) is ready for the validation run, and reviews the integration branch there. Nothing is pushed in that repository.
 **Size:** M
@@ -184,4 +184,8 @@ Independent review (Fable 5.1 High, 2026-11-06), of the guide's corrections and 
 
 The owner's answers, 2026-11-06, applied on the site branch by the supervisor: `contact-url` holds the address the site already shows; the template's third-party iframe is removed from the footer, so the privacy pages can say the rest of the site collects nothing of its own (they also name GitHub Pages' logs); the controller line stands; the OpenAI line stays, worded "when the assistant holds any", because the owner would forget to add it back with a private project. The processors were confirmed against the deployment. The transfer safeguards carry a proposed wording, still bracketed. Internal paths in answers became task 42.
 
-Remaining: the owner's confirmation of the safeguards wording and approval of the privacy pages, and the owner's review of the branch (criterion 4).
+The owner tried the branch on the local stack, 2026-11-06, and validated it for this milestone: what is there works (criterion 4). `feat/askfolio-widget` stays local at `ad4abc4`, and the site's `main` and `dev` are untouched at `fb188f2` (criterion 4; origin holds only those two branches). The back-to-top offset stays as the branch has it; the owner raised nothing about it.
+
+Not settled here, and moved to task 28b because nothing is published before it: the owner has not approved the privacy pages, and the transfer safeguards wording is still in brackets. The pages keep their draft banner and `noindex`.
+
+The owner also found the agent far too restricted for a legitimate question, and said other things deserve correcting. That is not this task: it became task 43.
