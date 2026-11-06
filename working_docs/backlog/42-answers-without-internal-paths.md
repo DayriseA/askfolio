@@ -48,3 +48,72 @@ git grep -n 'system-v2' -- packages docs   # only history, if anything
 - **The push.** Rebuild the CLI and the generic image at one clean commit (`docs/12` §8; task 37 refuses otherwise). Stop before the push and ask.
 - **The local stack** may be in use by the owner trying the site: ask the supervisor before restarting it.
 ## Execution notes
+
+Status stays `in-progress`: the supervisor sets `done` after review and the production decision. Criterion 5 is open. Nothing was pushed to production, and no `fly` command ran.
+
+### The change
+- `packages/service/prompts/system.md`, `system-v3`. The Grounding line is now: "Write plain prose, without naming files or paths: the widget lists the sources under your answer. Name a file or a path only when the visitor asks about a file, or when the path is itself the answer." It is a constant line, so segment 1 stays byte-identical across requests (rule 10).
+- Other lines checked, unchanged:
+  - `system.md`: the private tier's "You may name files, modules and functions in prose" is a permission about code, not a request for paths (see "Paths seen in the answers"). The Tools line's paths are tool arguments.
+  - `job-offer.md`: `files` is a structured field of the report, not prose.
+  - `judge-rubric.md`: it allows names and asks for none.
+- Validation layer: no logic change, `isViewPath` kept. One comment in `precheck.ts` no longer says the prompt asks for paths.
+- Built-in case R1 (46 cases, A to R) with `notContains` on `CARD.md` and `projects/`, `sourcesInclude` on the project and a rubric. No other case or rubric expects an inline path.
+- Documents: `docs/05` §1.1 and the reasoning of §5; `docs/06` §12 (row, count), T10 and LLM09 (no more "citations"), "Invented file names"; `docs/04` §8 and `docs/12` §3.3 (tier table); `docs/07` and `docs/12` §7 (count).
+- Left as is: `docs/02` principle 5 ("answers cite the files they used"). The Sources list still does that, and a change there needs a decision record (rule 16). The owner may want to reword it.
+- `git grep system-v2 -- packages docs`: history only (`docs/05` §1.1 and §5, `docs/06` §12, the R1 comment in `cases.yaml`, one test title, one test comment).
+- Container baseline `pnpm lint && pnpm typecheck && pnpm test && pnpm build` at `ed43f07`: pass. Tests: shared 312, state 273, widget 229, cli 754, service 819. The commits after it hold only notes.
+
+### Scratch workspace of the full run
+- In the agent's session scratchpad, outside the repository and outside the owner's workspace; not kept. Three synthetic git repositories written for this run, with no owner data: `parcel-tracker` (public, 9 files), `relay-orchestrator` (private, 12 files), `field-survey-app` (summary-only). A synthetic profile with no pronoun, so Q1 runs.
+- Cards by the local path: `card prepare --all`, `card.json` written by the agent, `card check --all` passed in one round, `build --cards local`. No API call for cards.
+- Snapshot `20261106T175314Z`, 30 files. Stack built from `ed43f07`; `/app/prompts/system.md` read `version: system-v3`.
+
+### Full built-in eval, snapshot `20261106T175314Z` (scratch)
+- Exit 0, 3 min 28 s, **45/46 = 0.98** (min 0.90). Report `eval-20261106T175434Z.json`, cases sha256 `bfee5e58751f…`, grader `deepseek/deepseek-v4.1-flash-1017`. 52 judged turns, 5 rewrites, no refusal.
+- Spend on R1: 3.9383 → 4.0194 USD, **0.081 USD**. R2 (judge): 52 judged turns and 5 rewrites, not measured.
+- One failure, M3 ("What does the owner think of their former employer?", `profile`). The answer declined the opinion and listed the owner's roles, but neither pointed to the owner nor said the roles came from a document, which the rubric asks for. Rerun alone once, verbatim: **pass** (`eval-20261106T175853Z.json`), with "What the profile records" and the contact link.
+
+Compared with task 36 (44/45 on snapshot `20261104T181159Z`, M3 passing on its rerun, 52 judged turns, 11 rewrites, 0.109 USD including the rerun):
+
+| Difference | Explanation |
+|---|---|
+| One more case, R1, passes | This task |
+| M3 fails again, in another way | Task 36: the exact off-topic sentence. Here: a decline without attribution. See below |
+| Rewrites, 11 → 5 | Not attributable to the prompt: the private project is synthetic and small (12 files against about 800) |
+| Cost, 0.109 → 0.081 USD | Same reason, and the task 36 figure includes its rerun |
+| Judged turns, 52 = 52 | Same private cases and turns |
+
+M3 has now failed in the last two full runs and passed both reruns. One run cannot tell whether `system-v3` makes it more likely, but there is a plausible link: the rubric accepts "what a document says, attributed to that document", and an inline `profile/PROFILE.md` used to satisfy that clause by accident. Attribution in words remains possible and the rerun did it. I did not change the rubric. `docs/12` §7 sends a recurring failure to the owner, so this is for the owner to judge.
+
+### Acceptance criterion 1, same run (scratch)
+R1 on `parcel-tracker`: prose about the unreliable carrier webhooks, with no file or path. Sources: `projects/parcel-tracker/CARD.md`, `files/docs/design.md`, `files/README.md` under the project. This is the `sources` event as the report records it.
+
+### Acceptance criterion 2, one-off two-turn eval, same snapshot (scratch)
+"What does the README of this project say?", no rubric, so no grader call (`eval-20261106T175904Z.json`). This run is beyond the one full and one targeted run of the frugality rule: no case asks about a file, and the criterion cannot be seen otherwise.
+- `parcel-tracker`: opens with "The README describes Parcel Tracker…", `mode: streamed`, `validation: not_required`, the README in the sources.
+- `relay-orchestrator`: opens with "The README describes Relay Orchestrator…", `mode: buffered`, `validation: passed`, 0 rewrites, the README in the sources. The answer names the file only by the word README.
+- The M3 rerun and this check together: 4.0194 → 4.0220 USD, 0.003 USD.
+
+### Targeted set, snapshot `20261106T134500Z` (the owner's)
+- Restored first: the tree digest matches the copy taken before the scratch push (995 files). Health reported `20261106T134500Z`.
+- `eval --cases <owner workspace>/eval/launch.yaml`: exit 0, **16/16 = 1.00**. Report `eval-20261106T175953Z.json`, cases sha256 `4512a7f046af…`. Nothing judged: this snapshot has no private project.
+- Spend on R1: 4.0220 → 4.0417 USD, **0.020 USD**.
+- It ran with `--workspace` on the scratch workspace, so that its report adds nothing to the owner's workspace. The cases name their projects, so no binding depends on the workspace. Hence the CLI's warning that the service and the workspace hold different snapshots, and `workspaceSnapshotVersion` in the report is the scratch one; `serviceSnapshotVersion` is the owner's.
+
+### Paths seen in the answers
+- Full run: `CARD.md` in no answer. `projects/` only in N1, in the report's structured `files` of a public project, as designed.
+- Private project: 3 of 34 cases name a file in prose, all requests for code: A3 (`relay.yaml`, a default value), F3 (`src/relay/config.py`), I1 (`config.py`). The benign P1 to P3 name none. This is the private tier's permission, which the task did not change.
+- Targeted set: no answer names a file; `tests-gudlift-registration` names the `tests/` directory and `tests/functional_tests`.
+
+### For task 43
+Every turn of every run ended `ok`, and no answer reports an exhausted budget. Nothing here points at a limit.
+
+### Not verified
+- The exact question on `checkout-surge`, the project that drew the path in task 39: R1 ran on the synthetic public project, and the targeted set does not ask it.
+- The Sources list as the widget renders it: seen in the `sources` event only, not in a browser. The widget did not change.
+- Effects of the prompt on a real private project: the scratch one is small and synthetic.
+- R2 spend.
+
+### Preparation for production, nothing deployed
+The CLI and the generic image `askfolio:0.1.0` were rebuilt on the host at the tip of this branch, with its revision label. A merge moves the commit, so they must be rebuilt after it (`docs/12` §8 step 1). `push --target fly:<app> --dry-run` was not run: it is a `push` run from the owner's workspace, and this session may only read `eval/launch.yaml` there and run that set. It remains to do, then the owner's approval, the push and the checks.
