@@ -1,5 +1,5 @@
 # 41 — Skip eval case Q1 when the profile states pronouns
-**Status:** todo
+**Status:** in-progress
 **Depends on:** 28a
 **Human required:** no
 **Size:** S
