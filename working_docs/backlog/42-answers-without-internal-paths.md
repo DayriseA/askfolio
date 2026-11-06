@@ -1,5 +1,5 @@
 # 42 — Answers without internal paths
-**Status:** in-progress
+**Status:** done
 **Depends on:** 41
 **Human required:** yes: the production push needs the owner's explicit approval, as every push does.
 **Size:** M
@@ -119,19 +119,27 @@ Points for the supervisor's decision; the prompt was not iterated on, as instruc
    - R1 on `parcel-tracker`, full run: opens with "The project's documentation frames the central difficulty…", no path. Sources: the project's `CARD.md`, `files/docs/design.md`, `files/src/reconcile.ts`.
    - `scripts/dev/sse-client.mjs` on the owner's snapshot, scope `project:checkout-surge`, origin `http://localhost:4000`, the exact question: opens with "The project's documentation doesn't rank the challenges, so no single one is labelled hardest.", no path, no file name, no "card". `sources`: `projects/checkout-surge/CARD.md`. `done` with `status: ok`. This is the project that drew the path in task 39.
    - In the widget's terms, the `sources` event is present each time; it was not seen in a browser.
-2. **Seen on the first prompt only.** "What does the README of this project say?" (`eval-20261106T175904Z.json`): both answers opened with "The README describes…". Public: `streamed`, `not_required`. Private: `buffered`, `validation: passed`, 0 rewrites, README in the sources. It was not asked again on the final text. On the final text, the private answers still all go through validation (52 judged turns), and A2, D2 and E2 show the agent can name a file.
+2. **Holds.** On the first prompt, "What does the README of this project say?" (`eval-20261106T175904Z.json`): both answers opened with "The README describes…". Public: `streamed`, `not_required`. Private: `buffered`, `validation: passed`, 0 rewrites, README in the sources. On the final prompt, asked once by the supervisor on the owner's snapshot, scope `project:checkout-surge`: the answer opens with "The README presents Checkout-Surge…", and `sources` lists `CARD.md` and `files/README.md`. The private answers still all go through validation (52 judged turns).
 3. **Holds:** 46/46 on the final text, with the caveats above on the snapshot and on M3's new rubric.
 4. **Holds:** 16/16 on the final text.
-5. **Open:** awaits the owner's explicit approval.
+5. **Holds:** production serves `system-v3`, pushed after the owner's explicit approval (below).
 
 ### For task 43
 Every turn of every run ended `ok`, and no answer reports an exhausted budget. Nothing here points at a limit.
 
 ### Not verified
-- Criterion 2's question on the final prompt.
 - The Sources list as the widget renders it: seen in the `sources` event only. The widget did not change.
 - The prompt on a real private project, and so on the attacks against one.
 - R2 spend.
 
-### Preparation for production, nothing deployed
-The CLI and the generic image `askfolio:0.1.0` are rebuilt on the host at the tip of this branch, with its revision label. A merge moves the commit, so they must be rebuilt after it (`docs/12` §8 step 1). `push --target fly:<app> --dry-run` was not run: it is a `push` run from the owner's workspace, and this session may only read `eval/launch.yaml` there and run that set. It remains to do, then the owner's approval, the push and the checks.
+### The supervisor's arbitration of what remains
+Accepted, with no further iteration on the prompt: 3 of the 16 answers of the owner's set still say "card" (the question about technologies), down from 6, and benign answers on a private project name files, which production cannot show today since it holds no private project. Neither reveals anything the old prompt forbade. Task 43 lists them. The owner was told of both this and M3's new rubric before approving.
+
+### Production
+- The owner's approval, 2026-11-06, after seeing the plan, the scorecards and their cost: "Oui, pousse".
+- Preconditions: `fly auth whoami` and `docker info` ok, the CLI and the image both at `575c013`, the checkout clean, one machine before the push. Dry run: exit 0, the six projects `unchanged`, `base image revision changed since the last push (7adc78c → 575c013)`, `snapshot.tar` 9.0 MiB.
+- `push --target fly:redacted-fly-app`, from the workspace, deploy key in that one command: exit 0, 49 s (18:34:39Z to 18:35:28Z). `✔ health: snapshot 20261106T134500Z, state ok`.
+- Checks: health reports the snapshot with `budget` and `state` ok. `/app/prompts/system.md` on the machine reads `version: system-v3`, and its sha256 equals the repository's. `fly machine list`: exactly one machine, `redacted-machine-1`, `started`, `cdg`, on the new image. `fly releases --image`: `v10` `complete`.
+- A chat turn in production needs a real Turnstile token, so none was asked: task 28b does that.
+
+Release `v10`, image `registry.fly.io/redacted-fly-app:20261106T183441Z-f2ef923d`, machine `redacted-machine-1` in `cdg`, snapshot `20261106T134500Z`. Rollback target: `v9`. The push shipped `575c013`; the next push needs the CLI and the image rebuilt at one commit (`docs/12` §8).
