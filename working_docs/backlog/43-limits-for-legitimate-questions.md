@@ -30,7 +30,7 @@ Values at the time of writing. The "allowed" column is the range the configurati
 | `ASKFOLIO_MAX_TOOL_STEPS` | 8 | 1 to 20 | The last step is forced to answer. This is what stopped the owner's question. |
 | `ASKFOLIO_MAX_TOOL_CALLS_PER_STEP` | 6 | 1 to 20 | Further calls of the step get `too_many_calls`. |
 | `ASKFOLIO_TOOL_RESULT_MAX_BYTES_PER_TURN` | 128 KiB | at least 8 KiB | Then `budget_exhausted`, and the turn must answer. |
-| `ASKFOLIO_MAX_OUTPUT_TOKENS` | 1500 per step | 64 to 8192 | The answer is cut, with a trailing `…`. Reasoning tokens count against this cap with the default model (S-item on task 25a). |
+| `ASKFOLIO_MAX_OUTPUT_TOKENS` | 1500 per step | 64 to 8192 | The answer is cut, with a trailing `…`. With the default model, reasoning tokens count against output caps (`00-spec-feedback.md`, the task 25a diagnosis). |
 | `ASKFOLIO_TURN_TIMEOUT_MS` | 120 s | at least 10 s | Tool loop and validation together. |
 | `ASKFOLIO_LLM_TIMEOUT_MS` | 45 s per step | | |
 | `ASKFOLIO_TOOL_READ_MAX_LINES` | 400 | 20 to 2000 | Per `read_file`; also `READ_FILE_MAX_CONTENT_BYTES` 32 KiB, `READ_FILE_DEFAULT_LIMIT` 200, `READ_FILE_LINE_MAX_CHARS` 500. |
