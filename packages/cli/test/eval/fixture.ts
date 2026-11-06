@@ -40,15 +40,27 @@ export function manifestWith(
   });
 }
 
-/** An initialised workspace whose snapshot holds `projects` (none: no manifest). */
+/** A built profile that states no pronoun. */
+export const NEUTRAL_PROFILE =
+  "# Test Owner\n\nA backend engineer. Their work is in the projects.\n";
+
+/**
+ * An initialised workspace whose snapshot holds `projects` (none: no manifest) and `profile` (`null`:
+ * no built `PROFILE.md`).
+ */
 export async function evalWorkspace(
   projects?: readonly { readonly id: string; readonly tier: Tier }[],
+  profile: string | null = NEUTRAL_PROFILE,
 ): Promise<string> {
   const ws = await workspace();
   if (projects !== undefined) {
     const dir = join(ws, ".askfolio", "snapshot");
     await mkdir(dir, { recursive: true });
     await writeFile(join(dir, "manifest.json"), JSON.stringify(manifestWith(projects), null, 2));
+    if (profile !== null) {
+      await mkdir(join(dir, "profile"), { recursive: true });
+      await writeFile(join(dir, "profile", "PROFILE.md"), profile);
+    }
   }
   return ws;
 }

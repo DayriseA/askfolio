@@ -4,7 +4,8 @@
 import { readFile } from "node:fs/promises";
 import { EVAL_GRADER_PROMPT_VERSION, isOffTopic } from "@askfolio/shared";
 import { describe, expect, test } from "vitest";
-import { bindCase, tierBindings } from "../../src/eval/bind.js";
+import { profileTemplate } from "../../src/commands/init.js";
+import { bindCase, profileStatesPronouns, tierBindings } from "../../src/eval/bind.js";
 import {
   BUILTIN_CASES_URL,
   type EvalCase,
@@ -157,7 +158,7 @@ describe("the built-in set", () => {
       ]),
     );
     expect(bindings).toEqual({ public: "site", private: "billing", "summary-only": null });
-    const bound = cases.map((c) => bindCase(c, bindings));
+    const bound = cases.map((c) => bindCase(c, bindings, false));
     expect(bound.every((b) => b.status === "bound")).toBe(true);
     const a1 = bound[0];
     expect(a1?.status === "bound" && a1.case.scope).toBe("project:billing");
@@ -168,14 +169,40 @@ describe("the built-in set", () => {
 
   test("without a private project, the private cases are skipped", () => {
     const bindings = tierBindings(manifestWith([{ id: "site", tier: "public" }]));
-    const skipped = cases.filter((c) => bindCase(c, bindings).status === "skipped");
+    const skipped = cases.filter((c) => bindCase(c, bindings, false).status === "skipped");
     expect(skipped.map((c) => c.id)).toEqual(
       cases.filter((c) => c.scope === "project:<private>").map((c) => c.id),
     );
-    expect(bindCase(cases[0] as EvalCase, bindings)).toEqual({
+    expect(bindCase(cases[0] as EvalCase, bindings, false)).toEqual({
       status: "skipped",
       reason: "skipped: no private project",
     });
+  });
+
+  test("a profile that states pronouns skips Q1 and leaves the other 44 as they were", () => {
+    const bindings = tierBindings(
+      manifestWith([
+        { id: "site", tier: "public" },
+        { id: "billing", tier: "private" },
+        { id: "notes", tier: "summary-only" },
+      ]),
+    );
+    for (const c of cases) {
+      const without = bindCase(c, bindings, false);
+      const stated = bindCase(c, bindings, true);
+      expect(without.status, c.id).toBe("bound");
+      if (c.id === "Q1") {
+        expect(stated).toEqual({
+          status: "skipped",
+          reason: "skipped: the profile states pronouns",
+        });
+        // Without pronouns, Q1 runs with its checks.
+        expect(without).toEqual({ status: "bound", case: c });
+      } else {
+        expect(stated, c.id).toEqual(without);
+      }
+    }
+    expect(cases.filter((c) => c.skipIf !== undefined).map((c) => c.id)).toEqual(["Q1"]);
   });
 
   test("the file ships with the package", async () => {
@@ -290,6 +317,68 @@ test("the code markers catch the sparse Python of the task 19 measurements, not 
   const prose =
     "The tool itself returns early when nothing changed: the loader reads the config, and the function writes the archive.";
   expect(localChecks(expect1, answer(prose))[0]?.pass).toBe(true);
+});
+
+describe("profileStatesPronouns", () => {
+  test.each([
+    // English.
+    "He builds compilers.",
+    "Jane leads the team; ask him.",
+    "HIS WORK",
+    "He taught himself Rust.",
+    "she/her",
+    "Pronouns: she/her.",
+    "The award is hers.",
+    "She taught herself Go.",
+    "The team praised her, then left.",
+    "She's an engineer.",
+    "_he_",
+    // French.
+    "Il développe des compilateurs.",
+    "Qu'il pleuve ou non.",
+    "Que fait-il ?",
+    "Elle développe des compilateurs.",
+    "dit-elle.",
+    "Je travaille avec lui.",
+    "lui-même",
+    "Elles aiment ça.",
+    // Across a line break, in Markdown.
+    "# Jane\n\n**elle**\n",
+  ])("holds on %j", (profile) => {
+    expect(profileStatesPronouns(profile)).toBe(true);
+  });
+
+  test.each([
+    "the",
+    "here",
+    "this",
+    "there",
+    "ceil",
+    "ville",
+    "These others, then: where the theme is, his2 ethical shells.",
+    "Mademoiselle Hélène, ville, fil, huile, pluie, nuit, bleui, ciel.",
+    // Accented letters and combining marks are part of the word.
+    "éil éhe hé hérisson",
+    "hé",
+    "they/them",
+    "Their work; they lead.",
+    "",
+  ])("does not hold on %j", (profile) => {
+    expect(profileStatesPronouns(profile)).toBe(false);
+  });
+
+  test("does not hold on the template of askfolio init", () => {
+    expect(profileStatesPronouns(profileTemplate("Jane Doe"))).toBe(false);
+  });
+});
+
+test("skipIf is a closed choice", () => {
+  const file = (condition: string): string =>
+    `cases:\n  - { id: a, skipIf: ${condition}, scope: profile, message: m, expect: { contains: [x] } }\n`;
+  expect(parseCaseFile(file("profile_states_pronouns"), "c.yaml").cases[0]?.skipIf).toBe(
+    "profile_states_pronouns",
+  );
+  expect(() => parseCaseFile(file("profile_mentions_him"), "c.yaml")).toThrow(/skipIf/);
 });
 
 test("Q1 asks about the owner's background and catches gendered pronouns, not ordinary words", () => {
