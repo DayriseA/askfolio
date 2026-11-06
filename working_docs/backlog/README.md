@@ -88,7 +88,7 @@ Task 02 provides every resource except the production ones: the R3 production pa
 | 27e | [The owner's profile drafted from their CV](27e-owner-profile-from-cv.md) | 27d | no | S | done |
 | 28 | [Production deployment: Convex and Fly](28-production-deployment.md) | 27a, 27b, 27c, 27d, 27e | yes | M | done |
 | 28a | [A neutral pronoun for the owner](28a-neutral-owner-pronoun.md) | 28 | no | S | done |
-| 28b | [Verify production](28b-verify-production.md) (after 36, 38, 39, 40 and 42; closes the widget's scope) | 28, 36, 38, 39, 40, 42 | yes | S | todo |
+| 28b | [Verify production](28b-verify-production.md) (after 36, 38, 39, 40 and 42; closes the widget's scope) | 28, 36, 38, 39, 40, 42 | yes | S | done |
 | 28c | [The "hard stream bound" test flake](28c-hard-stream-bound-flake.md) | 28 | no | S | done |
 | 28d | [Real-time races in other service tests](28d-real-time-test-races.md) | 28c | no | S | done |
 | 28e | [Load timeouts in other service tests](28e-load-timeouts-other-service-tests.md) (deferred until after 29 to 35: stress-only, no production risk) | 28d | no | S | done |
