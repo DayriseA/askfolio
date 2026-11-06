@@ -106,6 +106,7 @@ Release `v9`, image `registry.fly.io/redacted-fly-app:20261106T135227Z-0c7f3f64`
 - A second `card prepare` before any `card.json` exists dropped the `previous-card.json` of `checkout-surge`. The operator restored it into the prepared directory, for the writer's use only.
 
 ### Follow-ups
-- Built-in eval case Q1 forbids gendered pronouns, and this owner's profile now uses "he". It will fail at the next full run, as its comment foresees for such an owner; `profile-pronouns` in `eval/launch.yaml` covers the owner's case. Decide then whether to accept that failure or to make the case conditional.
+- Built-in eval case Q1 forbids gendered pronouns, and this owner's profile now uses "he". Task 41, merged into `dev` while this task ran, handles it by skipping Q1 when the profile states pronouns; `profile-pronouns` in `eval/launch.yaml` covers the owner's case.
+- The push shipped `7adc78c`. Tasks 40 and 41 came after it and touch the widget and the CLI, not the service: production needs no new push for them. The next push needs the CLI and the image rebuilt at one commit (`docs/12` §8).
 - Small operator gaps, none blocking: `card prepare` loses an unused `previous-card.json`; `build --json` carries no diff; `docs/12` §3.3 says a GitHub page link "becomes" its `.git` URL while `project add` records it as given (both clone).
-- Task 28b stays blocked by 39 only. The owner's request to remove the widget's fixed suggestions went to the supervising session.
+- Task 28b stays blocked by 39 only. The owner's request to remove the widget's fixed suggestions became task 40, done.
