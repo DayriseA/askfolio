@@ -83,5 +83,6 @@ ASKFOLIO_STATE_URL="$BACKLOG_CONVEX_PROD_URL" ASKFOLIO_STATE_SECRET="$BACKLOG_PR
 - At the end of task 39 the site sets no Content Security Policy. If that still holds, criterion 6 is settled by "nothing restricts styles on the portfolio".
 - The question log is untrusted visitor input: count rows and scopes, never paste content (`docs/06` §9).
 - Model calls cost money: one turn per scope and one PDF analysis are enough.
+- **Two open choices, the owner's, before this task starts (2026-11-06).** Whether the site opens with the widget and migrates later, or waits for the headless client of task 44, which the owner plans to use on the portfolio: task 44 lists what each choice changes here. And whether task 43, on the limits a legitimate question meets, comes before the opening. Neither is decided: do not assume an answer.
 ## Execution notes
 - Blocker: waiting for the owner's portfolio site to be published.

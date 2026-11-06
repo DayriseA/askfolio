@@ -107,6 +107,7 @@ Task 02 provides every resource except the production ones: the R3 production pa
 | 41 | [Skip eval case Q1 when the profile states pronouns](41-q1-when-profile-states-pronouns.md) | 28a | no | S | done |
 | 42 | [Answers without internal paths](42-answers-without-internal-paths.md) | 41 | yes | M | todo |
 | 43 | [Limits that let a legitimate question finish](43-limits-for-legitimate-questions.md) (starts with a discussion with the owner) | 42 | yes | L | todo |
+| 44 | [Headless client](44-headless-client.md) (for later: the owner says when, and it blocks nothing) | none | yes | L | todo |
 
 Sizes: S fits easily in one session; M is one full session; L is one long session and the task file lists what may be split off as `NNa` if the session runs out.
 
