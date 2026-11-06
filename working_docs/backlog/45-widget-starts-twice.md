@@ -1,5 +1,5 @@
 # 45 — The widget starts twice when it upgrades
-**Status:** in-progress
+**Status:** done
 **Depends on:** 28b
 **Human required:** no
 **Size:** S
@@ -77,3 +77,17 @@ docker logs deploy-askfolio-1 --since 2m 2>&1 | grep -c '"route":"/v1/health"'
 - Two of the new build's 9 clicked loads used a real mouse click. The other 7 used `click()` from a script on the same button, because the pane could not take mouse input right after a reload when it had not drawn. That is the same handler, but not the same input path.
 - `customElements.get` was undefined after the element was parsed on every browser load, including with the module before the element. The case where the class is already defined when the parser reaches the element was not seen in a browser. The fix does not touch it: the attribute callbacks then run before insertion, as before.
 - The site's copy of the widget on `feat/askfolio-widget` still has the bug until the portfolio's worksite takes a new build (Scope / Out).
+
+**Independent review** (Opus 5.5 High, in a new context, since Fable 5.1 is no longer available to the owner, 2026-11-06): approve.
+
+- The reviewer ran old and new builds in Chromium 152 against a stub health endpoint, on the paths of the element's lifecycle: upgrade with any attribute first, parser-created with the class already defined, detached then inserted, `innerHTML`, `importNode`, `cloneNode`, move, `moveBefore`, changes while disconnected, removing and setting `service-url`, an iframe and back, quick reconnects. No path started zero or two controllers or kept a stale value. This closes the parser path that these notes left unseen.
+- Confirmed: happy-dom calls only `connectedCallback` on an upgrade; the test's replay is faithful to the standard's order; 10 of the 16 tests fail on the old `element.ts`; the test counts, the size and the fact that the service's image does not serve the widget.
+- The old code could start three controllers, not two, when another attribute came before `service-url`.
+
+Arbitration by the supervisor: no change to this fix. Findings outside its scope, which predate it and are rare on a real page, go to task 44, which moves these modules:
+
+- A controller destroyed while the Turnstile script loads can still render a child (`turnstile.ts`).
+- With no controller, each attribute change logs the missing `service-url` error again (`element.ts`).
+- No widget test removes `service-url` while connected.
+
+Not verified: other browser engines, real Turnstile on this build (task 28b ran it on the build before the fix), and real mouse clicks on most loads. No production push: the service's image does not hold the widget. The site's copy on `feat/askfolio-widget` keeps the bug until the portfolio's worksite takes a new build.

@@ -107,4 +107,5 @@ node scripts/container.mjs -c 'pnpm lint && pnpm typecheck && pnpm test && pnpm 
 - A real Turnstile runs only on the real origin (S38). No paid call beyond the validation turns.
 - **A trap for publication (S39):** the widget's `dependencies` list `@askfolio/shared` and `marked`, though the study found both bundled.
 - **Not verified by the study:** the current size of the bundle and a client bundle's size, browser behaviour for CORS failures and Turnstile outside a Shadow DOM, Cloudflare's reaction to a proxy's `remoteip`, declaration bundling.
+- **Left by task 45's review, in the modules this task moves:** a controller destroyed while the Turnstile script loads can still render a child (`turnstile.ts`: check after the await); with no controller, each attribute change logs the missing `service-url` error again (`element.ts`); no widget test removes `service-url` while connected.
 ## Execution notes
