@@ -104,6 +104,7 @@ Task 02 provides every resource except the production ones: the R3 production pa
 | 38 | [Launch content](38-launch-content.md) | 36, 37 | yes | M | todo |
 | 39 | [Integration guide for a portfolio's agent](39-integration-guide.md) | 35, 40 (validation run only) | yes | M | todo |
 | 40 | [Remove the widget's built-in suggestions](40-remove-widget-suggestions.md) | 35 | no | S | done |
+| 41 | [Skip eval case Q1 when the profile states pronouns](41-q1-when-profile-states-pronouns.md) | 28a | no | S | todo |
 
 Sizes: S fits easily in one session; M is one full session; L is one long session and the task file lists what may be split off as `NNa` if the session runs out.
 
