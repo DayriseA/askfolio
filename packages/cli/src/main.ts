@@ -8,7 +8,7 @@ import type { BuildServices } from "./build/orchestrate.js";
 import { build, cardsMode } from "./commands/build.js";
 import { cardCheck, cardPrepare, checkCardSelection } from "./commands/card.js";
 import { checkEvalFlags, type EvalServices, evalCommand } from "./commands/eval.js";
-import { guide } from "./commands/guide.js";
+import { guide, INTEGRATION_GUIDE_URL, INTEGRATION_TOPIC } from "./commands/guide.js";
 import { init } from "./commands/init.js";
 import { type LogExportServices, logExport, logExportFormat } from "./commands/log-export.js";
 import { projectAdd } from "./commands/project-add.js";
@@ -304,14 +304,24 @@ const COMMANDS: readonly CommandSpec[] = [
     name: "guide",
     configCommand: "guide",
     options: [],
-    positionals: [],
+    positionals: [INTEGRATION_TOPIC],
     required: 0,
     usage:
-      "askfolio guide\n  (prints the operator guide, docs/12-operator-guide.md; needs no workspace; --json has no effect)",
+      "askfolio guide [integration]\n  (prints the operator guide, docs/12-operator-guide.md, or with integration the integration guide, docs/13-integration-guide.md; needs no workspace; --json has no effect)",
     ignoresJson: true,
     configFree: true,
-    run: async (context) => {
-      guide(context.stdout);
+    check: (_values, positionals) => {
+      const topic = positionals[0];
+      if (topic !== undefined && topic !== INTEGRATION_TOPIC) {
+        throw usageError(
+          `unknown guide ${JSON.stringify(topic)}\nUsage: askfolio guide [integration]`,
+        );
+      }
+    },
+    run: async (context, _values, positionals) => {
+      if (positionals[0] === INTEGRATION_TOPIC) {
+        guide(context.stdout, INTEGRATION_GUIDE_URL, "integration guide");
+      } else guide(context.stdout);
     },
   },
 ];
