@@ -2,7 +2,7 @@
 
 Everything found while planning that the documentation does not answer, contradicts, or leaves to the implementer. Each item names the documents, the question, and the default the backlog applies if nobody answers. Items whose "Blocks autonomy" line says yes must be answered by the human in task 02. To answer, write after `Answer:`; an answer overrides the default, and the agent executing the affected task records which one it applied.
 
-Counts: 90 items; 47 answered, S55, S56, S57, S58, S59, S60, S61, S62, S63, S64, S65, S66, S67, S68, S69, S70, S71, S72, S73, S74, S75, S76, S77, S78, S79, S80, S81, S82, S83, S84, S85, S86, S87, S88, S89, S90, S91, S92, S93, S94, S95, S96 and S97 open (their defaults apply until answered); 1 blocked autonomy until answered (S01, answered in task 02); 12 are contradictions between or within documents (S06, S07, S10, S11, S14, S17, S20, S21, S34, S43, S45, S49); the rest are gaps or unnamed choices. The ids are stable references cited by the task files, not a continuous sequence.
+Counts: 91 items; 47 answered, S55, S56, S57, S58, S59, S60, S61, S62, S63, S64, S65, S66, S67, S68, S69, S70, S71, S72, S73, S74, S75, S76, S77, S78, S79, S80, S81, S82, S83, S84, S85, S86, S87, S88, S89, S90, S91, S92, S93, S94, S95, S96, S97 and S98 open (their defaults apply until answered); 1 blocked autonomy until answered (S01, answered in task 02); 12 are contradictions between or within documents (S06, S07, S10, S11, S14, S17, S20, S21, S34, S43, S45, S49); the rest are gaps or unnamed choices. The ids are stable references cited by the task files, not a continuous sequence.
 
 ## Execution environment and platform
 
@@ -787,6 +787,20 @@ Counts: 90 items; 47 answered, S55, S56, S57, S58, S59, S60, S61, S62, S63, S64,
   - (i) Demo page serving (S17)? Default: `pnpm --filter ./examples/portfolio-demo dev` runs `serve.mjs`, a Node static server without dependencies (no development client injected into the page), that serves only `index.html`, `demo.js` and the copied widget on port 5173, copies the build into `assets/` (`prepare-assets.mjs`, also a script of its own) at start and whenever the build is newer, and listens on `localhost`; only an explicit `--host` changes that, as the container recipe does (`node scripts/container.mjs --ports pnpm --filter ./examples/portfolio-demo dev --host 0.0.0.0`). The page has no `hide-when-unavailable`, so that the `unavailable` notice is visible during development, and a language toggle.
 - Applied in task 23 (`packages/widget/src/`, `packages/shared/src/job-offer-report.ts`, `examples/portfolio-demo/`, `docs/08` §8).
 - Blocks autonomy: no. Affects tasks: 23, 25, 27.
+- Answer:
+
+### S98 — Integration guide: what the documents leave open
+- Docs: `docs/13`, `docs/02` §3.1 and §13, `docs/08` §1 and §14, `docs/03` §9, task 39, task 28b.
+- Questions and defaults, each answerable on its own:
+  - (a) Task 39 takes the project ids of a scope button from `/v1/health`, which holds none (`HealthResponseSchema`: `version`, `snapshot` with `version` and `formatVersion`, `budget`, `state`, `turnstileSiteKey`). Should an endpoint give them? Default: no, health stays as specified; `docs/13` §3.3 reads `<checkout>/snapshot/manifest.json` or `<workspace>/askfolio.yaml`. The task file is corrected.
+  - (b) `docs/02` §3.1 still says the widget is "published as the npm package `@askfolio/widget` ... and as a GitHub release asset", and §13's table of documents does not list `docs/13`. Default: left unchanged in task 39 (rule 16 asks for a decision record, for two sentences of wording). `docs/08` §1 and the README carry the correct statement. To apply together when S39 publishes, or sooner in a task with its record.
+  - (c) What does a restrictive `style-src` do to the widget's `<style>` (28b follow-up)? Default: `docs/13` §4.1 states what the code and the CSP specification say, marks it as not checked in a browser, and makes it part of the first check of §5. `docs/08` §1 only points there; its sentence is corrected in task 28b after the browser check, as that task says.
+  - (d) How is a pinned copy recorded next to the file? Default: `assets/askfolio-chat.js.version`, a two-line text file (version and commit), since the bundle itself holds neither.
+  - (e) Should the integration guide use the inline script of the `docs/08` §14 recipe? Default: no, a file (`askfolio-buttons.js`) with one delegated click listener: it needs no `script-src` hash and it also serves buttons that client-side navigation adds. `docs/08` §14 is unchanged and points to `docs/13`.
+  - (f) `service-url`: `docs/08` §2 says "Service origin, no trailing slash"; the code accepts any absolute `http(s)` URL without credentials, query or fragment, keeps a path and removes trailing slashes. Default: `docs/13` §3.2 follows the code; no code change.
+  - (g) `docs/06` §4.3 said a test secret's siteverify answer reports `hostname: "localhost"`; Cloudflare's testing page says it always returns `example.com`. The code does not depend on it: `state/turnstile.ts` skips the hostname and action checks under a test secret (S11), and adds `localhost` in development in any case. Default: `docs/06` §4.3 corrected to say what the code does.
+- Applied in task 39.
+- Blocks autonomy: no. Affects tasks: 39, 28b.
 - Answer:
 
 ## State store

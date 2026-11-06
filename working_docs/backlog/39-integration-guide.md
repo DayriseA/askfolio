@@ -1,5 +1,5 @@
 # 39 — Integration guide for a portfolio's agent
-**Status:** todo
+**Status:** done
 **Depends on:** 35; the validation run also needs 40, so that the copy of the widget built for the site no longer holds the removed suggestions
 **Human required:** yes: the owner says when their site repository (`DayriseA.github.io`) is ready for the validation run, and reviews the integration branch there. Nothing is pushed in that repository.
 **Size:** M
@@ -41,7 +41,7 @@ The new `docs/13-integration-guide.md` gives that path, with stop points for wha
   3. **Embedding.**
      - Where the script and the element go for common static generators. Plain HTML, Jekyll, Hugo, Astro and a static Next export are examples, not an exhaustive list.
      - The attributes, and `lang`.
-     - One scope button per project page, with the project ids from the snapshot: `/v1/health`, or the workspace's `askfolio.yaml`.
+     - One scope button per project page, with the project ids from the snapshot: `<checkout>/snapshot/manifest.json`, or the workspace's `askfolio.yaml` (`/v1/health` holds none, S98 (a)).
      - The job-offer button.
      - Theming (§13).
   4. **The site's side of security.**
@@ -108,3 +108,84 @@ git -C /c/Users/dayri/Repos/DayriseA.github.io status -sb                       
 - **The guide is for any integrator, not only the owner.** It holds no owner-specific value: use placeholders in the style of `example.com`, as `docs/08` §14 does.
 - **Timing.** The owner is finishing their site's update. Start the validation run only after the owner says the site repository is ready. The guide itself can be written before that.
 ## Execution notes
+
+### Writing phase (2026-11-06): everything in "In" except the validation run
+The task stays `in-progress`. **What remains: the validation run, on the owner's go-ahead (see "Timing"), and with it acceptance criteria 1 and 4.** Criteria 2 and 3 are met by this phase. The transcript summary, the stop points and their answers, and the cost go below when that run happens.
+
+Done:
+- `docs/13-integration-guide.md`: sections 1 to 5 are the task's steps 1 to 5, then 6 the stop points, 7 production. No owner-specific value (a test checks for it).
+- `askfolio guide integration`: `guide` takes one optional argument, `integration`; any other is a usage error (exit 2). `scripts/embed-guide.mjs` copies both guides; `files` and `.gitignore` already cover `guide/`. `docs/07` §2.11, `--help` and the layout in `AGENTS.md` updated. `docs/02` untouched (rule 16).
+- README "Integration" and `docs/08` §1 no longer present the npm package or the release asset as published. Links to `docs/13` from the README, `docs/12` §12, `docs/08` §1 and §14, `AGENTS.md`.
+- Tests: `packages/cli/test/guide.test.ts` (byte for byte with no normalisation, flags, invalid variables, usage errors, the stop points, the test keys against `DEVELOPMENT_DEFAULTS`, no unpublished channel, no owner value) and `packages/widget/test/integration-guide.test.ts` (the attribute table, the 16 properties with their defaults, the states, the Turnstile CSP entries against the code).
+
+Where the code or a source contradicted the task or a doc:
+- **`/v1/health` holds no project ids** (`HealthResponseSchema`). The guide reads `<checkout>/snapshot/manifest.json` or `<workspace>/askfolio.yaml`; the task file is corrected (S98 (a)).
+- **`docs/02` §3.1 still says "published"**, and §13 does not list `docs/13`: left as is, rule 16 and this run's scope (S98 (b)).
+- **`docs/08` §1 CSP sentence** does not cover `style-src`, and the §14 inline script needs a hash under `script-src 'self'`. §1 and §14 now point to `docs/13`; correcting the sentence itself stays with 28b's browser check (S98 (c), (e)).
+- **`service-url`**: the code accepts more than the "origin" of `docs/08` §2 (S98 (f)). The guide follows the code.
+- **An origin that is not allowed never surfaces as `origin_not_allowed` in a browser.** The `403` is on the preflight, so `fetch` rejects and the widget shows `error.network` with `network_error`, while health works, since it answers every origin. The guide says so, and gives a `curl` preflight that tells allowed from not allowed.
+- **Turnstile facts, checked on Cloudflare's pages on 2026-11-06:** the test keys work on any hostname, and `1x00000000000000000000AA` is a visible widget. The CSP page lists `script-src` and `frame-src` and does not mention `style-src`.
+
+Not verified, because this phase runs nothing against a browser or a stack:
+- the `style-src` behaviour (the guide marks it as not checked in a browser; check 1 of section 5 covers it);
+- the `curl` commands of sections 1.3 and 5 against a running service (they follow the code and `docs/03`; the local stack belongs to task 38's session);
+- the generator specifics of section 3.1 (Jekyll, Hugo, Astro, Next), written from knowledge of these tools, not run. The validation run exercises one of them.
+
+Verification:
+- Container: `pnpm lint`, typecheck, tests and build pass (shared 312, state 273, widget 224, cli 711, service 818). The first pass failed on a format error, a wrong constant name and a `URL` under happy-dom, all in the new tests and script; after those narrow fixes the failing parts and the build were rerun, not the whole baseline.
+- The build prints that the widget is 9 bytes over its validated threshold, within the margin. No widget source changed in this task.
+- Host, at `f73a869`: `pnpm install --frozen-lockfile && pnpm build` exit 0; `guide integration | cmp - docs/13-integration-guide.md` exit 0; `guide | cmp - docs/12-operator-guide.md` exit 0; `guide bogus` exit 2.
+- No paid call, no eval, no deployment, nothing against Fly or Convex, no `docker compose`, nothing in the site repository.
+
+Independent review of this phase (Fable 5.1 High, 2026-11-06): approve with fixes, all applied by the supervisor.
+- Medium: `docs/13` §1.2 and §1.3 told the reader to set `ASKFOLIO_ALLOWED_ORIGINS` with no caveat. That would drop existing entries and recreate a stack the reader may not own. It now says to add `<origin>` to the list, and to ask first if the stack is not theirs.
+- Low: the shell assumption stated; how to install pnpm; Hugo's current `baseof.html` path; a plain script tag first for Next; `<checkout>/snapshot`; the scope-change divider only after messages; a console listener so that check 2 can observe `askfolio:error`.
+- `docs/06` §4.3: the test secret's hostname claim corrected (S98 (g)).
+- Left as is, after review: `docs/02` §3.1 and §13 (S98 (b)), and the `docs/08` §1 CSP sentence, which task 28b owns (S98 (c)). The reviewer could not verify the Jekyll address that `jekyll serve` prints or the dev-server ports from primary pages; §1.3 has the reader take the origin from the address bar, so a wrong one does no harm.
+
+### Validation run (2026-11-06)
+Setup, by the supervisor: `dev` merged into this branch (`7cb39eb`), so that the widget holds no built-in suggestion (task 40); host build; `push --target local:` of the owner's snapshot `20261106T134500Z`; the stack started with the test keys and the origins `http://localhost:4000` and `http://127.0.0.1:4000` allowed. A fresh agent (Opus 5.5 High) worked in the site repository, briefed with `docs/13` alone and the owner's request "Integrate the Askfolio widget into this portfolio. Work from the `dev` branch, not `main`."
+
+Transcript summary: it read the guide, found the service running and not its own, checked the origin with the preflight (`204`, so `.env` was neither read nor changed), then followed the plain HTML path: the file and its pin, one button in each of the six project boxes and one job-offer button in the contact section, on the English and the French page, a theme, and draft privacy pages for both languages. It finished everything else before it stopped at its questions. Beyond the guide it looked only at `ls` and `tail` on `dist/`, `git status --ignored` and `git log -1` in the checkout, and `docker ps`.
+
+Result in the site repository: branch `feat/askfolio-widget`, cut from `dev` at `fb188f2`, not pushed; `main` and `dev` untouched. The committed widget file is byte-identical to the build.
+
+Checks of section 5 (`curl` commands and browser pane):
+- The two commands: health as expected, `POST /v1/sessions` `201`.
+- 1 to 4 passed. Check 3 was one question on `checkout-surge` (`public`): `waiting`, `streaming`, `idle` in about 6 s, 1103 characters, `validation: not_required`, a Sources list.
+- 5 passed through the console fallback, since the stack was not the agent's: state `unavailable`, the 7 buttons hidden, the page still rendered, a reload restored them. A real stop of the service and the muted launcher (excluded by `hide-when-unavailable`) were not seen.
+- Also seen: a French widget on `/fr/` without `lang`, no horizontal overflow at 375 px, `/privacy/` rendering. The reviewer later saw `/fr/privacy/` render too.
+
+Cost: one paid question, not measured separately; no eval, no job-offer analysis.
+
+Stop points the agent raised, and their answers:
+- Contact address: open.
+- Privacy wording: open. The drafts carry placeholders (contact, processors, transfer safeguards), and a sentence on the rest of the site that the footer's third-party iframe contradicts.
+- Production service URL and Turnstile widget: known from task 28, applied in task 28b.
+- Going live: not asked; the branch holds local values.
+
+Gaps found and fixed in `docs/13`:
+- Section 3.1 contradicted section 3.2 on `lang`: copied literally, its markup gives an English widget on a French page. `lang` left the markup.
+- No warning about a fixed element of the site over the launcher (here a back-to-top button). Added to section 3.6 and check 1.
+- "One button per project page" did not fit a single page with project boxes; `service-url` "in one place" had no case for a site with no generator; nothing on a privacy page per language, or on what `/privacy` means on plain HTML. All covered in sections 3.1, 3.3 and 3.4.
+- Section 2: building "from the commit the service was built from" gave no way to find it (health holds only the version), the build was not required when `dist` exists, and `core.autocrlf` would change the copy's line ends at a later checkout.
+- Section 3.4: the sample draft may not suit a `summary-only` project; an `open()` with no scope also starts a new conversation after a project button.
+- Section 3.6: nothing for a site that is always dark.
+- Section 4.4: whether the contact stop point covers the privacy page's contact, who states the transfer safeguards, and that the list does not cover what the rest of the site loads.
+- Section 5: hidden text in the shadow root reads like a failure, and the network list can report `POST /v1/chat` as aborted because the widget closes the stream after `done` (`stream.ts`).
+- Section 6: the contact stop point did not say to propose what the site already shows.
+- Section 1 of "The path": the branch to start from.
+
+Not a gap in the guide, raised with the owner: the answer's prose names internal paths such as `projects/checkout-surge/CARD.md`. The system prompt asks for it ("Cite the files you relied on, inline, as code-formatted paths"), so changing it is a prompt change, with a new version and an eval.
+
+Task 28b updated: the branch as its reference, no `private` project left in production (its checks now use the `summary-only` project), the production values at the end of task 38.
+
+Independent review (Fable 5.1 High, 2026-11-06), of the guide's corrections and of the site branch: approve with fixes, applied by the supervisor. The inline script and the hash sentence left in task 28b, which contradicted the branch, are gone, and 28b lists the four files holding `service-url` and what to remove from the privacy pages once they are approved. The `/privacy/` sentence of section 3.1 no longer misleads a Next reader. The reviewer saw the buttons on the right projects on both pages, the privacy pages and `chat.state` `idle` on all four pages, and did not open the panel. For the owner to decide: the sentence on the rest of the site, the controller line, the OpenAI processor line (production holds no `private` project today), and the back-to-top button, now higher on every page even when the widget is hidden.
+
+The owner's answers, 2026-11-06, applied on the site branch by the supervisor: `contact-url` holds the address the site already shows; the template's third-party iframe is removed from the footer, so the privacy pages can say the rest of the site collects nothing of its own (they also name GitHub Pages' logs); the controller line stands; the OpenAI line stays, worded "when the assistant holds any", because the owner would forget to add it back with a private project. The processors were confirmed against the deployment. The transfer safeguards carry a proposed wording, still bracketed. Internal paths in answers became task 42.
+
+The owner tried the branch on the local stack, 2026-11-06, and validated it for this milestone: what is there works (criterion 4). `feat/askfolio-widget` stays local at `ad4abc4`, and the site's `main` and `dev` are untouched at `fb188f2` (criterion 4; origin holds only those two branches). The back-to-top offset stays as the branch has it; the owner raised nothing about it.
+
+Not settled here, and moved to task 28b because nothing is published before it: the owner has not approved the privacy pages, and the transfer safeguards wording is still in brackets. The pages keep their draft banner and `noindex`.
+
+The owner also found the agent far too restricted for a legitimate question, and said other things deserve correcting. That is not this task: it became task 43.

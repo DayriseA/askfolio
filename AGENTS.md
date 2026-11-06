@@ -1,6 +1,6 @@
 # AGENTS.md
 
-If the task is to operate Askfolio for an owner (cards, snapshot, deployment) rather than to change its code, read [`docs/12-operator-guide.md`](docs/12-operator-guide.md).
+If the task is to operate Askfolio for an owner (cards, snapshot, deployment) rather than to change its code, read [`docs/12-operator-guide.md`](docs/12-operator-guide.md). If it is to embed the widget in a portfolio, read [`docs/13-integration-guide.md`](docs/13-integration-guide.md).
 
 Read this file before changing anything in this repository. It applies to AI coding agents and to human developers alike.
 
@@ -34,7 +34,7 @@ askfolio/
     cli/                         @askfolio/cli      the askfolio command
       prompts/                   card generation prompts, versioned, public
       eval/cases.yaml            built-in evaluation and attack cases
-      guide/                     docs/12 copied by the build for askfolio guide (git-ignored)
+      guide/                     docs/12 and docs/13 copied by the build for askfolio guide (git-ignored)
     widget/                      @askfolio/widget   <askfolio-chat>
     state/                       @askfolio/state    StateStore implementations, conformance suite, Convex backend
       convex/                    Convex schema, functions, crons.ts, committed _generated/
@@ -51,6 +51,7 @@ askfolio/
   docs/
     01-vision.md … 11-roadmap.md
     12-operator-guide.md         operating Askfolio for an owner; printed by askfolio guide
+    13-integration-guide.md      embedding the widget in a portfolio; printed by askfolio guide integration
     decisions/                   one short ADR per decision
   working_docs/                  work material: plans, backlogs, notes (see below)
     backlog/                     the sequential V1 implementation backlog

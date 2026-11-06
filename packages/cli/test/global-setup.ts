@@ -1,6 +1,6 @@
-// Runs once before the suite: embeds docs/12-operator-guide.md in the package with the build's own
-// script (scripts/embed-guide.mjs), so the tests of `askfolio guide` read the copy the package
-// ships, from the docs of this checkout.
+// Runs once before the suite: embeds docs/12-operator-guide.md and docs/13-integration-guide.md in
+// the package with the build's own script (scripts/embed-guide.mjs), so the tests of
+// `askfolio guide` read the copies the package ships, from the docs of this checkout.
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 

@@ -33,7 +33,9 @@ document.querySelector("askfolio-chat").open({
 });
 ```
 
-The widget script is published as the npm package `@askfolio/widget` (`dist/askfolio-chat.js`) and as a GitHub release asset. Integrators serve `askfolio-chat.js` from their own static site, never from the Askfolio service, so the widget can still render its disabled state with the contact link when the service is unreachable (`docs/02-architecture.md` section 3.1). Distribution details are in `docs/08-widget.md`.
+Today the widget script comes from a build of this repository: `pnpm install && pnpm build`, then copy `packages/widget/dist/askfolio-chat.js` into the site and note the version and the commit next to it. The npm package `@askfolio/widget` and a GitHub release asset are planned, not published yet. Integrators serve `askfolio-chat.js` from their own static site, never from the Askfolio service, so the widget can still render its disabled state with the contact link when the service is unreachable (`docs/02-architecture.md` section 3.1).
+
+The whole path, for a person or for a coding agent asked to integrate the widget, is in [`docs/13-integration-guide.md`](docs/13-integration-guide.md), which `askfolio guide integration` also prints: a running service, the file, the embedding, the site's side of security, the checks, and what only a human can decide.
 
 ## Documentation
 
@@ -51,6 +53,8 @@ The widget script is published as the npm package `@askfolio/widget` (`dist/askf
 | [docs/09-job-offer-analysis.md](docs/09-job-offer-analysis.md) | Job-offer inputs, PDF extraction, analysis flow, report schema, disclaimers. |
 | [docs/10-configuration-reference.md](docs/10-configuration-reference.md) | Every `ASKFOLIO_*` variable with type, default and reader. |
 | [docs/11-roadmap.md](docs/11-roadmap.md) | V1 checklist, backlog, rejected ideas. |
+| [docs/12-operator-guide.md](docs/12-operator-guide.md) | Operating Askfolio for an owner: projects, cards, build, local push, evaluation, deployment. |
+| [docs/13-integration-guide.md](docs/13-integration-guide.md) | Embedding the widget in a portfolio, step by step, for a person or their coding agent. |
 | [docs/decisions/](docs/decisions/README.md) | Decision records D1 to D18. |
 
 ## Repository layout

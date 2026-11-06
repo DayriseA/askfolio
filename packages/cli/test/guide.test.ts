@@ -1,10 +1,12 @@
 // `askfolio guide` (docs/07 §2.11, task 34): the operator guide embedded in the package is
 // docs/12-operator-guide.md byte for byte, the command prints it unchanged without a workspace, a
-// variable or a file written, and the guide's exit-code table stays the CLI's.
+// variable or a file written, and the guide's exit-code table stays the CLI's. `askfolio guide
+// integration` (task 39) does the same with docs/13-integration-guide.md.
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { DEVELOPMENT_DEFAULTS, TURNSTILE_DUMMY_TOKEN } from "@askfolio/shared";
 import { describe, expect, test } from "vitest";
-import { GUIDE_URL, guide } from "../src/commands/guide.js";
+import { GUIDE_URL, guide, INTEGRATION_GUIDE_URL } from "../src/commands/guide.js";
 import { CLI_EXIT_CODES } from "../src/index.js";
 import { readDoc, section, tableRows } from "./docs.js";
 import { cli, tempDir } from "./helpers.js";
@@ -93,6 +95,114 @@ describe("askfolio guide (docs/07 §2.11)", () => {
       listeners[0]?.(Object.assign(new Error("closed"), { code: "EPIPE" })),
     ).not.toThrow();
     expect(() => listeners[0]?.(Object.assign(new Error("full"), { code: "ENOSPC" }))).toThrow();
+  });
+});
+
+describe("askfolio guide integration (docs/07 §2.11, task 39)", () => {
+  const INTEGRATION_DOC_URL = new URL("../../../docs/13-integration-guide.md", import.meta.url);
+  const integrationBytes = () => readFileSync(INTEGRATION_DOC_URL);
+
+  test("prints docs/13-integration-guide.md byte for byte, with no workspace and no variable", async () => {
+    const dir = await tempDir();
+    const result = await cli(["guide", "integration"], { cwd: dir, env: {} });
+    expect(result.code, result.stderr).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(Buffer.from(result.stdout, "utf8").equals(integrationBytes())).toBe(true);
+    expect(readdirSync(dir)).toEqual([]);
+  });
+
+  test("--json has no effect, --workspace is ignored, and an invalid variable changes nothing", async () => {
+    const dir = await tempDir();
+    for (const [argv, env] of [
+      [["guide", "integration", "--json"], {}],
+      [["--json", "guide", "integration"], {}],
+      [["guide", "integration", "--workspace", "does-not-exist"], {}],
+      [["guide", "integration"], { ASKFOLIO_ENV: "bogus", ASKFOLIO_LOG_LEVEL: "loud" }],
+    ] as [string[], Record<string, string>][]) {
+      const result = await cli(argv, { cwd: dir, env });
+      expect(result.code, argv.join(" ")).toBe(0);
+      expect(result.stderr, argv.join(" ")).toBe("");
+      expect(Buffer.from(result.stdout, "utf8").equals(integrationBytes()), argv.join(" ")).toBe(
+        true,
+      );
+    }
+    expect(readdirSync(dir)).toEqual([]);
+  });
+
+  test("another argument or a flag is a usage error; --help names both guides", async () => {
+    const dir = await tempDir();
+    expect((await cli(["guide", "integration", "extra"], { cwd: dir, env: {} })).code).toBe(2);
+    expect((await cli(["guide", "integration", "--all"], { cwd: dir, env: {} })).code).toBe(2);
+    const help = await cli(["guide", "--help"], { cwd: dir, env: {} });
+    expect(help.code).toBe(0);
+    expect(help.stdout).toContain("askfolio guide [integration]");
+    expect(help.stdout).toContain("docs/12-operator-guide.md");
+    expect(help.stdout).toContain("docs/13-integration-guide.md");
+  });
+
+  test("the embedded copy is docs/13, UTF-8 text with LF line ends and no other control byte", () => {
+    expect(fileURLToPath(INTEGRATION_GUIDE_URL).replace(/\\/g, "/")).toMatch(
+      /\/packages\/cli\/guide\/13-integration-guide\.md$/,
+    );
+    const bytes = integrationBytes();
+    expect(readFileSync(INTEGRATION_GUIDE_URL).equals(bytes)).toBe(true);
+    expect(Buffer.from(bytes.toString("utf8"), "utf8").equals(bytes)).toBe(true);
+    const control = [...bytes].filter((b) => (b < 0x20 && b !== 0x0a) || b === 0x7f);
+    expect(control).toEqual([]);
+    expect(bytes.at(-1)).toBe(0x0a);
+  });
+
+  test("a missing guide is an internal error, never an empty output", () => {
+    const sink = { text: "", write: (chunk: string) => (sink.text += chunk) };
+    expect(() =>
+      guide(sink, new URL("./missing-guide.md", INTEGRATION_DOC_URL), "integration guide"),
+    ).toThrow(/integration guide is missing/);
+    expect(sink.text).toBe("");
+  });
+});
+
+describe("the integration guide's contract", () => {
+  const doc = readDoc("13-integration-guide.md");
+
+  test("it has the five steps, in order, numbered as the backlog task cites them", () => {
+    const headings = doc.split("\n").filter((line) => /^## \d/.test(line));
+    expect(headings.slice(0, 5)).toEqual([
+      "## 1. A running service",
+      "## 2. The widget file",
+      "## 3. Embedding",
+      "## 4. The site's side of security",
+      "## 5. The checks",
+    ]);
+  });
+
+  test("it names every stop point", () => {
+    for (const stop of [
+      "**Stop point: the production Turnstile widget and its hostnames.**",
+      "**Stop point: the production service URL.**",
+      "**Stop point: the contact address shown to visitors.**",
+      "**Stop point: the wording of the privacy page.**",
+      "**Stop point: going live.**",
+    ]) {
+      expect(doc, stop).toContain(stop);
+    }
+  });
+
+  test("its Turnstile test keys and dummy token are the configuration's", () => {
+    expect(doc).toContain(DEVELOPMENT_DEFAULTS.ASKFOLIO_TURNSTILE_SITE_KEY);
+    expect(doc).toContain(DEVELOPMENT_DEFAULTS.ASKFOLIO_TURNSTILE_SECRET);
+    expect(doc).toContain(TURNSTILE_DUMMY_TOKEN);
+  });
+
+  test("it presents no unpublished channel as available", () => {
+    expect(doc).toContain("Neither is published yet");
+    // Installing pnpm itself is fine; installing the unpublished package is not.
+    expect(doc).not.toMatch(/\b(npm (install|i)|pnpm add)\b[^\n]*@askfolio/);
+  });
+
+  test("it holds no value of this owner's deployment", () => {
+    // The owner's account name and hosting names never belong in a guide for any integrator.
+    expect(doc).not.toMatch(/dayrise/i);
+    expect(doc).not.toMatch(/\.fly\.dev|\.convex\.cloud|\.github\.io/);
   });
 });
 
