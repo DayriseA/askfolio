@@ -9,12 +9,20 @@
     "dist"
   ],
   "exports": {
-    ".": "./dist/askfolio-chat.js"
+    ".": "./dist/askfolio-chat.js",
+    "./client": {
+      "types": "./dist/askfolio-client.d.ts",
+      "default": "./dist/askfolio-client.js"
+    },
+    "./markdown": {
+      "types": "./dist/askfolio-markdown.d.ts",
+      "default": "./dist/askfolio-markdown.js"
+    }
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p test/tsconfig.json",
     "test": "vitest run",
-    "build": "vite build && node scripts/check-size.mjs",
+    "build": "node scripts/build.mjs && node scripts/build-types.mjs && node scripts/check-size.mjs && node scripts/check-size.mjs --report dist/askfolio-client.js dist/askfolio-markdown.js",
     "dev": "vite build --watch"
   },
   "dependencies": {

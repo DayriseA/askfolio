@@ -506,19 +506,20 @@ $("#ask").onsubmit = async (event) => {
   input.value = "";                                        // cleared now: what is typed next is kept
   bubble("visitor", question);
   const answer = bubble("assistant");
-  let frame = 0;
+  let frame = 0, draw = null;
   $("#stop").hidden = false;
   const result = await client.sendMessage({
     scope, message: question,
     onText: (text, final) => {                             // the whole text: replace, never append
       cancelAnimationFrame(frame);
-      const draw = () => answer.replaceChildren(renderMarkdown(text));
-      if (final) draw(); else frame = requestAnimationFrame(draw);
+      draw = () => answer.replaceChildren(renderMarkdown(text));
+      if (final) { draw(); draw = null; } else frame = requestAnimationFrame(draw);
     },
     onProgress: (progress) => { answer.dataset.status = progress.stage; },
     onConversationExpired: () => bubble("note", "The earlier conversation expired; this is a new one."),
   });
-  cancelAnimationFrame(frame);                             // no late frame may draw over a notice
+  cancelAnimationFrame(frame);                             // no late frame: what streamed is drawn
+  draw?.();                                                // now, before any notice goes under it
   $("#stop").hidden = true;
   delete answer.dataset.status;
   if (result.ok) {
