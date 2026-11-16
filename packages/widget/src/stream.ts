@@ -1,8 +1,12 @@
-// HTTP and SSE client (docs/03-api-contract.md §2, §8, §11). Requests use `fetch`; an answer is
-// read with a `ReadableStream` reader and the `SseParser` of `@askfolio/shared`, never with
-// `EventSource` (it cannot send a POST body or an `Authorization` header). There is no
-// reconnection and no automatic retry: a stream silent for `CLIENT_STREAM_STALL_MS` (keepalives
-// included) or ending without `done` is dropped, and the caller shows it.
+// HTTP and SSE client (docs/03-api-contract.md §2, §8, §11). Requests use `fetch` (the global
+// one, or the caller's); an answer is read with a `ReadableStream` reader and the `SseParser` of
+// `@askfolio/shared`, never with `EventSource` (it cannot send a POST body or an `Authorization`
+// header). There is no reconnection and no automatic retry: a stream silent for
+// `CLIENT_STREAM_STALL_MS` (keepalives included), ending without `done` or carrying an invalid
+// event is dropped, and the caller shows it.
+//
+// A client module (task 44, the headless client): it imports only other client modules and
+// zod-free values of `@askfolio/shared`, and touches no DOM at import time.
 //
 // Payloads are checked here with type guards over the shared types instead of the shared Zod
 // schemas: the schemas would bring zod into the bundle, about 35 KB gzipped, as much as the
@@ -102,6 +106,7 @@ function isAbort(error: unknown, signal: AbortSignal): boolean {
 /**
  * `POST <url>` with a JSON body and, when given, the bearer token. Resolves to the response when
  * its status is `expected`, to a `Failure` otherwise, or to `"aborted"` when `signal` aborted it.
+ * `fetcher` replaces the global `fetch`, which is otherwise looked up when the request is made.
  */
 export function postJson(
   url: string,
@@ -109,8 +114,9 @@ export function postJson(
   token: string | null,
   expected: number,
   signal: AbortSignal,
+  fetcher?: typeof fetch,
 ): Promise<Outcome<Response>> {
-  return post(url, JSON.stringify(body), token, expected, signal);
+  return post(url, JSON.stringify(body), token, expected, signal, fetcher);
 }
 
 /**
@@ -123,20 +129,24 @@ export async function post(
   token: string | null,
   expected: number,
   signal: AbortSignal,
+  fetcher?: typeof fetch,
 ): Promise<Outcome<Response>> {
   const headers: Record<string, string> =
     typeof body === "string" ? { "Content-Type": "application/json" } : {};
   if (token !== null) headers.Authorization = `Bearer ${token}`;
+  const init: RequestInit = {
+    method: "POST",
+    headers,
+    body,
+    signal,
+    credentials: "omit",
+    cache: "no-store",
+  };
   let response: Response;
   try {
-    response = await fetch(url, {
-      method: "POST",
-      headers,
-      body,
-      signal,
-      credentials: "omit",
-      cache: "no-store",
-    });
+    // Called as a plain function, never as a method of another object: a browser's `fetch`
+    // throws "Illegal invocation" when its `this` is not the window.
+    response = await (fetcher === undefined ? fetch(url, init) : fetcher(url, init));
   } catch (error) {
     return isAbort(error, signal) ? "aborted" : { ok: false, failure: { kind: "network" } };
   }
@@ -263,12 +273,23 @@ export function decodeEvent(raw: RawSseEvent): SseEvent | null | "invalid" {
   return { event: raw.event, data } as SseEvent;
 }
 
-export type StreamEnd = "done" | "dropped" | "aborted";
+/**
+ * How a stream ended: after its `done` event (`done`), aborted by the caller (`aborted`), or
+ * dropped: silent for the stall delay (`stalled`), its body ended or failed before `done`
+ * (`closed`), or it carried a known event with an unusable payload (`invalid`).
+ */
+export type StreamEnd = "done" | "aborted" | "stalled" | "closed" | "invalid";
+
+/** Whether the stream was dropped before its `done` event, for a reason the caller did not cause. */
+export function isDropped(end: StreamEnd): end is "stalled" | "closed" | "invalid" {
+  return end === "stalled" || end === "closed" || end === "invalid";
+}
 
 /**
  * Reads an SSE response to its `done` event, calling `onEvent` for each event in order. Resolves
- * to `"done"` after `done`, to `"dropped"` when the body ends, fails, stays silent for
- * `stallMs`, or carries an invalid event before `done`, and to `"aborted"` when `signal` aborted.
+ * to `"done"` after `done`, to `"aborted"` when `signal` aborted, and otherwise to why the stream
+ * was dropped: `"stalled"` when it stayed silent for `stallMs`, `"invalid"` on an invalid event,
+ * `"closed"` when the body ended or failed before `done`.
  */
 export async function readStream(
   response: Response,
@@ -277,16 +298,20 @@ export async function readStream(
   stallMs: number = CLIENT_STREAM_STALL_MS,
 ): Promise<StreamEnd> {
   const body = response.body;
-  if (body === null) return "dropped";
+  if (body === null) return "closed";
   const reader = body.getReader();
   const parser = new SseParser();
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let stalled = false;
   const cancel = (): void => {
     reader.cancel().catch(() => undefined);
   };
   const arm = (): void => {
     clearTimeout(timer);
-    timer = setTimeout(cancel, stallMs);
+    timer = setTimeout(() => {
+      stalled = true;
+      cancel();
+    }, stallMs);
   };
   signal.addEventListener("abort", cancel, { once: true });
   arm();
@@ -294,14 +319,14 @@ export async function readStream(
     for (;;) {
       const { done, value } = await reader.read();
       if (signal.aborted) return "aborted";
-      if (done) return "dropped";
+      if (done) return stalled ? "stalled" : "closed";
       arm();
       for (const raw of parser.push(value)) {
         const event = decodeEvent(raw);
         if (event === null) continue;
         if (event === "invalid") {
           cancel();
-          return "dropped";
+          return "invalid";
         }
         onEvent(event);
         if (event.event === "done") {
@@ -311,7 +336,8 @@ export async function readStream(
       }
     }
   } catch {
-    return signal.aborted ? "aborted" : "dropped";
+    if (signal.aborted) return "aborted";
+    return stalled ? "stalled" : "closed";
   } finally {
     clearTimeout(timer);
     signal.removeEventListener("abort", cancel);

@@ -47,7 +47,7 @@ import {
   isBusy,
   type OpenOptions,
 } from "./state.js";
-import { type Failure, post, postJson, readStream } from "./stream.js";
+import { type Failure, isDropped, post, postJson, readStream } from "./stream.js";
 import { STYLES } from "./styles.js";
 import { TurnstileChallenge } from "./turnstile.js";
 import { checkOfferText, checkPdf, type OfferInput, offerBody, offerLength } from "./upload.js";
@@ -700,7 +700,7 @@ export class Controller {
     this.#label = null;
     const final = message as MessageEvent | null;
     const last = done as DoneEvent | null;
-    if (end === "dropped") {
+    if (isDropped(end)) {
       bubble().interrupted();
       this.#errorKey = "error.network";
       this.#error("stream_dropped");
@@ -913,7 +913,7 @@ export class Controller {
     if (end === "aborted" || this.#destroyed) return;
     this.#busy = false;
     this.#label = null;
-    if (end === "dropped") {
+    if (isDropped(end)) {
       this.#errorKey = "error.network";
       this.#error("stream_dropped");
       this.#setState("error");
@@ -989,6 +989,7 @@ export class Controller {
           state: "budget-exhausted",
           siteKey: this.#health?.siteKey ?? null,
           at: now,
+          reason: null,
         };
         this.#budgetResetAt =
           failure.retryAfter === null ? nextUtcMidnight(now) : now + failure.retryAfter * 1000;
@@ -1000,6 +1001,7 @@ export class Controller {
           state: "unavailable",
           siteKey: this.#health?.siteKey ?? null,
           at: Date.now(),
+          reason: "http_status",
         };
         this.#setState("unavailable");
         return;
