@@ -1,6 +1,6 @@
 # 11 — Roadmap
 
-This document fixes the V1 scope, what follows it (V1.1), the backlog and the ideas that were considered and rejected. It derives from the agreed V1 scope recorded in `docs/decisions/` and from `docs/02-architecture.md`, which wins on any conflict. A V1 item is done when it meets the contract in its owning document and is covered by tests.
+This document fixes the V1 scope, what follows it (V1.1 and the headless client), the backlog and the ideas that were considered and rejected. It derives from the agreed V1 scope recorded in `docs/decisions/` and from `docs/02-architecture.md`, which wins on any conflict. A V1 item is done when it meets the contract in its owning document and is covered by tests.
 
 ## 1. V1 scope
 
@@ -118,7 +118,17 @@ Not part of the V1 checklist above, which V1's definition of done (`AGENTS.md`) 
 - [ ] API writer inputs: the named budgets and the adaptive tree bound of `docs/04-snapshot-and-manifest.md` section 6.1; `CARD_API_INPUTS_VERSION` in the rebuild key.
 - [x] Operator guide `docs/12-operator-guide.md`, pointed to from `AGENTS.md`, printed by `askfolio guide`; `askfolio init` creates no agent instruction file (owner: `docs/07-maintainer-cli.md` sections 2.1 and 2.11).
 
-## 3. Backlog
+## 3. Headless client (after V1)
+
+Not part of the V1 checklist above: a second way to integrate Askfolio, next to the widget, for an integrator who builds their own chat interface, decided in D22. The widget stays the option that needs no code. An item is done when it meets its owning document and is covered by tests.
+
+- [ ] Transport modules free of zod, which the widget imports with no change of its behaviour: health, session, Turnstile rendered into a container the caller gives, the SSE stream, the upload with failure codes instead of labels (owner: `docs/08-widget.md`, `docs/14-headless-client.md`).
+- [ ] A small client class with no visuals: session token, limits and conversation id, one resend on `401` and on `404 not_found`, typed failures, abort; the session kept in `sessionStorage` with memory as the fallback, never in `localStorage` or cookies (owner: `docs/14-headless-client.md`, `docs/03-api-contract.md` sections 4.2 and 11).
+- [ ] A separate Markdown entry with the widget's allowlist and bounds (owner: `docs/14-headless-client.md`).
+- [ ] A second build output inside `packages/widget`, with no custom element, importable under Node, with its own printed size; `askfolio-chat.js` stays one file (owner: `docs/14-headless-client.md`).
+- [ ] The guide `docs/14-headless-client.md`, a fork at the top of `docs/13-integration-guide.md`, `askfolio guide headless` and a reference example (owner: `docs/07-maintainer-cli.md` section 2.11 for the command).
+
+## 4. Backlog
 
 Not in V1. Each item needs its own decision before implementation.
 
@@ -132,7 +142,7 @@ Not in V1. Each item needs its own decision before implementation.
 | **Agentic API card writer** | The API writer running the runtime's read-only tool loop over the prepared copy of `docs/04-snapshot-and-manifest.md` section 6.7, instead of one call on sampled inputs. To be evaluated against the one-call writer of V1.1 (quality on large and `summary-only` projects, cost, determinism, the package boundary between `service` and `cli`) before a decision. D21. |
 | **Owner alerts** | Open question, no design. Whether, when and how the owner is notified of events such as budget exhaustion or abuse is undecided. A Grafana-to-Discord route was mentioned once as a possibility and nothing more. |
 
-## 4. Rejected ideas
+## 5. Rejected ideas
 
 | Idea | Reason |
 |---|---|
