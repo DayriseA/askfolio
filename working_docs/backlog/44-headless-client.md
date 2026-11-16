@@ -1,5 +1,5 @@
 # 44 — Headless client
-**Status:** todo
+**Status:** in-progress
 **Depends on:** none to start. It blocks no other task. A later worksite: the owner opens it once the widget's functional scope is closed (the owner, 2026-11-06). Answers that reach visitors still want task 42.
 **Human required:** yes: the owner chooses the option below, approves the decision record and reviews the client's API.
 **Size:** L
@@ -68,6 +68,31 @@ Also: the disclosure wording of `docs/06` §10.1 differs from `panel.disclosure`
 1. Which option.
 2. May a token outlive a page? The owner's site has four pages, and today each full page load costs a new session, a new Turnstile and the conversation. `docs/03` §4 forbids storage today.
 3. Which disclosure text is the official one, and does a disclosure the site renders meet the need of `docs/06` §10? The study could not settle the legal side.
+## The owner's decisions, 2026-11-16
+Taken with the supervisor before any work started. They answer the three questions above and settle what the task left open. Where this section and the rest of the file disagree, this section wins.
+
+1. **Option B.** Option C waits until the owner's own integration shows real duplication.
+2. **The session may outlive a page, in `sessionStorage`.** For the headless client this is the recommended path, and the guide and the example use it. Memory alone is the fallback: when the storage is unavailable or refuses a write, and when the integrator turns the storage off. Never `localStorage`, never a cookie: with a shared storage two tabs would share one session, and a session has one open stream. The client stores only what it needs to continue: the token, its expiry, the limits, the conversation id and its scope. The guide states the limits of the choice: the storage is per tab and is erased when the tab closes. The widget does not change and keeps its token in memory.
+3. **The site stores the messages it shows.** There is no endpoint that returns a conversation's history, and this task adds none. The service keeps the context; the page keeps what it displays if it wants to show it again after a navigation. The reference example shows how.
+4. **Consent: `docs/06` §10 stays neutral on the conclusion and exact on the facts.** It no longer says that the token "needs no consent banner" once storage is involved. It says what is stored, why and for how long; that the rule on terminal storage (ePrivacy article 5(3), article 82 of the French loi Informatique et Libertés) covers `sessionStorage`; that the exemption for storage strictly necessary to a service the user asked for exists, with the CNIL's examples; that the integrator, as controller, concludes for their own site; and that mentioning the storage in the privacy page is recommended. The research of 2026-11-16 found the token and the conversation id close to the authorities' examples of exempt storage, and the stored text of the messages less directly covered: no source rules on that case. Sources read by that research:
+   - CNIL, guidelines on cookies and other trackers (2020), §2: `https://www.cnil.fr/sites/default/files/atoms/files/lignes_directrices_de_la_cnil_sur_les_cookies_et_autres_traceurs.pdf`
+   - CNIL, exempt trackers: `https://www.cnil.fr/fr/cookies-et-autres-traceurs/que-dit-la-loi`
+   - CNIL, recommendation (2020), §49, on informing users of exempt trackers: `https://www.cnil.fr/sites/default/files/atoms/files/recommandation-cookies-et-autres-traceurs.pdf`
+   - EDPB, Guidelines 2/2023 on the technical scope of article 5(3), version 2.0 adopted 2024-10-07: `https://www.edpb.europa.eu/system/files/documents/2024-10/edpb_guidelines_202302_technical_scope_art_53_eprivacydirective_v2_en_0.pdf`
+   - Article 29 Working Party, Opinion 04/2012 on the cookie consent exemption, §3.1 to §3.3: `https://ec.europa.eu/justice/article-29/documentation/opinion-recommendation/files/2012/wp194_en.pdf`
+   - Article 82: `https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000037813978/2026-02-27`
+
+   Check a source before citing it in `docs/`.
+5. **The official AI disclosure is the widget's short text,** `panel.disclosure` of `docs/08` §8: "AI assistant. Answers may contain mistakes." and "Assistant IA. Les réponses peuvent contenir des erreurs." `docs/06` §10.1 is aligned on it and the client exports it in both languages. The widget's copy does not change. A site may say more next to it.
+6. **How rules 1 and 13 read outside the widget (the substance of D22).** Askfolio documents the rules clearly and guarantees what its own code can; what the integrator's interface does is the integrator's responsibility, and nothing in the service or the client checks it.
+   - Rule 1. The client guarantees: loading it makes no request and cannot break the page; failures come back as results, never as unhandled exceptions; it reports the service's state (available, unavailable, budget exhausted). The integrator's duty: serve the client file from their own site, never from the service; hide or disable their chat interface when the service is unavailable; make no content of the page depend on the chat.
+   - Rule 13. The widget still always shows the disclosure. The client exports the official text and refuses a job-offer report that has no `disclaimer`. Showing the disclosure permanently is the integrator's duty, stated as such in the guide. This matches `docs/06` §10, which already makes the integrator responsible for displaying the notices.
+7. **`askfolio guide headless` is in scope.**
+8. **What task 45's review left.** The `turnstile.ts` item is fixed here, with its test: the module moves to the client. The two `element.ts` items stay out, because criterion 1 allows no change of the widget's behaviour; they become a follow-up task file, written with this task's execution notes.
+9. **Paid calls.** The owner authorises the real turns of the validation run of criterion 4. Hitting a spending ceiling means something is wrong: stop and find out why, never work around it.
+10. **Branch, pushes and merge.** Work is committed on `backlog/44-headless-client` and that branch is pushed to GitHub after each slice, as a backup. `dev` receives the merge only after the owner's final validation.
+
+Left outside this task by the same research: no position of the CNIL on Turnstile was found; Cloudflare calls its signals strictly necessary, which is its own statement, and its pre-clearance option, when enabled, sets a `cf_clearance` cookie. This concerns the widget in production as much as the headless client.
 ## The owner's portfolio
 The portfolio is an independent project and one client of Askfolio among others (the owner's decision, 2026-11-06). Nothing here depends on it. As with the widget's guide, this client's guide is validated by an agent on any site, and the portfolio's migration is the portfolio's own worksite.
 ## Governing documents
