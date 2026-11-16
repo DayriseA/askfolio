@@ -39,6 +39,7 @@ import {
 import { emit, type WidgetErrorCode } from "./events.js";
 import { checkHealth, type HealthResult } from "./health.js";
 import { megabytes, offerLabel } from "./job-offer-view.js";
+import { resendPlan } from "./resend.js";
 import { Session } from "./session.js";
 import {
   type AskfolioState,
@@ -613,20 +614,19 @@ export class Controller {
   }
 
   #turnFailure(request: TurnRequest, retried: boolean, failure: Failure): void {
-    if (failure.kind === "http" && !retried) {
-      const expired =
-        failure.code === "unauthorized" ||
-        (failure.code === "not_found" && request.conversationId !== undefined);
-      if (expired) {
-        // docs/08 §5: one resend, without the conversation (it belongs to the old session or is
-        // gone); a 401 also needs a new session.
-        if (failure.code === "unauthorized") this.#session.discard();
-        if (request.conversationId !== undefined) this.#expireConversation(request);
-        void this.#runTurn({ ...request, conversationId: undefined }, true).catch(() =>
-          this.#endTurn("error.generic"),
-        );
-        return;
-      }
+    const plan = resendPlan(failure, {
+      hasConversation: request.conversationId !== undefined,
+      alreadyResent: retried,
+    });
+    if (plan !== null) {
+      // docs/08 §5: one resend, without the conversation (it belongs to the old session or is
+      // gone); a 401 also needs a new session.
+      if (plan === "new_session") this.#session.discard();
+      if (request.conversationId !== undefined) this.#expireConversation(request);
+      void this.#runTurn({ ...request, conversationId: undefined }, true).catch(() =>
+        this.#endTurn("error.generic"),
+      );
+      return;
     }
     this.#busy = false;
     this.#applyFailure(failure);
@@ -830,7 +830,7 @@ export class Controller {
   }
 
   #offerFailure(input: OfferInput, retried: boolean, failure: Failure): void {
-    if (failure.kind === "http" && failure.code === "unauthorized" && !retried) {
+    if (resendPlan(failure, { hasConversation: false, alreadyResent: retried }) === "new_session") {
       // docs/08 §5: a new session, then the same request once.
       this.#session.discard();
       void this.#runOffer(input, true).catch(() => this.#endTurn("error.generic"));
