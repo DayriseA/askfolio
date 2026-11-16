@@ -130,13 +130,14 @@ Rules:
 - The token is opaque to clients. It carries no IP, no origin and no quota; those live in the session record of the state store (created at, expires at, IP hash, counters, revoked flag).
 - Verification: split on `.`, reject anything other than three parts or longer than 256 characters, recompute the MAC and compare in constant time, check `v`, check `exp > now`; then, during admission, reject if the session record is revoked. Any failure is `401 unauthorized` with the same message, so failures are indistinguishable.
 - **Decision (this document):** a token that passes the MAC and expiry checks but whose `sid` has no record in the state store in use gets a record created on first use (created and expiry times from `iat` and `exp`, IP hash of the current request, counters at zero). This keeps sessions working across a switch to or from degraded mode (`docs/05-agent-runtime.md` section 8.5); only a MAC made with `ASKFOLIO_SESSION_SECRET` can name a session, so no unissued session can be created this way.
-- `ASKFOLIO_SESSION_SECRET` must be at least 32 characters (`docs/10-configuration-reference.md`); the service refuses to start otherwise. Rotating it invalidates every session; widgets recover by creating a new one.
+- `ASKFOLIO_SESSION_SECRET` must be at least 32 characters (`docs/10-configuration-reference.md`); the service refuses to start otherwise. Rotating it invalidates every session; clients recover by creating a new one.
 - Session records are purged 24 hours after `exp`; their conversations are deleted once the session has expired, or earlier after 24 hours without activity (`docs/05-agent-runtime.md` section 8.4).
-- Client storage: in memory only (a private field of the widget instance). Never `localStorage`, `sessionStorage` or cookies. A page reload starts a new session. The token is sent as `Authorization: Bearer <token>`.
+- The token is sent as `Authorization: Bearer <token>`.
+- Client storage (D22). The widget keeps the token in memory only, in a private field of the element's instance, and writes it to no storage: a page load starts a new session, with a new Turnstile check, and the conversation is not continued. A headless client may keep the token, its expiry, the limits, the conversation id and its scope in `sessionStorage`, with memory as the fallback when the storage is unavailable or refuses a write: a page load of the same site in the same tab then continues the session and the conversation, until the tab is closed or the token expires. No client keeps them in `localStorage` or in cookies: with a storage shared between tabs, two tabs would share one session, and a session has one open stream by default (`ASKFOLIO_MAX_STREAMS_PER_SESSION`).
 
 ### 4.3 Turnstile verification
 
-1. The widget loads `https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit` on first open, renders the challenge with the site key returned by `GET /v1/health`, and receives a token in its callback.
+1. The client loads `https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit` (the widget does so on first open), renders the challenge with the site key returned by `GET /v1/health`, and receives a token in its callback.
 2. It sends the token to `POST /v1/sessions`.
 3. The service calls Cloudflare Siteverify: `POST https://challenges.cloudflare.com/turnstile/v0/siteverify` with `secret = ASKFOLIO_TURNSTILE_SECRET`, `response = <token>`, `remoteip = <client IP>` and an `idempotency_key` (a UUID, reused only for the single retry on a network error). Timeout 5 s.
 4. The session is created only if the response has `success: true`, and, unless test keys are configured, `hostname` equals the host of one of the allowed origins and `action` (when present) equals `askfolio_session`. Otherwise `403 turnstile_failed`.
@@ -496,7 +497,9 @@ Every limit has a default in `packages/shared` and an environment override. Sess
 |---|---|---|---|
 | `GET /v1/health` | yes | free; widget times out after 5 s | answers from memory |
 | `POST /v1/sessions` | no (consumes the Turnstile token) | only with a new Turnstile token | Siteverify timeout 5 s, one retry with the same `idempotency_key` |
-| `POST /v1/chat` | no | none automatic; on `401`, create a session and resend the same request once | `ASKFOLIO_TURN_TIMEOUT_MS` |
-| `POST /v1/job-offer` | no | none automatic; on `401`, same as chat | extraction `ASKFOLIO_PDF_TIMEOUT_MS`, then `ASKFOLIO_JOB_OFFER_TIMEOUT_MS` |
+| `POST /v1/chat` | no | none automatic; on `401`, create a session, then resend the request once without `conversationId`; on `404 not_found` for a conversation, resend it once without `conversationId` | `ASKFOLIO_TURN_TIMEOUT_MS` |
+| `POST /v1/job-offer` | no | none automatic; on `401`, create a session, then resend the same request once (a job offer has no conversation) | extraction `ASKFOLIO_PDF_TIMEOUT_MS`, then `ASKFOLIO_JOB_OFFER_TIMEOUT_MS` |
+
+A conversation belongs to the session that created it (section 5), so a resend after `401` with the old `conversationId` would get `404 not_found`: the resend starts a new conversation, and the visitor is told that the earlier one is not continued (the widget shows `conversation.expired`, `docs/08-widget.md` section 5). Each request is resent at most once.
 
 Clients should treat a stream that delivers no bytes, keepalives included, for 45 seconds as dropped. On shutdown (`SIGTERM`), the service stops accepting POSTs with `503 service_unavailable` and lets open streams finish within the platform kill timeout.

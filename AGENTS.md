@@ -88,7 +88,7 @@ Dependency direction: `service`, `cli`, `widget` and `state` may depend on `shar
 
 These turn the eight principles of `docs/02-architecture.md` and its decisions into prohibitions. A change that breaks one is rejected, whatever it achieves.
 
-1. **Never** make the portfolio depend on the service: the widget must degrade to a disabled or hidden state when the service is unreachable.
+1. **Never** make the portfolio depend on the service: the widget must degrade to a disabled or hidden state when the service is unreachable, and the headless client must make no request when it loads, return failures as results rather than throw them, and report the service's state, so that the integrator's interface can degrade the same way, which is the integrator's duty (D22). The service never serves the widget or the client.
 2. **Never** add a shell, exec, network, or write tool to the agent. The agent has exactly `list_files`, `search_files` and `read_file`. A new capability is a new decision, not an extension.
 3. **Never** put git credentials, git operations, or a snapshot build step in the service or in the generic image. The snapshot is built, and the owner image assembled, only on the owner's machine.
 4. **Never** let a tool path escape the scope view, follow a symlink, or write to the snapshot. The snapshot is read-only at runtime (`ASKFOLIO_SNAPSHOT_DIR`, root-owned in the image).
@@ -100,7 +100,7 @@ These turn the eight principles of `docs/02-architecture.md` and its decisions i
 10. **Never** put variable content (dates, session ids, request data) before the scope block in the prompt. Segment 1 stays byte-identical across all requests.
 11. **Never** bypass the Zod configuration validation, read an environment variable outside the config module, or hard-code a limit without a default in `@askfolio/shared`. The only exception is code running inside Convex, which reads Convex environment variables through `convex/lib/env.ts` and never the service configuration.
 12. **Never** remove or weaken a cost ceiling (provider key limit guidance, daily budget, degraded-mode budget, per-session and per-IP quotas) or the Turnstile check on session creation. A state store outage lowers the budget, never lifts it.
-13. **Never** hide the "AI assistant" disclosure or make card prompts private.
+13. **Never** hide the "AI assistant" disclosure in the widget, drop it from what the headless client exports, let the client accept a job-offer report without its `disclaimer`, or make card prompts private. Showing the disclosure in an interface built on the client is the integrator's duty (D22).
 14. **Never** hard-wire a main-model provider. The judge, by contrast, stays the OpenAI Decisions API in V1.
 15. **Never** introduce a Fly-specific code path other than the image deploy step of `askfolio push --target fly`.
 16. **Never** change `docs/02-architecture.md` without recording a decision in `docs/decisions/`.
