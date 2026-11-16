@@ -148,9 +148,36 @@ describe("Turnstile in a container", () => {
     await vi.waitFor(() => expect(render).toHaveBeenCalledTimes(1));
     expect(element.children).toHaveLength(1);
     instance.forget();
-    expect(await pending).toEqual({ ok: false, error: { kind: "turnstile", reason: "challenge" } });
+    expect(await pending).toEqual({ ok: false, error: { kind: "aborted" } });
     expect(remove).toHaveBeenCalledWith("widget-1");
     expect(element.children).toHaveLength(0);
+  });
+
+  test("after forget() during a challenge, the next connect() renders a new one at once and succeeds", async () => {
+    // The first challenge waits for the visitor and never answers; the second answers.
+    const render = vi.fn(
+      (_container: HTMLElement, options: { callback: (token: string) => void }) => {
+        if (render.mock.calls.length > 1) queueMicrotask(() => options.callback("token-2"));
+        return `widget-${render.mock.calls.length}`;
+      },
+    );
+    const remove = vi.fn();
+    vi.stubGlobal("turnstile", { render, reset: () => undefined, remove });
+    const element = container();
+    const { client: instance, service } = client({ container: element });
+    const pending = instance.connect();
+    await vi.waitFor(() => expect(render).toHaveBeenCalledTimes(1));
+    instance.forget();
+    const next = instance.connect();
+    expect(await pending).toEqual({ ok: false, error: { kind: "aborted" } });
+    expect((await next).ok).toBe(true);
+    expect(render).toHaveBeenCalledTimes(2);
+    expect(service.to("/v1/sessions").map((call) => call.body)).toEqual([
+      { turnstileToken: "token-2" },
+    ]);
+    expect(remove.mock.calls).toEqual([["widget-1"], ["widget-2"]]);
+    expect(element.children).toHaveLength(0);
+    expect(instance.session).not.toBeNull();
   });
 });
 

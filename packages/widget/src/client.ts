@@ -320,7 +320,10 @@ export interface Answer {
   validation: "not_required" | "passed" | "rewritten" | "refused";
   sources: SourceFile[];
   turnId: string;
-  /** The conversation the turn was saved in; `client.conversation` now points to it. Null if not saved. */
+  /**
+   * The conversation the turn was saved in; `client.conversation` now points to it, unless
+   * `newConversation()` or `forget()` was called during the turn. Null if not saved.
+   */
   conversationId: string | null;
 }
 
@@ -601,8 +604,13 @@ export class AskfolioClient {
   /** Aborted by `destroy`: every request, the turn in flight and a session being created. */
   readonly #abort = new AbortController();
   readonly #tokens: TokenSource;
-  /** `null` with an invalid `serviceUrl`: nothing is ever requested or stored. */
-  readonly #session: Session | null;
+  /**
+   * `null` with an invalid `serviceUrl`: nothing is ever requested or stored. Replaced by
+   * `forget`, so that a creation it abandons is not shared with the next attempt.
+   */
+  #session: Session | null;
+  /** The signal of `#session`'s creations: aborted by `forget` (then renewed) and by `destroy`. */
+  #creation = new AbortController();
   readonly #persistence: SessionPersistence | null;
   /** Whether the stored session was read; it is read on first need, never at construction. */
   #loaded = false;
@@ -613,9 +621,7 @@ export class AskfolioClient {
   #generation = 0;
   /** The turn in flight, aborted by `stop`, `forget` and `destroy`. */
   #turn: AbortController | null = null;
-  /** Incremented by `forget`: a session whose creation began before is not kept. */
-  #forgets = 0;
-  /** The session being created, shared by `connect` and the sends. */
+  /** The session being created, shared by `connect` and the sends; dropped by `forget`. */
   #establishing: Promise<Step> | null = null;
 
   /** Never throws. An invalid `serviceUrl` is logged once; `health()` then says `unavailable`. */
@@ -637,8 +643,8 @@ export class AskfolioClient {
       this.#persistence = null;
       return;
     }
-    this.#session = new Session(serviceUrl, this.#abort.signal, this.#tokens, fetcher);
-    this.#session.onChange = () => this.#persist();
+    this.#abort.signal.addEventListener("abort", () => this.#creation.abort(), { once: true });
+    this.#session = this.#newSession(serviceUrl);
     this.#persistence = new SessionPersistence(storageChoice(storage), serviceUrl);
   }
 
@@ -813,9 +819,17 @@ export class AskfolioClient {
       this.#load();
       this.#turn?.abort();
       this.#generation += 1;
-      this.#forgets += 1;
       this.#conversation = null;
-      this.#session?.discard();
+      // A session being created is abandoned: its Turnstile check and its request abort, whoever
+      // waits on it gets `aborted`, and the next attempt starts at once, in a new `Session`.
+      this.#creation.abort();
+      this.#creation = new AbortController();
+      this.#establishing = null;
+      const forgotten = this.#session;
+      if (forgotten !== null && this.#serviceUrl !== null) {
+        this.#session = this.#newSession(this.#serviceUrl);
+        forgotten.discard();
+      }
       this.#persistence?.remove();
       this.#tokens.remove();
     } catch (error) {
@@ -888,6 +902,15 @@ export class AskfolioClient {
     else persistence.write({ ...snapshot, conversation: this.#conversation });
   }
 
+  /** A `Session` created with the current creation signal; once replaced, it writes nothing. */
+  #newSession(serviceUrl: string): Session {
+    const session = new Session(serviceUrl, this.#creation.signal, this.#tokens, this.#fetcher);
+    session.onChange = () => {
+      if (this.#session === session) this.#persist();
+    };
+    return session;
+  }
+
   #sessionInfo(): SessionInfo | null {
     const session = this.#session;
     const expiresAt = session?.expiresAt ?? null;
@@ -907,7 +930,11 @@ export class AskfolioClient {
 
   #establish(): Promise<Step> {
     if (this.#establishing === null) {
-      const attempt = this.#createSession();
+      const signal = this.#creation.signal;
+      // Settles at once when `forget` or `destroy` abandons it, whatever it is waiting on.
+      const attempt = unlessAborted(this.#createSession(signal), signal).then(
+        (step): Step => (step === "aborted" ? { ok: false, error: ABORTED } : step),
+      );
       this.#establishing = attempt;
       const clear = (): void => {
         if (this.#establishing === attempt) this.#establishing = null;
@@ -917,13 +944,14 @@ export class AskfolioClient {
     return this.#establishing;
   }
 
-  async #createSession(): Promise<Step> {
+  /** `signal` aborts when `forget` or `destroy` abandons the attempt: nothing of it is kept. */
+  async #createSession(signal: AbortSignal): Promise<Step> {
     const session = this.#session;
     if (session === null)
       return { ok: false, error: { kind: "unavailable", status: "unavailable" } };
     if (this.#siteKey === null) {
       const health = await this.health();
-      if (this.#destroyed) return { ok: false, error: ABORTED };
+      if (signal.aborted) return { ok: false, error: ABORTED };
       if (health.status !== "available") {
         return { ok: false, error: { kind: "unavailable", status: health.status } };
       }
@@ -931,15 +959,10 @@ export class AskfolioClient {
     const siteKey = this.#siteKey;
     if (siteKey === null)
       return { ok: false, error: { kind: "unavailable", status: "unavailable" } };
-    const forgets = this.#forgets;
     const outcome = await session.create(siteKey, () => undefined);
-    if (outcome === "aborted" || this.#destroyed) return { ok: false, error: ABORTED };
+    // A session created just before `forget()` was discarded by it; `destroy()` keeps it.
+    if (outcome === "aborted" || signal.aborted) return { ok: false, error: ABORTED };
     if (!outcome.ok) return { ok: false, error: errorOf(outcome.failure) };
-    if (forgets !== this.#forgets) {
-      // `forget()` was called while it was created: it is not kept.
-      session.discard();
-      return { ok: false, error: ABORTED };
-    }
     if (session.expiresAt === null) {
       // The response's expiry cannot be read: the session could be neither persisted nor
       // shown, so it is treated as an unusable response, as the session guard treats others.
@@ -971,13 +994,20 @@ export class AskfolioClient {
     this.#turn?.abort();
   };
 
-  /** Calls a callback of the page; one that throws or rejects is logged and ignored. */
+  /**
+   * Calls a callback of the page; one that throws or rejects is logged and ignored. Any thenable
+   * it returns gets a rejection handler, a promise of another realm (an iframe) included, which
+   * `instanceof Promise` misses; a `then` that throws is caught here.
+   */
   #call<A extends unknown[]>(callback: ((...args: A) => unknown) | undefined, ...args: A): void {
     if (typeof callback !== "function") return;
     try {
       const value: unknown = callback(...args);
-      if (value instanceof Promise) {
-        value.catch((error: unknown) => log("a callback rejected", error));
+      if ((typeof value === "object" && value !== null) || typeof value === "function") {
+        const then: unknown = (value as { then?: unknown }).then;
+        if (typeof then === "function") {
+          then.call(value, undefined, (error: unknown) => log("a callback rejected", error));
+        }
       }
     } catch (error) {
       log("a callback threw", error);

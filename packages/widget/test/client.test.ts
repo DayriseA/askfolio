@@ -5,6 +5,7 @@
 // `getToken`, the job-offer paths, every kind of failure, and rule 1: no call throws or rejects,
 // even when a callback of the page does. The criterion 3 transcripts are in
 // client-transcripts.test.ts; Turnstile in a container and the DOM in client-dom.test.ts.
+import { runInNewContext } from "node:vm";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import {
   AI_DISCLOSURE,
@@ -903,6 +904,76 @@ describe("rule 1: nothing throws or rejects", () => {
     }
   });
 
+  test("callbacks returning a rejected promise of another realm, or a hostile thenable, are logged", async () => {
+    const unhandled = vi.fn();
+    process.on("unhandledRejection", unhandled);
+    try {
+      const rejectOther = runInNewContext(
+        '() => Promise.reject(new Error("rejected in another realm"))',
+      ) as () => unknown;
+      const probe = rejectOther() as Promise<unknown>;
+      probe.catch(() => undefined);
+      expect(probe instanceof Promise).toBe(false);
+      const store = seeded({ id: CONVERSATION_1, scope: "all" });
+      const { client } = makeClient(
+        {
+          chat: (_call, index) =>
+            index === 0
+              ? errorResponse(404, "not_found")
+              : sseResponse([
+                  ": open\n\n",
+                  frame("progress", { stage: "exploring" }),
+                  frame("delta", { text: "Hi" }),
+                  frame("message", { text: "Hi", mode: "streamed", validation: "not_required" }),
+                  frame("done", { turnId: "t_dHVybklkMDAwMDAwMDAwMDAw", status: "ok" }),
+                ]),
+        },
+        { store },
+      );
+      const result = await client.sendMessage({
+        scope: "all",
+        message: "Hi",
+        onText: rejectOther,
+        onProgress: rejectOther,
+        onConversationExpired: rejectOther,
+      });
+      expect(result.ok && result.value.text).toBe("Hi");
+      const hostile = [
+        {
+          // biome-ignore lint/suspicious/noThenProperty: hostile thenables, on purpose.
+          get then() {
+            throw new Error("then getter");
+          },
+        },
+        {
+          // biome-ignore lint/suspicious/noThenProperty: hostile thenables, on purpose.
+          then() {
+            throw new Error("then threw");
+          },
+        },
+        // biome-ignore lint/suspicious/noThenProperty: hostile thenables, on purpose.
+        { then: 42 },
+      ];
+      for (const value of hostile) {
+        const again = await client.sendMessage({
+          scope: "all",
+          message: "Again",
+          onText: () => value,
+        });
+        expect(again.ok).toBe(true);
+      }
+      await settle();
+      expect(unhandled).not.toHaveBeenCalled();
+      expect(
+        errors.mock.calls.filter((call: unknown[]) =>
+          String(call[0]).includes("a callback rejected"),
+        ),
+      ).toHaveLength(4);
+    } finally {
+      process.off("unhandledRejection", unhandled);
+    }
+  });
+
   test("garbage options and arguments: every call resolves, none throws", async () => {
     const hostile = new Proxy(
       {},
@@ -928,6 +999,196 @@ describe("rule 1: nothing throws or rejects", () => {
       client.forget();
       client.destroy();
     }
+  });
+});
+
+describe("forget() and the session being created (review of slice 3)", () => {
+  test("forget() during the initial health check: the attempt keeps nothing, in memory or storage", async () => {
+    const health = deferred<Response>();
+    const store = memoryStore();
+    const { client, service, getToken } = makeClient(
+      { health: (_call, index) => (index === 0 ? health.promise : jsonResponse(200, HEALTH_OK)) },
+      { store },
+    );
+    const pending = client.connect();
+    await vi.waitFor(() => expect(service.to("/v1/health")).toHaveLength(1));
+    client.forget();
+    health.resolve(jsonResponse(200, HEALTH_OK));
+    expect(await pending).toEqual({ ok: false, error: { kind: "aborted" } });
+    await settle();
+    expect(client.session).toBeNull();
+    expect(store.map.has(STORAGE_KEY)).toBe(false);
+    expect(getToken).not.toHaveBeenCalled();
+    expect(service.to("/v1/sessions")).toHaveLength(0);
+  });
+
+  test("forget() while getToken never settles: its signal aborts, connect() is aborted, the next send starts a new attempt at once", async () => {
+    const { client, service, getToken } = makeClient({ chat: () => answer() });
+    let signal: AbortSignal | undefined;
+    getToken.mockImplementationOnce((_key, given) => {
+      signal = given;
+      return new Promise<string>(() => undefined);
+    });
+    const pending = client.connect();
+    await vi.waitFor(() => expect(signal).toBeDefined());
+    client.forget();
+    expect(signal?.aborted).toBe(true);
+    expect(await pending).toEqual({ ok: false, error: { kind: "aborted" } });
+    const result = await client.sendMessage({ scope: "all", message: "Hi" });
+    expect(result.ok).toBe(true);
+    expect(getToken).toHaveBeenCalledTimes(2);
+    expect(client.busy).toBe(false);
+    expect(service.to("/v1/sessions")).toHaveLength(1);
+    expect(client.session).not.toBeNull();
+  });
+
+  test("forget() while getToken is pending, which settles late: its token is ignored, the next send uses a new one", async () => {
+    const late = deferred<string>();
+    const store = memoryStore();
+    const { client, service, getToken } = makeClient(
+      {
+        chat: () => answer(),
+        sessions: (_call, index) =>
+          jsonResponse(201, sessionBody(undefined, `af1.session${index}`)),
+      },
+      { store },
+    );
+    getToken.mockImplementationOnce(() => late.promise);
+    getToken.mockImplementationOnce(async () => "token-2");
+    const pending = client.connect();
+    await vi.waitFor(() => expect(getToken).toHaveBeenCalledTimes(1));
+    client.forget();
+    const sent = client.sendMessage({ scope: "all", message: "Hi" });
+    await vi.waitFor(() => expect(getToken).toHaveBeenCalledTimes(2));
+    late.resolve("token-1");
+    expect(await pending).toEqual({ ok: false, error: { kind: "aborted" } });
+    expect((await sent).ok).toBe(true);
+    await settle();
+    expect(service.to("/v1/sessions").map((call) => call.body)).toEqual([
+      { turnstileToken: "token-2" },
+    ]);
+    expect(service.to("/v1/chat")[0]?.headers.get("Authorization")).toBe("Bearer af1.session0");
+    expect(storedEntry(store.map)?.token).toBe("af1.session0");
+  });
+
+  test("forget() while POST /v1/sessions is in flight: the request aborts, nothing is kept, the next connect() starts over", async () => {
+    const store = memoryStore();
+    const { client, service, getToken } = makeClient(
+      { sessions: (_call, index) => (index === 0 ? never() : jsonResponse(201, sessionBody())) },
+      { store },
+    );
+    const pending = client.connect();
+    await vi.waitFor(() => expect(service.to("/v1/sessions")).toHaveLength(1));
+    client.forget();
+    expect(service.to("/v1/sessions")[0]?.signal?.aborted).toBe(true);
+    expect(await pending).toEqual({ ok: false, error: { kind: "aborted" } });
+    expect(client.session).toBeNull();
+    expect(store.map.has(STORAGE_KEY)).toBe(false);
+    expect((await client.connect()).ok).toBe(true);
+    expect(getToken).toHaveBeenCalledTimes(2);
+    expect(store.map.has(STORAGE_KEY)).toBe(true);
+  });
+
+  test("stop() still keeps a session being created; destroy() aborts one begun after forget()", async () => {
+    const token = deferred<string>();
+    const { client, getToken } = makeClient({ chat: () => never() });
+    getToken.mockImplementationOnce(() => token.promise);
+    const sent = client.sendMessage({ scope: "all", message: "Hi" });
+    const connecting = client.connect();
+    await vi.waitFor(() => expect(getToken).toHaveBeenCalledTimes(1));
+    client.stop();
+    expect(await sent).toEqual({ ok: false, error: { kind: "aborted" } });
+    token.resolve("token");
+    expect((await connecting).ok).toBe(true);
+    expect(getToken).toHaveBeenCalledTimes(1);
+
+    const other = makeClient();
+    const signals: AbortSignal[] = [];
+    other.getToken.mockImplementation((_key, given) => {
+      signals.push(given);
+      return new Promise<string>(() => undefined);
+    });
+    const first = other.client.connect();
+    await vi.waitFor(() => expect(signals).toHaveLength(1));
+    other.client.forget();
+    expect(await first).toEqual({ ok: false, error: { kind: "aborted" } });
+    const second = other.client.connect();
+    await vi.waitFor(() => expect(signals).toHaveLength(2));
+    expect(signals[1]?.aborted).toBe(false);
+    other.client.destroy();
+    expect(signals[1]?.aborted).toBe(true);
+    expect(await second).toEqual({ ok: false, error: { kind: "aborted" } });
+    expect(other.service.to("/v1/sessions")).toHaveLength(0);
+  });
+});
+
+describe("sequences named by the review of slice 3", () => {
+  test("a storage write that fails right after a turn completes: the answer is returned, the client continues in memory", async () => {
+    const store = memoryStore();
+    const { client, service } = makeClient(
+      { chat: (_call, index) => answer("Hi.", index === 0 ? CONVERSATION_1 : CONVERSATION_2) },
+      { store },
+    );
+    expect((await client.connect()).ok).toBe(true);
+    expect(store.store.setItem).toHaveBeenCalledTimes(1);
+    store.store.setItem.mockImplementation(() => {
+      throw new Error("QuotaExceededError");
+    });
+    const result = await client.sendMessage({ scope: "all", message: "Hi" });
+    expect(result).toMatchObject({
+      ok: true,
+      value: { text: "Hi.", conversationId: CONVERSATION_1 },
+    });
+    expect(client.conversation?.id).toBe(CONVERSATION_1);
+    expect(store.map.has(STORAGE_KEY)).toBe(false);
+    expect((await client.sendMessage({ scope: "all", message: "Again" })).ok).toBe(true);
+    expect(service.to("/v1/chat")[1]?.body).toEqual({
+      scope: "all",
+      message: "Again",
+      conversationId: CONVERSATION_1,
+    });
+    expect(client.conversation?.id).toBe(CONVERSATION_2);
+    expect(store.store.setItem).toHaveBeenCalledTimes(2);
+  });
+
+  test("a session response whose expiresAt cannot be parsed: http/internal_error, nothing kept", async () => {
+    const store = memoryStore();
+    const { client, service } = makeClient(
+      { sessions: () => jsonResponse(201, { ...sessionBody(), expiresAt: "tomorrow" }) },
+      { store },
+    );
+    expect(await client.connect()).toEqual({
+      ok: false,
+      error: { kind: "http", code: "internal_error", status: 201, retryAfter: null },
+    });
+    expect(client.session).toBeNull();
+    expect(store.map.has(STORAGE_KEY)).toBe(false);
+    expect(await client.sendMessage({ scope: "all", message: "Hi" })).toMatchObject({
+      ok: false,
+      error: { kind: "http", code: "internal_error" },
+    });
+    expect(service.to("/v1/chat")).toHaveLength(0);
+  });
+
+  test("a stream whose done has status error, with no error event before it: stream/internal_error", async () => {
+    const { client } = makeClient({
+      chat: () =>
+        sseResponse([
+          ": open\n\n",
+          frame("message", { text: "Hi", mode: "streamed", validation: "not_required" }),
+          frame("done", {
+            turnId: "t_dHVybklkMDAwMDAwMDAwMDAw",
+            conversationId: CONVERSATION_1,
+            status: "error",
+          }),
+        ]),
+    });
+    expect(await client.sendMessage({ scope: "all", message: "Hi" })).toEqual({
+      ok: false,
+      error: { kind: "stream", code: "internal_error" },
+    });
+    expect(client.conversation).toBeNull();
+    expect(client.busy).toBe(false);
   });
 });
 
