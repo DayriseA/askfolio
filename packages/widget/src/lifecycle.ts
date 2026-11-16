@@ -38,6 +38,7 @@ import {
 } from "./chat-view.js";
 import { emit, type WidgetErrorCode } from "./events.js";
 import { checkHealth, type HealthResult } from "./health.js";
+import { megabytes, offerLabel } from "./job-offer-view.js";
 import { Session } from "./session.js";
 import {
   type AskfolioState,
@@ -49,14 +50,7 @@ import {
 import { type Failure, post, postJson, readStream } from "./stream.js";
 import { STYLES } from "./styles.js";
 import { TurnstileChallenge } from "./turnstile.js";
-import {
-  checkOfferText,
-  checkPdf,
-  megabytes,
-  type OfferInput,
-  offerBody,
-  offerLength,
-} from "./upload.js";
+import { checkOfferText, checkPdf, type OfferInput, offerBody, offerLength } from "./upload.js";
 
 /** Longest delay `setTimeout` accepts. */
 const MAX_TIMEOUT_MS = 2_147_483_647;
@@ -761,10 +755,10 @@ export class Controller {
   async #chooseFile(file: File | null): Promise<void> {
     const offer = this.#panel?.offer;
     if (offer === undefined) return;
-    const error = file === null ? null : await checkPdf(file, this.#session.limits);
+    const problem = file === null ? null : await checkPdf(file, this.#session.limits);
     if (this.#destroyed) return;
-    offer.setFile(error === null ? file : null);
-    this.#setOfferError(error, "file");
+    offer.setFile(problem === null ? file : null);
+    this.#setOfferError(problem === null ? null : offerLabel(problem), "file");
     this.#render();
   }
 
@@ -780,9 +774,9 @@ export class Controller {
     } else {
       const text = normaliseOfferText(offer.text);
       length = codePointLength(text);
-      const error = checkOfferText(length, limits);
-      if (error !== null) {
-        this.#setOfferError(error);
+      const problem = checkOfferText(length, limits);
+      if (problem !== null) {
+        this.#setOfferError(offerLabel(problem));
         this.#render();
         return;
       }

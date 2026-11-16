@@ -7,7 +7,26 @@ import type { JobOfferReport, SessionLimits } from "@askfolio/shared";
 import type { Copy, Label } from "./chat-view.js";
 import { make, privacyNotice, setLink } from "./dom.js";
 import { renderReport } from "./report-view.js";
-import { megabytes, PDF_TYPE } from "./upload.js";
+import { type OfferProblem, PDF_TYPE } from "./upload.js";
+
+/** `bytes` in MB, at most one decimal (`5242880` → `5`), for the copy table's `{size}`. */
+export function megabytes(bytes: number): number {
+  return Math.round(bytes / 104_857.6) / 10;
+}
+
+/** The inline error of a job offer refused by the client checks. */
+export function offerLabel(problem: OfferProblem): Label {
+  switch (problem.code) {
+    case "offer_pdf_type":
+      return { key: "jobOffer.errorType" };
+    case "offer_pdf_too_large":
+      return { key: "jobOffer.errorSize", params: { size: megabytes(problem.limit) } };
+    case "offer_text_too_short":
+      return { key: "jobOffer.errorTooShort" };
+    case "offer_text_too_long":
+      return { key: "jobOffer.errorTooLong", params: { max: problem.limit } };
+  }
+}
 
 export type JobOfferHandlers = {
   submit(): void;
