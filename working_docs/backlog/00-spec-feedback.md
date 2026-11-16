@@ -800,8 +800,8 @@ Counts: 91 items; 47 answered, S55, S56, S57, S58, S59, S60, S61, S62, S63, S64,
   - (f) `service-url`: `docs/08` §2 says "Service origin, no trailing slash"; the code accepts any absolute `http(s)` URL without credentials, query or fragment, keeps a path and removes trailing slashes. Default: `docs/13` §3.2 follows the code; no code change.
   - (g) `docs/06` §4.3 said a test secret's siteverify answer reports `hostname: "localhost"`; Cloudflare's testing page says it always returns `example.com`. The code does not depend on it: `state/turnstile.ts` skips the hostname and action checks under a test secret (S11), and adds `localhost` in development in any case. Default: `docs/06` §4.3 corrected to say what the code does.
 - Applied in task 39.
-- Blocks autonomy: no. Affects tasks: 39, 28b.
-- Answer:
+- Blocks autonomy: no. Affects tasks: 39, 28b, 44.
+- Answer: (b) applied in task 44 with its record D22 (2026-11-16): `docs/02` §3.1 states the distribution as `docs/08` §1 does (a pinned build the integrator copies; the npm package and the GitHub release asset are planned, not published), and §13 lists `docs/13` and `docs/14`. (a) and (c) to (g) are not answered; their defaults apply.
 
 ## State store
 

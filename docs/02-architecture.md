@@ -10,7 +10,7 @@ Askfolio is a self-hostable AI agent for personal portfolio websites. A visitor 
 
 Three properties shape everything:
 
-1. **The portfolio stays a plain static site.** Askfolio is a separate service plus an embeddable widget. If the service is down, the portfolio works and the widget hides itself or shows an "unavailable" state.
+1. **The portfolio stays a plain static site.** Askfolio is a separate service plus an embeddable widget, or a headless client for a site that builds its own chat interface (D22). If the service is down, the portfolio works and the widget, or the site's own interface, hides itself or shows an "unavailable" state.
 2. **The agent explores a read-only snapshot.** It has three tools, list, search and read, over a snapshot of the owner's content that was built on the owner's machine and shipped to the host inside the service image. The running service never holds git credentials, never writes to the snapshot, and never executes code.
 3. **Calculated risk, by tiers.** Each project is `public`, `private` or `summary-only`. Private projects can be explored by the agent but no source code reaches the visitor, enforced by a judge model before the answer is sent. Summary-only projects exist at runtime only as a generated card, with no code on the host at all.
 
@@ -20,10 +20,11 @@ Three properties shape everything:
 |---|---|---|
 | **Owner** | The person whose portfolio it is. Also the maintainer of their Askfolio deployment. | propriétaire, mainteneur |
 | **Visitor** | Anonymous user of the portfolio who talks to the agent. | visiteur, recruteur |
-| **Integrator** | Whoever embeds the widget in a site. Usually the owner. | intégrateur |
+| **Integrator** | Whoever embeds the widget in a site, or builds the site's own chat interface on the headless client. Usually the owner. | intégrateur |
 | **Service** | The HTTP server (`packages/service`). Runs the API, the agent runtime and the validation layer, and keeps its state through the state store. | service, harnais |
 | **Agent runtime** | The loop inside the service that calls the LLM with tools until it produces an answer. Built on the Vercel AI SDK with an explicit `@ai-sdk/openai-compatible` provider instance; a bare model string is never used, because it would route through the Vercel AI Gateway. | boucle d'agent, runner |
 | **Widget** | The `<askfolio-chat>` web component (`packages/widget`) embedded in the portfolio. | widget |
+| **Headless client** | A client of the API with no visuals (`packages/widget`, a second build output), for an integrator who builds their own chat interface (D22). | client sans interface |
 | **CLI** | The `askfolio` command (`packages/cli`) the owner runs on their own machine to build and ship the snapshot and to export the question log. Nothing of it runs on the host. | commande du mainteneur |
 | **Snapshot** | The read-only directory tree the agent explores: profile, project cards, project files, index, manifest. Built by the CLI, shipped inside the owner image. | snapshot |
 | **Generic image** | The open-source Askfolio service image, built from this repository. Contains no owner content. | image générique |
@@ -93,7 +94,7 @@ flowchart LR
 ### 3.1 Widget (`packages/widget`)
 
 - A single custom element, `<askfolio-chat>`, delivered as one ES module script. Shadow DOM for style isolation.
-- Distribution: published as the npm package `@askfolio/widget` (file `dist/askfolio-chat.js`) and as a GitHub release asset. The integrator serves the script from their own static site. The service never serves the widget, so the widget can render its unavailable state when the service is down.
+- Distribution: the integrator copies a pinned build of `dist/askfolio-chat.js` into their own static site and serves it from there. The npm package `@askfolio/widget` and a GitHub release asset are the planned channels, not published yet (`docs/08-widget.md` section 1). The service never serves the widget, so the widget can render its unavailable state when the service is down.
 - Attributes: `service-url`, `scope` (default scope, default `all`), `lang` (`fr` or `en`, UI chrome only), `contact-url` (shown when limits are reached or the service is off), `privacy-url`, `no-launcher` (no floating button; the site opens the widget through the API), `hide-when-unavailable`.
 - JavaScript API: `open({ scope?, draft?, view? })` opens the panel with an optional scope override, a pre-filled draft the visitor must confirm, or the job-offer view. `close()`. A read-only `state` property. Nothing is ever sent without the visitor's action.
 - DOM events: `askfolio:open`, `askfolio:close`, `askfolio:statechange`, `askfolio:message`, `askfolio:error`. Event payloads never contain message text.
@@ -103,6 +104,8 @@ flowchart LR
 - Talks only to the service. It never holds API keys.
 
 Details: `docs/08-widget.md`.
+
+**Headless client (D22).** For an integrator who builds their own chat interface, `packages/widget` also builds a client with no visuals: a second build output, free of zod and with no custom element, distributed like the widget and served from the integrator's own site. It holds the transport the widget itself rests on (health, Turnstile, session, the SSE stream, the upload), a small class that keeps the session token, the limits and the conversation id and resends once on `401` and on `404 not_found`, and a separate Markdown entry with the widget's allowlist. It keeps its session in `sessionStorage`, with memory as the fallback, so a page load in the same tab continues it; the widget keeps its token in memory. It exports the official disclosure text and reports the service's state. What the widget does on screen belongs to the integrator's interface: the disclosure shown permanently, safe rendering of answers, the unavailable state, accessibility. Details: `docs/14-headless-client.md`.
 
 ### 3.2 Service (`packages/service`)
 
@@ -391,5 +394,7 @@ Principles that every document must respect:
 | `10-configuration-reference.md` | Every `ASKFOLIO_*` variable with type, default, description, and which component reads it. |
 | `11-roadmap.md` | V1 scope as a checklist, backlog, explicitly rejected ideas. |
 | `12-operator-guide.md` | Operating Askfolio for an owner (D21): the path from projects and tiers to cards by either writer, build, local push, evaluation and deployment, the commands with their `--json` output and exit codes, the points where the owner decides, and what stays human at the first production setup. Printed by `askfolio guide`. |
+| `13-integration-guide.md` | Embedding the widget in a portfolio site, for an agent or a person working in the site's repository: a running service, the widget file and its pin, the embedding, the site's side of security, the checks and the stop points. Printed by `askfolio guide integration`. |
+| `14-headless-client.md` | Building a site's own chat interface on the headless client (D22): the client's API, its session and storage, Turnstile, the stream and its failures, Markdown rendering, and what the integrator owns (the disclosure, safe rendering, rule 1, accessibility). Printed by `askfolio guide headless`. |
 | `decisions/` | One ADR per decision, D1 onwards, with context, decision, consequences. |
 | `AGENTS.md` | How to work in this repository: tooling, conventions, what never to do, where to look first. |
