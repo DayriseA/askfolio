@@ -171,3 +171,29 @@ Review of the draft (an independent reviewer; the supervisor arbitrated). The re
 - The two questions the draft leaves to the owner: sizes of the new files printed and not checked against a threshold (the reviewer agrees; the first sizes are recorded as a baseline); public types that restate shared shapes, kept equal by a compile-time test (the reviewer accepts it as a narrow, explicit exception, and asks that the convention of `AGENTS.md` name it).
 
 The owner approved the client's API on 2026-11-16, as the draft stands after its review: its general shape (two files, results that never throw, `onText` giving the whole text, no interface state in the client), its built-in behaviours (`sessionStorage` by default, one turn at a time with `busy`, `stop()` and its documented limits, one automatic resend, Turnstile in a container the page gives, the exported disclosure, `newConversation()`, `forget()`, `destroy()`), and the exception to the "Shared contracts" convention of `AGENTS.md`: the client's public declarations restate the shared shapes they expose, kept identical by a compile-time equality test, and the convention names that exception (written with the client's code). The supervisor's decision, told to the owner: the sizes of the two new files are printed by every build and checked against no threshold for now; the widget's size check does not change.
+
+### Slice 2: the transport as client modules (2026-11-16)
+
+Steps 1 to 4 of the draft's §4.3, one commit each, the widget's suite green after each. No `docs/` change, no build script, no `package.json` change; `storage.ts`, `client.ts` and `markdown-entry.ts` are the next slice's.
+
+- `turnstile.ts`: `new TurnstileChallenge(parent: () => Element | null, { slot, theme, size, appearance })`; it appends and removes only its own child, passes only the options it was given, and `token(siteKey, signal)` resolves to a token or `{ reason: "script" | "challenge" | "container" }`. Task 45's item is fixed: a generation counter, incremented by `remove()`, and the signal are checked after the script loads, so a challenge removed or aborted meanwhile resolves to `challenge` without rendering. Its tests fail without the fix (checked by disabling it), including one through the element removed from the page while the script loads.
+- `session.ts`: `new Session(serviceUrl, signal, tokens: TokenSource, fetcher?)`; the Turnstile failure carries `reason`; `expiresAt` kept (null when unreadable); `snapshot()`, `restore(saved)` and a settable `onChange`. The response guard is unchanged.
+- `upload.ts`: `checkPdf` and `checkOfferText` return an `OfferProblem` (code and limit); the `chat-view.ts` import is gone; `offerBody` takes a `Blob`, the part still `new File([blob], "offer.pdf", { type: "application/pdf" })`. `megabytes` and the new `offerLabel` live in `job-offer-view.ts`.
+- `stream.ts`: `StreamEnd` is `done | aborted | stalled | closed | invalid`, with `isDropped`; `post` and `postJson` take an optional `fetcher`, called as a plain function. `health.ts`: an optional `fetcher` (fourth parameter) and `reason`.
+- New `resend.ts` (`resendPlan`), `disclosure.ts` (`AI_DISCLOSURE`), `service-url.ts` (`readServiceUrl`, moved unchanged); `lifecycle.ts`, `i18n.ts` and `attributes.ts` use them. Each client module says in its header that it imports only client modules and zod-free values of `@askfolio/shared` and touches no DOM at import time; `client-boundary.test.ts` checks the imports and imports the eight modules under Node.
+
+Choices where the draft was silent or differs:
+
+- `checkPdf` takes a `Blob` too (the draft: only `offerBody`), reading the name only when there is one, so the client can check `{ pdf: Blob }`; for a `File` nothing changes. `OfferProblem` is a union whose `limit` is null only for `offer_pdf_type`.
+- `token()` also resolves to `challenge` when the signal aborts while the challenge is shown. In the widget the signal aborts only in `destroy()`, right before `remove()`, which resolved it the same way already.
+- `onChange` is called after a creation (with the snapshot, or null when the expiry is unreadable) and after `discard()` (null); not by `restore()` or `destroy()`, so the client's `destroy()` can keep the storage.
+- With `snapshot: null`, health keeps the answer's site key in its result, as it did; the old comment said null. The widget's synthesized result on a `503 service_unavailable` carries `reason: "http_status"`.
+- `resendPlan` tests the code `unauthorized`, as the widget did, rather than the status 401.
+
+Size of `dist/askfolio-chat.js` gzipped: 36151 bytes before, 36748 after (+597; per step: Turnstile +163, upload +100, stream, health and session +251, step 4 +83). The draft's estimate, under 200 bytes, was low: part of it is code the widget bundles without calling (`Session.snapshot`, `restore`, `onChange`). One file, no zod. Entry appended to `size-budget.json`.
+
+Existing test files: none changed (`git diff --stat 5754ed3..HEAD -- packages/widget/test` lists six new files only). New: `turnstile`, `upload`, `transport`, `session-state`, `resend`, `client-boundary` (44 tests).
+
+Verification: `node scripts/container.mjs -c 'pnpm lint && pnpm typecheck && pnpm test && pnpm build'` passes (Biome 464 files; shared 312, state 273, widget 289, cli 755, service 819 tests; the widget's build prints 36748 bytes against the new threshold).
+
+For the next slice: `restore()` trusts its input, so `storage.ts` validates the entry as the response guard does, plus the expiry margin. A `getToken` option becomes a `TokenSource` whose null is `{ reason: "challenge" }` and whose `remove()` does nothing. `Session.create` still takes the `watch` callback (a no-op for the client). `StreamEnd` `invalid` is the public `invalid_event`. `client-boundary.test.ts` lists the eight modules: add `storage` when it exists.

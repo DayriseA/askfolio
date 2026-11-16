@@ -9,6 +9,11 @@
       "bytes": 36628,
       "date": "2026-11-02",
       "justification": "First validated threshold (task 27d), the size of marked (lexer only) and the widget's own code; the S84 (a) choices stay: no zod at runtime (it duplicated the service's validation and weighed about 35 KB gzipped; type guards over the shared types instead), no DOMPurify (marked with it weighed 27.3 KB; the token renderer is an allowlist by construction)."
+    },
+    {
+      "bytes": 36748,
+      "date": "2026-11-16",
+      "justification": "Task 44 (D22), the transport made into client modules shared with the headless client: Turnstile parent and options with the task 45 fix, upload codes, stream end reasons, optional fetchers, health reasons, session expiry, snapshot, restore and onChange, the resend plan; +597 bytes (0.6 KB) from 36151, part of it code the widget bundles without calling (Session.snapshot, restore, onChange); the alternative, a second copy of the transport for the client, is what D22 rejects (one implementation of the contract)."
     }
   ]
 }
