@@ -260,7 +260,10 @@ export interface Answer {
   validation: "not_required" | "passed" | "rewritten" | "refused";
   sources: SourceFile[];
   turnId: string;
-  /** The conversation the turn was saved in; `client.conversation` now points to it. Null if not saved. */
+  /**
+   * The conversation the turn was saved in; `client.conversation` now points to it, unless
+   * `newConversation()` or `forget()` was called during the turn. Null if not saved.
+   */
   conversationId: string | null;
 }
 
