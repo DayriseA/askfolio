@@ -1,21 +1,51 @@
-// Cloudflare Turnstile inside Shadow DOM (docs/08-widget.md §6, docs/03-api-contract.md §4.3). The
-// script is loaded on first need only, never at page load. The challenge renders into a light-DOM
-// child the component creates (`<div slot="turnstile">`), projected into the panel through a
-// `<slot>`, so the third-party iframe behaves as in a normal page.
+// Cloudflare Turnstile (docs/08-widget.md §6, docs/03-api-contract.md §4.3). The script is loaded
+// on first need only, never at page load. The challenge renders into a child element this module
+// adds to a parent the caller gives, and removes once done: the widget gives its own element and
+// the slot name `turnstile`, so the child (`<div slot="turnstile">`) is projected into the panel
+// through a `<slot>` and the third-party iframe behaves as in a normal page.
+//
+// A client module (task 44, the headless client): it imports only other client modules and
+// zod-free values of `@askfolio/shared`, and touches no DOM at import time.
 import { TURNSTILE_ACTION, WIDGET_TURNSTILE_LOAD_TIMEOUT_MS } from "@askfolio/shared";
 
 export const TURNSTILE_SCRIPT_URL =
   "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
 
-export type TurnstileRenderOptions = {
+/** How the challenge looks; each option is passed to Turnstile only when given. */
+export type ChallengeAppearance = {
+  theme?: "auto" | "light" | "dark";
+  size?: "normal" | "flexible" | "compact";
+  appearance?: "always" | "interaction-only";
+};
+
+export type ChallengeOptions = ChallengeAppearance & {
+  /** The `slot` attribute of the child element, for a parent with a shadow root. */
+  slot?: string;
+};
+
+export type TurnstileRenderOptions = ChallengeAppearance & {
   sitekey: string;
   action: string;
-  theme: "auto";
   callback: (token: string) => void;
   "error-callback": () => boolean;
 };
 
-/** The part of the Turnstile API the widget uses. */
+/**
+ * Why no Turnstile token came: the script did not load (`script`), the challenge failed, expired,
+ * was removed or its signal aborted (`challenge`), or there was no parent to render it in
+ * (`container`).
+ */
+export type TurnstileFailureReason = "script" | "challenge" | "container";
+
+export type TokenFailure = { reason: TurnstileFailureReason };
+
+/** What a session needs from Turnstile: a fresh token per attempt, and a way to clean up. */
+export type TokenSource = {
+  token(siteKey: string, signal: AbortSignal): Promise<string | TokenFailure>;
+  remove(): void;
+};
+
+/** The part of the Turnstile API the client modules use. */
 export type TurnstileApi = {
   render(container: HTMLElement, options: TurnstileRenderOptions): string | null | undefined;
   reset(widgetId: string): void;
@@ -78,59 +108,80 @@ export function loadTurnstile(doc: Document): Promise<TurnstileApi> {
 }
 
 /**
- * One challenge of one element: renders it on `start`, resets it on `restart`, removes it on
- * `remove`. A token is delivered only while one is awaited, so Turnstile's own refreshes never
- * trigger a request.
+ * One challenge: renders it on the first `token`, resets it on the next ones, removes it on
+ * `remove`. It adds one child element to the parent it is given, and removes only that child. A
+ * token is delivered only while one is awaited, so Turnstile's own refreshes never trigger a
+ * request.
  */
-export class TurnstileChallenge {
-  readonly #host: HTMLElement;
+export class TurnstileChallenge implements TokenSource {
+  readonly #parent: () => Element | null;
+  readonly #options: ChallengeOptions;
   #container: HTMLElement | null = null;
   #api: TurnstileApi | null = null;
   #widgetId: string | null = null;
-  #awaiting: ((outcome: string | null) => void) | null = null;
+  #awaiting: ((outcome: string | TokenFailure) => void) | null = null;
+  /** Incremented by `remove`: a `token` call started before it must not render afterwards. */
+  #generation = 0;
 
-  constructor(host: HTMLElement) {
-    this.#host = host;
+  constructor(parent: () => Element | null, options: ChallengeOptions = {}) {
+    this.#parent = parent;
+    this.#options = options;
   }
 
-  /** Resolves to a token, or to `null` when the script or the challenge failed. */
-  async token(siteKey: string): Promise<string | null> {
-    this.#awaiting?.(null);
+  /**
+   * Resolves to a token, or to the reason none came. A challenge removed, or whose `signal`
+   * aborted, while the script loads resolves to `challenge` without rendering.
+   */
+  async token(siteKey: string, signal: AbortSignal): Promise<string | TokenFailure> {
+    this.#awaiting?.({ reason: "challenge" });
+    this.#awaiting = null;
+    const parent = this.#parent();
+    if (parent === null) return { reason: "container" };
+    const generation = this.#generation;
     let api: TurnstileApi;
     try {
-      api = await loadTurnstile(this.#host.ownerDocument);
+      api = await loadTurnstile(parent.ownerDocument);
     } catch {
-      return null;
+      return { reason: "script" };
     }
+    if (generation !== this.#generation || signal.aborted) return { reason: "challenge" };
     this.#api = api;
-    return new Promise<string | null>((resolve) => {
-      this.#awaiting = resolve;
+    return new Promise<string | TokenFailure>((resolve) => {
+      const abort = (): void => this.#settle({ reason: "challenge" });
+      signal.addEventListener("abort", abort, { once: true });
+      this.#awaiting = (outcome) => {
+        signal.removeEventListener("abort", abort);
+        resolve(outcome);
+      };
       try {
         if (this.#widgetId !== null) {
           api.reset(this.#widgetId);
           return;
         }
-        const id = api.render(this.#ensureContainer(), {
+        const { theme, size, appearance } = this.#options;
+        const id = api.render(this.#ensureContainer(parent), {
           sitekey: siteKey,
           action: TURNSTILE_ACTION,
-          theme: "auto",
+          ...(theme === undefined ? {} : { theme }),
+          ...(size === undefined ? {} : { size }),
+          ...(appearance === undefined ? {} : { appearance }),
           callback: (token) => this.#settle(token),
           "error-callback": () => {
-            this.#settle(null);
+            this.#settle({ reason: "challenge" });
             return true;
           },
         });
         this.#widgetId = typeof id === "string" ? id : null;
       } catch {
-        this.#settle(null);
+        this.#settle({ reason: "challenge" });
       }
     });
   }
 
-  /** Removes the rendered widget and the light-DOM container. */
+  /** Removes the rendered challenge and the child element; the parent is left as it was. */
   remove(): void {
-    this.#awaiting?.(null);
-    this.#awaiting = null;
+    this.#generation += 1;
+    this.#settle({ reason: "challenge" });
     if (this.#api !== null && this.#widgetId !== null) {
       try {
         this.#api.remove(this.#widgetId);
@@ -143,18 +194,18 @@ export class TurnstileChallenge {
     this.#container = null;
   }
 
-  #settle(token: string | null): void {
+  #settle(outcome: string | TokenFailure): void {
     const resolve = this.#awaiting;
     if (resolve === null) return;
     this.#awaiting = null;
-    resolve(token);
+    resolve(outcome);
   }
 
-  #ensureContainer(): HTMLElement {
+  #ensureContainer(parent: Element): HTMLElement {
     if (this.#container === null || !this.#container.isConnected) {
-      const container = this.#host.ownerDocument.createElement("div");
-      container.slot = "turnstile";
-      this.#host.append(container);
+      const container = parent.ownerDocument.createElement("div");
+      if (this.#options.slot !== undefined) container.slot = this.#options.slot;
+      parent.append(container);
       this.#container = container;
     }
     return this.#container;

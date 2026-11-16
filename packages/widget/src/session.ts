@@ -9,7 +9,7 @@ import {
   type SessionLimits,
 } from "@askfolio/shared";
 import { type Failure, isObject, postJson } from "./stream.js";
-import { TurnstileChallenge } from "./turnstile.js";
+import type { TokenSource, TurnstileFailureReason } from "./turnstile.js";
 
 /** Client-side limits before a session exists: the shared defaults (S42). */
 export const DEFAULT_LIMITS: SessionLimits = Object.freeze({
@@ -25,8 +25,8 @@ export const DEFAULT_LIMITS: SessionLimits = Object.freeze({
 
 const LIMIT_KEYS = Object.keys(DEFAULT_LIMITS) as (keyof SessionLimits)[];
 
-/** `{ kind: "turnstile" }`: the script or the challenge failed before any request. */
-export type SessionFailure = { kind: "turnstile" } | Failure;
+/** `{ kind: "turnstile" }`: no Turnstile token, for `reason`, before any request. */
+export type SessionFailure = { kind: "turnstile"; reason: TurnstileFailureReason } | Failure;
 
 export type SessionOutcome = { ok: true } | { ok: false; failure: SessionFailure } | "aborted";
 
@@ -47,15 +47,16 @@ function isSessionResponse(body: unknown): body is CreateSessionResponse {
 export class Session {
   readonly #url: string;
   readonly #signal: AbortSignal;
-  readonly #challenge: TurnstileChallenge;
+  readonly #tokens: TokenSource;
   #token: string | null = null;
   #limits: SessionLimits = DEFAULT_LIMITS;
   #creating: Promise<SessionOutcome> | null = null;
 
-  constructor(host: HTMLElement, serviceUrl: string, signal: AbortSignal) {
+  /** `tokens` gives a fresh Turnstile token per creation (the widget's `TurnstileChallenge`). */
+  constructor(serviceUrl: string, signal: AbortSignal, tokens: TokenSource) {
     this.#url = `${serviceUrl}/v1/sessions`;
     this.#signal = signal;
-    this.#challenge = new TurnstileChallenge(host);
+    this.#tokens = tokens;
   }
 
   get ready(): boolean {
@@ -98,16 +99,18 @@ export class Session {
   /** Disconnect: drops the token and removes the challenge. */
   destroy(): void {
     this.#token = null;
-    this.#challenge.remove();
+    this.#tokens.remove();
   }
 
   async #create(
     siteKey: string,
     watch: (request: Promise<unknown>) => void,
   ): Promise<SessionOutcome> {
-    const turnstileToken = await this.#challenge.token(siteKey);
+    const turnstileToken = await this.#tokens.token(siteKey, this.#signal);
     if (this.#signal.aborted) return "aborted";
-    if (turnstileToken === null) return { ok: false, failure: { kind: "turnstile" } };
+    if (typeof turnstileToken !== "string") {
+      return { ok: false, failure: { kind: "turnstile", reason: turnstileToken.reason } };
+    }
     const request = postJson(this.#url, { turnstileToken }, null, 201, this.#signal);
     watch(request);
     const result = await request;
@@ -135,7 +138,7 @@ export class Session {
     this.#limits = Object.freeze(
       Object.fromEntries(LIMIT_KEYS.map((key) => [key, body.limits[key]])) as SessionLimits,
     );
-    this.#challenge.remove();
+    this.#tokens.remove();
     return { ok: true };
   }
 }

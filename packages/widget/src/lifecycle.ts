@@ -48,6 +48,7 @@ import {
 } from "./state.js";
 import { type Failure, post, postJson, readStream } from "./stream.js";
 import { STYLES } from "./styles.js";
+import { TurnstileChallenge } from "./turnstile.js";
 import {
   checkOfferText,
   checkPdf,
@@ -138,7 +139,12 @@ export class Controller {
     this.#serviceUrl = serviceUrl;
     this.#attributes = attributes;
     this.#copy = new Copy(attributes.lang);
-    this.#session = new Session(element, serviceUrl, this.#abort.signal);
+    // The challenge goes in a `<div slot="turnstile">` child of the element (docs/08 §6).
+    this.#session = new Session(
+      serviceUrl,
+      this.#abort.signal,
+      new TurnstileChallenge(() => element, { slot: "turnstile", theme: "auto" }),
+    );
     this.#conversation = { scope: attributes.scope, id: undefined, generation: 0 };
   }
 
