@@ -156,3 +156,5 @@ Review of slice 1 (an independent reviewer, 2026-11-16; the supervisor arbitrate
 
 - Finding, accepted, fixed in the guide slice: `docs/13` §4.4 still concludes that the token "needs no consent banner", which `docs/06` §10 now leaves to the integrator; memory alone does not establish an exemption (EDPB Guidelines 2/2023 §38 counts RAM as a storage medium). The guide slice aligns §4.4 on `docs/06` §10.
 - The other statements left by the slice are taken in the guide slice where they become false with two integration options (`docs/01` Integrator, `docs/06` §10 intro and item 3 and T11, `AGENTS.md` "What this repository is", reading list and layout), and stay as they are where they belong to V1's checklist (`docs/11` §1.5 and §1.7).
+
+The owner approved D22 on 2026-11-16, after the review of slice 1.
