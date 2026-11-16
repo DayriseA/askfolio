@@ -59,9 +59,11 @@ export type InputError = { kind: "input"; code: InputCode; limit: number | null 
  *   does not tell apart; only `retryAfter` differs. `unauthorized` and `not_found` reach the
  *   page only when the one automatic resend did not fix them. `origin_not_allowed` reaches
  *   the page only outside a browser: in a browser it is a `network` failure, see below.
- * - `stream`: the answer had started, then the service sent an `error` event (`code` is
- *   `service_unavailable` for a turn timeout or an unreachable judge, else `internal_error`).
- *   The turn was not saved: the conversation does not contain it.
+ * - `stream`: the stream had opened, then the service sent an `error` event (`code` is
+ *   `service_unavailable` when the turn passed its deadline or the model provider failed, else
+ *   `internal_error`). The turn was not saved: the conversation does not contain it. A judge
+ *   that fails or cannot be reached is not an error: the turn completes with a refusal
+ *   (`validation: "refused"`).
  * - `network`: no HTTP answer the page may read: offline, DNS, the service unreachable, a
  *   Content Security Policy blocking `connect-src`, or a CORS refusal. A site origin missing
  *   from the service's ASKFOLIO_ALLOWED_ORIGINS shows up here, because the service refuses
@@ -70,8 +72,12 @@ export type InputError = { kind: "input"; code: InputCode; limit: number | null 
  *   allowed origins first.
  * - `dropped`: the stream ended before its last event: silent for 45 seconds (keepalives
  *   included), closed early, or carrying an event the client cannot read (for example a
- *   job-offer report without `disclaimer`, which the client refuses, rule 13). The turn was
- *   not saved, and its quota is spent. Never resend automatically; let the visitor resend.
+ *   job-offer report without `disclaimer`, which the client refuses, rule 13). Its quota is
+ *   spent. A chat turn dropped before its final text arrived (no `onText` call with
+ *   `final: true`) was not saved. One dropped after the final text may have been saved: the
+ *   service saves the turn once the final text is sent, just before the stream's last event,
+ *   so the conversation may already contain the exchange, and the page should keep the final
+ *   text it showed. Never resend automatically; let the visitor decide.
  * - `turnstile`: no session, because of Turnstile: the script did not load (`script`: network
  *   or CSP), the challenge failed or expired (`challenge`), no container was available
  *   (`container`), or the service refused the token (`rejected`, a `403 turnstile_failed`).
@@ -259,8 +265,9 @@ export interface Answer {
 }
 
 /**
- * A job offer: pasted text, or a PDF. The PDF goes to the service only, as a part named
- * `offer.pdf`: the visitor's file name never leaves the browser. Nothing is stored.
+ * A job offer: pasted text, or a PDF. The PDF goes to the service only, as the form field
+ * `file` with the fixed file name `offer.pdf`: the visitor's own file name never leaves the
+ * browser. Nothing is stored.
  */
 export type OfferInput = { text: string } | { pdf: Blob };
 
@@ -337,8 +344,11 @@ export declare class AskfolioClient {
    * equals `request.scope`, otherwise starts a new conversation. On a refused session (`401`)
    * the client creates a new one and resends once in a new conversation; on a conversation
    * the service no longer knows (`404`) it resends once in a new conversation; when the message
-   * continued a conversation, both call `onConversationExpired`. Every request that reaches the service spends one message of the
-   * session's and the visitor's quotas, whatever its outcome.
+   * continued a conversation, both call `onConversationExpired`. A request the service admits
+   * spends one message of the session's and the visitor's quotas, whatever happens next (a
+   * dropped or stopped turn included); a request it refuses before admission (`401`, `404`,
+   * `409`, `429`, `503`) spends none. The client cannot tell how much quota is left: do not
+   * count it down from the number of sends.
    */
   sendMessage(request: MessageRequest): Promise<Result<Answer>>;
 
@@ -356,9 +366,10 @@ export declare class AskfolioClient {
   sendOffer(request: OfferRequest): Promise<Result<OfferOutcome>>;
 
   /**
-   * Stops the turn in flight, which resolves to `aborted`; does nothing without one. The
-   * stopped turn is not saved: the conversation does not contain it, though its quota is
-   * spent. The service frees the session's stream slot only when it sees the connection close,
+   * Stops the turn in flight, which resolves to `aborted`; does nothing without one. Its
+   * quota is spent. A turn stopped before its final text arrived is not saved: the
+   * conversation does not contain it. One stopped after the final text (`onText` with
+   * `final: true`) may already be saved. The service frees the session's stream slot only when it sees the connection close,
    * so a send right after a stop may get `rate_limited` with a short `retryAfter` (5 s): wait
    * that long, then let the visitor resend. A session being created for the turn is not
    * cancelled; it is kept for the next send.
@@ -375,9 +386,12 @@ export declare class AskfolioClient {
   forget(): void;
 
   /**
-   * Stops everything, removes the Turnstile challenge and makes the client inert: every later
-   * call resolves to `aborted`. Storage is kept, so a new client on the next page restores the
-   * session. For an interface that unmounts; a full page load needs no call.
+   * Stops everything, removes the Turnstile challenge and makes the client inert. Afterwards
+   * `connect()`, `sendMessage()` and `sendOffer()` resolve to `aborted` without a request;
+   * `health()` makes no request and resolves to `unavailable`; `checkOffer()` still checks,
+   * since it sends nothing; the getters keep their last values. Storage is kept, so a new
+   * client on the next page restores the session. For an interface that unmounts; a full page
+   * load needs no call.
    */
   destroy(): void;
 
@@ -486,14 +500,17 @@ if ((await client.health()).status === "available") {     // otherwise the chat 
 $("#stop").onclick = () => client.stop();
 $("#ask").onsubmit = async (event) => {
   event.preventDefault();
-  const question = event.target.q.value;
+  const input = event.target.q;
+  const question = input.value;
+  if (client.busy || question.trim() === "") return;       // one turn at a time: nothing is drawn
+  input.value = "";                                        // cleared now: what is typed next is kept
   bubble("visitor", question);
   const answer = bubble("assistant");
   let frame = 0;
   $("#stop").hidden = false;
   const result = await client.sendMessage({
     scope, message: question,
-    onText: (text, final) => {                            // the whole text: replace, never append
+    onText: (text, final) => {                             // the whole text: replace, never append
       cancelAnimationFrame(frame);
       const draw = () => answer.replaceChildren(renderMarkdown(text));
       if (final) draw(); else frame = requestAnimationFrame(draw);
@@ -501,43 +518,54 @@ $("#ask").onsubmit = async (event) => {
     onProgress: (progress) => { answer.dataset.status = progress.stage; },
     onConversationExpired: () => bubble("note", "The earlier conversation expired; this is a new one."),
   });
+  cancelAnimationFrame(frame);                             // no late frame may draw over a notice
   $("#stop").hidden = true;
   delete answer.dataset.status;
   if (result.ok) {
-    event.target.q.value = "";
     const log = load();
     const id = result.value.conversationId;
     keep({ id, items: [...(log.id === id ? log.items : []), ["visitor", question], ["assistant", result.value.text]] });
-  } else answer.textContent = explain(result.error);
+    return;
+  }
+  const notice = explain(result.error);
+  if (notice) bubble("note", notice);                      // what streamed stays above the notice
+  if (input.value === "") input.value = question;          // back in the input, unless they typed since
 };
 
 $("#offer").onsubmit = async (event) => {
   event.preventDefault();
   const file = event.target.pdf.files[0];
   const result = await client.sendOffer(file ? { pdf: file } : { text: event.target.text.value });
-  if (!result.ok) return void ($("#report").textContent = explain(result.error));
+  if (!result.ok) {
+    if (BAD_OFFER.includes(result.error.code)) event.target.pdf.value = "";   // the file cannot work: drop it
+    return void ($("#report").textContent = explain(result.error));
+  }
   const outcome = result.value;
   const lines = outcome.kind === "refused" ? [outcome.text] : [outcome.report.disclaimer, outcome.report.summary,
     ...outcome.report.requirements.map((r) => `${r.requirement} (${r.importance}): ${r.match}`)];
   $("#report").replaceChildren(...lines.map((line) => Object.assign(document.createElement("p"), { textContent: line })));
 };
 
+// Refused offers the visitor must change before sending again; a refused PDF still spends quota.
+const BAD_OFFER = ["document_unreadable", "unsupported_media_type", "payload_too_large"];
+
 function explain(error) {
-  if (error.kind === "aborted") return "Stopped. This exchange is not part of the conversation.";
+  if (error.kind === "aborted") return "Stopped.";
+  if (error.kind === "busy") return "An answer is still arriving.";
   if (error.kind === "input") return error.limit ? `Too long or too short (limit ${error.limit}).` : "Check your input.";
   if (error.kind === "turnstile") return "The verification failed. Send again to retry.";
-  if (error.kind === "unavailable" || error.code === "budget_exhausted" || error.code === "service_unavailable") {
-    $("#chat").hidden = true;                             // degrade, never break the page
-    return "";
-  }
-  if (error.code === "rate_limited") return `Please wait ${error.retryAfter ?? 60} seconds.`;
-  if (error.code === "conversation_limit") { client.newConversation(); return "This conversation is full; ask again to start a new one."; }
-  return "The answer was interrupted. You can send your question again.";
+  // Hide the chat only when the service refused before answering: degrade, never break the page.
+  const refused = error.kind === "http" && (error.code === "budget_exhausted" || error.code === "service_unavailable");
+  if (error.kind === "unavailable" || refused) { $("#chat").hidden = true; return ""; }
+  if (error.kind === "http" && BAD_OFFER.includes(error.code)) return "This offer cannot be read. Paste its text instead, or use another file.";
+  if (error.kind === "http" && error.code === "rate_limited") return `Please wait ${error.retryAfter ?? 60} seconds.`;
+  if (error.kind === "http" && error.code === "conversation_limit") { client.newConversation(); return "This conversation is full; send again to start a new one."; }
+  return "The answer was interrupted. You can send your question again.";   // stream, dropped, network
 }
 </script>
 ```
 
-About 65 lines without the markup, a little over the target, because the page's own message log is part of what decision 3 asks the example to show. The guide's version will add the contact link, the privacy notice, `Retry-After` handling with a timer and the accessibility points of `docs/08` §11.
+About 80 lines without the markup, over the target: the page's own message log is part of what decision 3 asks the example to show, and the review of this draft found four traps in a shorter version (a late animation frame drawing over a notice, the input cleared after the answer instead of at sending, the chat hidden on an error inside the stream, a refused PDF offered for an unchanged resend), which the example now avoids on purpose. The guide's version will add the contact link, the privacy notice, `Retry-After` handling with a timer and the accessibility points of `docs/08` §11.
 
 ---
 
@@ -701,7 +729,7 @@ New files in `packages/widget/test/`. No existing test file changes (section 3, 
 - *Private scope, buffered*: one `onText` call, which is final; the progress stages arrive in order.
 - *Rejected, then rewritten*: the request carries the stored `conversationId`; `validation: "rewritten"`.
 - *Budget exhausted*: `{ kind: "http", code: "budget_exhausted", status: 503, retryAfter: 28440 }`.
-- *Job-offer analysis*: `{ kind: "report" }`; the multipart part is named `offer.pdf` whatever the `File`'s name.
+- *Job-offer analysis*: `{ kind: "report" }`; the multipart body has one part, the field `file`, whose file name is `offer.pdf` whatever the `File`'s name.
 - *Cut before `done`* (the streamed body truncated before `event: done`): `dropped`/`closed`, and the final `onText` was still delivered. Cut after the first delta: `dropped`/`closed`.
 - *Switch in mid-turn*: built from the streamed transcript's first delta, then `progress` events, then a `message` with `mode: "buffered"` and a text that does not start with the delta. The last `onText` and `Answer.text` equal the message, not the deltas.
 - Stall: with fake timers, 45 s of silence on an open body gives `dropped`/`stalled`.
@@ -729,4 +757,4 @@ New files in `packages/widget/test/`. No existing test file changes (section 3, 
 ## 7. Open questions for the owner
 
 1. **A size threshold for the two new files?** The default proposed here: print their sizes on every build (`--report`), check none of them, and keep the widget's check exactly as it is. A threshold per file (a second `size-budget` entry list, with the same 2 KB rule) can follow once the owner's integration has settled the client's size. The zod and custom-element assertions guard the regression that matters most now.
-2. **The public declarations restate shared shapes.** Shipping the `z.infer` types would put zod into the client's declarations, so the client declares `ErrorCode`, `Limits`, `SourceFile`, `Progress` and `JobOfferReport` itself, and a compile-time equality test with `@askfolio/shared` fails on any drift. This is a literal exception to AGENTS.md "Never redefine a shared shape locally", kept true to its purpose (one source of truth, enforced). Default: accept it, and record it as a "Decision (this document)" in `docs/14`, plus a line in `00-spec-feedback.md`.
+2. **The public declarations restate shared shapes.** Shipping the `z.infer` types would put zod into the client's declarations, so the client declares `ErrorCode`, `Limits`, `SourceFile`, `Progress` and `JobOfferReport` itself, and a compile-time equality test with `@askfolio/shared` fails on any drift. This is a literal exception to AGENTS.md "Never redefine a shared shape locally", kept true to its purpose (one source of truth, enforced). Default: accept it, and record it as a "Decision (this document)" in `docs/14`, plus a line in `00-spec-feedback.md`. The reviewer of this draft adds that the convention itself (`AGENTS.md`, "Shared contracts") should then name the exception, or the two texts contradict each other.

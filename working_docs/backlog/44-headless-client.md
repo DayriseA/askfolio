@@ -158,3 +158,14 @@ Review of slice 1 (an independent reviewer, 2026-11-16; the supervisor arbitrate
 - The other statements left by the slice are taken in the guide slice where they become false with two integration options (`docs/01` Integrator, `docs/06` §10 intro and item 3 and T11, `AGENTS.md` "What this repository is", reading list and layout), and stay as they are where they belong to V1's checklist (`docs/11` §1.5 and §1.7).
 
 The owner approved D22 on 2026-11-16, after the review of slice 1.
+
+### The client's API draft (2026-11-16)
+
+`working_docs/backlog/44-client-api-draft.md`, written by a design agent before any code: the public declarations of `askfolio-client.js` and `askfolio-markdown.js`, a usage example, the extraction, build and test plans. It is the draft the owner reviews; once approved, its substance goes to `docs/14` and to the code, and the draft is removed with the task.
+
+Review of the draft (an independent reviewer; the supervisor arbitrated). The reviewer walked the five transcripts of `docs/03` §8.4 and the refusal, expiry and storage cases against the declarations and found the surface and the extraction plan sound. Nine findings, all accepted and corrected in the draft by the supervisor, none rejected:
+
+- A turn dropped or stopped after its final text may already be saved: the service persists the turn after the `message` write and before `done` (`packages/service/src/chat/turn.ts`, checked). The comments of `dropped` and `stop()` now say so. `docs/03` §5 and §8.1 state "not saved" without that boundary; the guide slice adds it.
+- The usage example: a pending animation frame could draw a prefix over the failure notice; the input was cleared when the answer arrived, erasing what the visitor typed meanwhile, and a second submission drew bubbles before learning `busy`; an `error` inside the stream hid the whole chat; a PDF the service refused (`413`, `415`, `422`) was offered for an unchanged resend. The example is rewritten; the guide's example keeps these four points.
+- Comments: quota is spent by an admitted request, not by every request (`docs/03` §2.1); what each method does after `destroy()`; the form field is `file` and `offer.pdf` is its file name; a failing judge gives a refusal, not an `error` event.
+- The two questions the draft leaves to the owner: sizes of the new files printed and not checked against a threshold (the reviewer agrees; the first sizes are recorded as a baseline); public types that restate shared shapes, kept equal by a compile-time test (the reviewer accepts it as a narrow, explicit exception, and asks that the convention of `AGENTS.md` name it).
