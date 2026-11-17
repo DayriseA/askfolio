@@ -21,7 +21,7 @@ const TEXT = {
     scope === "profile"
       ? "Topic: the profile"
       : scope === "all"
-        ? "Topic: all projects"
+        ? "Topic: the profile and all projects"
         : `Topic: the project ${scope.slice("project:".length)}`,
   newTopic: (label) => `New conversation. ${label}`,
   waiting: "Waiting for the assistant…",
@@ -77,10 +77,11 @@ const offerText = $("#askfolio-offer-text");
 const offerPdf = $("#askfolio-offer-pdf");
 const offerError = $("#askfolio-offer-error");
 const report = $("#askfolio-report");
+const challenge = $("#askfolio-turnstile");
 
 const client = new AskfolioClient({
   serviceUrl: SERVICE_URL,
-  turnstile: { container: $("#askfolio-turnstile"), size: "flexible" },
+  turnstile: { container: challenge, size: "flexible" },
 });
 
 let scope = client.conversation?.scope ?? "all"; // a page load continues the stored conversation
@@ -213,6 +214,7 @@ function refresh() {
 function block(text, until, withContact = true) {
   blocked = { until: until ?? 0 };
   notice.hidden = false;
+  challenge.hidden = true; // no challenge, nor its last state ("Success"), under the notice
   notice.querySelector(".askfolio-notice-text").textContent = text;
   const contact = notice.querySelector(".askfolio-contact"); // absent until the human gives one
   if (contact !== null) contact.hidden = !withContact;
@@ -224,6 +226,7 @@ function unblock() {
   clearTimeout(timer);
   blocked = null;
   notice.hidden = true;
+  challenge.hidden = false; // in the layout again before the next session is needed
   refresh();
 }
 

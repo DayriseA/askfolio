@@ -8,15 +8,16 @@
 // first, notes an expired conversation, shows the rate-limit and budget notices, and leaves the
 // page untouched when the service is unavailable. It also runs without the parts the guide lets a
 // site remove (the contact link under each notice, the job-offer form, the topic buttons, with
-// which the page still recovers from a notice), keeps an offer typed during an analysis, and
-// announces an offer error found before sending.
+// which the page still recovers from a notice), keeps an offer typed during an analysis,
+// announces an offer error found before sending, and keeps the Turnstile container out of sight
+// while a notice is shown, back in the layout once it is lifted.
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
-import { fakeService, settle } from "./client-helpers.js";
+import { fakeService, sessionBody, settle } from "./client-helpers.js";
 import {
   errorResponse,
   HEALTH_OK,
@@ -238,7 +239,7 @@ describe("the guide's example, against the built files", () => {
     expect(
       [...document.querySelectorAll<HTMLElement>("[data-askfolio-scope]")].map((b) => b.hidden),
     ).toEqual([false, false]);
-    expect($("#askfolio-topic").textContent).toBe("Topic: all projects");
+    expect($("#askfolio-topic").textContent).toBe("Topic: the profile and all projects");
 
     // A topic button: the scope and its draft, nothing sent.
     $("[data-askfolio-scope=profile]").click();
@@ -515,6 +516,46 @@ describe("the parts the guide lets a site remove, and the review's findings (tas
       $("#askfolio-new").focus();
       await settle();
       expect(service.to("/v1/health")).toHaveLength(2); // a minute again before the next check
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test("a refused session: no challenge under the limit notice, then back in the layout for the next session", async () => {
+    const turnstile = installTurnstile();
+    const service = fakeService({
+      sessions: (_call, index) =>
+        index === 0
+          ? errorResponse(429, "rate_limited", { "Retry-After": "600" })
+          : jsonResponse(201, sessionBody()),
+      chat: () => streamed("Hello again."),
+    });
+    vi.stubGlobal("fetch", service.fetch);
+    sessionStorage.clear();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      await loadPage({ buttons: false });
+      const challenge = $("#askfolio-turnstile");
+      expect(challenge.hidden).toBe(false);
+      question().focus();
+      await vi.waitFor(() =>
+        expect(noticeText()).toBe(
+          "You have reached the message limit for now. Please come back later.",
+        ),
+      );
+      expect(turnstile.renders).toHaveLength(1);
+      expect(challenge.hidden).toBe(true); // the challenge's last state does not show
+      question().blur();
+      // The hour has passed: the visitor comes back, health lifts the notice, a send needs a session.
+      vi.setSystemTime(Date.now() + 601_000);
+      question().focus();
+      await vi.waitFor(() => expect(noticeText()).toBeNull());
+      expect(challenge.hidden).toBe(false);
+      await ask("Hello");
+      expect(service.to("/v1/sessions")).toHaveLength(2);
+      expect(service.to("/v1/chat")).toHaveLength(1);
+      expect(logItems().at(-1)?.[1]).toBe("Hello again.Sourcesprofile/PROFILE.md");
+      expect(challenge.hidden).toBe(false);
     } finally {
       vi.useRealTimers();
     }

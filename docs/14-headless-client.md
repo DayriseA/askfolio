@@ -20,7 +20,7 @@ Commands are for a POSIX shell. On Windows, use Git Bash or PowerShell 7, and wr
 ## The path
 
 1. Create a new local branch in `<site>`, from the branch the human names (otherwise the default branch), and work only there.
-2. Get a running service that allows the site's local origin (section 1).
+2. Get a running service that allows the site's local origin and holds this site owner's content (section 1).
 3. Build the client, and copy its files and their pin into the site (section 2).
 4. Build the interface from the example (section 3), and do what the site owns: the disclosure, safe rendering, rule 1, accessibility, the notices and the privacy page (section 4). Read section 5 before you change the example's behaviour.
 5. Merge the Content Security Policy entries, if the site has a policy (section 6).
@@ -42,8 +42,9 @@ Rules for the whole path:
 
 Follow sections 1.1 to 1.3 of the integration guide (`askfolio guide integration`): whether a service runs, starting one with `docker compose` and Cloudflare's test keys (site key `1x00000000000000000000AA`, secret `1x0000000000000000000000000000000AA`), and adding `<origin>` to `ASKFOLIO_ALLOWED_ORIGINS`. Nothing differs for the headless client: it calls the same endpoints, from the page's origin.
 
-Two points matter more here:
+Three points matter more here:
 
+- **The content must be this site's owner's.** Once the service runs, read `owner.name` in `<checkout>/snapshot/manifest.json`, the snapshot it loads (the file section 3.4 reads project ids from; read only that file there). It must name the person the site belongs to, by the name or the handle the site uses. If it names someone else, or you cannot tell, stop and ask (section 8): every answer would speak for that person.
 - The preflight check of section 1.3 is the one that tells you whether the page can open a session. A refused origin does not show as a clear error in the page: the client reports it as a `network` failure (section 5).
 - Serve the page over `http://`, from `<origin>`. A page opened as `file://` has no usable origin, and browsers refuse module scripts there.
 
@@ -85,8 +86,8 @@ The npm package `@askfolio/widget` and a GitHub release asset are the planned ch
 
 The example of section 3.2 is three pieces, which you adapt to the site's design and language:
 
-- **The markup**, a `<section id="askfolio">` that starts `hidden`: in the page or layout where the chat belongs. On a site with several pages, put it in the shared layout, or on one page with links to it.
-- **The stylesheet** and **the script**, as files in the same folder as the client files: `/assets/askfolio-assistant.css` and `/assets/askfolio-assistant.js`. Files, not inline code, so that a Content Security Policy needs no hash for them (section 6). Load them in the layout:
+- **The markup**, a `<section id="askfolio">` that starts `hidden`: in the page or layout where the chat belongs. On a site with several pages, put it in the shared layout, or on one page with links to it. A plain HTML site has no shared layout: the markup then goes on each page that shows the chat, as for the widget (section 3.1 of the integration guide).
+- **The stylesheet** and **the script**, as files in the same folder as the client files: `/assets/askfolio-assistant.css` and `/assets/askfolio-assistant.js`. Files, not inline code, so that a Content Security Policy needs no hash for them (section 6). Load them in the layout (on plain HTML, in the `<head>` of each of those pages):
 
   ```html
   <link rel="stylesheet" href="/assets/askfolio-assistant.css">
@@ -166,8 +167,8 @@ The stylesheet:
 }
 
 /* The AI disclosure: readable, never muted, and sticky: it stays at the top of the screen while
-   any part of the chat is visible, the report and a long answer included. Under a fixed header,
-   set top to the header's height. */
+   any part of the chat is visible, the report and a long answer included. Under a fixed or sticky
+   header, set top to the header's full height, its border included. */
 .askfolio-disclosure {
   position: sticky;
   top: 0;
@@ -212,7 +213,7 @@ The stylesheet:
   font-style: italic;
 }
 
-/* Empty except while a Turnstile challenge is shown. */
+/* Empty except while a Turnstile challenge is shown; hidden by the script while a notice is. */
 #askfolio-turnstile:empty {
   display: none;
 }
@@ -287,7 +288,7 @@ const TEXT = {
     scope === "profile"
       ? "Topic: the profile"
       : scope === "all"
-        ? "Topic: all projects"
+        ? "Topic: the profile and all projects"
         : `Topic: the project ${scope.slice("project:".length)}`,
   newTopic: (label) => `New conversation. ${label}`,
   waiting: "Waiting for the assistant…",
@@ -343,10 +344,11 @@ const offerText = $("#askfolio-offer-text");
 const offerPdf = $("#askfolio-offer-pdf");
 const offerError = $("#askfolio-offer-error");
 const report = $("#askfolio-report");
+const challenge = $("#askfolio-turnstile");
 
 const client = new AskfolioClient({
   serviceUrl: SERVICE_URL,
-  turnstile: { container: $("#askfolio-turnstile"), size: "flexible" },
+  turnstile: { container: challenge, size: "flexible" },
 });
 
 let scope = client.conversation?.scope ?? "all"; // a page load continues the stored conversation
@@ -479,6 +481,7 @@ function refresh() {
 function block(text, until, withContact = true) {
   blocked = { until: until ?? 0 };
   notice.hidden = false;
+  challenge.hidden = true; // no challenge, nor its last state ("Success"), under the notice
   notice.querySelector(".askfolio-notice-text").textContent = text;
   const contact = notice.querySelector(".askfolio-contact"); // absent until the human gives one
   if (contact !== null) contact.hidden = !withContact;
@@ -490,6 +493,7 @@ function unblock() {
   clearTimeout(timer);
   blocked = null;
   notice.hidden = true;
+  challenge.hidden = false; // in the layout again before the next session is needed
   refresh();
 }
 
@@ -793,7 +797,7 @@ Keep these points when you adapt it; each one is there for a reason the client c
 
 - **Health first, and nothing shown before.** The section and the topic buttons start `hidden`. The script calls `health()` once at load: `unavailable` leaves everything hidden; `budget_exhausted` shows the chat with the budget notice and Send disabled; `available` shows it. If the script or the client fails to load, nothing runs and everything stays hidden.
 - **Back after a notice.** A notice that disables sending (budget, unavailable, a limit) records until when. Once that time has passed, the next visitor's action asks `health()` again: the focus coming into the chat (the question field, the offer fields, a button) or a topic button. `available` removes the notice; otherwise the notice stays, until the next time to ask (section 5). A page without topic buttons recovers the same way.
-- **The session and Turnstile.** The client loads Cloudflare's script only when a session is needed, never at load. The script calls `connect()` when the question field gets the focus, so the check runs while the visitor types; a send connects by itself otherwise. The challenge is drawn in `#askfolio-turnstile`, which must stay in the layout (not inside a `hidden` or `display: none` parent) whenever Send can be pressed: a session may be renewed during any send. `size: "flexible"` fills the container's width. With the test keys, the challenge is visible and passes by itself, and passes even in a hidden container, so the local checks cannot show that mistake; a real challenge may need the visitor's click. Cloudflare writes the challenge in the browser's language, not the page's `lang`.
+- **The session and Turnstile.** The client loads Cloudflare's script only when a session is needed, never at load. The script calls `connect()` when the question field gets the focus, so the check runs while the visitor types; a send connects by itself otherwise. The challenge is drawn in `#askfolio-turnstile`, which must stay in the layout (not inside a `hidden` or `display: none` parent) whenever Send can be pressed: a session may be renewed during any send. The script hides it only while a notice disables sending, so that the last state of a challenge ("Success") does not show under the notice, and shows it again when the notice is lifted. `size: "flexible"` fills the container's width. With the test keys, the challenge is visible and passes by itself, and passes even in a hidden container, so the local checks cannot show that mistake; a real challenge may need the visitor's click. Cloudflare writes the challenge in the browser's language, not the page's `lang`.
 - **A streamed turn.** `onText` gives the whole text so far, never a piece: replace what is shown, never append. Its last call has `final: true` and the authoritative text, which may differ from what streamed (a turn that switched to checked mode mid-way streamed only a prefix). Drawing at most once per animation frame keeps long answers fast; after the turn, the pending frame is cancelled and the last text drawn at once (`draw?.()`), so a notice never lands above text that is drawn late. The log scrolls by itself: a new question comes into view with its answer below it, the log follows the answer until the question reaches its top and stops following once the visitor scrolls it, and a page load shows the latest messages.
 - **One turn at a time.** The service allows one open stream per session. The script disables Send and Analyse while `turning` is set, clears the question field when the question is sent (what the visitor types during the turn is kept), and puts the question back after a failure unless the field holds something new or the final text had arrived.
 - **Stop.** The Stop button calls `stop()`; the turn resolves to `aborted`, shown as "Stopped." Section 5 lists what a stop means.
@@ -827,12 +831,15 @@ Keep these points when you adapt it; each one is there for a reason the client c
 A conversation has one scope: `profile`, `all`, or `project:<id>`. A topic button is any element with `data-askfolio-scope` and, optionally, `data-askfolio-draft` (write the draft in the page's language). They start `hidden`; the script shows them when the chat shows, and handles their clicks wherever they are:
 
 ```html
+<button type="button" data-askfolio-scope="all" hidden>Ask about everything</button>
 <button type="button" data-askfolio-scope="profile" hidden>Ask about my background</button>
 <button type="button" data-askfolio-scope="project:billing-engine"
   data-askfolio-draft="What was the hardest technical problem in this project?" hidden>Ask about this project</button>
 ```
 
-Project ids come from the snapshot the service loaded, never from the site's own names: section 3.3 of the integration guide says where to read them (`<checkout>/snapshot/manifest.json`, `projects[].id`) and how to match them with the site's projects. Ask the human when the match is not evident; never guess an id. A well-formed id the snapshot does not hold passes the client's check and fails at the first question with `invalid_scope`. The scope `all` answers about the profile and every project; a page without a topic button uses it.
+Project ids come from the snapshot the service loaded, never from the site's own names: section 3.3 of the integration guide says where to read them (`<checkout>/snapshot/manifest.json`, `projects[].id`) and how to match them with the site's projects. Ask the human when the match is not evident; never guess an id. A well-formed id the snapshot does not hold passes the client's check and fails at the first question with `invalid_scope`. The scope `all` answers about the profile and every project; a visitor starts there, before any topic button.
+
+The scope a visitor picks stays: on the page, and on the next pages once they have sent a question (the client keeps it with the conversation). So a page that offers any topic button offers the `all` one too: without it, a visitor who picked the profile or a project has no way back to the whole portfolio.
 
 ### 3.5 Frameworks and single-page sites
 
@@ -858,7 +865,7 @@ Askfolio guarantees what its own code can: loading the client makes no request a
 
 ### 4.1 The AI disclosure and the job-offer disclaimer
 
-- **The AI disclosure** (EU AI Act article 50, `docs/06-security-and-abuse.md` section 10). Show `AI_DISCLOSURE[lang]` permanently wherever the chat is visible: "AI assistant. Answers may contain mistakes." or "Assistant IA. Les réponses peuvent contenir des erreurs.", in the page's language, in every state, next to the conversation and above the job-offer form. Keep it in view while the visitor reads, a long answer or a report included: in the example it is `position: sticky` at the top of the chat's section, so it stays at the top of the screen while any part of the chat is visible (under a fixed header, set its `top` to the header's height). Draw it in the page's main text colour, never muted, transparent or smaller than the answers. You may say more next to it, not less.
+- **The AI disclosure** (EU AI Act article 50, `docs/06-security-and-abuse.md` section 10). Show `AI_DISCLOSURE[lang]` permanently wherever the chat is visible: "AI assistant. Answers may contain mistakes." or "Assistant IA. Les réponses peuvent contenir des erreurs.", in the page's language, in every state, next to the conversation and above the job-offer form. Keep it in view while the visitor reads, a long answer or a report included: in the example it is `position: sticky` at the top of the chat's section, so it stays at the top of the screen while any part of the chat is visible (under a fixed or sticky header, set its `top` to the header's full height, its border included). Draw it in the page's main text colour, never muted, transparent or smaller than the answers. You may say more next to it, not less.
 - **The job-offer disclaimer.** Show `OFFER_DISCLAIMER[lang]` next to the job-offer form, before any report exists. Every report carries it in `report.disclaimer`: in French when the offer's language is French, in English for any other language. Show it first, above the summary. The client refuses a report without it (`dropped`, `invalid_event`), so a report you receive always has one.
 
 ### 4.2 Safe rendering
@@ -898,7 +905,7 @@ The site displays these notices; the client gives no text but the disclosure and
 - the AI disclosure (section 4.1);
 - the privacy notice, above the question field of an empty conversation and above the job-offer form, with a link to the privacy page: "Questions are logged anonymously to improve this assistant. Do not share sensitive information.";
 - the job-offer disclaimer (section 4.1), and the statement that the file and the text are not stored;
-- a contact link where the chat cannot serve: unavailable, budget exhausted, limit reached.
+- a contact link where the chat cannot serve: unavailable, budget exhausted, limit reached. The address is a stop point (section 8): until the human gives it, the markup has no contact link and the notices appear without one, which is the expected result of the checks.
 
 The privacy page is the site's, and the owner is the data controller: the list of section 4.4 of the integration guide applies as it is. Add what the headless client stores on the visitor's device, which the widget does not:
 
@@ -957,21 +964,21 @@ To see a working page first, the repository's reference example runs against the
 
 In the browser, keep the developer tools open on the console and the network panel. Then:
 
-1. **The page shows the chat.** After load: the section is visible with the disclosure "AI assistant. Answers may contain mistakes." on top, the topic buttons are visible, the network panel shows `GET /v1/health`, and the console shows no error and no Content Security Policy violation.
+1. **The page shows the chat.** After load: the section is visible with the disclosure "AI assistant. Answers may contain mistakes." on top, the topic buttons are visible, the network panel shows `GET /v1/health`, and the console shows no error from the chat's files or requests and no Content Security Policy violation (the site's own errors, a missing `favicon.ico` for instance, are not the chat's).
 2. **A session opens.** Click into the question field. The Turnstile test challenge appears and passes by itself, the network panel shows `POST /v1/sessions` answering `201`, and the console's `sessionStorage` (Application or Storage panel) holds the key `askfolio:session:http://localhost:8787`.
 3. **One question in each scope gets an answer.** With the `profile` button, then `all`, then a project button whose id the snapshot holds (section 3.4), send its draft or a short question. The answer streams into its bubble (a `private` project shows the checking label and arrives at once), the status line clears, a Sources list follows, and the screen reader region (`#askfolio-live`) ends with the answer's text. Each later change of topic writes a divider. A network list may show `POST /v1/chat` as aborted after the answer is complete: the client closes the stream after its last event, so that is not a failure. These are paid model calls on the owner's key: one question per scope, and prefer `public` projects, which need no judge call.
 4. **The conversation survives a page load.** Reload the page. The last conversation's messages are drawn again, and the network panel shows no new `POST /v1/sessions`.
-5. **A job offer gets a report.** Paste an offer of at least 200 characters (any real job description) and press Analyse. The status line shows "Reading the job offer…" and the later steps, then the report appears with the disclaimer first. Before that, check the inline errors, which cost nothing: a text under 200 characters shows "This text is too short to be a job offer." on Analyse, and a file that is not a PDF shows "Only PDF files are accepted." when picked. The analysis is one paid call, or a few.
+5. **A job offer gets a report.** Paste an offer of at least 200 characters and press Analyse: a real job description, or a generic one you write for the check (a role, its tasks, the skills it asks for, a few paragraphs), will do. The status line shows "Reading the job offer…" and the later steps, then the report appears with the disclaimer first. Before that, check the inline errors, which cost nothing: a text under 200 characters shows "This text is too short to be a job offer." on Analyse, and a file that is not a PDF shows "Only PDF files are accepted." when picked. The analysis is one paid call, or a few.
 6. **Without the service, the site works.** Stop the service with `docker compose -f <checkout>/deploy/docker-compose.yml stop askfolio` and reload: the chat and the topic buttons are hidden, and the rest of the page works. Reload once more with the service running, stop it again, then send a question: "The assistant cannot be reached…" appears and the question is back in the field. Then `docker compose -f <checkout>/deploy/docker-compose.yml start askfolio`. If the stack is not yours to stop, change `SERVICE_URL` to `http://localhost:1` in your script instead, and change it back.
 
-The degraded states. Each needs a change in `<checkout>/.env` and `docker compose -f <checkout>/deploy/docker-compose.yml up -d askfolio` (`restart` does not read the file again), then the original value back and `up -d askfolio` again. Read the line first with `grep`, so that you can restore it exactly. A restart empties the local service's memory state: sessions, conversations and counters start over.
+The degraded states. Each needs a change in `<checkout>/.env` and `docker compose -f <checkout>/deploy/docker-compose.yml up -d askfolio` (`restart` does not read the file again), then the original value back and `up -d askfolio` again. Read the line first with `grep`, so that you can restore it exactly. A restart empties the local service's memory state: sessions, conversations and counters start over. A tab already open keeps its stored session, which the client trusts until the service refuses it at a send, so focusing the field there asks for no session: a check that needs a new session uses a new tab, opened after the restart. Until the human gives the contact address (section 8), the notices appear without the contact link; that is expected.
 
 | State | How | What the page shows | Cost |
 |---|---|---|---|
-| Budget exhausted | `ASKFOLIO_DAILY_BUDGET_USD=0`, then reload | The budget notice with the contact link, Send and Analyse disabled | None |
-| Rate limited | `ASKFOLIO_RATE_SESSIONS_PER_IP_PER_HOUR=1`. Open a session (check 2), then open the page in a new tab, which has its own `sessionStorage`, and click into the field | The limit notice with the contact link, Send disabled until the end of the hour | None |
+| Budget exhausted | `ASKFOLIO_DAILY_BUDGET_USD=0`, then reload | The budget notice (with the contact link once there is one), Send and Analyse disabled | None |
+| Rate limited | `ASKFOLIO_RATE_SESSIONS_PER_IP_PER_HOUR=1`. Open the page in a new tab and click into the field: a session opens, the hour's one. Then open the page in a second new tab, which has its own `sessionStorage`, and click into the field. Run no `curl` session check in between: it counts too | In the second tab, the limit notice (with the contact link once there is one), no Turnstile challenge under it, Send disabled until the end of the hour | None |
 | Conversation expired | After check 4, restart the service (`docker compose -f <checkout>/deploy/docker-compose.yml restart askfolio`: the development session secret changes), then send a question | A second Turnstile check, the note "Your previous conversation expired…", then the answer | One paid call |
-| Human check failed | The always-fail keys `2x00000000000000000000AB` and `2x0000000000000000000000000000000AA`, then a new tab | "The human check failed. Please try again." | None |
+| Human check failed | The always-fail keys `2x00000000000000000000AB` and `2x0000000000000000000000000000000AA`, then a new tab, and click into the field | "The human check failed. Please try again." | None |
 
 ### When a check fails
 
@@ -994,7 +1001,8 @@ The degraded states. Each needs a change in `<checkout>/.env` and `docker compos
 At each of these, stop and ask the human; continue only with their answer. If you have nothing else to do on the branch, end with the question.
 
 - **Stop point: the production Turnstile widget and its hostnames,** and **stop point: the production service URL.** As in section 6 of the integration guide. Local work does not wait for them.
-- **Stop point: the contact address shown to visitors.** Ask which address or page the contact link must hold. It is published in the page source and shown to every visitor, so it is the owner's choice; an address found in a repository is not that choice until they confirm it. Until they answer, leave the link out.
+- **Stop point: content that is not the site owner's.** When `owner.name` in the snapshot's manifest does not evidently name the person the site belongs to (section 1), ask before any question to the assistant: its answers would speak for someone else. The human decides whether this owner's content goes into the local service (the owner path, section 1.2 of the integration guide), or whether you have the wrong site or service.
+- **Stop point: the contact address shown to visitors.** Ask which address or page the contact link must hold. It is published in the page source and shown to every visitor, so it is the owner's choice; an address found in a repository is not that choice until they confirm it. Until they answer, leave the link out: the notices then appear without it.
 - **Stop point: the wording of the privacy page,** including the storage of section 4.5. Show the draft and ask the human to approve it. A draft may stay on the branch, marked as such.
 - **Stop point: consent for the storage.** Whether the client's `sessionStorage`, and the page's copy of the messages if it keeps one, need a consent banner is the owner's conclusion as controller (section 4.5). Ask; until they answer, keep the example's storage and add no banner, and say so in your report. If they decline the storage, use `storage: "memory"` and drop the page's log.
 - **Stop point: going live.** Any push of the site's repository is going live. Never push on your own. Ask with the branch, its diff and the open stop points in hand. An approval covers that one push.

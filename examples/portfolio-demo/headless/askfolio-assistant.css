@@ -15,8 +15,8 @@
 }
 
 /* The AI disclosure: readable, never muted, and sticky: it stays at the top of the screen while
-   any part of the chat is visible, the report and a long answer included. Under a fixed header,
-   set top to the header's height. */
+   any part of the chat is visible, the report and a long answer included. Under a fixed or sticky
+   header, set top to the header's full height, its border included. */
 .askfolio-disclosure {
   position: sticky;
   top: 0;
@@ -61,7 +61,7 @@
   font-style: italic;
 }
 
-/* Empty except while a Turnstile challenge is shown. */
+/* Empty except while a Turnstile challenge is shown; hidden by the script while a notice is. */
 #askfolio-turnstile:empty {
   display: none;
 }

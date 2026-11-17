@@ -244,6 +244,7 @@ describe("the headless client's guide's contract", () => {
     for (const stop of [
       "**Stop point: the production Turnstile widget and its hostnames,**",
       "**stop point: the production service URL.**",
+      "**Stop point: content that is not the site owner's.**",
       "**Stop point: the contact address shown to visitors.**",
       "**Stop point: the wording of the privacy page,**",
       "**Stop point: consent for the storage.**",
