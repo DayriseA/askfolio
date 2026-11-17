@@ -1,5 +1,5 @@
 # 44 — Headless client
-**Status:** in-progress
+**Status:** done
 **Depends on:** none to start. It blocks no other task. A later worksite: the owner opens it once the widget's functional scope is closed (the owner, 2026-11-06). Answers that reach visitors still want task 42.
 **Human required:** yes: the owner chooses the option below, approves the decision record and reviews the client's API.
 **Size:** L
@@ -301,3 +301,4 @@ The guide's defects the run found, all accepted and fixed in `8e06863`:
 - Each slice was reviewed by an independent reviewer and arbitrated by the supervisor, as recorded above: 20 findings in all (1 on slice 1, 9 on the API draft, none on slice 2, 4 on slice 3, 6 on slice 4), every one accepted and fixed, none rejected.
 - Follow-ups outside this task: the full state machine (option C), if the owner's integration shows the duplication (D22); publication (S39); what the CNIL research left about Turnstile (the note under the owner's decisions); a real phone and the browser's "Duplicate tab" were not tried.
 
+The owner validated the task on 2026-11-17, after the closing summary (what is delivered, how it was verified, what was not verified, the follow-ups), and asked for the merge into `dev` and its push.
