@@ -152,6 +152,11 @@ export const SSE_STREAM_GRACE_MS = 10_000;
 export const SSE_ABORT_FLUSH_MS = 1000;
 /** A client treats a stream silent for this long, keepalives included, as dropped (docs/03 §11). */
 export const CLIENT_STREAM_STALL_MS = 45_000;
+/**
+ * The headless client does not restore a stored session that expires within this time (D22,
+ * docs/03 §4.2): it removes the entry, and the next send creates a new session.
+ */
+export const CLIENT_SESSION_RESTORE_MARGIN_MS = 60_000;
 
 // Widget timings (docs/08-widget.md): fixed, without a variable (the widget reads no environment).
 

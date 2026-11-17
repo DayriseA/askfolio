@@ -1,0 +1,18 @@
+{
+  // Declarations of the headless client's two entries (D22, task 44), emitted by
+  // scripts/build-types.mjs into a directory under os.tmpdir() (`--outDir`), then copied to
+  // dist/askfolio-client.d.ts and dist/askfolio-markdown.d.ts. The root is the repository, so the
+  // entries land at a known path under the output directory.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "declaration": true,
+    "emitDeclarationOnly": true,
+    "declarationMap": false,
+    "sourceMap": false,
+    "removeComments": false,
+    "rootDir": "../.."
+  },
+  "include": [],
+  "files": ["src/client.ts", "src/markdown-entry.ts"]
+}

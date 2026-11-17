@@ -6,7 +6,11 @@
 // malformed. Raising the threshold is a normal decision: append an entry with its justification
 // to `size-budget.json` in the same commit as the increase.
 // Usage: `node scripts/check-size.mjs [file] [--budget <path>]` (the tests pass their own files).
-import { readFileSync } from "node:fs";
+//
+// `node scripts/check-size.mjs --report <file>…` only prints the gzipped size of each file, against
+// no threshold, and exits 1 only when a file is missing: the headless client's two files (task 44),
+// whose sizes the build prints for now without checking them (the owner's decision, 2026-11-16).
+import { existsSync, readFileSync } from "node:fs";
 import { basename } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
@@ -119,7 +123,25 @@ function parseArgs(argv) {
   return { file, budget };
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+/** The `--report` lines: each file's gzipped size, checked against no threshold. */
+export function reportSizes(files) {
+  return files.map((file) => {
+    if (!existsSync(file)) throw new Error(`${file} is missing`);
+    const size = gzipSize(file);
+    return `${basename(file)}: ${size} bytes gzipped (${kb(size)}); not checked against a threshold`;
+  });
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url) && process.argv[2] === "--report") {
+  try {
+    const files = process.argv.slice(3);
+    if (files.length === 0) throw new Error("--report takes at least one file");
+    for (const line of reportSizes(files)) console.log(line);
+  } catch (error) {
+    console.error(`check-size: ${error instanceof Error ? error.message : error}`);
+    process.exit(1);
+  }
+} else if (process.argv[1] === fileURLToPath(import.meta.url)) {
   try {
     const { file, budget } = parseArgs(process.argv.slice(2));
     const threshold = readThreshold(budget);

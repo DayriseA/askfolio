@@ -27,6 +27,7 @@ One short architecture decision record (ADR) per decision taken during the desig
 | [D19](D19-convex-state-store.md) | State in Convex, behind a `StateStore` interface | 2026-10-21 | Sessions, conversations, counters, ledger, salts and question log in Convex (EU), atomic mutations, retention crons, secret-gated functions, package `@askfolio/state`. |
 | [D20](D20-degraded-mode-without-state-store.md) | Degraded mode when the state store is unreachable | 2026-10-21 | The service falls back to an in-memory store with a reduced daily budget and reports it in `GET /v1/health`. |
 | [D21](D21-card-writers-api-or-local-agent.md) | Cards written through the API or by a local agent | 2026-11-03 | Amends D4: `build --cards api` (default) or `--cards local` with cards a local agent writes from `card prepare`; one schema, one set of checks, one layout; provenance on each card; generous API inputs; operator guide in `docs/12`. |
+| [D22](D22-headless-client-next-to-the-widget.md) | A headless client next to the widget | 2026-11-16 | Amends D13: two integration options, the widget and a client with no visuals built inside `packages/widget`; how rules 1 and 13 read outside the widget; the client's session may outlive a page in `sessionStorage`, the widget's stays in memory. |
 
 ## Format
 

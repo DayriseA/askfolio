@@ -1,12 +1,12 @@
 # AGENTS.md
 
-If the task is to operate Askfolio for an owner (cards, snapshot, deployment) rather than to change its code, read [`docs/12-operator-guide.md`](docs/12-operator-guide.md). If it is to embed the widget in a portfolio, read [`docs/13-integration-guide.md`](docs/13-integration-guide.md).
+If the task is to operate Askfolio for an owner (cards, snapshot, deployment) rather than to change its code, read [`docs/12-operator-guide.md`](docs/12-operator-guide.md). If it is to embed the widget in a portfolio, read [`docs/13-integration-guide.md`](docs/13-integration-guide.md); if it is to build a portfolio's own chat interface on the headless client, read [`docs/14-headless-client.md`](docs/14-headless-client.md).
 
 Read this file before changing anything in this repository. It applies to AI coding agents and to human developers alike.
 
 ## What this repository is
 
-Askfolio is a self-hostable AI agent for personal portfolio websites: an HTTP service, an embeddable `<askfolio-chat>` web component, and an `askfolio` CLI the owner runs to build and ship a read-only snapshot of their content inside a container image. The service keeps its state in Convex behind a `StateStore` interface.
+Askfolio is a self-hostable AI agent for personal portfolio websites: an HTTP service, an embeddable `<askfolio-chat>` web component, a headless client for a site that builds its own chat interface (D22), and an `askfolio` CLI the owner runs to build and ship a read-only snapshot of their content inside a container image. The service keeps its state in Convex behind a `StateStore` interface.
 It is a pnpm monorepo with five packages under `@askfolio/*`. The specifications in `docs/` are the contract; the code implements them.
 V1 is being implemented through the backlog in `working_docs/backlog/`.
 
@@ -14,10 +14,10 @@ V1 is being implemented through the backlog in `working_docs/backlog/`.
 
 1. `docs/02-architecture.md`: the anchor. Vocabulary, components, contracts and principles. When anything disagrees with it, it wins.
 2. `docs/11-roadmap.md`: what is in V1, what is backlog, what was rejected. Do not build backlog or rejected items.
-3. The document that owns the area you touch (see the table in `docs/02-architecture.md` section 13): `03-api-contract.md`, `04-snapshot-and-manifest.md`, `05-agent-runtime.md`, `06-security-and-abuse.md`, `07-maintainer-cli.md`, `08-widget.md`, `09-job-offer-analysis.md` or `10-configuration-reference.md`.
+3. The document that owns the area you touch (see the table in `docs/02-architecture.md` section 13): `03-api-contract.md`, `04-snapshot-and-manifest.md`, `05-agent-runtime.md`, `06-security-and-abuse.md`, `07-maintainer-cli.md`, `08-widget.md`, `09-job-offer-analysis.md`, `10-configuration-reference.md` or `14-headless-client.md` (the headless client).
 4. `docs/decisions/README.md`: why things are the way they are. Read the relevant record before proposing an alternative.
 5. `docs/01-vision.md`: audiences, goals and non-goals, useful to settle a judgement call.
-6. `docs/12-operator-guide.md`: how the product is operated for an owner (projects, cards, build, push, eval, deployment); read it when a change affects that path, and keep it current.
+6. `docs/12-operator-guide.md`: how the product is operated for an owner (projects, cards, build, push, eval, deployment); read it when a change affects that path, and keep it current. `docs/13-integration-guide.md` and `docs/14-headless-client.md` are the integrator's guides, for the widget and for the headless client; keep them current when a change affects what an integrator does, and keep `docs/14`'s example and API reference identical to the reference example and the shipped declarations (tests compare them).
 
 
 ## Repository layout
@@ -34,12 +34,14 @@ askfolio/
     cli/                         @askfolio/cli      the askfolio command
       prompts/                   card generation prompts, versioned, public
       eval/cases.yaml            built-in evaluation and attack cases
-      guide/                     docs/12 and docs/13 copied by the build for askfolio guide (git-ignored)
-    widget/                      @askfolio/widget   <askfolio-chat>
+      guide/                     docs/12, docs/13 and docs/14 copied by the build for askfolio guide (git-ignored)
+    widget/                      @askfolio/widget   <askfolio-chat>, and the headless client: dist/ also holds
+                                 askfolio-client.js, askfolio-markdown.js and their .d.ts (D22)
     state/                       @askfolio/state    StateStore implementations, conformance suite, Convex backend
       convex/                    Convex schema, functions, crons.ts, committed _generated/
   examples/
-    portfolio-demo/              static page that embeds the widget, used in dev
+    portfolio-demo/              static page that embeds the widget, used in dev; headless/ is the
+                                 reference example of docs/14 (the same page as the guide's example)
     askfolio.example.yaml        example manifest
   deploy/
     Dockerfile                   generic service image; ripgrep, no owner content, no CLI
@@ -52,6 +54,7 @@ askfolio/
     01-vision.md … 11-roadmap.md
     12-operator-guide.md         operating Askfolio for an owner; printed by askfolio guide
     13-integration-guide.md      embedding the widget in a portfolio; printed by askfolio guide integration
+    14-headless-client.md        a portfolio's own interface on the headless client; printed by askfolio guide headless
     decisions/                   one short ADR per decision
   working_docs/                  work material: plans, backlogs, notes (see below)
     backlog/                     the sequential V1 implementation backlog
@@ -76,7 +79,7 @@ Dependency direction: `service`, `cli`, `widget` and `state` may depend on `shar
 - **Lint and format:** Biome, one configuration at the root.
 - **Root scripts.** Decision (this document): the root `package.json` exposes `pnpm lint`, `pnpm format`, `pnpm typecheck`, `pnpm test` and `pnpm build`, each running across all packages.
 - **English everywhere:** code, comments, identifiers, commit messages, docs, generated cards.
-- **Shared contracts:** every contract used by two packages (scope grammar, manifest schemas, API requests and responses, SSE events, error codes, configuration, limit defaults) is a Zod schema in `@askfolio/shared`. Types are inferred from the schemas. Never redefine a shared shape locally.
+- **Shared contracts:** every contract used by two packages (scope grammar, manifest schemas, API requests and responses, SSE events, error codes, configuration, limit defaults) is a Zod schema in `@askfolio/shared`. Types are inferred from the schemas. Never redefine a shared shape locally. The one exception is the public declarations of the headless client (`packages/widget/src/client.ts`, shipped as `askfolio-client.d.ts`): they restate the shared shapes they expose so that they import nothing (the inferred types would bring zod's declarations with them), and `packages/widget/test/client-types.test.ts`, compiled by `pnpm typecheck`, fails on any difference from the types of `@askfolio/shared`.
 - **Configuration:** environment variables named `ASKFOLIO_*` only, validated at startup by the Zod configuration schemas of `@askfolio/shared` (`serviceEnvSchema` through `parseServiceConfig` for the service, `cliEnvSchema` through `parseCliConfig` for the CLI). The service refuses to start on an invalid configuration. Every limit has a default in `@askfolio/shared` and an environment override. Code under `packages/state/convex/` runs inside Convex: it reads Convex environment variables only, through `convex/lib/env.ts` and the `convexEnvSchema` of `@askfolio/shared` (`docs/10-configuration-reference.md` section 4).
 - **LLM provider:** always use one explicit `@ai-sdk/openai-compatible` provider instance (Vercel AI SDK 7) built from configuration; never pass a bare model id string to the AI SDK (it would route through the Vercel AI Gateway). The OpenRouter-specific provider package is optional and not the default. Use the AI SDK 7 names (`instructions`, `stopWhen` with `isStepCount`, `providerOptions`) as in `docs/05-agent-runtime.md`.
 - **Errors:** JSON body `{ "error": { "code", "message" } }` with codes from the enum in `@askfolio/shared`.
@@ -88,7 +91,7 @@ Dependency direction: `service`, `cli`, `widget` and `state` may depend on `shar
 
 These turn the eight principles of `docs/02-architecture.md` and its decisions into prohibitions. A change that breaks one is rejected, whatever it achieves.
 
-1. **Never** make the portfolio depend on the service: the widget must degrade to a disabled or hidden state when the service is unreachable.
+1. **Never** make the portfolio depend on the service: the widget must degrade to a disabled or hidden state when the service is unreachable, and the headless client must make no request when it loads, return failures as results rather than throw them, and report the service's state, so that the integrator's interface can degrade the same way, which is the integrator's duty (D22). The service never serves the widget or the client.
 2. **Never** add a shell, exec, network, or write tool to the agent. The agent has exactly `list_files`, `search_files` and `read_file`. A new capability is a new decision, not an extension.
 3. **Never** put git credentials, git operations, or a snapshot build step in the service or in the generic image. The snapshot is built, and the owner image assembled, only on the owner's machine.
 4. **Never** let a tool path escape the scope view, follow a symlink, or write to the snapshot. The snapshot is read-only at runtime (`ASKFOLIO_SNAPSHOT_DIR`, root-owned in the image).
@@ -100,7 +103,7 @@ These turn the eight principles of `docs/02-architecture.md` and its decisions i
 10. **Never** put variable content (dates, session ids, request data) before the scope block in the prompt. Segment 1 stays byte-identical across all requests.
 11. **Never** bypass the Zod configuration validation, read an environment variable outside the config module, or hard-code a limit without a default in `@askfolio/shared`. The only exception is code running inside Convex, which reads Convex environment variables through `convex/lib/env.ts` and never the service configuration.
 12. **Never** remove or weaken a cost ceiling (provider key limit guidance, daily budget, degraded-mode budget, per-session and per-IP quotas) or the Turnstile check on session creation. A state store outage lowers the budget, never lifts it.
-13. **Never** hide the "AI assistant" disclosure or make card prompts private.
+13. **Never** hide the "AI assistant" disclosure in the widget, drop it from what the headless client exports, let the client accept a job-offer report without its `disclaimer`, or make card prompts private. Showing the disclosure in an interface built on the client is the integrator's duty (D22).
 14. **Never** hard-wire a main-model provider. The judge, by contrast, stays the OpenAI Decisions API in V1.
 15. **Never** introduce a Fly-specific code path other than the image deploy step of `askfolio push --target fly`.
 16. **Never** change `docs/02-architecture.md` without recording a decision in `docs/decisions/`.

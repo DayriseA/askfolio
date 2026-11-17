@@ -8,7 +8,13 @@ import type { BuildServices } from "./build/orchestrate.js";
 import { build, cardsMode } from "./commands/build.js";
 import { cardCheck, cardPrepare, checkCardSelection } from "./commands/card.js";
 import { checkEvalFlags, type EvalServices, evalCommand } from "./commands/eval.js";
-import { guide, INTEGRATION_GUIDE_URL, INTEGRATION_TOPIC } from "./commands/guide.js";
+import {
+  guide,
+  HEADLESS_GUIDE_URL,
+  HEADLESS_TOPIC,
+  INTEGRATION_GUIDE_URL,
+  INTEGRATION_TOPIC,
+} from "./commands/guide.js";
 import { init } from "./commands/init.js";
 import { type LogExportServices, logExport, logExportFormat } from "./commands/log-export.js";
 import { projectAdd } from "./commands/project-add.js";
@@ -304,23 +310,25 @@ const COMMANDS: readonly CommandSpec[] = [
     name: "guide",
     configCommand: "guide",
     options: [],
-    positionals: [INTEGRATION_TOPIC],
+    positionals: ["<topic>"],
     required: 0,
     usage:
-      "askfolio guide [integration]\n  (prints the operator guide, docs/12-operator-guide.md, or with integration the integration guide, docs/13-integration-guide.md; needs no workspace; --json has no effect)",
+      "askfolio guide [integration | headless]\n  (prints the operator guide, docs/12-operator-guide.md; with integration the integration guide, docs/13-integration-guide.md; with headless the headless client's guide, docs/14-headless-client.md; needs no workspace; --json has no effect)",
     ignoresJson: true,
     configFree: true,
     check: (_values, positionals) => {
       const topic = positionals[0];
-      if (topic !== undefined && topic !== INTEGRATION_TOPIC) {
+      if (topic !== undefined && topic !== INTEGRATION_TOPIC && topic !== HEADLESS_TOPIC) {
         throw usageError(
-          `unknown guide ${JSON.stringify(topic)}\nUsage: askfolio guide [integration]`,
+          `unknown guide ${JSON.stringify(topic)}\nUsage: askfolio guide [integration | headless]`,
         );
       }
     },
     run: async (context, _values, positionals) => {
       if (positionals[0] === INTEGRATION_TOPIC) {
         guide(context.stdout, INTEGRATION_GUIDE_URL, "integration guide");
+      } else if (positionals[0] === HEADLESS_TOPIC) {
+        guide(context.stdout, HEADLESS_GUIDE_URL, "headless client's guide");
       } else guide(context.stdout);
     },
   },

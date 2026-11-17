@@ -38,6 +38,8 @@ import {
 } from "./chat-view.js";
 import { emit, type WidgetErrorCode } from "./events.js";
 import { checkHealth, type HealthResult } from "./health.js";
+import { megabytes, offerLabel } from "./job-offer-view.js";
+import { resendPlan } from "./resend.js";
 import { Session } from "./session.js";
 import {
   type AskfolioState,
@@ -46,16 +48,10 @@ import {
   isBusy,
   type OpenOptions,
 } from "./state.js";
-import { type Failure, post, postJson, readStream } from "./stream.js";
+import { type Failure, isDropped, post, postJson, readStream } from "./stream.js";
 import { STYLES } from "./styles.js";
-import {
-  checkOfferText,
-  checkPdf,
-  megabytes,
-  type OfferInput,
-  offerBody,
-  offerLength,
-} from "./upload.js";
+import { TurnstileChallenge } from "./turnstile.js";
+import { checkOfferText, checkPdf, type OfferInput, offerBody, offerLength } from "./upload.js";
 
 /** Longest delay `setTimeout` accepts. */
 const MAX_TIMEOUT_MS = 2_147_483_647;
@@ -138,7 +134,12 @@ export class Controller {
     this.#serviceUrl = serviceUrl;
     this.#attributes = attributes;
     this.#copy = new Copy(attributes.lang);
-    this.#session = new Session(element, serviceUrl, this.#abort.signal);
+    // The challenge goes in a `<div slot="turnstile">` child of the element (docs/08 §6).
+    this.#session = new Session(
+      serviceUrl,
+      this.#abort.signal,
+      new TurnstileChallenge(() => element, { slot: "turnstile", theme: "auto" }),
+    );
     this.#conversation = { scope: attributes.scope, id: undefined, generation: 0 };
   }
 
@@ -613,20 +614,19 @@ export class Controller {
   }
 
   #turnFailure(request: TurnRequest, retried: boolean, failure: Failure): void {
-    if (failure.kind === "http" && !retried) {
-      const expired =
-        failure.code === "unauthorized" ||
-        (failure.code === "not_found" && request.conversationId !== undefined);
-      if (expired) {
-        // docs/08 §5: one resend, without the conversation (it belongs to the old session or is
-        // gone); a 401 also needs a new session.
-        if (failure.code === "unauthorized") this.#session.discard();
-        if (request.conversationId !== undefined) this.#expireConversation(request);
-        void this.#runTurn({ ...request, conversationId: undefined }, true).catch(() =>
-          this.#endTurn("error.generic"),
-        );
-        return;
-      }
+    const plan = resendPlan(failure, {
+      hasConversation: request.conversationId !== undefined,
+      alreadyResent: retried,
+    });
+    if (plan !== null) {
+      // docs/08 §5: one resend, without the conversation (it belongs to the old session or is
+      // gone); a 401 also needs a new session.
+      if (plan === "new_session") this.#session.discard();
+      if (request.conversationId !== undefined) this.#expireConversation(request);
+      void this.#runTurn({ ...request, conversationId: undefined }, true).catch(() =>
+        this.#endTurn("error.generic"),
+      );
+      return;
     }
     this.#busy = false;
     this.#applyFailure(failure);
@@ -700,7 +700,7 @@ export class Controller {
     this.#label = null;
     const final = message as MessageEvent | null;
     const last = done as DoneEvent | null;
-    if (end === "dropped") {
+    if (isDropped(end)) {
       bubble().interrupted();
       this.#errorKey = "error.network";
       this.#error("stream_dropped");
@@ -755,10 +755,10 @@ export class Controller {
   async #chooseFile(file: File | null): Promise<void> {
     const offer = this.#panel?.offer;
     if (offer === undefined) return;
-    const error = file === null ? null : await checkPdf(file, this.#session.limits);
+    const problem = file === null ? null : await checkPdf(file, this.#session.limits);
     if (this.#destroyed) return;
-    offer.setFile(error === null ? file : null);
-    this.#setOfferError(error, "file");
+    offer.setFile(problem === null ? file : null);
+    this.#setOfferError(problem === null ? null : offerLabel(problem), "file");
     this.#render();
   }
 
@@ -774,9 +774,9 @@ export class Controller {
     } else {
       const text = normaliseOfferText(offer.text);
       length = codePointLength(text);
-      const error = checkOfferText(length, limits);
-      if (error !== null) {
-        this.#setOfferError(error);
+      const problem = checkOfferText(length, limits);
+      if (problem !== null) {
+        this.#setOfferError(offerLabel(problem));
         this.#render();
         return;
       }
@@ -830,7 +830,7 @@ export class Controller {
   }
 
   #offerFailure(input: OfferInput, retried: boolean, failure: Failure): void {
-    if (failure.kind === "http" && failure.code === "unauthorized" && !retried) {
+    if (resendPlan(failure, { hasConversation: false, alreadyResent: retried }) === "new_session") {
       // docs/08 §5: a new session, then the same request once.
       this.#session.discard();
       void this.#runOffer(input, true).catch(() => this.#endTurn("error.generic"));
@@ -913,7 +913,7 @@ export class Controller {
     if (end === "aborted" || this.#destroyed) return;
     this.#busy = false;
     this.#label = null;
-    if (end === "dropped") {
+    if (isDropped(end)) {
       this.#errorKey = "error.network";
       this.#error("stream_dropped");
       this.#setState("error");
@@ -989,6 +989,7 @@ export class Controller {
           state: "budget-exhausted",
           siteKey: this.#health?.siteKey ?? null,
           at: now,
+          reason: null,
         };
         this.#budgetResetAt =
           failure.retryAfter === null ? nextUtcMidnight(now) : now + failure.retryAfter * 1000;
@@ -1000,6 +1001,7 @@ export class Controller {
           state: "unavailable",
           siteKey: this.#health?.siteKey ?? null,
           at: Date.now(),
+          reason: "http_status",
         };
         this.#setState("unavailable");
         return;

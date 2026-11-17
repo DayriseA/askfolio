@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Embeds the guides in the CLI package (docs/07-maintainer-cli.md §2.11): copies
-// docs/12-operator-guide.md and docs/13-integration-guide.md of the repository, byte for byte, to
+// docs/12-operator-guide.md, docs/13-integration-guide.md and docs/14-headless-client.md of the
+// repository, byte for byte, to
 // packages/cli/guide/, which the package ships (`files`) and `askfolio guide` prints. Run by
 // `pnpm build` before `tsc`, and by the test suite's global setup, so the copies always come from
 // the docs of the same checkout. `guide/` is git-ignored: the docs are the only source.
@@ -8,7 +9,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-const GUIDES = ["12-operator-guide.md", "13-integration-guide.md"];
+const GUIDES = ["12-operator-guide.md", "13-integration-guide.md", "14-headless-client.md"];
 const DOCS = new URL("../../../docs/", import.meta.url);
 const TARGET_DIR = new URL("../guide/", import.meta.url);
 

@@ -2,6 +2,7 @@
 // falls back to the documented default and never throws.
 import { isScope, type Scope } from "@askfolio/shared";
 import type { Lang } from "./i18n.js";
+import { readServiceUrl } from "./service-url.js";
 
 export const OBSERVED_ATTRIBUTES = [
   "service-url",
@@ -16,32 +17,6 @@ export const OBSERVED_ATTRIBUTES = [
 export type ObservedAttribute = (typeof OBSERVED_ATTRIBUTES)[number];
 
 const LOG_PREFIX = "<askfolio-chat>";
-
-/** Removes trailing slashes without a regular expression (no backtracking on long inputs). */
-function trimTrailingSlashes(value: string): string {
-  let end = value.length;
-  while (end > 0 && value.charCodeAt(end - 1) === 0x2f) end -= 1;
-  return value.slice(0, end);
-}
-
-/**
- * `service-url`: an absolute `http(s)` URL, without credentials, query or fragment, returned
- * without trailing slash; `null` when absent or invalid (the element then renders nothing).
- */
-export function readServiceUrl(value: string | null): string | null {
-  if (value === null || value.trim() === "") return null;
-  let url: URL;
-  try {
-    url = new URL(value.trim());
-  } catch {
-    return null;
-  }
-  if (url.protocol !== "https:" && url.protocol !== "http:") return null;
-  if (url.username !== "" || url.password !== "" || url.search !== "" || url.hash !== "") {
-    return null;
-  }
-  return trimTrailingSlashes(`${url.origin}${url.pathname}`);
-}
 
 /** `scope`: `all` when absent; an invalid value falls back to `all` with a console warning. */
 const warnedScopes = new Set<string>();

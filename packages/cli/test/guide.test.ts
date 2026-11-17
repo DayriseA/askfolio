@@ -1,12 +1,18 @@
 // `askfolio guide` (docs/07 §2.11, task 34): the operator guide embedded in the package is
 // docs/12-operator-guide.md byte for byte, the command prints it unchanged without a workspace, a
 // variable or a file written, and the guide's exit-code table stays the CLI's. `askfolio guide
-// integration` (task 39) does the same with docs/13-integration-guide.md.
+// integration` (task 39) does the same with docs/13-integration-guide.md, and `askfolio guide
+// headless` (task 44) with docs/14-headless-client.md.
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { DEVELOPMENT_DEFAULTS, TURNSTILE_DUMMY_TOKEN } from "@askfolio/shared";
 import { describe, expect, test } from "vitest";
-import { GUIDE_URL, guide, INTEGRATION_GUIDE_URL } from "../src/commands/guide.js";
+import {
+  GUIDE_URL,
+  guide,
+  HEADLESS_GUIDE_URL,
+  INTEGRATION_GUIDE_URL,
+} from "../src/commands/guide.js";
 import { CLI_EXIT_CODES } from "../src/index.js";
 import { readDoc, section, tableRows } from "./docs.js";
 import { cli, tempDir } from "./helpers.js";
@@ -135,7 +141,7 @@ describe("askfolio guide integration (docs/07 §2.11, task 39)", () => {
     expect((await cli(["guide", "integration", "--all"], { cwd: dir, env: {} })).code).toBe(2);
     const help = await cli(["guide", "--help"], { cwd: dir, env: {} });
     expect(help.code).toBe(0);
-    expect(help.stdout).toContain("askfolio guide [integration]");
+    expect(help.stdout).toContain("askfolio guide [integration | headless]");
     expect(help.stdout).toContain("docs/12-operator-guide.md");
     expect(help.stdout).toContain("docs/13-integration-guide.md");
   });
@@ -158,6 +164,133 @@ describe("askfolio guide integration (docs/07 §2.11, task 39)", () => {
       guide(sink, new URL("./missing-guide.md", INTEGRATION_DOC_URL), "integration guide"),
     ).toThrow(/integration guide is missing/);
     expect(sink.text).toBe("");
+  });
+});
+
+describe("askfolio guide headless (docs/07 §2.11, task 44)", () => {
+  const HEADLESS_DOC_URL = new URL("../../../docs/14-headless-client.md", import.meta.url);
+  const headlessBytes = () => readFileSync(HEADLESS_DOC_URL);
+
+  test("prints docs/14-headless-client.md byte for byte, with no workspace and no variable", async () => {
+    const dir = await tempDir();
+    for (const [argv, env] of [
+      [["guide", "headless"], {}],
+      [["guide", "headless", "--json"], {}],
+      [["--json", "guide", "headless", "--workspace", "does-not-exist"], {}],
+      [["guide", "headless"], { ASKFOLIO_ENV: "bogus", ASKFOLIO_LOG_LEVEL: "loud" }],
+    ] as [string[], Record<string, string>][]) {
+      const result = await cli(argv, { cwd: dir, env });
+      expect(result.code, argv.join(" ")).toBe(0);
+      expect(result.stderr, argv.join(" ")).toBe("");
+      expect(Buffer.from(result.stdout, "utf8").equals(headlessBytes()), argv.join(" ")).toBe(true);
+    }
+    expect(readdirSync(dir)).toEqual([]);
+  });
+
+  test("another argument, a flag or an unknown topic is a usage error naming both topics", async () => {
+    const dir = await tempDir();
+    expect((await cli(["guide", "headless", "extra"], { cwd: dir, env: {} })).code).toBe(2);
+    expect((await cli(["guide", "headless", "--all"], { cwd: dir, env: {} })).code).toBe(2);
+    const unknown = await cli(["guide", "client"], { cwd: dir, env: {} });
+    expect(unknown.code).toBe(2);
+    expect(unknown.stderr).toContain('unknown guide "client"');
+    expect(unknown.stderr).toContain("askfolio guide [integration | headless]");
+    const help = await cli(["guide", "--help"], { cwd: dir, env: {} });
+    expect(help.stdout).toContain("docs/14-headless-client.md");
+  });
+
+  test("the embedded copy is docs/14, UTF-8 text with LF line ends and no other control byte", () => {
+    expect(fileURLToPath(HEADLESS_GUIDE_URL).replace(/\\/g, "/")).toMatch(
+      /\/packages\/cli\/guide\/14-headless-client\.md$/,
+    );
+    const bytes = headlessBytes();
+    expect(readFileSync(HEADLESS_GUIDE_URL).equals(bytes)).toBe(true);
+    expect(Buffer.from(bytes.toString("utf8"), "utf8").equals(bytes)).toBe(true);
+    const control = [...bytes].filter((b) => (b < 0x20 && b !== 0x0a) || b === 0x7f);
+    expect(control).toEqual([]);
+    expect(bytes.at(-1)).toBe(0x0a);
+  });
+
+  test("a missing guide is an internal error, never an empty output", () => {
+    const sink = { text: "", write: (chunk: string) => (sink.text += chunk) };
+    expect(() =>
+      guide(sink, new URL("./missing-guide.md", HEADLESS_DOC_URL), "headless client's guide"),
+    ).toThrow(/headless client's guide is missing/);
+    expect(sink.text).toBe("");
+  });
+});
+
+describe("the headless client's guide's contract", () => {
+  const doc = readDoc("14-headless-client.md");
+
+  test("its path, then its sections, numbered as the guide cites them", () => {
+    const headings = doc.split("\n").filter((line) => /^## \d/.test(line));
+    expect(headings).toEqual([
+      "## 1. A running service and the site's origin",
+      "## 2. The client files",
+      "## 3. The interface",
+      "## 4. What you own",
+      "## 5. Behaviour to know",
+      "## 6. Content Security Policy and origins",
+      "## 7. The checks",
+      "## 8. Stop points",
+      "## 9. Production, later",
+      "## 10. API reference",
+    ]);
+    expect(doc.indexOf("## The path")).toBeLessThan(doc.indexOf("## 1."));
+  });
+
+  test("it names every stop point, the consent for the storage included", () => {
+    for (const stop of [
+      "**Stop point: the production Turnstile widget and its hostnames,**",
+      "**stop point: the production service URL.**",
+      "**Stop point: content that is not the site owner's.**",
+      "**Stop point: the contact address shown to visitors.**",
+      "**Stop point: the wording of the privacy page,**",
+      "**Stop point: consent for the storage.**",
+      "**Stop point: going live.**",
+    ]) {
+      expect(doc, stop).toContain(stop);
+    }
+  });
+
+  test("it points to the integration guide's sections it does not copy", () => {
+    for (const pointer of [
+      "sections 1.1 to 1.3 of the integration guide",
+      "section 3.3 of the integration guide",
+      "section 4.4 of the integration guide",
+      "sections 4.2 and 4.3 of the integration guide",
+      "Section 7 of the integration guide",
+    ]) {
+      expect(doc, pointer).toContain(pointer);
+    }
+    const integration = readDoc("13-integration-guide.md");
+    for (const heading of [
+      "### 1.1 Is one running?",
+      "### 1.3 The site's origin",
+      "### 3.3 Project ids",
+      "### 4.2 Origins",
+      "### 4.3 Turnstile hostnames",
+      "### 4.4 Notices and the privacy page",
+      "## 7. Production, later",
+    ]) {
+      expect(integration, heading).toContain(heading);
+    }
+  });
+
+  test("its Turnstile test keys and dummy token are the configuration's", () => {
+    expect(doc).toContain(DEVELOPMENT_DEFAULTS.ASKFOLIO_TURNSTILE_SITE_KEY);
+    expect(doc).toContain(DEVELOPMENT_DEFAULTS.ASKFOLIO_TURNSTILE_SECRET);
+    expect(doc).toContain(TURNSTILE_DUMMY_TOKEN);
+  });
+
+  test("it presents no unpublished channel as available, and holds no value of this owner's deployment", () => {
+    expect(doc).toContain("Neither is published yet");
+    expect(doc).not.toMatch(/\b(npm (install|i)|pnpm add)\b[^\n]*@askfolio/);
+    expect(doc).not.toMatch(/dayrise/i);
+    // The shipped declarations (§10) keep docs/03's example service URL in a comment.
+    const own = doc.replaceAll("https://askfolio-jane.fly.dev", "");
+    expect(own).not.toMatch(/\.fly\.dev|\.convex\.cloud|\.github\.io/);
   });
 });
 

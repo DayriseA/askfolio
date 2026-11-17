@@ -1,14 +1,16 @@
 // UI copy (docs/08-widget.md §8): every visible string, in English and French. `{x}` are
 // placeholders. The test suite checks this table against the document, key by key.
-// `jobOffer.disclaimer` is the fixed report disclaimer of docs/09 §6, from @askfolio/shared.
+// `jobOffer.disclaimer` is the fixed report disclaimer of docs/09 §6, from @askfolio/shared;
+// `panel.disclosure` is the official AI disclosure, shared with the headless client.
 import { JOB_OFFER_DISCLAIMERS } from "@askfolio/shared";
+import { AI_DISCLOSURE } from "./disclosure.js";
 
 export type Lang = "en" | "fr";
 
 const EN = {
   "launcher.label": "Ask the AI assistant",
   "panel.title": "Portfolio assistant",
-  "panel.disclosure": "AI assistant. Answers may contain mistakes.",
+  "panel.disclosure": AI_DISCLOSURE.en,
   "panel.close": "Close",
   "panel.newConversation": "New conversation",
   "panel.jobOffer": "Analyse a job offer",
@@ -89,7 +91,7 @@ export type CopyKey = keyof typeof EN;
 const FR: { readonly [K in CopyKey]: string } = {
   "launcher.label": "Demander à l'assistant IA",
   "panel.title": "Assistant du portfolio",
-  "panel.disclosure": "Assistant IA. Les réponses peuvent contenir des erreurs.",
+  "panel.disclosure": AI_DISCLOSURE.fr,
   "panel.close": "Fermer",
   "panel.newConversation": "Nouvelle conversation",
   "panel.jobOffer": "Analyser une offre d'emploi",

@@ -2,7 +2,7 @@
 
 Everything found while planning that the documentation does not answer, contradicts, or leaves to the implementer. Each item names the documents, the question, and the default the backlog applies if nobody answers. Items whose "Blocks autonomy" line says yes must be answered by the human in task 02. To answer, write after `Answer:`; an answer overrides the default, and the agent executing the affected task records which one it applied.
 
-Counts: 91 items; 47 answered, S55, S56, S57, S58, S59, S60, S61, S62, S63, S64, S65, S66, S67, S68, S69, S70, S71, S72, S73, S74, S75, S76, S77, S78, S79, S80, S81, S82, S83, S84, S85, S86, S87, S88, S89, S90, S91, S92, S93, S94, S95, S96, S97 and S98 open (their defaults apply until answered); 1 blocked autonomy until answered (S01, answered in task 02); 12 are contradictions between or within documents (S06, S07, S10, S11, S14, S17, S20, S21, S34, S43, S45, S49); the rest are gaps or unnamed choices. The ids are stable references cited by the task files, not a continuous sequence.
+Counts: 92 items; 48 answered, S55, S56, S57, S58, S59, S60, S61, S62, S63, S64, S65, S66, S67, S68, S69, S70, S71, S72, S73, S74, S75, S76, S77, S78, S79, S80, S81, S82, S83, S84, S85, S86, S87, S88, S89, S90, S91, S92, S93, S94, S95, S96, S97 and S98 open (their defaults apply until answered); 1 blocked autonomy until answered (S01, answered in task 02); 12 are contradictions between or within documents (S06, S07, S10, S11, S14, S17, S20, S21, S34, S43, S45, S49); the rest are gaps or unnamed choices. The ids are stable references cited by the task files, not a continuous sequence.
 
 ## Execution environment and platform
 
@@ -800,8 +800,17 @@ Counts: 91 items; 47 answered, S55, S56, S57, S58, S59, S60, S61, S62, S63, S64,
   - (f) `service-url`: `docs/08` §2 says "Service origin, no trailing slash"; the code accepts any absolute `http(s)` URL without credentials, query or fragment, keeps a path and removes trailing slashes. Default: `docs/13` §3.2 follows the code; no code change.
   - (g) `docs/06` §4.3 said a test secret's siteverify answer reports `hostname: "localhost"`; Cloudflare's testing page says it always returns `example.com`. The code does not depend on it: `state/turnstile.ts` skips the hostname and action checks under a test secret (S11), and adds `localhost` in development in any case. Default: `docs/06` §4.3 corrected to say what the code does.
 - Applied in task 39.
-- Blocks autonomy: no. Affects tasks: 39, 28b.
-- Answer:
+- Blocks autonomy: no. Affects tasks: 39, 28b, 44.
+- Answer: (b) applied in task 44 with its record D22 (2026-11-16): `docs/02` §3.1 states the distribution as `docs/08` §1 does (a pinned build the integrator copies; the npm package and the GitHub release asset are planned, not published), and §13 lists `docs/13` and `docs/14`. (a) and (c) to (g) are not answered; their defaults apply.
+
+### S99 — Headless client: what the documents leave open
+- Docs: `AGENTS.md` ("Shared contracts"), `docs/08` §12, `docs/14`, D22, task 44.
+- Questions and defaults, each answerable on its own:
+  - (a) The client's public declarations (`askfolio-client.d.ts`) must import nothing, so that an integrator copies one file next to one script, but the shared shapes they expose (`ErrorCode`, `Limits`, `SourceFile`, `Progress`, `JobOfferReport` and its parts, `Scope`) are `z.infer` types of `@askfolio/shared`, and shipping them would bring zod's declarations. `AGENTS.md` says "Never redefine a shared shape locally". Default: the declarations restate those shapes in `packages/widget/src/client.ts`; `packages/widget/test/client-types.test.ts`, compiled by `pnpm typecheck`, fails on any difference from the shared types; `AGENTS.md` "Shared contracts" names this one exception and its test.
+  - (b) `docs/08` §12 sets a size threshold for `askfolio-chat.js` only. Do the two new files, `askfolio-client.js` and `askfolio-markdown.js`, get one? Default: every build prints their gzipped sizes (`check-size.mjs --report`) and checks them against no threshold for now; the first sizes are the baseline (9 690 and 16 405 bytes after slice 3); the widget's check is unchanged. `docs/08` §12 says so in one bullet.
+- Applied in task 44 (`packages/widget/src/client.ts`, `packages/widget/test/client-types.test.ts`, `packages/widget/scripts/`, `AGENTS.md`, `docs/08` §12).
+- Blocks autonomy: no. Affects tasks: 44.
+- Answer: (a) approved by the owner on 2026-11-16 with the client's API; (b) the supervisor's decision, told to the owner on 2026-11-16. Both defaults apply.
 
 ## State store
 

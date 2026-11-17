@@ -25,7 +25,7 @@ An AI agent that knows the owner's profile and projects can answer these questio
 |---|---|---|
 | **Owner** | A developer with a static portfolio and a set of public and private repositories. Also maintains the deployment. | Declare a profile and projects once, choose a tier per project, build and ship a snapshot from their own machine, keep costs bounded, see which questions visitors ask. |
 | **Visitor** | Anonymous user of the portfolio, typically a recruiter or hiring manager, sometimes a peer developer. | Ask questions about the owner, a project, or the fit with a job offer; get accurate answers with sources; never be blocked by limits during normal curious use. |
-| **Integrator** | Whoever embeds the widget in the site. Usually the owner. | One script tag and one custom element, a JavaScript call to open the chat with a scope and a draft question, and a portfolio that keeps working when the service is down. |
+| **Integrator** | Whoever adds Askfolio to the site, with the widget or with the headless client (D22). Usually the owner. | With the widget: one script tag and one custom element, a JavaScript call to open the chat with a scope and a draft question. With the headless client: a documented client to build the site's own interface on, owning what the widget would show. Either way, a portfolio that keeps working when the service is down. |
 
 ## 3. Goals
 

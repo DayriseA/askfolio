@@ -1,6 +1,6 @@
 # D13 — Separate open-source project; the portfolio consumes the widget
 
-- **Status:** accepted
+- **Status:** accepted, amended by D22 (a headless client next to the widget)
 - **Date:** 2026-10-20
 
 ## Context
