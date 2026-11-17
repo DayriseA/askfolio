@@ -70,9 +70,10 @@
     <p>Paste the job offer or upload it as a PDF. The file and the text are not stored.
       Questions are logged anonymously to improve this assistant. <a href="/privacy/">Privacy</a></p>
     <label for="askfolio-offer-text">Job offer text</label>
-    <textarea id="askfolio-offer-text" rows="6"></textarea>
+    <textarea id="askfolio-offer-text" rows="6" aria-describedby="askfolio-offer-error"></textarea>
     <label for="askfolio-offer-pdf">Or upload a PDF</label>
-    <input id="askfolio-offer-pdf" type="file" accept="application/pdf,.pdf" />
+    <input id="askfolio-offer-pdf" type="file" accept="application/pdf,.pdf"
+      aria-describedby="askfolio-offer-error" />
     <p id="askfolio-offer-error"></p>
     <button id="askfolio-analyse" type="submit">Analyse</button>
   </form>

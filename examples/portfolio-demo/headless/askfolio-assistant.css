@@ -5,6 +5,7 @@
   padding: 1rem;
   border: 1px solid #d4d4d8;
   border-radius: 12px;
+  background: #fff; /* the page's background, which the sticky disclosure takes */
 }
 
 /* A hidden part stays hidden, whatever display the site's rules give buttons or paragraphs. */
@@ -13,13 +14,26 @@
   display: none;
 }
 
-/* The AI disclosure: readable, never muted, next to the conversation. */
+/* The AI disclosure: readable, never muted, and sticky: it stays at the top of the screen while
+   any part of the chat is visible, the report and a long answer included. Under a fixed header,
+   set top to the header's height. */
 .askfolio-disclosure {
+  position: sticky;
+  top: 0;
+  z-index: 1;
   margin: 0 0 0.5rem;
+  padding: 0.5rem 0;
+  background: inherit;
   font-weight: 600;
 }
 
-/* The log scrolls by itself, so the disclosure above it stays in view. */
+/* A part of the chat scrolled into view (the report, when it takes the focus) stops below the
+   disclosure instead of under it. */
+#askfolio > * {
+  scroll-margin-top: 4rem;
+}
+
+/* The log scrolls by itself, so a long conversation does not push the forms down the page. */
 #askfolio-log {
   max-height: 24rem;
   overflow-y: auto;

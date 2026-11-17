@@ -104,7 +104,7 @@ The example is in English. For a French page, translate `TEXT` and the markup; `
 
 The repository runs this example as a page: `examples/portfolio-demo/headless/` (section 7 says how to open it). Its markup, stylesheet and script are these three blocks, byte for byte; a test keeps them so, and runs the script against the built client.
 
-The markup. `contact@example.com` and `/privacy/` are stop points (section 8): until the human answers, remove the contact link and leave the privacy link to a draft page.
+The markup. `contact@example.com` and `/privacy/` are stop points (section 8): until the human answers, remove the contact link and leave the privacy link to a draft page. The script works without the contact link, without the topic buttons, and without the job-offer form and the report section (remove both together on a site that offers no job-offer analysis); it needs every other element that has an `id` or a class here.
 
 ```html
 <section id="askfolio" aria-labelledby="askfolio-title" hidden>
@@ -135,9 +135,10 @@ The markup. `contact@example.com` and `/privacy/` are stop points (section 8): u
     <p>Paste the job offer or upload it as a PDF. The file and the text are not stored.
       Questions are logged anonymously to improve this assistant. <a href="/privacy/">Privacy</a></p>
     <label for="askfolio-offer-text">Job offer text</label>
-    <textarea id="askfolio-offer-text" rows="6"></textarea>
+    <textarea id="askfolio-offer-text" rows="6" aria-describedby="askfolio-offer-error"></textarea>
     <label for="askfolio-offer-pdf">Or upload a PDF</label>
-    <input id="askfolio-offer-pdf" type="file" accept="application/pdf,.pdf" />
+    <input id="askfolio-offer-pdf" type="file" accept="application/pdf,.pdf"
+      aria-describedby="askfolio-offer-error" />
     <p id="askfolio-offer-error"></p>
     <button id="askfolio-analyse" type="submit">Analyse</button>
   </form>
@@ -155,6 +156,7 @@ The stylesheet:
   padding: 1rem;
   border: 1px solid #d4d4d8;
   border-radius: 12px;
+  background: #fff; /* the page's background, which the sticky disclosure takes */
 }
 
 /* A hidden part stays hidden, whatever display the site's rules give buttons or paragraphs. */
@@ -163,13 +165,26 @@ The stylesheet:
   display: none;
 }
 
-/* The AI disclosure: readable, never muted, next to the conversation. */
+/* The AI disclosure: readable, never muted, and sticky: it stays at the top of the screen while
+   any part of the chat is visible, the report and a long answer included. Under a fixed header,
+   set top to the header's height. */
 .askfolio-disclosure {
+  position: sticky;
+  top: 0;
+  z-index: 1;
   margin: 0 0 0.5rem;
+  padding: 0.5rem 0;
+  background: inherit;
   font-weight: 600;
 }
 
-/* The log scrolls by itself, so the disclosure above it stays in view. */
+/* A part of the chat scrolled into view (the report, when it takes the focus) stops below the
+   disclosure instead of under it. */
+#askfolio > * {
+  scroll-margin-top: 4rem;
+}
+
+/* The log scrolls by itself, so a long conversation does not push the forms down the page. */
 #askfolio-log {
   max-height: 24rem;
   overflow-y: auto;
@@ -323,7 +338,7 @@ const live = $("#askfolio-live");
 const notice = $("#askfolio-notice");
 const question = $("#askfolio-question");
 const counter = $("#askfolio-counter");
-const offer = $("#askfolio-offer");
+const offer = $("#askfolio-offer"); // null on a site without job-offer analysis
 const offerText = $("#askfolio-offer-text");
 const offerPdf = $("#askfolio-offer-pdf");
 const offerError = $("#askfolio-offer-error");
@@ -338,6 +353,7 @@ let scope = client.conversation?.scope ?? "all"; // a page load continues the st
 let turning = false; // a message or a job offer is in flight
 let blocked = null; // { until } while a notice says why nothing can be sent
 let timer = 0;
+let checking = null; // a health check under way, after a notice
 let spoken = new Set(); // the progress stages already announced in this turn
 
 // ─── Start: only when the service can answer (rule 1) ─────────────────────────────────────────
@@ -345,7 +361,9 @@ let spoken = new Set(); // the progress stages already announced in this turn
 const health = await client.health();
 if (health.status !== "unavailable") {
   document.querySelector(".askfolio-disclosure").textContent = AI_DISCLOSURE[lang];
-  document.querySelector(".askfolio-offer-disclaimer").textContent = OFFER_DISCLAIMER[lang];
+  for (const node of document.querySelectorAll(".askfolio-offer-disclaimer")) {
+    node.textContent = OFFER_DISCLAIMER[lang];
+  }
   $("#askfolio-topic").textContent = TEXT.topic(scope);
   showLog();
   chat.hidden = false;
@@ -444,17 +462,19 @@ function setStatus(text, stage) {
 function refresh() {
   const tooLong = messageLength(question.value) > client.limits.maxMessageChars;
   $("#askfolio-send").disabled = turning || blocked !== null || tooLong;
-  $("#askfolio-analyse").disabled = turning || blocked !== null;
+  const analyse = $("#askfolio-analyse"); // absent without the job-offer form
+  if (analyse !== null) analyse.disabled = turning || blocked !== null;
   $("#askfolio-stop").hidden = !turning;
   $("#askfolio-new").disabled = turning;
   log.setAttribute("aria-busy", String(turning));
 }
 
-function block(text, until, contact = true) {
+function block(text, until, withContact = true) {
   blocked = { until: until ?? 0 };
   notice.hidden = false;
   notice.querySelector(".askfolio-notice-text").textContent = text;
-  notice.querySelector(".askfolio-contact").hidden = !contact;
+  const contact = notice.querySelector(".askfolio-contact"); // absent until the human gives one
+  if (contact !== null) contact.hidden = !withContact;
   announce(text);
   refresh();
 }
@@ -467,10 +487,25 @@ function unblock() {
 }
 
 /** Blocks sending for `seconds`, then lets the visitor send again. */
-function pause(text, seconds, contact) {
-  block(text, Date.now() + seconds * 1000, contact);
+function pause(text, seconds, withContact) {
+  block(text, Date.now() + seconds * 1000, withContact);
   clearTimeout(timer);
   timer = setTimeout(unblock, seconds * 1000);
+}
+
+/**
+ * Once a notice's time has passed, asks health again, on a visitor's action only (section 5): the
+ * focus coming into the chat, or a topic button. Concurrent calls share one request.
+ */
+function recheck() {
+  if (blocked === null || Date.now() < blocked.until) return Promise.resolve();
+  checking ??= client.health().then((answer) => {
+    checking = null;
+    if (answer.status === "available") unblock();
+    else if (answer.status === "budget_exhausted") block(TEXT.budget, answer.retryAt);
+    else block(TEXT.unavailable, Date.now() + 60_000);
+  });
+  return checking;
 }
 
 function count() {
@@ -529,14 +564,14 @@ function inputText({ code, limit }) {
   return ""; // message_empty: nothing to say
 }
 
-// ─── Opening the chat on a topic ──────────────────────────────────────────────────────────────
+// ─── Coming back to the chat, or opening it on a topic ────────────────────────────────────────
+
+chat.addEventListener("focusin", recheck); // with or without topic buttons
 
 document.addEventListener("click", async (event) => {
   const button = event.target.closest?.("[data-askfolio-scope]");
   if (button === null || button === undefined || chat.hidden) return;
-  if (blocked !== null && Date.now() >= blocked.until) {
-    if ((await client.health()).status === "available") unblock(); // check again before sending
-  }
+  await recheck();
   const next = button.dataset.askfolioScope;
   if (next !== scope) {
     if (log.children.length > 0) note(TEXT.newTopic(TEXT.topic(next)));
@@ -553,6 +588,7 @@ document.addEventListener("click", async (event) => {
 // ─── A chat turn ──────────────────────────────────────────────────────────────────────────────
 
 question.addEventListener("focus", async () => {
+  await recheck(); // the health check a notice may need comes first
   if (client.session !== null || blocked !== null) return;
   const result = await client.connect(); // Turnstile runs while the visitor types
   if (!result.ok && result.error.kind !== "aborted" && !turning) fail(result.error, note);
@@ -641,23 +677,32 @@ function dropFile() {
   offerText.disabled = false;
 }
 
-offerPdf.addEventListener("change", async () => {
+/** An offer error under the form, announced when it appears (`""` clears it). */
+function offerProblem(text) {
+  offerError.textContent = text;
+  if (text !== "") announce(text);
+}
+
+// The job-offer form is optional: without it, `?.` skips its three listeners.
+offerPdf?.addEventListener("change", async () => {
   const file = offerPdf.files[0];
   offerText.disabled = file !== undefined; // a file replaces the text
   const problem = file === undefined ? null : await client.checkOffer({ pdf: file });
   if (problem !== null) dropFile();
-  offerError.textContent = problem === null ? "" : inputText(problem);
+  offerProblem(problem === null ? "" : inputText(problem));
 });
 
-offerText.addEventListener("input", () => {
+offerText?.addEventListener("input", () => {
   const max = client.limits.jobOfferMaxTextChars;
-  offerError.textContent = offerTextLength(offerText.value) > max ? TEXT.offerLong(max) : "";
+  const text = offerTextLength(offerText.value) > max ? TEXT.offerLong(max) : "";
+  if (text !== offerError.textContent) offerProblem(text); // once, not at every key
 });
 
-offer.addEventListener("submit", async (event) => {
+offer?.addEventListener("submit", async (event) => {
   event.preventDefault();
   if (turning || blocked !== null) return;
   const file = offerPdf.files[0];
+  const text = offerText.value;
   offerError.textContent = "";
   turning = true;
   spoken = new Set();
@@ -665,29 +710,28 @@ offer.addEventListener("submit", async (event) => {
   report.setAttribute("aria-busy", "true");
   setStatus(TEXT.readingOffer);
   const result = await client.sendOffer({
-    ...(file === undefined ? { text: offerText.value } : { pdf: file }),
+    ...(file === undefined ? { text } : { pdf: file }),
     onProgress: (progress) => setStatus(progressText(progress), progress.stage),
   });
   turning = false;
   setStatus("");
   report.setAttribute("aria-busy", "false");
   refresh();
-  const say = (text) => {
-    offerError.textContent = text;
-    announce(text);
-  };
+  // The fields stayed editable: drop only what was sent, never what the visitor typed or picked
+  // during the analysis.
+  const sentFile = file !== undefined && offerPdf.files[0] === file;
   if (!result.ok) {
     const refused = result.error.kind === "http" ? REFUSED_OFFER[result.error.code] : undefined;
-    if (refused === undefined) return fail(result.error, say);
-    dropFile();
-    return say(refused());
+    if (refused === undefined) return fail(result.error, offerProblem);
+    if (sentFile) dropFile();
+    return offerProblem(refused());
   }
-  offer.reset(); // nothing of the offer stays in the page; the service stores none either
-  dropFile();
+  if (offerText.value === text) offerText.value = ""; // the offer sent leaves the page; the
+  if (sentFile) dropFile(); // service stores none either
   showReport(result.value);
-  if (chat.contains(document.activeElement) || document.activeElement === document.body) {
-    report.focus();
-  }
+  const active = document.activeElement;
+  const typing = active?.matches?.("textarea, input") && active.value !== "";
+  if (!typing && (chat.contains(active) || active === document.body)) report.focus();
 });
 
 function showReport(outcome) {
@@ -736,6 +780,7 @@ function showReport(outcome) {
 Keep these points when you adapt it; each one is there for a reason the client cannot handle for you.
 
 - **Health first, and nothing shown before.** The section and the topic buttons start `hidden`. The script calls `health()` once at load: `unavailable` leaves everything hidden; `budget_exhausted` shows the chat with the budget notice and Send disabled; `available` shows it. If the script or the client fails to load, nothing runs and everything stays hidden.
+- **Back after a notice.** A notice that disables sending (budget, unavailable, a limit) records until when. Once that time has passed, the next visitor's action asks `health()` again: the focus coming into the chat (the question field, the offer fields, a button) or a topic button. `available` removes the notice; otherwise the notice stays, until the next time to ask (section 5). A page without topic buttons recovers the same way.
 - **The session and Turnstile.** The client loads Cloudflare's script only when a session is needed, never at load. The script calls `connect()` when the question field gets the focus, so the check runs while the visitor types; a send connects by itself otherwise. The challenge is drawn in `#askfolio-turnstile`, which must stay in the layout (not inside a `hidden` or `display: none` parent) whenever Send can be pressed: a session may be renewed during any send. `size: "flexible"` fills the container's width. With the test keys, the challenge is visible and passes by itself.
 - **A streamed turn.** `onText` gives the whole text so far, never a piece: replace what is shown, never append. Its last call has `final: true` and the authoritative text, which may differ from what streamed (a turn that switched to checked mode mid-way streamed only a prefix). Drawing at most once per animation frame keeps long answers fast; after the turn, the pending frame is cancelled and the last text drawn at once (`draw?.()`), so a notice never lands above text that is drawn late.
 - **One turn at a time.** The service allows one open stream per session. The script disables Send and Analyse while `turning` is set, clears the question field when the question is sent (what the visitor types during the turn is kept), and puts the question back after a failure unless the field holds something new or the final text had arrived.
@@ -743,7 +788,7 @@ Keep these points when you adapt it; each one is there for a reason the client c
 - **The conversation across page loads.** The client keeps the session and the conversation id in `sessionStorage`, so a page load in the same tab continues them with no new Turnstile check. Askfolio returns no history, so the page keeps its own copy of the messages it shows, under its own key, tied to the conversation id, and draws them again only when that id is still `client.conversation.id`. A turn that was not saved (`conversationId: null`) is not kept.
 - **An expired conversation.** When the session or the conversation is gone (expired, purged, or the service restarted), the client resends the message once in a new conversation and calls `onConversationExpired` first; the script writes a note before the new answer. After a page load, a conversation that no longer matches is simply not drawn.
 - **Topics.** A topic button sets the scope and puts its draft in the field, never sent until the visitor sends it. A new scope starts a new conversation (the client does that), and the script writes a divider.
-- **A job offer.** The text or the PDF is checked with `checkOffer()` as soon as the visitor types or picks a file, so the error shows before sending; `sendOffer()` checks again. A file the service refuses (too large, not a PDF, unreadable) is dropped, so the visitor pastes the text instead. The report is drawn with `textContent` only, the disclaimer first; the form is emptied after a report.
+- **A job offer.** The text or the PDF is checked with `checkOffer()` as soon as the visitor types or picks a file, so the error shows, and is announced, before sending; `sendOffer()` checks again. A file the service refuses (too large, not a PDF, unreadable) is dropped, so the visitor pastes the text instead. The report is drawn with `textContent` only, the disclaimer first. The fields stay editable during the analysis: after the report, the script clears the offer that was sent, and keeps what the visitor typed or picked meanwhile.
 - **Every failure has something to show.** One function, `fail`, maps each error to a note, an inline message or a notice:
 
 | Error | The example shows | Why |
@@ -757,7 +802,7 @@ Keep these points when you adapt it; each one is there for a reason the client c
 | `dropped`, `stream` | "The answer was interrupted." under what arrived | The stream ended early, or the service ended the turn with an error. Never resend by yourself. |
 | `http` `rate_limited` | a notice with Send disabled for `retryAfter` seconds (60 without it), then enabled again | A `retryAfter` of 5 or less is a stream still closing (after a stop, or the service is full): a short wait, no contact link. Otherwise a quota. |
 | `http` `budget_exhausted` | the budget notice and the contact link | Back after 00:00 UTC. |
-| `http` `service_unavailable` | the unavailable notice and the contact link | Health is called again at the next topic button after a minute. |
+| `http` `service_unavailable` | the unavailable notice and the contact link | Health is called again at the visitor's next action in the chat, or topic button, after a minute. |
 | `http` `conversation_limit` | a note; `newConversation()` | The next message starts a new conversation. |
 | `http` `invalid_scope` | "This topic is not available." | A project id the snapshot does not hold (section 3.4). |
 | `http` `payload_too_large`, `unsupported_media_type`, `document_unreadable` (job offer) | the inline offer message; the file dropped | The visitor must change the offer before sending again. |
@@ -801,8 +846,8 @@ Askfolio guarantees what its own code can: loading the client makes no request a
 
 ### 4.1 The AI disclosure and the job-offer disclaimer
 
-- **The AI disclosure** (EU AI Act article 50, `docs/06-security-and-abuse.md` section 10). Show `AI_DISCLOSURE[lang]` permanently wherever the chat is visible: "AI assistant. Answers may contain mistakes." or "Assistant IA. Les réponses peuvent contenir des erreurs.", in the page's language, in every state, next to the conversation and above the job-offer form. Keep it in view while the visitor reads: in the example it sits above a log that scrolls by itself, not above a page that scrolls it away. Draw it in the page's main text colour, never muted, transparent or smaller than the answers. You may say more next to it, not less.
-- **The job-offer disclaimer.** Show `OFFER_DISCLAIMER[lang]` next to the job-offer form, before any report exists. Every report carries it in `report.disclaimer`, in the offer's language: show it first, above the summary. The client refuses a report without it (`dropped`, `invalid_event`), so a report you receive always has one.
+- **The AI disclosure** (EU AI Act article 50, `docs/06-security-and-abuse.md` section 10). Show `AI_DISCLOSURE[lang]` permanently wherever the chat is visible: "AI assistant. Answers may contain mistakes." or "Assistant IA. Les réponses peuvent contenir des erreurs.", in the page's language, in every state, next to the conversation and above the job-offer form. Keep it in view while the visitor reads, a long answer or a report included: in the example it is `position: sticky` at the top of the chat's section, so it stays at the top of the screen while any part of the chat is visible (under a fixed header, set its `top` to the header's height). Draw it in the page's main text colour, never muted, transparent or smaller than the answers. You may say more next to it, not less.
+- **The job-offer disclaimer.** Show `OFFER_DISCLAIMER[lang]` next to the job-offer form, before any report exists. Every report carries it in `report.disclaimer`: in French when the offer's language is French, in English for any other language. Show it first, above the summary. The client refuses a report without it (`dropped`, `invalid_event`), so a report you receive always has one.
 
 ### 4.2 Safe rendering
 
@@ -828,9 +873,9 @@ Rule 1 of Askfolio. The client guarantees its part; the page does the rest:
 The widget does these for its integrator (`docs/08-widget.md` section 11). With the headless client, they are the interface's duties:
 
 - **Announcements.** Put the messages in an element with `role="log"`, and announce through one visually hidden `aria-live="polite"` region: the final answer once, as text (not each streamed piece), the progress labels at most once per stage per turn, and every notice or error when it appears. Give the log `aria-live="off"`, so that it is not announced a second time, and `aria-busy="true"` during a turn.
-- **Focus.** A topic button moves the focus to the question field. After a report, move the focus to the report (`tabindex="-1"`) when the focus was in the chat. If your chat is a modal dialog, it also needs `role="dialog"`, `aria-modal="true"`, a label, the focus trapped inside, Escape to close, and the focus returned to the opener on close; the example is not modal and needs none of that.
+- **Focus.** A topic button moves the focus to the question field. After a report, move the focus to the report (`tabindex="-1"`) when the focus was in the chat, unless the visitor is typing in a field. If your chat is a modal dialog, it also needs `role="dialog"`, `aria-modal="true"`, a label, the focus trapped inside, Escape to close, and the focus returned to the opener on close; the example is not modal and needs none of that.
 - **Keyboard.** Enter sends, Shift+Enter inserts a newline, and an IME composition is not interrupted (`event.isComposing`). Every control works with the keyboard alone.
-- **Labels.** Every field has a visible `<label>`; the counter is tied to the field with `aria-describedby`; buttons have text.
+- **Labels.** Every field has a visible `<label>`; the counter is tied to the question field, and the offer's error to the offer fields, with `aria-describedby`; buttons have text.
 - **Sizes and colours.** Touch targets of at least 44×44 pixels; text and the disclosure meeting WCAG AA contrast (4.5:1).
 - **Motion.** Disable animations and smooth scrolling under `prefers-reduced-motion: reduce`.
 
@@ -866,7 +911,7 @@ What the client does that you cannot guess. Section 10 has the full declarations
 - **The session lives two hours, fixed.** It does not slide with activity. After it ends, the next send gets a new session and a new conversation through the resend above. A stored session that ends within a minute is not restored at a page load.
 - **`sessionStorage` is per tab.** Another tab, or a window opened later, starts its own session, with its own Turnstile check. Closing the tab erases it. A browser that duplicates a tab may copy it, and the two tabs then share one session: a send in each at once gives `rate_limited` in one of them. When the storage is unavailable or refuses a write, the client keeps the session in memory for the page's life, and a page load starts over.
 - **Scopes.** A conversation keeps one scope; sending in another scope starts a new conversation, and `client.conversation` (id and scope) says which one the next message continues. `newConversation()` forgets the id; `forget()` also forgets the session, in memory and in storage, for a control such as "clear this conversation".
-- **When to call `health()` again.** The client calls it on its own only inside `connect()`, when it has not seen the Turnstile site key yet. Call it at load, then again on a visitor's action (opening the chat, a topic button) when the last answer was not `available` and some time has passed: a minute after `unavailable`, after `retryAt` (the next 00:00 UTC) for `budget_exhausted`. The widget re-checks after five minutes.
+- **When to call `health()` again.** The client calls it on its own only inside `connect()`, when it has not seen the Turnstile site key yet. Call it at load, then again on a visitor's action (opening or focusing the chat, a topic button) when the last answer was not `available` and some time has passed: a minute after `unavailable`, after `retryAt` (the next 00:00 UTC) for `budget_exhausted`. The widget re-checks after five minutes.
 - **Answers in buffered mode.** In a `private` project's scope, or once the assistant read a private file, the answer is checked before delivery: no text streams, `onProgress` reports `verifying`, and one `onText` call arrives, final. A check that fails or cannot reach the judge is not an error: the turn completes with a refusal text (`validation: "refused"`).
 
 ## 6. Content Security Policy and origins

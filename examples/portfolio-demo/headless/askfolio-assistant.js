@@ -72,7 +72,7 @@ const live = $("#askfolio-live");
 const notice = $("#askfolio-notice");
 const question = $("#askfolio-question");
 const counter = $("#askfolio-counter");
-const offer = $("#askfolio-offer");
+const offer = $("#askfolio-offer"); // null on a site without job-offer analysis
 const offerText = $("#askfolio-offer-text");
 const offerPdf = $("#askfolio-offer-pdf");
 const offerError = $("#askfolio-offer-error");
@@ -87,6 +87,7 @@ let scope = client.conversation?.scope ?? "all"; // a page load continues the st
 let turning = false; // a message or a job offer is in flight
 let blocked = null; // { until } while a notice says why nothing can be sent
 let timer = 0;
+let checking = null; // a health check under way, after a notice
 let spoken = new Set(); // the progress stages already announced in this turn
 
 // ─── Start: only when the service can answer (rule 1) ─────────────────────────────────────────
@@ -94,7 +95,9 @@ let spoken = new Set(); // the progress stages already announced in this turn
 const health = await client.health();
 if (health.status !== "unavailable") {
   document.querySelector(".askfolio-disclosure").textContent = AI_DISCLOSURE[lang];
-  document.querySelector(".askfolio-offer-disclaimer").textContent = OFFER_DISCLAIMER[lang];
+  for (const node of document.querySelectorAll(".askfolio-offer-disclaimer")) {
+    node.textContent = OFFER_DISCLAIMER[lang];
+  }
   $("#askfolio-topic").textContent = TEXT.topic(scope);
   showLog();
   chat.hidden = false;
@@ -193,17 +196,19 @@ function setStatus(text, stage) {
 function refresh() {
   const tooLong = messageLength(question.value) > client.limits.maxMessageChars;
   $("#askfolio-send").disabled = turning || blocked !== null || tooLong;
-  $("#askfolio-analyse").disabled = turning || blocked !== null;
+  const analyse = $("#askfolio-analyse"); // absent without the job-offer form
+  if (analyse !== null) analyse.disabled = turning || blocked !== null;
   $("#askfolio-stop").hidden = !turning;
   $("#askfolio-new").disabled = turning;
   log.setAttribute("aria-busy", String(turning));
 }
 
-function block(text, until, contact = true) {
+function block(text, until, withContact = true) {
   blocked = { until: until ?? 0 };
   notice.hidden = false;
   notice.querySelector(".askfolio-notice-text").textContent = text;
-  notice.querySelector(".askfolio-contact").hidden = !contact;
+  const contact = notice.querySelector(".askfolio-contact"); // absent until the human gives one
+  if (contact !== null) contact.hidden = !withContact;
   announce(text);
   refresh();
 }
@@ -216,10 +221,25 @@ function unblock() {
 }
 
 /** Blocks sending for `seconds`, then lets the visitor send again. */
-function pause(text, seconds, contact) {
-  block(text, Date.now() + seconds * 1000, contact);
+function pause(text, seconds, withContact) {
+  block(text, Date.now() + seconds * 1000, withContact);
   clearTimeout(timer);
   timer = setTimeout(unblock, seconds * 1000);
+}
+
+/**
+ * Once a notice's time has passed, asks health again, on a visitor's action only (section 5): the
+ * focus coming into the chat, or a topic button. Concurrent calls share one request.
+ */
+function recheck() {
+  if (blocked === null || Date.now() < blocked.until) return Promise.resolve();
+  checking ??= client.health().then((answer) => {
+    checking = null;
+    if (answer.status === "available") unblock();
+    else if (answer.status === "budget_exhausted") block(TEXT.budget, answer.retryAt);
+    else block(TEXT.unavailable, Date.now() + 60_000);
+  });
+  return checking;
 }
 
 function count() {
@@ -278,14 +298,14 @@ function inputText({ code, limit }) {
   return ""; // message_empty: nothing to say
 }
 
-// ─── Opening the chat on a topic ──────────────────────────────────────────────────────────────
+// ─── Coming back to the chat, or opening it on a topic ────────────────────────────────────────
+
+chat.addEventListener("focusin", recheck); // with or without topic buttons
 
 document.addEventListener("click", async (event) => {
   const button = event.target.closest?.("[data-askfolio-scope]");
   if (button === null || button === undefined || chat.hidden) return;
-  if (blocked !== null && Date.now() >= blocked.until) {
-    if ((await client.health()).status === "available") unblock(); // check again before sending
-  }
+  await recheck();
   const next = button.dataset.askfolioScope;
   if (next !== scope) {
     if (log.children.length > 0) note(TEXT.newTopic(TEXT.topic(next)));
@@ -302,6 +322,7 @@ document.addEventListener("click", async (event) => {
 // ─── A chat turn ──────────────────────────────────────────────────────────────────────────────
 
 question.addEventListener("focus", async () => {
+  await recheck(); // the health check a notice may need comes first
   if (client.session !== null || blocked !== null) return;
   const result = await client.connect(); // Turnstile runs while the visitor types
   if (!result.ok && result.error.kind !== "aborted" && !turning) fail(result.error, note);
@@ -390,23 +411,32 @@ function dropFile() {
   offerText.disabled = false;
 }
 
-offerPdf.addEventListener("change", async () => {
+/** An offer error under the form, announced when it appears (`""` clears it). */
+function offerProblem(text) {
+  offerError.textContent = text;
+  if (text !== "") announce(text);
+}
+
+// The job-offer form is optional: without it, `?.` skips its three listeners.
+offerPdf?.addEventListener("change", async () => {
   const file = offerPdf.files[0];
   offerText.disabled = file !== undefined; // a file replaces the text
   const problem = file === undefined ? null : await client.checkOffer({ pdf: file });
   if (problem !== null) dropFile();
-  offerError.textContent = problem === null ? "" : inputText(problem);
+  offerProblem(problem === null ? "" : inputText(problem));
 });
 
-offerText.addEventListener("input", () => {
+offerText?.addEventListener("input", () => {
   const max = client.limits.jobOfferMaxTextChars;
-  offerError.textContent = offerTextLength(offerText.value) > max ? TEXT.offerLong(max) : "";
+  const text = offerTextLength(offerText.value) > max ? TEXT.offerLong(max) : "";
+  if (text !== offerError.textContent) offerProblem(text); // once, not at every key
 });
 
-offer.addEventListener("submit", async (event) => {
+offer?.addEventListener("submit", async (event) => {
   event.preventDefault();
   if (turning || blocked !== null) return;
   const file = offerPdf.files[0];
+  const text = offerText.value;
   offerError.textContent = "";
   turning = true;
   spoken = new Set();
@@ -414,29 +444,28 @@ offer.addEventListener("submit", async (event) => {
   report.setAttribute("aria-busy", "true");
   setStatus(TEXT.readingOffer);
   const result = await client.sendOffer({
-    ...(file === undefined ? { text: offerText.value } : { pdf: file }),
+    ...(file === undefined ? { text } : { pdf: file }),
     onProgress: (progress) => setStatus(progressText(progress), progress.stage),
   });
   turning = false;
   setStatus("");
   report.setAttribute("aria-busy", "false");
   refresh();
-  const say = (text) => {
-    offerError.textContent = text;
-    announce(text);
-  };
+  // The fields stayed editable: drop only what was sent, never what the visitor typed or picked
+  // during the analysis.
+  const sentFile = file !== undefined && offerPdf.files[0] === file;
   if (!result.ok) {
     const refused = result.error.kind === "http" ? REFUSED_OFFER[result.error.code] : undefined;
-    if (refused === undefined) return fail(result.error, say);
-    dropFile();
-    return say(refused());
+    if (refused === undefined) return fail(result.error, offerProblem);
+    if (sentFile) dropFile();
+    return offerProblem(refused());
   }
-  offer.reset(); // nothing of the offer stays in the page; the service stores none either
-  dropFile();
+  if (offerText.value === text) offerText.value = ""; // the offer sent leaves the page; the
+  if (sentFile) dropFile(); // service stores none either
   showReport(result.value);
-  if (chat.contains(document.activeElement) || document.activeElement === document.body) {
-    report.focus();
-  }
+  const active = document.activeElement;
+  const typing = active?.matches?.("textarea, input") && active.value !== "";
+  if (!typing && (chat.contains(active) || active === document.body)) report.focus();
 });
 
 function showReport(outcome) {

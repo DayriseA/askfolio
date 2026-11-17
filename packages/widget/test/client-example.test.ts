@@ -6,14 +6,17 @@
 // health, starts a topic from a button, renders a streamed answer, keeps the page's log across a
 // page load, puts the question back after a dropped stream, renders a report with its disclaimer
 // first, notes an expired conversation, shows the rate-limit and budget notices, and leaves the
-// page untouched when the service is unavailable.
+// page untouched when the service is unavailable. It also runs without the parts the guide lets a
+// site remove (the contact link under each notice, the job-offer form, the topic buttons, with
+// which the page still recovers from a notice), keeps an offer typed during an analysis, and
+// announces an offer error found before sending.
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
-import { fakeService } from "./client-helpers.js";
+import { fakeService, settle } from "./client-helpers.js";
 import {
   errorResponse,
   HEALTH_OK,
@@ -168,11 +171,27 @@ function noticeText(): string | null {
   return notice.hidden ? null : (notice.querySelector(".askfolio-notice-text")?.textContent ?? "");
 }
 
-/** Loads the page: topic buttons and the guide's markup, then the guide's script. */
-async function loadPage(): Promise<void> {
+/**
+ * Loads the page: topic buttons and the guide's markup, then the guide's script. `without` lists
+ * the selectors of the parts the guide lets a site remove; `buttons: false` leaves out the topic
+ * buttons.
+ */
+async function loadPage(options: { without?: string[]; buttons?: boolean } = {}): Promise<void> {
   document.documentElement.lang = "en";
-  document.body.innerHTML = BUTTONS + MARKUP;
+  document.body.innerHTML = (options.buttons === false ? "" : BUTTONS) + MARKUP;
+  for (const selector of options.without ?? []) {
+    const part = document.querySelector(selector);
+    if (part === null) throw new Error(`the markup has no ${selector}`);
+    part.remove();
+  }
   await example(modules.client, modules.markdown);
+}
+
+/** Sets the files of the offer's file input, as a visitor's pick would, and fires `change`. */
+function pickFile(file: File): void {
+  const input = $<HTMLInputElement>("#askfolio-offer-pdf");
+  Object.defineProperty(input, "files", { value: [file], configurable: true });
+  input.dispatchEvent(new Event("change"));
 }
 
 describe("docs/14-headless-client.md §3.2, the reference example", () => {
@@ -366,3 +385,201 @@ describe("the guide's example, against the built files", () => {
     expect(service.calls.map((call) => call.path)).toEqual(["/v1/health"]);
   });
 });
+
+describe("the parts the guide lets a site remove, and the review's findings (task 44)", () => {
+  const NO_CONTACT = [".askfolio-contact"];
+
+  test("without the contact link: the budget notice at load, Send disabled, the page still works", async () => {
+    installTurnstile();
+    const health = [
+      () => jsonResponse(200, { ...HEALTH_OK, budget: "exhausted" }),
+      () => jsonResponse(200, HEALTH_OK),
+    ];
+    const service = fakeService({
+      health: (_call, index) => health[Math.min(index, 1)]?.() ?? jsonResponse(500, {}),
+      chat: () => streamed("Back again."),
+    });
+    vi.stubGlobal("fetch", service.fetch);
+    sessionStorage.clear();
+    await loadPage({ without: NO_CONTACT });
+    expect(document.querySelector(".askfolio-contact")).toBeNull();
+    expect(noticeText()).toBe(
+      "The assistant has reached its daily limit and will be back tomorrow.",
+    );
+    expect($<HTMLButtonElement>("#askfolio-send").disabled).toBe(true);
+    // The handlers are registered: a topic button still sets its draft.
+    $("[data-askfolio-scope=profile]").click();
+    await vi.waitFor(() => expect(question().value).toBe("Who are you?"));
+  });
+
+  test("without the contact link: the limit notice after a quota, Send disabled", async () => {
+    installTurnstile();
+    const service = fakeService({
+      chat: () => errorResponse(429, "rate_limited", { "Retry-After": "600" }),
+    });
+    vi.stubGlobal("fetch", service.fetch);
+    sessionStorage.clear();
+    await loadPage({ without: NO_CONTACT });
+    await ask("Hello");
+    await vi.waitFor(() =>
+      expect(noticeText()).toBe(
+        "You have reached the message limit for now. Please come back later.",
+      ),
+    );
+    expect($<HTMLButtonElement>("#askfolio-send").disabled).toBe(true);
+    expect($("#askfolio-live").textContent).toBe(
+      "You have reached the message limit for now. Please come back later.",
+    );
+  });
+
+  test("without the contact link: the unavailable notice after a 503, Send and Analyse disabled", async () => {
+    installTurnstile();
+    const service = fakeService({ chat: () => errorResponse(503, "service_unavailable") });
+    vi.stubGlobal("fetch", service.fetch);
+    sessionStorage.clear();
+    await loadPage({ without: NO_CONTACT });
+    await ask("Hello");
+    await vi.waitFor(() => expect(noticeText()).toBe("The assistant is currently unavailable."));
+    expect($<HTMLButtonElement>("#askfolio-send").disabled).toBe(true);
+    expect($<HTMLButtonElement>("#askfolio-analyse").disabled).toBe(true);
+  });
+
+  test("without the job-offer form and the report: the chat shows and a turn completes", async () => {
+    installTurnstile();
+    const service = fakeService({ chat: () => streamed("Hello there.") });
+    vi.stubGlobal("fetch", service.fetch);
+    sessionStorage.clear();
+    await loadPage({ without: ["#askfolio-offer", "#askfolio-report"] });
+    expect($("#askfolio").hidden).toBe(false);
+    await ask("Hi");
+    expect(logItems()).toEqual([
+      ["visitor", "Hi"],
+      ["assistant", "Hello there.Sourcesprofile/PROFILE.md"],
+    ]);
+  });
+
+  test("with no topic button: back from the budget notice when the visitor returns to the chat after retryAt", async () => {
+    installTurnstile();
+    const health = [
+      () => jsonResponse(200, { ...HEALTH_OK, budget: "exhausted" }),
+      () => jsonResponse(200, HEALTH_OK),
+    ];
+    const service = fakeService({
+      health: (_call, index) => health[Math.min(index, 1)]?.() ?? jsonResponse(500, {}),
+    });
+    vi.stubGlobal("fetch", service.fetch);
+    sessionStorage.clear();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      await loadPage({ buttons: false });
+      expect(noticeText()).not.toBeNull();
+      // Before retryAt, a focus asks nothing.
+      question().focus();
+      await settle();
+      expect(service.to("/v1/health")).toHaveLength(1);
+      question().blur();
+      vi.setSystemTime(Date.now() + 26 * 3_600_000);
+      question().focus();
+      await vi.waitFor(() => expect(noticeText()).toBeNull());
+      expect(service.to("/v1/health")).toHaveLength(2);
+      question().value = "Hello";
+      question().dispatchEvent(new Event("input"));
+      expect($<HTMLButtonElement>("#askfolio-send").disabled).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test("with no topic button: still unavailable when the visitor returns, the notice stays and the next check waits", async () => {
+    installTurnstile();
+    let healthBody: object = HEALTH_OK;
+    const service = fakeService({
+      health: () => jsonResponse(200, healthBody),
+      chat: () => errorResponse(503, "service_unavailable"),
+    });
+    vi.stubGlobal("fetch", service.fetch);
+    sessionStorage.clear();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      await loadPage({ buttons: false });
+      await ask("Hello");
+      await vi.waitFor(() => expect(noticeText()).toBe("The assistant is currently unavailable."));
+      expect(service.to("/v1/health")).toHaveLength(1); // at load
+      healthBody = { ...HEALTH_OK, snapshot: null };
+      vi.setSystemTime(Date.now() + 61_000);
+      $("#askfolio-new").focus();
+      await vi.waitFor(() => expect(service.to("/v1/health")).toHaveLength(2));
+      await settle();
+      expect(noticeText()).toBe("The assistant is currently unavailable.");
+      $("#askfolio-new").blur();
+      $("#askfolio-new").focus();
+      await settle();
+      expect(service.to("/v1/health")).toHaveLength(2); // a minute again before the next check
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test("an offer typed during the analysis is kept; the offer sent is cleared", async () => {
+    installTurnstile();
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const service = fakeService({
+      jobOffer: async () => {
+        await held;
+        return sseResponse([
+          ": open\n\n",
+          frame("result", { report: REPORT }),
+          frame("done", { turnId: DONE.turnId, status: "ok" }),
+        ]);
+      },
+    });
+    vi.stubGlobal("fetch", service.fetch);
+    sessionStorage.clear();
+    await loadPage();
+    const field = $<HTMLTextAreaElement>("#askfolio-offer-text");
+    field.value = "First offer. ".repeat(20);
+    $("#askfolio-offer").dispatchEvent(new Event("submit", { cancelable: true }));
+    await vi.waitFor(() => expect(service.to("/v1/job-offer")).toHaveLength(1));
+    field.value = "Second offer, typed while the first is analysed.";
+    release();
+    await vi.waitFor(() => expect($("#askfolio-report").children.length).toBeGreaterThan(0));
+    expect(field.value).toBe("Second offer, typed while the first is analysed.");
+
+    // Without typing meanwhile, the offer sent leaves the page.
+    field.value = "Third offer. ".repeat(20);
+    $("#askfolio-offer").dispatchEvent(new Event("submit", { cancelable: true }));
+    await vi.waitFor(() => expect(service.to("/v1/job-offer")).toHaveLength(2));
+    await vi.waitFor(() => expect(field.value).toBe(""));
+  });
+
+  test("an offer error found at once is announced, and the fields point to it", async () => {
+    installTurnstile();
+    const service = fakeService();
+    vi.stubGlobal("fetch", service.fetch);
+    sessionStorage.clear();
+    await loadPage();
+    for (const id of ["#askfolio-offer-text", "#askfolio-offer-pdf"]) {
+      expect($(id).getAttribute("aria-describedby")).toBe("askfolio-offer-error");
+    }
+    pickFile(new File(["hello"], "offer.txt", { type: "text/plain" }));
+    await vi.waitFor(() =>
+      expect($("#askfolio-offer-error").textContent).toBe("Only PDF files are accepted."),
+    );
+    expect($("#askfolio-live").textContent).toBe("Only PDF files are accepted.");
+
+    announceReset();
+    const field = $<HTMLTextAreaElement>("#askfolio-offer-text");
+    field.value = "x".repeat(30_001);
+    field.dispatchEvent(new Event("input"));
+    expect($("#askfolio-live").textContent).toBe("This text is too long (30000 characters max).");
+    expect(service.to("/v1/job-offer")).toHaveLength(0);
+  });
+});
+
+/** Empties the live region, so that the next announcement is seen as new. */
+function announceReset(): void {
+  $("#askfolio-live").textContent = "";
+}
