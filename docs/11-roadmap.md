@@ -122,11 +122,11 @@ Not part of the V1 checklist above, which V1's definition of done (`AGENTS.md`) 
 
 Not part of the V1 checklist above: a second way to integrate Askfolio, next to the widget, for an integrator who builds their own chat interface, decided in D22. The widget stays the option that needs no code. An item is done when it meets its owning document and is covered by tests.
 
-- [ ] Transport modules free of zod, which the widget imports with no change of its behaviour: health, session, Turnstile rendered into a container the caller gives, the SSE stream, the upload with failure codes instead of labels (owner: `docs/08-widget.md`, `docs/14-headless-client.md`).
-- [ ] A small client class with no visuals: session token, limits and conversation id, one resend on `401` and on `404 not_found`, typed failures, abort; the session kept in `sessionStorage` with memory as the fallback, never in `localStorage` or cookies (owner: `docs/14-headless-client.md`, `docs/03-api-contract.md` sections 4.2 and 11).
-- [ ] A separate Markdown entry with the widget's allowlist and bounds (owner: `docs/14-headless-client.md`).
-- [ ] A second build output inside `packages/widget`, with no custom element, importable under Node, with its own printed size; `askfolio-chat.js` stays one file (owner: `docs/14-headless-client.md`).
-- [ ] The guide `docs/14-headless-client.md`, a fork at the top of `docs/13-integration-guide.md`, `askfolio guide headless` and a reference example (owner: `docs/07-maintainer-cli.md` section 2.11 for the command).
+- [x] Transport modules free of zod, which the widget imports with no change of its behaviour: health, session, Turnstile rendered into a container the caller gives, the SSE stream, the upload with failure codes instead of labels (owner: `docs/08-widget.md`, `docs/14-headless-client.md`).
+- [x] A small client class with no visuals: session token, limits and conversation id, one resend on `401` and on `404 not_found`, typed failures, abort; the session kept in `sessionStorage` with memory as the fallback, never in `localStorage` or cookies (owner: `docs/14-headless-client.md`, `docs/03-api-contract.md` sections 4.2 and 11).
+- [x] A separate Markdown entry with the widget's allowlist and bounds (owner: `docs/14-headless-client.md`).
+- [x] A second build output inside `packages/widget`, with no custom element, importable under Node, with its own printed size; `askfolio-chat.js` stays one file (owner: `docs/14-headless-client.md`).
+- [x] The guide `docs/14-headless-client.md`, a fork at the top of `docs/13-integration-guide.md`, `askfolio guide headless` and a reference example (owner: `docs/07-maintainer-cli.md` section 2.11 for the command).
 
 ## 4. Backlog
 
