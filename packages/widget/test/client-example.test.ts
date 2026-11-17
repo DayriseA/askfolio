@@ -252,7 +252,7 @@ describe("the guide's example, against the built files", () => {
       ["assistant", "Hello world, from the assistant.Sourcesprofile/PROFILE.md"],
     ]);
     expect($("#askfolio-log li.assistant strong").textContent).toBe("world");
-    expect($("#askfolio-live").textContent).toContain("Hello world");
+    expect($("#askfolio-live").textContent).toBe("Hello world, from the assistant."); // no sources
     expect(service.to("/v1/chat")[0]?.body).toEqual({ scope: "profile", message: "Who are you?" });
 
     // A page load in the same tab: the client restores the session and the scope, the page its log.

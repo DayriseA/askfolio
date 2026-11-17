@@ -99,8 +99,8 @@ if (health.status !== "unavailable") {
     node.textContent = OFFER_DISCLAIMER[lang];
   }
   $("#askfolio-topic").textContent = TEXT.topic(scope);
-  showLog();
   chat.hidden = false;
+  showLog(); // once shown: a hidden log cannot scroll
   for (const button of document.querySelectorAll("[data-askfolio-scope]")) button.hidden = false;
   if (health.status === "budget_exhausted") block(TEXT.budget, health.retryAt);
   count();
@@ -129,6 +129,7 @@ function showLog() {
   const saved = readLog();
   if (saved.id !== undefined && saved.id === client.conversation?.id) {
     for (const [who, text] of saved.items) bubble(who, text);
+    log.scrollTop = log.scrollHeight; // the latest messages in view
   } else writeLog(null); // the conversation it belonged to is gone (expired, or another tab)
 }
 
@@ -158,7 +159,13 @@ function bubble(who, text = "") {
 function note(text, before = null) {
   if (text === "") return;
   log.insertBefore(element("li", text, "note"), before);
+  if (before === null) log.scrollTop = log.scrollHeight;
   announce(text);
+}
+
+/** Scrolls the log, not the page, so that `item` is at its top. */
+function reveal(item) {
+  log.scrollTop += item.getBoundingClientRect().top - log.getBoundingClientRect().top;
 }
 
 function announce(text) {
@@ -352,8 +359,9 @@ $("#askfolio-ask").addEventListener("submit", async (event) => {
   if (turning || blocked !== null || length === 0 || length > client.limits.maxMessageChars) return;
   question.value = ""; // cleared now: what the visitor types during the turn is kept
   count();
-  bubble("visitor", asked);
+  const sent = bubble("visitor", asked);
   const answer = bubble("assistant");
+  log.scrollTop = log.scrollHeight; // the question in view, its answer below it
   let frame = 0;
   let draw = null;
   let final = false;
@@ -368,7 +376,11 @@ $("#askfolio-ask").addEventListener("submit", async (event) => {
       // The whole text so far: replace what is shown, never append. The final text wins.
       setStatus("");
       cancelAnimationFrame(frame);
-      draw = () => answer.replaceChildren(renderMarkdown(text));
+      draw = () => {
+        const following = log.scrollTop + log.clientHeight >= log.scrollHeight - 4;
+        answer.replaceChildren(renderMarkdown(text));
+        if (following) reveal(sent); // until the question reaches the top; never once scrolled
+      };
       if (isFinal) {
         final = true;
         draw();
@@ -384,9 +396,9 @@ $("#askfolio-ask").addEventListener("submit", async (event) => {
   setStatus("");
   refresh();
   if (result.ok) {
+    announce(answer.textContent); // the answer as text, before its sources are added
     showSources(answer, result.value.sources);
     keep(result.value.conversationId, asked, result.value.text);
-    announce(answer.textContent);
     return;
   }
   if (answer.childNodes.length === 0) answer.remove(); // nothing arrived: no empty bubble

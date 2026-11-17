@@ -365,8 +365,8 @@ if (health.status !== "unavailable") {
     node.textContent = OFFER_DISCLAIMER[lang];
   }
   $("#askfolio-topic").textContent = TEXT.topic(scope);
-  showLog();
   chat.hidden = false;
+  showLog(); // once shown: a hidden log cannot scroll
   for (const button of document.querySelectorAll("[data-askfolio-scope]")) button.hidden = false;
   if (health.status === "budget_exhausted") block(TEXT.budget, health.retryAt);
   count();
@@ -395,6 +395,7 @@ function showLog() {
   const saved = readLog();
   if (saved.id !== undefined && saved.id === client.conversation?.id) {
     for (const [who, text] of saved.items) bubble(who, text);
+    log.scrollTop = log.scrollHeight; // the latest messages in view
   } else writeLog(null); // the conversation it belonged to is gone (expired, or another tab)
 }
 
@@ -424,7 +425,13 @@ function bubble(who, text = "") {
 function note(text, before = null) {
   if (text === "") return;
   log.insertBefore(element("li", text, "note"), before);
+  if (before === null) log.scrollTop = log.scrollHeight;
   announce(text);
+}
+
+/** Scrolls the log, not the page, so that `item` is at its top. */
+function reveal(item) {
+  log.scrollTop += item.getBoundingClientRect().top - log.getBoundingClientRect().top;
 }
 
 function announce(text) {
@@ -618,8 +625,9 @@ $("#askfolio-ask").addEventListener("submit", async (event) => {
   if (turning || blocked !== null || length === 0 || length > client.limits.maxMessageChars) return;
   question.value = ""; // cleared now: what the visitor types during the turn is kept
   count();
-  bubble("visitor", asked);
+  const sent = bubble("visitor", asked);
   const answer = bubble("assistant");
+  log.scrollTop = log.scrollHeight; // the question in view, its answer below it
   let frame = 0;
   let draw = null;
   let final = false;
@@ -634,7 +642,11 @@ $("#askfolio-ask").addEventListener("submit", async (event) => {
       // The whole text so far: replace what is shown, never append. The final text wins.
       setStatus("");
       cancelAnimationFrame(frame);
-      draw = () => answer.replaceChildren(renderMarkdown(text));
+      draw = () => {
+        const following = log.scrollTop + log.clientHeight >= log.scrollHeight - 4;
+        answer.replaceChildren(renderMarkdown(text));
+        if (following) reveal(sent); // until the question reaches the top; never once scrolled
+      };
       if (isFinal) {
         final = true;
         draw();
@@ -650,9 +662,9 @@ $("#askfolio-ask").addEventListener("submit", async (event) => {
   setStatus("");
   refresh();
   if (result.ok) {
+    announce(answer.textContent); // the answer as text, before its sources are added
     showSources(answer, result.value.sources);
     keep(result.value.conversationId, asked, result.value.text);
-    announce(answer.textContent);
     return;
   }
   if (answer.childNodes.length === 0) answer.remove(); // nothing arrived: no empty bubble
@@ -781,8 +793,8 @@ Keep these points when you adapt it; each one is there for a reason the client c
 
 - **Health first, and nothing shown before.** The section and the topic buttons start `hidden`. The script calls `health()` once at load: `unavailable` leaves everything hidden; `budget_exhausted` shows the chat with the budget notice and Send disabled; `available` shows it. If the script or the client fails to load, nothing runs and everything stays hidden.
 - **Back after a notice.** A notice that disables sending (budget, unavailable, a limit) records until when. Once that time has passed, the next visitor's action asks `health()` again: the focus coming into the chat (the question field, the offer fields, a button) or a topic button. `available` removes the notice; otherwise the notice stays, until the next time to ask (section 5). A page without topic buttons recovers the same way.
-- **The session and Turnstile.** The client loads Cloudflare's script only when a session is needed, never at load. The script calls `connect()` when the question field gets the focus, so the check runs while the visitor types; a send connects by itself otherwise. The challenge is drawn in `#askfolio-turnstile`, which must stay in the layout (not inside a `hidden` or `display: none` parent) whenever Send can be pressed: a session may be renewed during any send. `size: "flexible"` fills the container's width. With the test keys, the challenge is visible and passes by itself.
-- **A streamed turn.** `onText` gives the whole text so far, never a piece: replace what is shown, never append. Its last call has `final: true` and the authoritative text, which may differ from what streamed (a turn that switched to checked mode mid-way streamed only a prefix). Drawing at most once per animation frame keeps long answers fast; after the turn, the pending frame is cancelled and the last text drawn at once (`draw?.()`), so a notice never lands above text that is drawn late.
+- **The session and Turnstile.** The client loads Cloudflare's script only when a session is needed, never at load. The script calls `connect()` when the question field gets the focus, so the check runs while the visitor types; a send connects by itself otherwise. The challenge is drawn in `#askfolio-turnstile`, which must stay in the layout (not inside a `hidden` or `display: none` parent) whenever Send can be pressed: a session may be renewed during any send. `size: "flexible"` fills the container's width. With the test keys, the challenge is visible and passes by itself, and passes even in a hidden container, so the local checks cannot show that mistake; a real challenge may need the visitor's click. Cloudflare writes the challenge in the browser's language, not the page's `lang`.
+- **A streamed turn.** `onText` gives the whole text so far, never a piece: replace what is shown, never append. Its last call has `final: true` and the authoritative text, which may differ from what streamed (a turn that switched to checked mode mid-way streamed only a prefix). Drawing at most once per animation frame keeps long answers fast; after the turn, the pending frame is cancelled and the last text drawn at once (`draw?.()`), so a notice never lands above text that is drawn late. The log scrolls by itself: a new question comes into view with its answer below it, the log follows the answer until the question reaches its top and stops following once the visitor scrolls it, and a page load shows the latest messages.
 - **One turn at a time.** The service allows one open stream per session. The script disables Send and Analyse while `turning` is set, clears the question field when the question is sent (what the visitor types during the turn is kept), and puts the question back after a failure unless the field holds something new or the final text had arrived.
 - **Stop.** The Stop button calls `stop()`; the turn resolves to `aborted`, shown as "Stopped." Section 5 lists what a stop means.
 - **The conversation across page loads.** The client keeps the session and the conversation id in `sessionStorage`, so a page load in the same tab continues them with no new Turnstile check. Askfolio returns no history, so the page keeps its own copy of the messages it shows, under its own key, tied to the conversation id, and draws them again only when that id is still `client.conversation.id`. A turn that was not saved (`conversationId: null`) is not kept.
@@ -909,7 +921,7 @@ What the client does that you cannot guess. Section 10 has the full declarations
 - **One automatic resend.** On `401` (the session is gone), the client creates a new session (a new Turnstile check, usually invisible) and resends once, in a new conversation; on `404` (the conversation is gone) it resends once in a new conversation. When the message continued a conversation, `onConversationExpired` is called before the new answer. A job offer is resent once after a `401`. Nothing else is retried.
 - **No history.** No endpoint returns a conversation's messages. The service keeps the context the assistant uses; the page keeps what it shows (section 3.3).
 - **The session lives two hours, fixed.** It does not slide with activity. After it ends, the next send gets a new session and a new conversation through the resend above. A stored session that ends within a minute is not restored at a page load.
-- **`sessionStorage` is per tab.** Another tab, or a window opened later, starts its own session, with its own Turnstile check. Closing the tab erases it. A browser that duplicates a tab may copy it, and the two tabs then share one session: a send in each at once gives `rate_limited` in one of them. When the storage is unavailable or refuses a write, the client keeps the session in memory for the page's life, and a page load starts over.
+- **`sessionStorage` is per tab.** Another tab, or a window opened later, starts its own session, with its own Turnstile check. Closing the tab erases it. A browser that duplicates a tab may copy it, and a window the page opens with `window.open()` without `noopener` gets a copy (Chromium does; a link with `target="_blank"` does not): the two then share one session, and a send in each at once gives `rate_limited` in one of them. When the storage is unavailable or refuses a write, the client keeps the session in memory for the page's life, and a page load starts over.
 - **Scopes.** A conversation keeps one scope; sending in another scope starts a new conversation, and `client.conversation` (id and scope) says which one the next message continues. `newConversation()` forgets the id; `forget()` also forgets the session, in memory and in storage, for a control such as "clear this conversation".
 - **When to call `health()` again.** The client calls it on its own only inside `connect()`, when it has not seen the Turnstile site key yet. Call it at load, then again on a visitor's action (opening or focusing the chat, a topic button) when the last answer was not `available` and some time has passed: a minute after `unavailable`, after `retryAt` (the next 00:00 UTC) for `budget_exhausted`. The widget re-checks after five minutes.
 - **Answers in buffered mode.** In a `private` project's scope, or once the assistant read a private file, the answer is checked before delivery: no text streams, `onProgress` reports `verifying`, and one `onText` call arrives, final. A check that fails or cannot reach the judge is not an error: the turn completes with a refusal text (`validation: "refused"`).
