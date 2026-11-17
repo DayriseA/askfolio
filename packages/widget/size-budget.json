@@ -14,6 +14,11 @@
       "bytes": 36748,
       "date": "2026-11-16",
       "justification": "Task 44 (D22), the transport made into client modules shared with the headless client: Turnstile parent and options with the task 45 fix, upload codes, stream end reasons, optional fetchers, health reasons, session expiry, snapshot, restore and onChange, the resend plan; +597 bytes (0.6 KB) from 36151, part of it code the widget bundles without calling (Session.snapshot, restore, onChange); the alternative, a second copy of the transport for the client, is what D22 rejects (one implementation of the contract)."
+    },
+    {
+      "bytes": 36762,
+      "date": "2026-11-17",
+      "justification": "Task 45a: a per-element boolean suppresses repeated missing-service-url errors until a valid URL is read; +14 bytes (0.014 KB) from 36748. Keeping the guard on the element avoids shared logging state or changes to the controller lifecycle."
     }
   ]
 }

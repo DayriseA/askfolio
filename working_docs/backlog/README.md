@@ -90,7 +90,7 @@ Task 02 provides every resource except the production ones: the R3 production pa
 | 28a | [A neutral pronoun for the owner](28a-neutral-owner-pronoun.md) | 28 | no | S | done |
 | 28b | [Verify production](28b-verify-production.md) (after 36, 38, 39, 40 and 42) | 28, 36, 38, 39, 40, 42 | yes | S | done |
 | 45 | [The widget starts twice when it upgrades](45-widget-starts-twice.md) (closes the widget's scope) | 28b | no | S | done |
-| 45a | [A missing `service-url` logs once](45a-missing-service-url-logs-once.md) (left by the reviews of 45 and 44; not urgent) | 45 | no | S | todo |
+| 45a | [A missing `service-url` logs once](45a-missing-service-url-logs-once.md) (left by the reviews of 45 and 44; not urgent) | 45 | no | S | done |
 | 28c | [The "hard stream bound" test flake](28c-hard-stream-bound-flake.md) | 28 | no | S | done |
 | 28d | [Real-time races in other service tests](28d-real-time-test-races.md) | 28c | no | S | done |
 | 28e | [Load timeouts in other service tests](28e-load-timeouts-other-service-tests.md) (deferred until after 29 to 35: stress-only, no production risk) | 28d | no | S | done |
