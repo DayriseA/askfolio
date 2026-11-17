@@ -1,7 +1,8 @@
 node_modules/
 dist/
 # The guides embedded in the CLI package at build time (packages/cli/scripts/embed-guide.mjs);
-# docs/12-operator-guide.md and docs/13-integration-guide.md are the only sources.
+# docs/12-operator-guide.md, docs/13-integration-guide.md and docs/14-headless-client.md are the
+# only sources.
 /packages/cli/guide/
 coverage/
 *.tsbuildinfo
