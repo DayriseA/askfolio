@@ -153,7 +153,7 @@ Conversations are stored server side, in the state store, keyed by `conversation
 - The first `POST /v1/chat` omits `conversationId`. The service generates one and returns it in the `done` event of that turn.
 - A conversation has a fixed scope, set by its first turn. A later request whose `scope` differs from it is `400 invalid_request`; the widget starts a new conversation when the scope changes.
 - A turn is one visitor message plus the answer delivered to the visitor. The service stores the normalised message and the delivered text (the validated answer, or the fixed refusal). Tool calls and tool results are not kept between turns; the agent re-reads what it needs (details in `docs/05-agent-runtime.md`).
-- A turn is saved only when its `message` event was fully sent. A turn that ends in `error` or with a dropped connection is not saved, and the conversation is unchanged. `done.conversationId` is present only when the turn was saved, so a failed first turn creates no conversation.
+- A turn is saved only when its `message` event was fully sent. A turn that ends in `error`, or whose connection drops before `message` is sent, is not saved, and the conversation is unchanged. The turn is saved after `message` is sent and before `done`, so a connection that drops between the two leaves it saved. `done.conversationId` is present only when the turn was saved, so a failed first turn creates no conversation.
 - A conversation holds at most `ASKFOLIO_MAX_TURNS_PER_CONVERSATION` turns; the next request gets `409 conversation_limit`.
 - Conversations are deleted by the hourly retention once their session has expired, or after 24 hours without activity (`docs/05-agent-runtime.md` section 8.4). They are working state, separate from the question log.
 - Job-offer analyses are single-shot and never part of a conversation.
@@ -228,7 +228,7 @@ Pre-stream errors: `origin_not_allowed`, `unsupported_media_type`, `payload_too_
 - A keepalive comment `: keepalive` is written every 15 seconds while the stream is open.
 - Framing: each event is `event: <name>\ndata: <JSON on one line>\n\n`. No `id:` and no `retry:` fields.
 - Clients read the stream with `fetch` and a `ReadableStream` reader, because `EventSource` cannot send a POST body or an `Authorization` header.
-- **No reconnection.** A dropped stream ends the turn. The server aborts the upstream LLM and judge calls as soon as it detects the disconnect, records the spend already incurred, and saves nothing to the conversation. The client must not retry automatically.
+- **No reconnection.** A dropped stream ends the turn. The server aborts the upstream LLM and judge calls as soon as it detects the disconnect, records the spend already incurred, and saves nothing to the conversation, unless the `message` event was already sent (section 5). The client must not retry automatically.
 
 ### 8.2 Event payloads
 

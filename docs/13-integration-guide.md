@@ -2,6 +2,8 @@
 
 This guide is for an agent, or a person, who embeds the Askfolio widget in a portfolio site. The reader works in the portfolio's own repository, with a clone of the Askfolio repository next to it, typically after a request such as "integrate the Askfolio widget into this portfolio". It gives the whole path in order: a running service, the widget file, the embedding, the site's side of security, the checks, and the points where you stop and ask the human. `askfolio guide integration` prints this file.
 
+**Which option.** The widget is a finished chat panel that needs no code. If the human wants the site's own chat interface instead, built by the site, follow the headless client's guide, `docs/14-headless-client.md` (`askfolio guide headless`): it points back here for what both options share.
+
 Getting the owner's content into a service, and deploying it, is the job of the operator guide (`docs/12-operator-guide.md`, printed by `askfolio guide`). This guide sends you there for that only. Every value the integration itself needs is here.
 
 Placeholders:
@@ -305,7 +307,7 @@ The privacy page at `privacy-url` is the site's. The owner is the data controlle
 - the visitor's rights (access, erasure, objection) and the right to complain to the supervisory authority (the CNIL in France);
 - a request not to share sensitive personal data in the chat.
 
-The session token is strictly necessary and needs no consent banner. You may draft the page from this list, marked as a draft on the branch; the wording is a stop point (section 6). The list covers the assistant only. What the rest of the site loads (an embedded iframe, analytics) is for the human to add, so do not write that the site collects nothing else without asking. This list is a specification, not legal advice.
+The widget keeps its session token in the page's memory and writes nothing to the browser's storage, no cookie and no Web Storage. `docs/06-security-and-abuse.md` section 10 states the facts on storage and consent; whether a banner is needed is the owner's conclusion as controller, not yours, so do not write that none is needed. You may draft the page from this list, marked as a draft on the branch; the wording is a stop point (section 6). The list covers the assistant only. What the rest of the site loads (an embedded iframe, analytics) is for the human to add, so do not write that the site collects nothing else without asking. This list is a specification, not legal advice.
 
 ## 5. The checks
 

@@ -1,6 +1,6 @@
 # Askfolio
 
-Askfolio is a self-hostable AI agent for personal portfolio websites. A visitor of the portfolio, typically a recruiter, chats with the agent about the owner: their profile and career, each showcased project, and the fit between the owner and a job offer the visitor pastes or uploads as a PDF. The portfolio stays a plain static site: Askfolio is a separate service plus one embeddable web component, `<askfolio-chat>`, and the site keeps working when the service is down. The agent explores a read-only snapshot of the owner's content with three tools, private projects can contribute without any source code reaching the visitor, and every cost has a hard ceiling.
+Askfolio is a self-hostable AI agent for personal portfolio websites. A visitor of the portfolio, typically a recruiter, chats with the agent about the owner: their profile and career, each showcased project, and the fit between the owner and a job offer the visitor pastes or uploads as a PDF. The portfolio stays a plain static site: Askfolio is a separate service plus one embeddable web component, `<askfolio-chat>`, or, for a site that builds its own chat interface, a headless client; the site keeps working when the service is down. The agent explores a read-only snapshot of the owner's content with three tools, private projects can contribute without any source code reaching the visitor, and every cost has a hard ceiling.
 
 ## How it works
 
@@ -37,6 +37,8 @@ Today the widget script comes from a build of this repository: `pnpm install && 
 
 The whole path, for a person or for a coding agent asked to integrate the widget, is in [`docs/13-integration-guide.md`](docs/13-integration-guide.md), which `askfolio guide integration` also prints: a running service, the file, the embedding, the site's side of security, the checks, and what only a human can decide.
 
+A site that wants its own chat interface uses the headless client instead: `askfolio-client.js`, built next to the widget, handles health, Turnstile, the session, the streamed answers and job offers, and `askfolio-markdown.js` renders answers safely; the site draws everything, and owns the AI disclosure, safe rendering, its own degraded states and accessibility. Its guide is [`docs/14-headless-client.md`](docs/14-headless-client.md) (`askfolio guide headless`), with a reference example in `examples/portfolio-demo/headless/`.
+
 ## Documentation
 
 | Document | Content |
@@ -55,6 +57,7 @@ The whole path, for a person or for a coding agent asked to integrate the widget
 | [docs/11-roadmap.md](docs/11-roadmap.md) | V1 checklist, backlog, rejected ideas. |
 | [docs/12-operator-guide.md](docs/12-operator-guide.md) | Operating Askfolio for an owner: projects, cards, build, local push, evaluation, deployment. |
 | [docs/13-integration-guide.md](docs/13-integration-guide.md) | Embedding the widget in a portfolio, step by step, for a person or their coding agent. |
+| [docs/14-headless-client.md](docs/14-headless-client.md) | Building a portfolio's own chat interface on the headless client, step by step, with what the site owns. |
 | [docs/decisions/](docs/decisions/README.md) | Decision records D1 to D18. |
 
 ## Repository layout
@@ -63,8 +66,8 @@ The whole path, for a person or for a coding agent asked to integrate the widget
 packages/shared    @askfolio/shared   types, Zod schemas, constants
 packages/service   @askfolio/service  HTTP service, agent runtime, validation layer
 packages/cli       @askfolio/cli      the askfolio command
-packages/widget    @askfolio/widget   <askfolio-chat>
-examples/          demo portfolio page
+packages/widget    @askfolio/widget   <askfolio-chat>, and the headless client
+examples/          demo portfolio pages (the widget, and the headless client's reference example)
 deploy/            Dockerfile, docker compose, Fly.io reference configuration
 docs/              specifications and decisions
 ```
