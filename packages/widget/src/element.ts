@@ -22,6 +22,7 @@ export class AskfolioChat extends HTMLElement implements AskfolioChatElement {
   }
 
   #controller: Controller | null = null;
+  #missingServiceUrlLogged = false;
   /**
    * Set between `connectedCallback` and `disconnectedCallback`. Not `isConnected`: an upgrade queues
    * one attribute callback per attribute before `connectedCallback`, with `isConnected` already
@@ -95,9 +96,13 @@ export class AskfolioChat extends HTMLElement implements AskfolioChatElement {
     shadow.replaceChildren();
     const attributes = readAttributes(this);
     if (attributes.serviceUrl === null) {
-      logError("missing or invalid service-url attribute: the widget is not rendered");
+      if (!this.#missingServiceUrlLogged) {
+        this.#missingServiceUrlLogged = true;
+        logError("missing or invalid service-url attribute: the widget is not rendered");
+      }
       return;
     }
+    this.#missingServiceUrlLogged = false;
     const controller = new Controller(this, shadow, attributes.serviceUrl, attributes);
     this.#controller = controller;
     controller.start();
