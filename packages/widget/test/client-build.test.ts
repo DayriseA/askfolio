@@ -3,14 +3,16 @@
 // one ES module with no import, hold no zod and no custom element, and import under Node without
 // throwing and without a request or a storage access. The build is the package's own
 // (scripts/build.mjs, scripts/build-types.mjs), run into a directory under os.tmpdir(); the
-// declarations shipped next to the bundles import nothing and declare the approved names. The
-// widget's own bundle stays covered by build.test.ts.
+// declarations shipped next to the bundles import nothing, declare the approved names, and are
+// the API reference of docs/14-headless-client.md. The widget's own bundle stays covered by
+// build.test.ts.
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { readDoc } from "./transcripts.js";
 
 const packageDir = join(dirname(fileURLToPath(import.meta.url)), "..");
 const outDir = mkdtempSync(join(tmpdir(), "askfolio-client-build-"));
@@ -230,6 +232,20 @@ describe("the declarations", () => {
     expect(client).toContain("`file` with the fixed file name `offer.pdf`");
     const markdown = readFileSync(join(outDir, "askfolio-markdown.d.ts"), "utf8");
     expect(declaredNames(markdown)).toEqual(["RenderMarkdownOptions", "renderMarkdown"]);
+  });
+
+  test("are the API reference of docs/14-headless-client.md §10, byte for byte", () => {
+    const guide = readDoc("14-headless-client.md");
+    for (const [heading, name] of [
+      ["### 10.1 `askfolio-client.d.ts`", "askfolio-client.d.ts"],
+      ["### 10.2 `askfolio-markdown.d.ts`", "askfolio-markdown.d.ts"],
+    ] as const) {
+      const from = guide.indexOf(heading);
+      expect(from, heading).toBeGreaterThan(-1);
+      const open = guide.indexOf("```ts\n", from) + "```ts\n".length;
+      const close = guide.indexOf("\n```\n", open);
+      expect(guide.slice(open, close + 1), name).toBe(readFileSync(join(outDir, name), "utf8"));
+    }
   });
 
   test("the build's check reports an import or a re-export", () => {

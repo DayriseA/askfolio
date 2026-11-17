@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Askfolio headless client demo</title>
+    <style>
+      body {
+        font-family: system-ui, sans-serif;
+        max-width: 720px;
+        margin: 40px auto;
+        padding: 0 16px;
+        line-height: 1.5;
+        color: #18181b;
+      }
+    </style>
+    <!-- The page's interface, from docs/14-headless-client.md section 3.2. -->
+    <link rel="stylesheet" href="./askfolio-assistant.css" />
+    <script type="module" src="./askfolio-assistant.js"></script>
+  </head>
+  <body>
+    <main>
+      <h1>Askfolio headless client demo</h1>
+      <p>
+        The reference example of <code>docs/14-headless-client.md</code>: a chat interface of the
+        page's own, built on <code>/assets/askfolio-client.js</code> and
+        <code>/assets/askfolio-markdown.js</code> (copied from the build by
+        <code>prepare-assets.mjs</code>). It talks to the local service on
+        <code>http://localhost:8787</code>. Without the service, the buttons and the chat stay
+        hidden and the rest of the page works. The project ids are the demo's: use one of your
+        snapshot's (<code>snapshot/manifest.json</code>) to ask about a project.
+      </p>
+
+      <section aria-labelledby="topics">
+        <h2 id="topics">Ask by topic</h2>
+        <button type="button" data-askfolio-scope="profile"
+          data-askfolio-draft="What is your professional background?" hidden>Ask about the profile</button>
+        <button type="button" data-askfolio-scope="all"
+          data-askfolio-draft="Which projects show backend skills?" hidden>Ask about all projects</button>
+        <button type="button" data-askfolio-scope="project:demo-public"
+          data-askfolio-draft="What problem does this project solve?" hidden>Ask about demo-public</button>
+      </section>
+
+      <!-- askfolio markup: start (docs/14 section 3.2, kept identical by a test) -->
+<section id="askfolio" aria-labelledby="askfolio-title" hidden>
+  <h2 id="askfolio-title">Portfolio assistant</h2>
+  <p class="askfolio-disclosure"></p>
+  <p id="askfolio-topic"></p>
+  <ol id="askfolio-log" role="log" aria-live="off" aria-label="Conversation"></ol>
+  <p id="askfolio-status" aria-hidden="true"></p>
+  <p id="askfolio-notice" hidden>
+    <span class="askfolio-notice-text"></span>
+    <a class="askfolio-contact" href="mailto:contact@example.com">Get in touch</a>
+  </p>
+  <div id="askfolio-live" class="askfolio-visually-hidden" aria-live="polite"></div>
+  <div id="askfolio-turnstile"></div>
+  <form id="askfolio-ask">
+    <p>Questions are logged anonymously to improve this assistant. Do not share sensitive
+      information. <a href="/privacy/">Privacy</a></p>
+    <label for="askfolio-question">Your question</label>
+    <textarea id="askfolio-question" rows="3" aria-describedby="askfolio-counter"></textarea>
+    <p id="askfolio-counter"></p>
+    <button id="askfolio-send" type="submit">Send</button>
+    <button id="askfolio-stop" type="button" hidden>Stop</button>
+    <button id="askfolio-new" type="button">New conversation</button>
+  </form>
+  <form id="askfolio-offer">
+    <h3>Job offer analysis</h3>
+    <p class="askfolio-offer-disclaimer"></p>
+    <p>Paste the job offer or upload it as a PDF. The file and the text are not stored.
+      Questions are logged anonymously to improve this assistant. <a href="/privacy/">Privacy</a></p>
+    <label for="askfolio-offer-text">Job offer text</label>
+    <textarea id="askfolio-offer-text" rows="6"></textarea>
+    <label for="askfolio-offer-pdf">Or upload a PDF</label>
+    <input id="askfolio-offer-pdf" type="file" accept="application/pdf,.pdf" />
+    <p id="askfolio-offer-error"></p>
+    <button id="askfolio-analyse" type="submit">Analyse</button>
+  </form>
+  <section id="askfolio-report" tabindex="-1" aria-label="Job offer report"></section>
+</section>
+      <!-- askfolio markup: end -->
+    </main>
+  </body>
+</html>

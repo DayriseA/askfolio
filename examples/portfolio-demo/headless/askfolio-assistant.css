@@ -1,0 +1,96 @@
+/* The site's styles for its Askfolio chat (docs/14-headless-client.md). Adapt them to the site. */
+#askfolio {
+  max-width: 40rem;
+  margin: 2rem 0;
+  padding: 1rem;
+  border: 1px solid #d4d4d8;
+  border-radius: 12px;
+}
+
+/* A hidden part stays hidden, whatever display the site's rules give buttons or paragraphs. */
+#askfolio [hidden],
+[data-askfolio-scope][hidden] {
+  display: none;
+}
+
+/* The AI disclosure: readable, never muted, next to the conversation. */
+.askfolio-disclosure {
+  margin: 0 0 0.5rem;
+  font-weight: 600;
+}
+
+/* The log scrolls by itself, so the disclosure above it stays in view. */
+#askfolio-log {
+  max-height: 24rem;
+  overflow-y: auto;
+  padding: 0;
+  list-style: none;
+}
+
+#askfolio-log li {
+  margin: 0.5rem 0;
+  padding: 0.5rem 0.75rem;
+  border-radius: 8px;
+}
+
+#askfolio-log .visitor {
+  background: #dbeafe;
+}
+
+#askfolio-log .assistant {
+  background: #f4f4f5;
+}
+
+#askfolio-log .note,
+#askfolio-status {
+  color: #3f3f46;
+  font-style: italic;
+}
+
+/* Empty except while a Turnstile challenge is shown. */
+#askfolio-turnstile:empty {
+  display: none;
+}
+
+#askfolio label {
+  display: block;
+  margin-top: 0.75rem;
+}
+
+#askfolio textarea {
+  box-sizing: border-box;
+  width: 100%;
+  font: inherit;
+}
+
+/* Touch targets of at least 44 by 44 pixels. */
+#askfolio button,
+#askfolio input[type="file"],
+[data-askfolio-scope] {
+  min-width: 44px;
+  min-height: 44px;
+  font: inherit;
+}
+
+.askfolio-disclaimer {
+  padding: 0.5rem 0.75rem;
+  border-left: 4px solid #52525b;
+}
+
+/* Read by screen readers, not shown. */
+.askfolio-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #askfolio * {
+    scroll-behavior: auto;
+    transition: none;
+    animation: none;
+  }
+}
