@@ -99,7 +99,7 @@ The example of section 3.2 is three pieces, which you adapt to the site's design
 
 Keep `<service-url>` in one place: it is `SERVICE_URL` at the top of the script, and it changes for production (section 9).
 
-The example is in English. For a French page, translate `TEXT` and the markup; `AI_DISCLOSURE` and `OFFER_DISCLAIMER` follow `lang` by themselves. A site with one page per language keeps one markup per language and lets the script read `<html lang>`.
+The example is in English. For a French page, translate `TEXT` and the markup; `AI_DISCLOSURE` and `OFFER_NOTICE` follow `lang` by themselves, and a report's disclaimer comes in the offer's language. A site with one page per language keeps one markup per language and lets the script read `<html lang>`.
 
 ### 3.2 The example
 
@@ -132,9 +132,9 @@ The markup. `contact@example.com` and `/privacy/` are stop points (section 8): u
   </form>
   <form id="askfolio-offer">
     <h3>Job offer analysis</h3>
-    <p class="askfolio-offer-disclaimer"></p>
-    <p>Paste the job offer or upload it as a PDF. The file and the text are not stored.
-      Questions are logged anonymously to improve this assistant. <a href="/privacy/">Privacy</a></p>
+    <p class="askfolio-offer-notice"></p>
+    <p>Paste the job offer or upload it as a PDF. The file and the text are not stored and not
+      logged. <a href="/privacy/">Privacy</a></p>
     <label for="askfolio-offer-text">Job offer text</label>
     <textarea id="askfolio-offer-text" rows="6" aria-describedby="askfolio-offer-error"></textarea>
     <label for="askfolio-offer-pdf">Or upload a PDF</label>
@@ -272,7 +272,7 @@ import {
   AI_DISCLOSURE,
   AskfolioClient,
   messageLength,
-  OFFER_DISCLAIMER,
+  OFFER_NOTICE,
   offerTextLength,
 } from "/assets/askfolio-client.js";
 import { renderMarkdown } from "/assets/askfolio-markdown.js";
@@ -282,7 +282,7 @@ const LOG_KEY = "site:askfolio-log"; // the page's own copy of the messages it s
 const lang = document.documentElement.lang.startsWith("fr") ? "fr" : "en";
 
 // Every text of the interface. Translate them for another language; the disclosure and the
-// job-offer disclaimer come from the client in English and French.
+// job-offer notice come from the client in English and French.
 const TEXT = {
   topic: (scope) =>
     scope === "profile"
@@ -357,14 +357,15 @@ let blocked = null; // { until } while a notice says why nothing can be sent
 let timer = 0;
 let checking = null; // a health check under way, after a notice
 let spoken = new Set(); // the progress stages already announced in this turn
+let inChat = false; // the visitor's last click or focus was in the chat
 
 // ─── Start: only when the service can answer (rule 1) ─────────────────────────────────────────
 
 const health = await client.health();
 if (health.status !== "unavailable") {
   document.querySelector(".askfolio-disclosure").textContent = AI_DISCLOSURE[lang];
-  for (const node of document.querySelectorAll(".askfolio-offer-disclaimer")) {
-    node.textContent = OFFER_DISCLAIMER[lang];
+  for (const node of document.querySelectorAll(".askfolio-offer-notice")) {
+    node.textContent = OFFER_NOTICE[lang];
   }
   $("#askfolio-topic").textContent = TEXT.topic(scope);
   chat.hidden = false;
@@ -378,7 +379,13 @@ if (health.status !== "unavailable") {
 
 function readLog() {
   try {
-    return JSON.parse(sessionStorage.getItem(LOG_KEY)) ?? {};
+    const saved = JSON.parse(sessionStorage.getItem(LOG_KEY));
+    const valid = (item) =>
+      Array.isArray(item) &&
+      ["visitor", "assistant"].includes(item[0]) &&
+      typeof item[1] === "string";
+    // A record of another shape (another script, an older version of this one) is ignored.
+    return Array.isArray(saved?.items) && saved.items.every(valid) ? saved : {};
   } catch {
     return {};
   }
@@ -426,8 +433,9 @@ function bubble(who, text = "") {
 
 function note(text, before = null) {
   if (text === "") return;
+  const atBottom = log.scrollTop + log.clientHeight >= log.scrollHeight - 4;
   log.insertBefore(element("li", text, "note"), before);
-  if (before === null) log.scrollTop = log.scrollHeight;
+  if (before === null || atBottom) log.scrollTop = log.scrollHeight; // still following the log
   announce(text);
 }
 
@@ -506,7 +514,7 @@ function pause(text, seconds, withContact) {
 
 /**
  * Once a notice's time has passed, asks health again, on a visitor's action only (section 5): the
- * focus coming into the chat, or a topic button. Concurrent calls share one request.
+ * focus coming into the chat, a send, or a topic button. Concurrent calls share one request.
  */
 function recheck() {
   if (blocked === null || Date.now() < blocked.until) return Promise.resolve();
@@ -602,7 +610,8 @@ question.addEventListener("focus", async () => {
   await recheck(); // the health check a notice may need comes first
   if (client.session !== null || blocked !== null) return;
   const result = await client.connect(); // Turnstile runs while the visitor types
-  if (!result.ok && result.error.kind !== "aborted" && !turning) fail(result.error, note);
+  if (result.ok) return count(); // the session's limits replace the defaults
+  if (result.error.kind !== "aborted" && !turning) fail(result.error, note);
 });
 
 question.addEventListener("input", count);
@@ -624,6 +633,7 @@ $("#askfolio-new").addEventListener("click", () => {
 
 $("#askfolio-ask").addEventListener("submit", async (event) => {
   event.preventDefault();
+  if (blocked !== null) await recheck(); // Enter, the focus in the field since the notice showed
   const asked = question.value;
   const length = messageLength(asked);
   if (turning || blocked !== null || length === 0 || length > client.limits.maxMessageChars) return;
@@ -699,6 +709,13 @@ function offerProblem(text) {
   if (text !== "") announce(text);
 }
 
+// Where the visitor last clicked or moved the focus: the report takes the focus only from the chat.
+for (const type of ["pointerdown", "focusin"]) {
+  document.addEventListener(type, (event) => {
+    inChat = chat.contains(event.target);
+  });
+}
+
 // The job-offer form is optional: without it, `?.` skips its three listeners.
 offerPdf?.addEventListener("change", async () => {
   const file = offerPdf.files[0];
@@ -747,7 +764,8 @@ offer?.addEventListener("submit", async (event) => {
   showReport(result.value);
   const active = document.activeElement;
   const typing = active?.matches?.("textarea, input") && active.value !== "";
-  if (!typing && (chat.contains(active) || active === document.body)) report.focus();
+  // The body has the focus when the disabled Analyse button dropped it, or after a click elsewhere.
+  if (!typing && (chat.contains(active) || (active === document.body && inChat))) report.focus();
 });
 
 function showReport(outcome) {
@@ -796,15 +814,15 @@ function showReport(outcome) {
 Keep these points when you adapt it; each one is there for a reason the client cannot handle for you.
 
 - **Health first, and nothing shown before.** The section and the topic buttons start `hidden`. The script calls `health()` once at load: `unavailable` leaves everything hidden; `budget_exhausted` shows the chat with the budget notice and Send disabled; `available` shows it. If the script or the client fails to load, nothing runs and everything stays hidden.
-- **Back after a notice.** A notice that disables sending (budget, unavailable, a limit) records until when. Once that time has passed, the next visitor's action asks `health()` again: the focus coming into the chat (the question field, the offer fields, a button) or a topic button. `available` removes the notice; otherwise the notice stays, until the next time to ask (section 5). A page without topic buttons recovers the same way.
-- **The session and Turnstile.** The client loads Cloudflare's script only when a session is needed, never at load. The script calls `connect()` when the question field gets the focus, so the check runs while the visitor types; a send connects by itself otherwise. The challenge is drawn in `#askfolio-turnstile`, which must stay in the layout (not inside a `hidden` or `display: none` parent) whenever Send can be pressed: a session may be renewed during any send. The script hides it only while a notice disables sending, so that the last state of a challenge ("Success") does not show under the notice, and shows it again when the notice is lifted. `size: "flexible"` fills the container's width. With the test keys, the challenge is visible and passes by itself, and passes even in a hidden container, so the local checks cannot show that mistake; a real challenge may need the visitor's click. Cloudflare writes the challenge in the browser's language, not the page's `lang`.
-- **A streamed turn.** `onText` gives the whole text so far, never a piece: replace what is shown, never append. Its last call has `final: true` and the authoritative text, which may differ from what streamed (a turn that switched to checked mode mid-way streamed only a prefix). Drawing at most once per animation frame keeps long answers fast; after the turn, the pending frame is cancelled and the last text drawn at once (`draw?.()`), so a notice never lands above text that is drawn late. The log scrolls by itself: a new question comes into view with its answer below it, the log follows the answer until the question reaches its top and stops following once the visitor scrolls it, and a page load shows the latest messages.
+- **Back after a notice.** A notice that disables sending (budget, unavailable, a limit) records until when. Once that time has passed, the next visitor's action asks `health()` again: the focus coming into the chat (the question field, the offer fields, a button), a send (Enter in the question field, where the focus may have stayed since the notice appeared), or a topic button. `available` removes the notice; otherwise the notice stays, until the next time to ask (section 5). A page without topic buttons recovers the same way.
+- **The session and Turnstile.** The client loads Cloudflare's script only when a session is needed, never at load. The script calls `connect()` when the question field gets the focus, so the check runs while the visitor types; a send connects by itself otherwise. Once the session exists, the script counts again: the session's limits replace the defaults the counter and Send used until then. The challenge is drawn in `#askfolio-turnstile`, which must stay in the layout (not inside a `hidden` or `display: none` parent) whenever Send can be pressed: a session may be renewed during any send. The script hides it only while a notice disables sending, so that the last state of a challenge ("Success") does not show under the notice, and shows it again when the notice is lifted. `size: "flexible"` fills the container's width. With the test keys, the challenge is visible and passes by itself, and passes even in a hidden container, so the local checks cannot show that mistake; a real challenge may need the visitor's click. Cloudflare writes the challenge in the browser's language, not the page's `lang`.
+- **A streamed turn.** `onText` gives the whole text so far, never a piece: replace what is shown, never append. Its last call has `final: true` and the authoritative text, which may differ from what streamed (a turn that switched to checked mode mid-way streamed only a prefix). Drawing at most once per animation frame keeps long answers fast; after the turn, the pending frame is cancelled and the last text drawn at once (`draw?.()`), so a notice never lands above text that is drawn late. The log scrolls by itself: a new question comes into view with its answer below it, the log follows the answer until the question reaches its top and stops following once the visitor scrolls it, a note written above the answer (an expired conversation) leaves a log that was at its bottom there, so that it still follows, and a page load shows the latest messages.
 - **One turn at a time.** The service allows one open stream per session. The script disables Send and Analyse while `turning` is set, clears the question field when the question is sent (what the visitor types during the turn is kept), and puts the question back after a failure unless the field holds something new or the final text had arrived.
 - **Stop.** The Stop button calls `stop()`; the turn resolves to `aborted`, shown as "Stopped." Section 5 lists what a stop means.
-- **The conversation across page loads.** The client keeps the session and the conversation id in `sessionStorage`, so a page load in the same tab continues them with no new Turnstile check. Askfolio returns no history, so the page keeps its own copy of the messages it shows, under its own key, tied to the conversation id, and draws them again only when that id is still `client.conversation.id`. A turn that was not saved (`conversationId: null`) is not kept.
+- **The conversation across page loads.** The client keeps the session and the conversation id in `sessionStorage`, so a page load in the same tab continues them with no new Turnstile check. Askfolio returns no history, so the page keeps its own copy of the messages it shows, under its own key, tied to the conversation id, and draws them again only when that id is still `client.conversation.id`. A turn that was not saved (`conversationId: null`) is not kept. A stored record of another shape is ignored, never thrown on: the page's own storage must not stop the chat from starting (rule 1).
 - **An expired conversation.** When the session or the conversation is gone (expired, purged, or the service restarted), the client resends the message once in a new conversation and calls `onConversationExpired` first; the script writes a note before the new answer. After a page load, a conversation that no longer matches is simply not drawn.
 - **Topics.** A topic button sets the scope and puts its draft in the field, never sent until the visitor sends it. A new scope starts a new conversation (the client does that), and the script writes a divider.
-- **A job offer.** The text or the PDF is checked with `checkOffer()` as soon as the visitor types or picks a file, so the error shows, and is announced, before sending; `sendOffer()` checks again. A file the service refuses (too large, not a PDF, unreadable) is dropped, so the visitor pastes the text instead. The report is drawn with `textContent` only, the disclaimer first. The fields stay editable during the analysis: after the report, the script clears the offer that was sent, and keeps what the visitor typed or picked meanwhile.
+- **A job offer.** The text or the PDF is checked with `checkOffer()` as soon as the visitor types or picks a file, so the error shows, and is announced, before sending; `sendOffer()` checks again. A file the service refuses (too large, not a PDF, unreadable) is dropped, so the visitor pastes the text instead. The form shows `OFFER_NOTICE`, the notice before an analysis; the report is drawn with `textContent` only, its own disclaimer first. The fields stay editable during the analysis: after the report, the script clears the offer that was sent, and keeps what the visitor typed or picked meanwhile.
 - **Every failure has something to show.** One function, `fail`, maps each error to a note, an inline message or a notice:
 
 | Error | The example shows | Why |
@@ -865,8 +883,10 @@ Askfolio guarantees what its own code can: loading the client makes no request a
 
 ### 4.1 The AI disclosure and the job-offer disclaimer
 
-- **The AI disclosure** (EU AI Act article 50, `docs/06-security-and-abuse.md` section 10). Show `AI_DISCLOSURE[lang]` permanently wherever the chat is visible: "AI assistant. Answers may contain mistakes." or "Assistant IA. Les réponses peuvent contenir des erreurs.", in the page's language, in every state, next to the conversation and above the job-offer form. Keep it in view while the visitor reads, a long answer or a report included: in the example it is `position: sticky` at the top of the chat's section, so it stays at the top of the screen while any part of the chat is visible (under a fixed or sticky header, set its `top` to the header's full height, its border included). Draw it in the page's main text colour, never muted, transparent or smaller than the answers. You may say more next to it, not less.
-- **The job-offer disclaimer.** Show `OFFER_DISCLAIMER[lang]` next to the job-offer form, before any report exists. Every report carries it in `report.disclaimer`: in French when the offer's language is French, in English for any other language. Show it first, above the summary. The client refuses a report without it (`dropped`, `invalid_event`), so a report you receive always has one.
+- **The AI disclosure** (EU AI Act article 50, `docs/06-security-and-abuse.md` section 10). Show `AI_DISCLOSURE[lang]` permanently wherever the chat is visible: "AI assistant. Answers may contain mistakes." or "Assistant IA. Les réponses peuvent contenir des erreurs.", in the page's language, in every state, next to the conversation and above the job-offer form. Keep it in view while the visitor reads, a long answer or a report included: in the example it is `position: sticky` at the top of the chat's section, so it stays at the top of the screen while any part of the chat is visible (under a fixed or sticky header, set its `top` to the header's full height, its border included). Draw it in the page's main text colour, never muted, transparent or smaller than the answers. You may say more next to it, not less. The visitor can never close or hide it, unlike the notices of section 4.5.
+- **The job-offer notice.** Next to the job-offer form, before any report exists, show `OFFER_NOTICE[lang]`, in the future tense: "The analysis will be generated by an AI assistant from the content of this portfolio. It may be incomplete or wrong and must be reviewed by a human. It is not an assessment of the candidate and does not replace an interview." (French: "L'analyse sera générée par un assistant IA…"). You may write your own text there instead, if it says the same four things: the analysis is AI-generated, gives no score or ranking of the candidate, may be wrong, and must be reviewed by a human.
+- **The report's disclaimer.** Every report carries it in `report.disclaimer`, in the past tense ("This analysis was generated by…"; `OFFER_DISCLAIMER` holds the same texts): in French when the offer's language is French, in English for any other language. Show it first, above the summary. The client refuses a report without it (`dropped`, `invalid_event`), so a report you receive always has one.
+- The visitor may close the job-offer notice and the report's disclaimer once seen, under the conditions of section 4.5.
 
 ### 4.2 Safe rendering
 
@@ -892,7 +912,7 @@ Rule 1 of Askfolio. The client guarantees its part; the page does the rest:
 The widget does these for its integrator (`docs/08-widget.md` section 11). With the headless client, they are the interface's duties:
 
 - **Announcements.** Put the messages in an element with `role="log"`, and announce through one visually hidden `aria-live="polite"` region: the final answer once, as text (not each streamed piece), the progress labels at most once per stage per turn, and every notice or error when it appears. Give the log `aria-live="off"`, so that it is not announced a second time, and `aria-busy="true"` during a turn.
-- **Focus.** A topic button moves the focus to the question field. After a report, move the focus to the report (`tabindex="-1"`) when the focus was in the chat, unless the visitor is typing in a field. If your chat is a modal dialog, it also needs `role="dialog"`, `aria-modal="true"`, a label, the focus trapped inside, Escape to close, and the focus returned to the opener on close; the example is not modal and needs none of that.
+- **Focus.** A topic button moves the focus to the question field. After a report, move the focus to the report (`tabindex="-1"`) when the visitor is still in the chat: the focus is there, or it fell to the page's body while their last click or focus was in the chat (a focused button that becomes disabled, such as Analyse during the analysis, drops the focus to the body). Leave it where it is when they clicked or moved the focus elsewhere on the page meanwhile, or are typing in a field. If your chat is a modal dialog, it also needs `role="dialog"`, `aria-modal="true"`, a label, the focus trapped inside, Escape to close, and the focus returned to the opener on close; the example is not modal and needs none of that.
 - **Keyboard.** Enter sends, Shift+Enter inserts a newline, and an IME composition is not interrupted (`event.isComposing`). Every control works with the keyboard alone.
 - **Labels.** Every field has a visible `<label>`; the counter is tied to the question field, and the offer's error to the offer fields, with `aria-describedby`; buttons have text.
 - **Sizes and colours.** Touch targets of at least 44×44 pixels; text and the disclosure meeting WCAG AA contrast (4.5:1).
@@ -900,19 +920,23 @@ The widget does these for its integrator (`docs/08-widget.md` section 11). With 
 
 ### 4.5 Notices, storage and the privacy page
 
-The site displays these notices; the client gives no text but the disclosure and the disclaimer:
+The site displays these notices; the client gives no text but the disclosure, the job-offer notice and the report's disclaimer:
 
 - the AI disclosure (section 4.1);
-- the privacy notice, above the question field of an empty conversation and above the job-offer form, with a link to the privacy page: "Questions are logged anonymously to improve this assistant. Do not share sensitive information.";
-- the job-offer disclaimer (section 4.1), and the statement that the file and the text are not stored;
+- the privacy notice, above the question field of an empty conversation, with a link to the privacy page: "Questions are logged anonymously to improve this assistant. Do not share sensitive information.";
+- next to the job-offer form: the job-offer notice (section 4.1), and the statement that the file and the text are not stored and not logged, with the same link. Do not repeat the privacy notice's first sentence there: the text of an offer is never logged;
+- the report's disclaimer (section 4.1);
 - a contact link where the chat cannot serve: unavailable, budget exhausted, limit reached. The address is a stop point (section 8): until the human gives it, the markup has no contact link and the notices appear without one, which is the expected result of the checks.
+
+**Notices the visitor may close.** Your interface may let the visitor close the privacy notice, the job-offer notice and the report's disclaimer, for the session or persistently, on two conditions: the visitor has seen the notice once, and a persistent closing comes from an explicit choice of theirs (for example an "OK" button and a "Do not show again" button). The AI disclosure is not one of them: it stays in view wherever the chat is, and can never be closed. When the privacy notice is closed, keep a link to the privacy page in the chat. Closing changes only what your page shows: the client still refuses a report without its disclaimer. Remembering the choice writes to the visitor's browser, so it belongs in the storage list below. The example keeps every notice shown, which is always allowed. `docs/06-security-and-abuse.md` section 10 records this rule.
 
 The privacy page is the site's, and the owner is the data controller: the list of section 4.4 of the integration guide applies as it is. Add what the headless client stores on the visitor's device, which the widget does not:
 
 - the client, in `sessionStorage`, under the key `askfolio:session:<service-url>`: the session token, its expiry, the session's limits, the current conversation id and its scope. Purpose: continuing the session and the conversation on another page of the site in the same tab. Duration: until the tab is closed, and the token is useless after two hours;
-- the page, if it keeps its messages as the example does (key `site:askfolio-log`): the visitor's questions and the answers, for the same purpose and the same duration.
+- the page, if it keeps its messages as the example does (key `site:askfolio-log`): the visitor's questions and the answers, for the same purpose and the same duration;
+- the page, if it remembers that the visitor closed a notice: which notice was closed. Purpose: not showing it again. Duration: in `sessionStorage`, until the tab is closed; in `localStorage`, it outlives the tab and stays until the visitor clears the site's data, unless your page sets an end: state which.
 
-`docs/06-security-and-abuse.md` section 10 states the legal facts: the rule on storage on a visitor's device covers `sessionStorage`; the exemption for storage strictly necessary to a service the visitor asked for exists, and the token and the conversation id resemble the authorities' examples of exempt storage, while the stored text of the messages is not directly addressed by them. Whether a consent banner is needed is for the owner, as controller, to conclude for their site: do not decide it, and do not write that none is needed (section 8). Mentioning the storage in the privacy page is recommended either way. The page may also keep no messages (`storage: "memory"` for the client, no log): then nothing is stored, and each page load starts over.
+`docs/06-security-and-abuse.md` section 10 states the legal facts: the rule on storage on a visitor's device covers `sessionStorage` and `localStorage`; the exemption for storage strictly necessary to a service the visitor asked for exists, and the token and the conversation id resemble the authorities' examples of exempt storage, while the stored text of the messages is not directly addressed by them. Whether a consent banner is needed is for the owner, as controller, to conclude for their site: do not decide it, and do not write that none is needed (section 8). Mentioning the storage in the privacy page is recommended either way. The page may also keep no messages and remember no closing (`storage: "memory"` for the client, no log): then nothing is stored, and each page load starts over.
 
 ## 5. Behaviour to know
 
@@ -986,6 +1010,7 @@ The degraded states. Each needs a change in `<checkout>/.env` and `docker compos
 |---|---|---|
 | Nothing of the chat, no request in the network panel | The script did not load or failed: wrong path, sub-path, `script-src`, or an error in the console | Sections 3.1 and 6 |
 | Nothing of the chat, `GET /v1/health` failed or blocked | The service is down, the wrong `SERVICE_URL`, or `connect-src` | Sections 1 and 6 |
+| Nothing of the chat while the service answers `curl` on its own machine; the browser runs on another machine, with only the site's port forwarded | The page calls `<service-url>` from the browser's machine, where nothing answers on the service's port | Forward the service's port too (`8787` locally), as the site's is, then reload |
 | Nothing of the chat, health answers `snapshot: null` | The service runs without content | Section 1.2 of the integration guide |
 | "The assistant cannot be reached…" at the first focus or send, while health works; a CORS error in the console | `<origin>` is not allowed: the preflight's `403` reaches the page as a network failure | Section 1.3 of the integration guide |
 | "The human check failed", no challenge visible | `script-src` or `frame-src` blocks Turnstile, the container is hidden, or the site key and the secret do not match | Sections 6 and 3.3; section 1.2 of the integration guide |
@@ -1004,7 +1029,7 @@ At each of these, stop and ask the human; continue only with their answer. If yo
 - **Stop point: content that is not the site owner's.** When `owner.name` in the snapshot's manifest does not evidently name the person the site belongs to (section 1), ask before any question to the assistant: its answers would speak for someone else. The human decides whether this owner's content goes into the local service (the owner path, section 1.2 of the integration guide), or whether you have the wrong site or service.
 - **Stop point: the contact address shown to visitors.** Ask which address or page the contact link must hold. It is published in the page source and shown to every visitor, so it is the owner's choice; an address found in a repository is not that choice until they confirm it. Until they answer, leave the link out: the notices then appear without it.
 - **Stop point: the wording of the privacy page,** including the storage of section 4.5. Show the draft and ask the human to approve it. A draft may stay on the branch, marked as such.
-- **Stop point: consent for the storage.** Whether the client's `sessionStorage`, and the page's copy of the messages if it keeps one, need a consent banner is the owner's conclusion as controller (section 4.5). Ask; until they answer, keep the example's storage and add no banner, and say so in your report. If they decline the storage, use `storage: "memory"` and drop the page's log.
+- **Stop point: consent for the storage.** Whether the client's `sessionStorage`, the page's copy of the messages if it keeps one, and a closed notice the page remembers need a consent banner is the owner's conclusion as controller (section 4.5). Ask; until they answer, keep the example's storage and add no banner, and say so in your report. If they decline the storage, use `storage: "memory"`, drop the page's log, and remember no closed notice.
 - **Stop point: going live.** Any push of the site's repository is going live. Never push on your own. Ask with the branch, its diff and the open stop points in hand. An approval covers that one push.
 
 Also ask, as they come up: a key the service needs (the human writes it in `<checkout>/.env`); the owner path's own stop points; a project of the site that does not clearly match an id (section 3.4); a site policy that would have to be weakened (section 6).
@@ -1292,7 +1317,10 @@ export interface JobOfferReport {
     requirements: Requirement[];
     gaps: string[];
     questionsForCandidate: string[];
-    /** The fixed notice that the analysis is AI-generated. Always present; show it first. */
+    /**
+     * The fixed notice that the analysis is AI-generated. Always present. Show it first, unless
+     * the visitor closed it after seeing it (docs/14 §4.5).
+     */
     disclaimer: string;
     input: {
         kind: "text" | "pdf";
@@ -1421,10 +1449,20 @@ export declare const AI_DISCLOSURE: Readonly<{
     readonly fr: "Assistant IA. Les réponses peuvent contenir des erreurs.";
 }>;
 /**
- * The fixed job-offer disclaimer (docs/09 §6). Every report carries it in `report.disclaimer`;
- * also show it next to the job-offer form (docs/06 §10, item 2).
+ * The fixed job-offer disclaimer (docs/09 §6), in the past tense: every report carries it in
+ * `report.disclaimer`, in the report's language. Next to the job-offer form, show `OFFER_NOTICE`.
  */
 export declare const OFFER_DISCLAIMER: Readonly<{
+    readonly en: string;
+    readonly fr: string;
+}>;
+/**
+ * The job-offer notice before any analysis (docs/09 §6, docs/06 §10, item 2), in the future
+ * tense: show it next to the job-offer form, in the page's language. A text of your own may
+ * replace it if it says the same four things: the analysis is AI-generated, gives no score or
+ * ranking of the candidate, may be wrong, and must be reviewed by a human.
+ */
+export declare const OFFER_NOTICE: Readonly<{
     readonly en: string;
     readonly fr: string;
 }>;

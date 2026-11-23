@@ -5,7 +5,7 @@ import {
   AI_DISCLOSURE,
   AskfolioClient,
   messageLength,
-  OFFER_DISCLAIMER,
+  OFFER_NOTICE,
   offerTextLength,
 } from "/assets/askfolio-client.js";
 import { renderMarkdown } from "/assets/askfolio-markdown.js";
@@ -15,7 +15,7 @@ const LOG_KEY = "site:askfolio-log"; // the page's own copy of the messages it s
 const lang = document.documentElement.lang.startsWith("fr") ? "fr" : "en";
 
 // Every text of the interface. Translate them for another language; the disclosure and the
-// job-offer disclaimer come from the client in English and French.
+// job-offer notice come from the client in English and French.
 const TEXT = {
   topic: (scope) =>
     scope === "profile"
@@ -90,14 +90,15 @@ let blocked = null; // { until } while a notice says why nothing can be sent
 let timer = 0;
 let checking = null; // a health check under way, after a notice
 let spoken = new Set(); // the progress stages already announced in this turn
+let inChat = false; // the visitor's last click or focus was in the chat
 
 // ─── Start: only when the service can answer (rule 1) ─────────────────────────────────────────
 
 const health = await client.health();
 if (health.status !== "unavailable") {
   document.querySelector(".askfolio-disclosure").textContent = AI_DISCLOSURE[lang];
-  for (const node of document.querySelectorAll(".askfolio-offer-disclaimer")) {
-    node.textContent = OFFER_DISCLAIMER[lang];
+  for (const node of document.querySelectorAll(".askfolio-offer-notice")) {
+    node.textContent = OFFER_NOTICE[lang];
   }
   $("#askfolio-topic").textContent = TEXT.topic(scope);
   chat.hidden = false;
@@ -111,7 +112,13 @@ if (health.status !== "unavailable") {
 
 function readLog() {
   try {
-    return JSON.parse(sessionStorage.getItem(LOG_KEY)) ?? {};
+    const saved = JSON.parse(sessionStorage.getItem(LOG_KEY));
+    const valid = (item) =>
+      Array.isArray(item) &&
+      ["visitor", "assistant"].includes(item[0]) &&
+      typeof item[1] === "string";
+    // A record of another shape (another script, an older version of this one) is ignored.
+    return Array.isArray(saved?.items) && saved.items.every(valid) ? saved : {};
   } catch {
     return {};
   }
@@ -159,8 +166,9 @@ function bubble(who, text = "") {
 
 function note(text, before = null) {
   if (text === "") return;
+  const atBottom = log.scrollTop + log.clientHeight >= log.scrollHeight - 4;
   log.insertBefore(element("li", text, "note"), before);
-  if (before === null) log.scrollTop = log.scrollHeight;
+  if (before === null || atBottom) log.scrollTop = log.scrollHeight; // still following the log
   announce(text);
 }
 
@@ -239,7 +247,7 @@ function pause(text, seconds, withContact) {
 
 /**
  * Once a notice's time has passed, asks health again, on a visitor's action only (section 5): the
- * focus coming into the chat, or a topic button. Concurrent calls share one request.
+ * focus coming into the chat, a send, or a topic button. Concurrent calls share one request.
  */
 function recheck() {
   if (blocked === null || Date.now() < blocked.until) return Promise.resolve();
@@ -335,7 +343,8 @@ question.addEventListener("focus", async () => {
   await recheck(); // the health check a notice may need comes first
   if (client.session !== null || blocked !== null) return;
   const result = await client.connect(); // Turnstile runs while the visitor types
-  if (!result.ok && result.error.kind !== "aborted" && !turning) fail(result.error, note);
+  if (result.ok) return count(); // the session's limits replace the defaults
+  if (result.error.kind !== "aborted" && !turning) fail(result.error, note);
 });
 
 question.addEventListener("input", count);
@@ -357,6 +366,7 @@ $("#askfolio-new").addEventListener("click", () => {
 
 $("#askfolio-ask").addEventListener("submit", async (event) => {
   event.preventDefault();
+  if (blocked !== null) await recheck(); // Enter, the focus in the field since the notice showed
   const asked = question.value;
   const length = messageLength(asked);
   if (turning || blocked !== null || length === 0 || length > client.limits.maxMessageChars) return;
@@ -432,6 +442,13 @@ function offerProblem(text) {
   if (text !== "") announce(text);
 }
 
+// Where the visitor last clicked or moved the focus: the report takes the focus only from the chat.
+for (const type of ["pointerdown", "focusin"]) {
+  document.addEventListener(type, (event) => {
+    inChat = chat.contains(event.target);
+  });
+}
+
 // The job-offer form is optional: without it, `?.` skips its three listeners.
 offerPdf?.addEventListener("change", async () => {
   const file = offerPdf.files[0];
@@ -480,7 +497,8 @@ offer?.addEventListener("submit", async (event) => {
   showReport(result.value);
   const active = document.activeElement;
   const typing = active?.matches?.("textarea, input") && active.value !== "";
-  if (!typing && (chat.contains(active) || active === document.body)) report.focus();
+  // The body has the focus when the disabled Analyse button dropped it, or after a click elsewhere.
+  if (!typing && (chat.contains(active) || (active === document.body && inChat))) report.focus();
 });
 
 function showReport(outcome) {

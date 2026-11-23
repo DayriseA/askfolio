@@ -21,11 +21,12 @@ const CLIENT = join(outDir, "askfolio-client.js");
 const MARKDOWN = join(outDir, "askfolio-markdown.js");
 const ZOD = /ZodError|\$ZodType|zod\.dev/;
 
-/** The names of section 1.3 of the approved API draft. */
+/** The names of section 1.3 of the approved API draft, and `OFFER_NOTICE` (task 46). */
 const CLIENT_VALUES = [
   "AI_DISCLOSURE",
   "AskfolioClient",
   "OFFER_DISCLAIMER",
+  "OFFER_NOTICE",
   "TURNSTILE_ACTION",
   "messageLength",
   "offerTextLength",

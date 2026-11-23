@@ -303,7 +303,7 @@ The privacy page at `privacy-url` is the site's. The owner is the data controlle
 - the processors: the LLM provider (by default OpenRouter and the upstream inference host its routing selects), OpenAI (the judge, for answers about private projects), Cloudflare (Turnstile), Fly.io (hosting) and Convex (state store, EU region), adjusted if the owner's deployment differs;
 - that card generation sends the filtered content of every project, `private` and `summary-only` included, to the card writer's model provider, from the owner's machine at build time;
 - transfers outside the EU (United States) and their safeguards, which depend on the owner's agreements with the processors: leave them for the human to state;
-- retention: question log 30 days, conversations 24 hours, IP addresses only as daily-salted hashes, PDFs and offer text never stored;
+- retention: the question log, which holds the visitor's questions but not the answers, and no text for job offers, 30 days (or the owner's `ASKFOLIO_LOG_RETENTION_DAYS`, if they changed it); the conversations (the questions and the answers, kept as the assistant's context), deleted when their session expires or 24 hours after their last activity, by a clean-up that runs every hour; IP addresses only as daily-salted hashes; PDFs and offer text never stored;
 - the visitor's rights (access, erasure, objection) and the right to complain to the supervisory authority (the CNIL in France);
 - a request not to share sensitive personal data in the chat.
 
