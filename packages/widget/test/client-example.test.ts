@@ -12,9 +12,10 @@
 // announces an offer error found before sending, and keeps the Turnstile container out of sight
 // while a notice is shown, back in the layout once it is lifted. The five defects found by the
 // first real integration (task 46) each have a test: a note above an answer keeps a log that was
-// at its bottom there, the counter takes the session's limits, Enter rechecks a notice whose time
-// has passed, a stored log of another shape does not stop the start, and a report takes the focus
-// only when the visitor's last action was in the chat.
+// at its bottom there, the counter takes the session's limits (also when a job offer opened the
+// session), Enter rechecks a notice whose time has passed, a stored log of another shape does not
+// stop the start, and a report takes the focus only when the visitor's last action was in the chat
+// and the chat is still on screen.
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -711,6 +712,35 @@ describe("the defects found by the first real integration (task 46)", () => {
     expect($<HTMLButtonElement>("#askfolio-send").disabled).toBe(true);
   });
 
+  test("a session opened by a job offer: the counter and Send use its limits after the report", async () => {
+    installTurnstile();
+    const limits = { ...SESSION_OK.limits, maxMessageChars: 500 };
+    const service = fakeService({
+      sessions: () => jsonResponse(201, { ...sessionBody(), limits }),
+      jobOffer: () =>
+        sseResponse([
+          ": open\n\n",
+          frame("result", { report: REPORT }),
+          frame("done", { turnId: DONE.turnId, status: "ok" }),
+        ]),
+    });
+    vi.stubGlobal("fetch", service.fetch);
+    sessionStorage.clear();
+    await loadPage();
+    question().value = "x".repeat(600);
+    question().dispatchEvent(new Event("input"));
+    expect($("#askfolio-counter").textContent).toBe("600/4000");
+    // The offer opens the session; the question field never takes the focus.
+    $<HTMLTextAreaElement>("#askfolio-offer-text").value = "Senior engineer. ".repeat(20);
+    $("#askfolio-offer").dispatchEvent(new Event("submit", { cancelable: true }));
+    await vi.waitFor(() => expect($("#askfolio-report").children.length).toBeGreaterThan(0));
+    expect(service.to("/v1/sessions")).toHaveLength(1);
+    expect($("#askfolio-counter").textContent).toBe(
+      "Your message is too long (500 characters max).",
+    );
+    expect($<HTMLButtonElement>("#askfolio-send").disabled).toBe(true);
+  });
+
   test("once a notice's time has passed, Enter in the field asks health again and sends", async () => {
     installTurnstile();
     const health = [
@@ -768,7 +798,7 @@ describe("the defects found by the first real integration (task 46)", () => {
     }
   });
 
-  test("after a report, the focus moves to it only when the visitor's last action was in the chat", async () => {
+  test("after a report, the focus moves to it only when the visitor's last action was in the chat and the chat is on screen", async () => {
     installTurnstile();
     let release: () => void = () => undefined;
     const service = fakeService({
@@ -816,6 +846,14 @@ describe("the defects found by the first real integration (task 46)", () => {
     // The visitor clicked elsewhere on the page during the analysis: the focus stays there.
     await analyse(() => elsewhere.dispatchEvent(new Event("pointerdown", { bubbles: true })));
     expect(document.activeElement).toBe(document.body);
+
+    // The visitor scrolled the chat off the screen during the analysis, with no click and no
+    // focus elsewhere: the report does not take the focus, which would scroll the page back.
+    const chat = $("#askfolio");
+    const box = vi.spyOn(chat, "getBoundingClientRect");
+    await analyse(() => box.mockReturnValue({ top: -900, bottom: -100 } as DOMRect));
+    expect(document.activeElement).toBe(document.body);
+    box.mockRestore();
   });
 });
 

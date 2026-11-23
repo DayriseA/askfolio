@@ -407,7 +407,7 @@ $("#askfolio-ask").addEventListener("submit", async (event) => {
   draw?.();
   turning = false;
   setStatus("");
-  refresh();
+  count(); // the send may have opened or renewed the session: its limits apply
   if (result.ok) {
     announce(answer.textContent); // the answer as text, before its sources are added
     showSources(answer, result.value.sources);
@@ -482,7 +482,7 @@ offer?.addEventListener("submit", async (event) => {
   turning = false;
   setStatus("");
   report.setAttribute("aria-busy", "false");
-  refresh();
+  count(); // as after a message: the session's limits apply
   // The fields stayed editable: drop only what was sent, never what the visitor typed or picked
   // during the analysis.
   const sentFile = file !== undefined && offerPdf.files[0] === file;
@@ -498,7 +498,10 @@ offer?.addEventListener("submit", async (event) => {
   const active = document.activeElement;
   const typing = active?.matches?.("textarea, input") && active.value !== "";
   // The body has the focus when the disabled Analyse button dropped it, or after a click elsewhere.
-  if (!typing && (chat.contains(active) || (active === document.body && inChat))) report.focus();
+  // From the body, the report takes it only while the chat is on screen: not once scrolled away.
+  const box = chat.getBoundingClientRect();
+  const stayed = inChat && box.bottom >= 0 && box.top <= window.innerHeight;
+  if (!typing && (chat.contains(active) || (active === document.body && stayed))) report.focus();
 });
 
 function showReport(outcome) {

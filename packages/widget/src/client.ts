@@ -1294,7 +1294,8 @@ export const AI_DISCLOSURE: Readonly<{
 
 /**
  * The fixed job-offer disclaimer (docs/09 §6), in the past tense: every report carries it in
- * `report.disclaimer`, in the report's language. Next to the job-offer form, show `OFFER_NOTICE`.
+ * `report.disclaimer`, in French for an offer in French, in English otherwise. Next to the
+ * job-offer form, show `OFFER_NOTICE`.
  */
 export const OFFER_DISCLAIMER: Readonly<{ readonly en: string; readonly fr: string }> =
   JOB_OFFER_DISCLAIMERS;
@@ -1303,7 +1304,8 @@ export const OFFER_DISCLAIMER: Readonly<{ readonly en: string; readonly fr: stri
  * The job-offer notice before any analysis (docs/09 §6, docs/06 §10, item 2), in the future
  * tense: show it next to the job-offer form, in the page's language. A text of your own may
  * replace it if it says the same four things: the analysis is AI-generated, gives no score or
- * ranking of the candidate, may be wrong, and must be reviewed by a human.
+ * ranking of the candidate, may be wrong, and must be reviewed by a human. The visitor may close
+ * it once seen (docs/14 §4.5).
  */
 export const OFFER_NOTICE: Readonly<{ readonly en: string; readonly fr: string }> =
   JOB_OFFER_NOTICES;
