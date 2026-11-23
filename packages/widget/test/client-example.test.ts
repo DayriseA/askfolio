@@ -833,7 +833,6 @@ describe("the defects found by the first real integration (task 46)", () => {
       $("#askfolio-offer").dispatchEvent(new Event("submit", { cancelable: true }));
       await vi.waitFor(() => expect(service.to("/v1/job-offer")).toHaveLength(sent + 1));
       meanwhile();
-      expect(document.activeElement).toBe(document.body);
       release();
       await vi.waitFor(() => expect(report.children.length).toBeGreaterThan(0));
       await settle();
@@ -848,11 +847,20 @@ describe("the defects found by the first real integration (task 46)", () => {
     expect(document.activeElement).toBe(document.body);
 
     // The visitor scrolled the chat off the screen during the analysis, with no click and no
-    // focus elsewhere: the report does not take the focus, which would scroll the page back.
+    // focus elsewhere: the report does not take the focus, which would scroll the page back. The
+    // report, once drawn, brings the chat's end back on screen: what counts is where it was before.
     const chat = $("#askfolio");
-    const box = vi.spyOn(chat, "getBoundingClientRect");
-    await analyse(() => box.mockReturnValue({ top: -900, bottom: -100 } as DOMRect));
+    const box = vi
+      .spyOn(chat, "getBoundingClientRect")
+      .mockImplementation(
+        () => ({ top: -900, bottom: report.children.length > 0 ? 200 : -100 }) as DOMRect,
+      );
+    await analyse(() => undefined);
     expect(document.activeElement).toBe(document.body);
+
+    // The same with the focus left in the empty question field: it stays there.
+    await analyse(() => question().focus());
+    expect(document.activeElement).toBe(question());
     box.mockRestore();
   });
 });

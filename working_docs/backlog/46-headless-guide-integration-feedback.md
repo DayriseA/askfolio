@@ -109,3 +109,15 @@ Implementation sub-agent, 2026-11-24. Nothing committed; status left `in-progres
 Not taken up: the implementer's follow-up on a click on the disabled Analyse button while a notice blocks (no request, the visitor sees the notice; `focusin` rechecks as soon as the focus moves).
 
 **Verification after the fixes:** `node scripts/container.mjs -c 'pnpm lint && pnpm typecheck && pnpm test && pnpm build'` exits 0, run by the supervisor. Tests: shared 313, state 273, widget 414, cli 764, service 819. Sizes (gzipped) unchanged by the fixes: `askfolio-chat.js` 36 762, `askfolio-client.js` 9 754, `askfolio-markdown.js` 16 405.
+
+**Re-check of the fixes** (2026-11-24). Because the supervisor wrote the fixes, a second run of the same reviewer (GPT-6.2 Astra, high) reviewed only `9e11654` against `10376d0`. It approved fixes 1 to 4, confirmed the guide's script block and §10.1 byte for byte, and raised two minor points on fix 6, both accepted and fixed:
+
+- The chat's position was read after the report was drawn, which makes the chat taller and can bring its end back on screen. It is now read before `showReport()`.
+- §4.4 promised to leave the focus alone once the chat is scrolled away, while the example checked it only for a focus on the body. The check now applies to both paths (a focus left in the chat too): one rule, the report takes the focus only while the chat is on screen.
+
+The focus test covers both (a chat that comes back on screen once the report is drawn; the focus left in the empty question field): red on the script of `9e11654`, green after. No third review pass: the two changes are the reviewer's own smallest fixes, a few lines each.
+
+**Final verification:** `node scripts/container.mjs -c 'pnpm lint && pnpm typecheck && pnpm test && pnpm build'` exits 0, run by the supervisor on the final tree. Tests: shared 313, state 273, widget 414, cli 764, service 819. Sizes unchanged. The guide's example and the example files are identical.
+
+**Left for the owner at validation:** the reading that the chat keeps a link to the privacy page once the privacy notice is closed (`docs/06` §10, `docs/14` §4.5); nothing was checked in a real browser (happy-dom only); the status stays `in-progress` until the owner validates and the branch is merged into `dev`.
+

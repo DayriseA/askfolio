@@ -761,14 +761,16 @@ offer?.addEventListener("submit", async (event) => {
   }
   if (offerText.value === text) offerText.value = ""; // the offer sent leaves the page; the
   if (sentFile) dropFile(); // service stores none either
+  // The report takes the focus only while the chat is on screen: not once scrolled away. Measured
+  // before the report is drawn, which may bring the chat's end back on screen.
+  const box = chat.getBoundingClientRect();
+  const onScreen = box.bottom >= 0 && box.top <= window.innerHeight;
   showReport(result.value);
   const active = document.activeElement;
   const typing = active?.matches?.("textarea, input") && active.value !== "";
   // The body has the focus when the disabled Analyse button dropped it, or after a click elsewhere.
-  // From the body, the report takes it only while the chat is on screen: not once scrolled away.
-  const box = chat.getBoundingClientRect();
-  const stayed = inChat && box.bottom >= 0 && box.top <= window.innerHeight;
-  if (!typing && (chat.contains(active) || (active === document.body && stayed))) report.focus();
+  const stayed = chat.contains(active) || (active === document.body && inChat);
+  if (onScreen && stayed && !typing) report.focus();
 });
 
 function showReport(outcome) {
@@ -915,7 +917,7 @@ Rule 1 of Askfolio. The client guarantees its part; the page does the rest:
 The widget does these for its integrator (`docs/08-widget.md` section 11). With the headless client, they are the interface's duties:
 
 - **Announcements.** Put the messages in an element with `role="log"`, and announce through one visually hidden `aria-live="polite"` region: the final answer once, as text (not each streamed piece), the progress labels at most once per stage per turn, and every notice or error when it appears. Give the log `aria-live="off"`, so that it is not announced a second time, and `aria-busy="true"` during a turn.
-- **Focus.** A topic button moves the focus to the question field. After a report, move the focus to the report (`tabindex="-1"`) when the visitor is still in the chat: the focus is there, or it fell to the page's body while their last click or focus was in the chat and the chat is still on screen (a focused button that becomes disabled, such as Analyse during the analysis, drops the focus to the body). Leave it where it is when they clicked or moved the focus elsewhere on the page meanwhile, scrolled the chat off the screen, or are typing in a field. If your chat is a modal dialog, it also needs `role="dialog"`, `aria-modal="true"`, a label, the focus trapped inside, Escape to close, and the focus returned to the opener on close; the example is not modal and needs none of that.
+- **Focus.** A topic button moves the focus to the question field. After a report, move the focus to the report (`tabindex="-1"`) when the visitor is still in the chat and the chat is still on screen: the focus is there, or it fell to the page's body while their last click or focus was in the chat (a focused button that becomes disabled, such as Analyse during the analysis, drops the focus to the body). Look at where the chat is before you draw the report, which makes it taller. Leave it where it is when they clicked or moved the focus elsewhere on the page meanwhile, scrolled the chat off the screen, or are typing in a field. If your chat is a modal dialog, it also needs `role="dialog"`, `aria-modal="true"`, a label, the focus trapped inside, Escape to close, and the focus returned to the opener on close; the example is not modal and needs none of that.
 - **Keyboard.** Enter sends, Shift+Enter inserts a newline, and an IME composition is not interrupted (`event.isComposing`). Every control works with the keyboard alone.
 - **Labels.** Every field has a visible `<label>`; the counter is tied to the question field, and the offer's error to the offer fields, with `aria-describedby`; buttons have text.
 - **Sizes and colours.** Touch targets of at least 44×44 pixels; text and the disclosure meeting WCAG AA contrast (4.5:1).

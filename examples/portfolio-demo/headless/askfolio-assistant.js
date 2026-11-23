@@ -494,14 +494,16 @@ offer?.addEventListener("submit", async (event) => {
   }
   if (offerText.value === text) offerText.value = ""; // the offer sent leaves the page; the
   if (sentFile) dropFile(); // service stores none either
+  // The report takes the focus only while the chat is on screen: not once scrolled away. Measured
+  // before the report is drawn, which may bring the chat's end back on screen.
+  const box = chat.getBoundingClientRect();
+  const onScreen = box.bottom >= 0 && box.top <= window.innerHeight;
   showReport(result.value);
   const active = document.activeElement;
   const typing = active?.matches?.("textarea, input") && active.value !== "";
   // The body has the focus when the disabled Analyse button dropped it, or after a click elsewhere.
-  // From the body, the report takes it only while the chat is on screen: not once scrolled away.
-  const box = chat.getBoundingClientRect();
-  const stayed = inChat && box.bottom >= 0 && box.top <= window.innerHeight;
-  if (!typing && (chat.contains(active) || (active === document.body && stayed))) report.focus();
+  const stayed = chat.contains(active) || (active === document.body && inChat);
+  if (onScreen && stayed && !typing) report.focus();
 });
 
 function showReport(outcome) {
