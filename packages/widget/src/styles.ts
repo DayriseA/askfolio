@@ -89,7 +89,7 @@ textarea{resize:none;max-height:120px}
 .offer>*,.offer-form>*{margin:0}
 .offer .link{align-self:flex-start;padding:0}
 .offer h3{font-size:1em;margin:0}
-.offer .privacy,.offer .inline-error{margin:0}
+.offer .inline-error{margin:0}
 .offer .notice,.offer .challenge,.offer .status{margin:0;padding-left:0;padding-right:0}
 .offer-form{display:flex;flex-direction:column;align-items:stretch;gap:6px;padding:0;border:0}
 .offer-form textarea{max-height:none;min-height:120px}

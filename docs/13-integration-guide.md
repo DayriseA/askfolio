@@ -293,8 +293,8 @@ Nothing to do locally: the test keys work on any hostname, and the service does 
 The widget displays these itself, in English and French; the site only must not hide them:
 
 - the AI disclosure, permanently, in every state and view;
-- the privacy notice, above the input of an empty conversation and above the job-offer form, with a link when `privacy-url` is set;
-- the job-offer disclaimer, next to the upload control and in every report.
+- the privacy notice, above the input of an empty conversation, with a link when `privacy-url` is set; above the job-offer form, the same link follows the sentence that says the offer is neither stored nor logged;
+- the job-offer notice, next to the upload control, and the job-offer disclaimer, in every report.
 
 The privacy page at `privacy-url` is the site's. The owner is the data controller, so it must state:
 

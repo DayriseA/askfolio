@@ -1,5 +1,6 @@
 // DOM helpers shared by the views.
 import type { Copy } from "./chat-view.js";
+import type { CopyKey } from "./i18n.js";
 
 export function make<K extends keyof HTMLElementTagNameMap>(
   doc: Document,
@@ -13,10 +14,19 @@ export function make<K extends keyof HTMLElementTagNameMap>(
   return node;
 }
 
-/** `privacy.notice`, with `privacy.link` (hidden until `privacy-url` is set), in `parent`. */
-export function privacyNotice(doc: Document, copy: Copy, parent: Node): HTMLAnchorElement {
-  const privacy = make(doc, "p", "privacy", parent);
-  copy.text(make(doc, "span", undefined, privacy), "privacy.notice");
+/**
+ * A paragraph of `key` followed by `privacy.link` (hidden until `privacy-url` is set), in
+ * `parent`: `privacy.notice` in the chat, `jobOffer.intro` in the job-offer view.
+ */
+export function withPrivacyLink(
+  doc: Document,
+  copy: Copy,
+  parent: Node,
+  key: CopyKey,
+  className?: string,
+): HTMLAnchorElement {
+  const privacy = make(doc, "p", className, parent);
+  copy.text(make(doc, "span", undefined, privacy), key);
   privacy.append(" ");
   const link = make(doc, "a", undefined, privacy);
   link.target = "_blank";

@@ -1,11 +1,12 @@
 // The job-offer view (docs/08-widget.md §3, §10, docs/09-job-offer-analysis.md §8), created on
-// first use: the title, `jobOffer.intro`, `privacy.notice` and the analysis disclaimer
-// (docs/06 §10.2) above the form; a textarea, a PDF input with its remove button, inline errors
-// and Analyse; then the result: the report, or the refusal of a withheld analysis as a message.
+// first use: the title, `jobOffer.intro` with `privacy.link`, and `jobOffer.notice`, the notice
+// before an analysis (docs/06 §10.2, docs/09 §6), above the form; a textarea, a PDF input with
+// its remove button, inline errors and Analyse; then the result: the report, or the refusal of a
+// withheld analysis as a message.
 // Like the chat view it holds no logic: the controller checks, sends and decides.
 import type { JobOfferReport, SessionLimits } from "@askfolio/shared";
 import type { Copy, Label } from "./chat-view.js";
-import { make, privacyNotice, setLink } from "./dom.js";
+import { make, setLink, withPrivacyLink } from "./dom.js";
 import { renderReport } from "./report-view.js";
 import { type OfferProblem, PDF_TYPE } from "./upload.js";
 
@@ -67,11 +68,10 @@ export class JobOfferView {
     copy.text(back, "jobOffer.back");
     back.addEventListener("click", () => handlers.back());
     copy.text(make(doc, "h3", undefined, node), "jobOffer.title");
-    copy.text(make(doc, "p", undefined, node), "jobOffer.intro");
-    this.#privacyLink = privacyNotice(doc, copy, node);
+    this.#privacyLink = withPrivacyLink(doc, copy, node, "jobOffer.intro");
     const note = make(doc, "p", "note", node);
     note.setAttribute("role", "note");
-    copy.text(note, "jobOffer.disclaimer");
+    copy.text(note, "jobOffer.notice");
 
     const form = make(doc, "form", "offer-form", node);
     form.noValidate = true;

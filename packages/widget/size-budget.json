@@ -19,6 +19,11 @@
       "bytes": 36762,
       "date": "2026-11-17",
       "justification": "Task 45a: a per-element boolean suppresses repeated missing-service-url errors until a valid URL is read; +14 bytes (0.014 KB) from 36748. Keeping the guard on the element avoids shared logging state or changes to the controller lifecycle."
+    },
+    {
+      "bytes": 36793,
+      "date": "2026-11-24",
+      "justification": "Task 46a: the job-offer form shows the future-tense notice (JOB_OFFER_NOTICES) instead of the report's past-tense disclaimer, and an intro that says the offer is not logged, followed by the privacy link, instead of privacy.notice; +31 bytes (0.03 KB) from 36762, the longer intro texts and the wording of the notice. JOB_OFFER_DISCLAIMERS is marked pure so the widget drops it as dead code (without that, +56 bytes); shortening the approved texts was not an option."
     }
   ]
 }

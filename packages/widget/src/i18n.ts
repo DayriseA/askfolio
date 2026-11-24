@@ -1,8 +1,9 @@
 // UI copy (docs/08-widget.md §8): every visible string, in English and French. `{x}` are
 // placeholders. The test suite checks this table against the document, key by key.
-// `jobOffer.disclaimer` is the fixed report disclaimer of docs/09 §6, from @askfolio/shared;
+// `jobOffer.notice` is the notice shown above the job-offer form before any analysis, the
+// future-tense text of docs/09 §6, from @askfolio/shared (a report shows its own disclaimer);
 // `panel.disclosure` is the official AI disclosure, shared with the headless client.
-import { JOB_OFFER_DISCLAIMERS } from "@askfolio/shared";
+import { JOB_OFFER_NOTICES } from "@askfolio/shared";
 import { AI_DISCLOSURE } from "./disclosure.js";
 
 export type Lang = "en" | "fr";
@@ -56,7 +57,7 @@ const EN = {
   "contact.link": "Get in touch",
   "jobOffer.title": "Job offer analysis",
   "jobOffer.intro":
-    "Paste the job offer or upload it as a PDF. The file and the text are not stored.",
+    "Paste the job offer or upload it as a PDF. The file and the text are not stored and not logged.",
   "jobOffer.textLabel": "Job offer text",
   "jobOffer.textPlaceholder": "Paste the full text of the offer here…",
   "jobOffer.fileLabel": "Or upload a PDF ({size} MB and {pages} pages max)",
@@ -69,7 +70,7 @@ const EN = {
     "The text of this PDF could not be read. Please paste the offer instead.",
   "jobOffer.errorTooShort": "This text is too short to be a job offer.",
   "jobOffer.errorTooLong": "This text is too long ({max} characters max).",
-  "jobOffer.disclaimer": JOB_OFFER_DISCLAIMERS.en,
+  "jobOffer.notice": JOB_OFFER_NOTICES.en,
   "report.summary": "Summary",
   "report.requirements": "Requirements",
   "report.importance.must": "Required",
@@ -138,7 +139,7 @@ const FR: { readonly [K in CopyKey]: string } = {
   "contact.link": "Prendre contact",
   "jobOffer.title": "Analyse d'offre d'emploi",
   "jobOffer.intro":
-    "Collez l'offre ou déposez-la en PDF. Le fichier et le texte ne sont pas conservés.",
+    "Collez l'offre ou déposez-la en PDF. Le fichier et le texte ne sont ni conservés ni journalisés.",
   "jobOffer.textLabel": "Texte de l'offre",
   "jobOffer.textPlaceholder": "Collez ici le texte complet de l'offre…",
   "jobOffer.fileLabel": "Ou déposez un PDF ({size} Mo et {pages} pages maximum)",
@@ -151,7 +152,7 @@ const FR: { readonly [K in CopyKey]: string } = {
     "Le texte de ce PDF n'a pas pu être lu. Veuillez coller l'offre à la place.",
   "jobOffer.errorTooShort": "Ce texte est trop court pour être une offre d'emploi.",
   "jobOffer.errorTooLong": "Ce texte est trop long ({max} caractères maximum).",
-  "jobOffer.disclaimer": JOB_OFFER_DISCLAIMERS.fr,
+  "jobOffer.notice": JOB_OFFER_NOTICES.fr,
   "report.summary": "Synthèse",
   "report.requirements": "Exigences",
   "report.importance.must": "Requis",

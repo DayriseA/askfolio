@@ -9,7 +9,7 @@
 // once through the polite live region instead (S85 (c)).
 import { parseScope, type Scope, type SessionLimits, type SourceFile } from "@askfolio/shared";
 import { LiveRegion } from "./a11y.js";
-import { make, privacyNotice, setLink } from "./dom.js";
+import { make, setLink, withPrivacyLink } from "./dom.js";
 import { focusables, trapTab } from "./focus-trap.js";
 import { type CopyKey, type Lang, t } from "./i18n.js";
 import { type JobOfferHandlers, JobOfferView } from "./job-offer-view.js";
@@ -316,7 +316,7 @@ export class PanelView {
     const slot = make(doc, "slot", undefined, this.#challenge);
     slot.name = "turnstile";
 
-    this.#privacyLink = privacyNotice(doc, copy, this.#chat);
+    this.#privacyLink = withPrivacyLink(doc, copy, this.#chat, "privacy.notice", "privacy");
     this.#privacy = this.#privacyLink.parentElement as HTMLElement;
 
     this.#inlineError = make(doc, "p", "inline-error", this.#chat);
