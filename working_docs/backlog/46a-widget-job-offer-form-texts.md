@@ -1,5 +1,5 @@
 # 46a — The widget's texts above the job-offer form
-**Status:** in-progress
+**Status:** done
 **Depends on:** 46
 **Human required:** yes: the owner opened it and approved the texts (2026-11-24), and validates the result before the merge into `dev`.
 **Size:** S
@@ -64,3 +64,5 @@ node scripts/container.mjs -c 'pnpm lint && pnpm typecheck && pnpm test && pnpm 
 3. *`docs/08` §8 said the report's disclaimer is written in the language of the offer (it predates this task).* Accepted as a correction of a few words in the paragraph this task rewrote: the disclaimer is the fixed text, in French for an offer in French and in English otherwise (`jobOfferDisclaimer`, and the same fact task 46 corrected in `docs/14` §3.1).
 
 Both fixes are sentences in documents; lint and the tests were run again after them. No second review was asked for two sentences.
+
+**Validated by the owner (2026-11-24).** The owner validated the result after the review and its arbitration; the task is merged into `dev`.
