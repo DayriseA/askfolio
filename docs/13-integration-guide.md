@@ -293,8 +293,8 @@ Nothing to do locally: the test keys work on any hostname, and the service does 
 The widget displays these itself, in English and French; the site only must not hide them:
 
 - the AI disclosure, permanently, in every state and view;
-- the privacy notice, above the input of an empty conversation and above the job-offer form, with a link when `privacy-url` is set;
-- the job-offer disclaimer, next to the upload control and in every report.
+- the privacy notice, above the input of an empty conversation, with a link when `privacy-url` is set; above the job-offer form, the same link follows the sentence that says the offer is neither stored nor logged;
+- the job-offer notice, next to the upload control, and the job-offer disclaimer, in every report.
 
 The privacy page at `privacy-url` is the site's. The owner is the data controller, so it must state:
 
@@ -332,7 +332,7 @@ Then:
 1. **Health is reachable from the page.** `chat.state` is `"idle"`. A round launcher sits fixed in the bottom-right corner, styled, and nothing of the site overlaps it (section 3.6). The project and job-offer buttons are visible. The console shows no Content Security Policy violation.
 2. **A session opens.** Open the panel with the launcher. The Turnstile test challenge passes by itself, Send stops showing "Checking that you are human…", and no `askfolio:error` is logged. The network panel shows `POST /v1/sessions` answering `201`. Read what is visible, with a screenshot or `getClientRects()`: the shadow root's `textContent` holds the hidden "The human check failed" even when all is well.
 3. **One question in one project scope gets an answer.** Click a project button. The draft is in the input and nothing was sent. Send it. The state goes through `waiting` and `streaming` back to `idle` (`verifying` too for a `private` project), and the answer appears with a Sources list. A browser's network list can report `POST /v1/chat` as aborted once the answer is complete: the widget closes the stream after its last event, so that is not a failure. This is a paid model call on the owner's key, so ask one question only, and prefer a `public` project, which needs no judge call. Run no `askfolio eval` for this.
-4. **The job-offer button opens the form.** It shows the form with its disclaimer. Do not submit it: an analysis is paid, and it is optional.
+4. **The job-offer button opens the form.** It shows the form with the job-offer notice above it. Do not submit it: an analysis is paid, and it is optional.
 5. **With the service stopped, the widget shows `unavailable`.** Stop the service with `docker compose -f <checkout>/deploy/docker-compose.yml stop askfolio` and reload the page. `chat.state` is `"unavailable"`, the buttons are hidden, and the rest of the page works. With `hide-when-unavailable` there is no launcher; without it, the launcher is muted and the panel says "The assistant is currently unavailable." with the contact link. Then `docker compose -f <checkout>/deploy/docker-compose.yml start askfolio` and reload. If the stack is not yours to stop, `chat.setAttribute("service-url", "http://localhost:1")` in the console gives the same state; a reload restores the page.
 
 The other degraded states are optional. Each one needs a change in `<checkout>/.env`, `up -d askfolio`, and the original value back afterwards:
