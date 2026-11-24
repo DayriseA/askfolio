@@ -81,22 +81,29 @@ export async function checkSnapshot(paths: WorkspacePaths): Promise<CheckedSnaps
     throw invalidSnapshot(`  rule 1: ${MANIFEST_PATH}: unparsable or failing the schema`);
   }
 
+  // A project whose card must be written first: an agent writes it before the build can take it.
+  // A card already written and checked only needs the build: `card prepare` would replace its
+  // prepared directory and move the card aside, so the hint never sends there unconditionally.
+  const writeCard = (id: string) =>
+    `run: askfolio build if its prepared card is current (askfolio card check ${id}); otherwise askfolio card prepare ${id}, write and check its card.json, then askfolio build`;
   const stale: string[] = [];
   const pending: string[] = [];
   const listed = new Set(manifest.projects.map((project) => project.id));
   for (const project of manifest.projects) {
     const entry = lock.projects[project.id];
     if (entry === undefined) {
-      stale.push(`${project.id}: no pin in lock.json; run askfolio build`);
+      stale.push(`${project.id}: no pin in lock.json; ${writeCard(project.id)}`);
       continue;
     }
     if (entry.commit !== project.commit) {
       stale.push(
-        `${project.id}: pinned to ${short(entry.commit)} but built from ${short(project.commit)}; run askfolio build`,
+        `${project.id}: pinned to ${short(entry.commit)} but built from ${short(project.commit)}; ${writeCard(project.id)}`,
       );
     }
     if (entry.cardPending) {
-      pending.push(`${project.id}: card pending (last build used --no-cards); run askfolio build`);
+      pending.push(
+        `${project.id}: card pending (last build used --no-cards); ${writeCard(project.id)}`,
+      );
     }
     const hash = await directoryHash(join(paths.snapshotDir, "projects", project.id));
     if (entry.dirHash === null || hash !== entry.dirHash) {
@@ -106,7 +113,7 @@ export async function checkSnapshot(paths: WorkspacePaths): Promise<CheckedSnaps
     }
   }
   for (const id of Object.keys(lock.projects)) {
-    if (!listed.has(id)) stale.push(`${id}: pinned in lock.json but not built; run askfolio build`);
+    if (!listed.has(id)) stale.push(`${id}: pinned in lock.json but not built; ${writeCard(id)}`);
   }
   if (stale.length > 0) throw new CliError("build_stale", stale.join("\n"));
   if (pending.length > 0) throw new CliError("card_pending", pending.join("\n"));

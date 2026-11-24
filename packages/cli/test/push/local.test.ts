@@ -61,6 +61,10 @@ describe("preconditions", () => {
     expect(result.code).toBe(10);
     expect(errorCode(result.stdout)).toBe("build_stale");
     expect(result.stdout).toContain("demo-public: pinned to ffffffffffff but built from");
+    // Its card describes another commit: the hint names the commands that write it first.
+    expect(result.stdout).toContain(
+      "run: askfolio build if its prepared card is current (askfolio card check demo-public); otherwise askfolio card prepare demo-public, write and check its card.json, then askfolio build",
+    );
   });
 
   test("a card pending → exit 10 card_pending", async () => {
@@ -73,6 +77,9 @@ describe("preconditions", () => {
     const result = await pushLocal(ws.root, await tempDir());
     expect(result.code).toBe(10);
     expect(errorCode(result.stdout)).toBe("card_pending");
+    expect(result.stdout).toContain(
+      "demo-private: card pending (last build used --no-cards); run: askfolio build if its prepared card is current (askfolio card check demo-private); otherwise askfolio card prepare demo-private, write and check its card.json, then askfolio build",
+    );
   });
 
   test("a hand-edited project file → exit 10, naming the project", async () => {

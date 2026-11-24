@@ -12,7 +12,6 @@ export const CLI_EXIT_CODES = Object.freeze({
   ref_not_found: 4,
   secrets_found: 5,
   card_invalid: 6,
-  llm_unavailable: 6,
   card_missing: 6,
   card_stale: 6,
   project_too_large: 7,

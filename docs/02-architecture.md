@@ -35,7 +35,7 @@ Three properties shape everything:
 | **Manifest (resolved)** | `manifest.json` inside a snapshot: the resolved form, with pinned commits and build metadata. | manifeste résolu |
 | **Project** | One showcased piece of work, usually one git repository. Identified by a `project id`. | projet, repo |
 | **Tier** | `public`, `private` or `summary-only`. Governs what the agent can read and what the visitor can receive. | niveau |
-| **Card** | `CARD.md`, a markdown summary of one project, written at build time following a public prompt, by the configured LLM (default) or by a local agent the owner runs, then checked and rendered by the CLI (D21). | fiche |
+| **Card** | `CARD.md`, a markdown summary of one project, written on the owner's machine by a local agent the owner runs, following a public prompt, then checked and rendered by the CLI (D21, D23). | fiche |
 | **Profile** | `PROFILE.md`, written by the owner. Career, CV, how they work. | fiche profil, CV |
 | **Index** | `index.md`, generated list of all projects with one line each, used when the scope is `all`. | index |
 | **Scope** | What a conversation is about: `profile`, `project:<id>` or `all`. Sent by the widget with every request, validated by the service. | scope, périmètre |
@@ -86,7 +86,7 @@ flowchart LR
   RT --> LLM
   VAL --> JUDGE
   API -- "StateStore calls, secret-gated" --> CX
-  CLI -- "build cards" --> LLM
+  CLI -- "eval grader" --> LLM
   CLI -- "owner image, fly deploy" --> SS
   CLI -- "deploy functions, log export" --> CX
 ```
@@ -120,7 +120,7 @@ The service keeps nothing on local disk. It loads the snapshot once at startup f
 
 ### 3.3 CLI (`packages/cli`)
 
-Runs on the owner's machine with the owner's normal git credentials. Commands: `init`, `project add|update|remove`, `card prepare|check` (inputs and checks for cards written by a local agent, D21), `build`, `push`, `eval`, `log export` (reads the question log from the state store with owner-side credentials; there is no service API endpoint for it). `push --target fly` deploys the Convex functions, builds the owner image locally and deploys it with `fly deploy`. Details: `docs/07-maintainer-cli.md`.
+Runs on the owner's machine with the owner's normal git credentials. Commands: `init`, `project add|update|remove`, `card prepare|check` (the inputs a local agent writes each card from, and the checks of that card, D21, D23), `build`, `push`, `eval`, `log export` (reads the question log from the state store with owner-side credentials; there is no service API endpoint for it). `push --target fly` deploys the Convex functions, builds the owner image locally and deploys it with `fly deploy`. Details: `docs/07-maintainer-cli.md`.
 
 The build never runs on the host. The host never sees a git token, and the service image never contains the CLI. `askfolio guide` prints the operator guide, `docs/12-operator-guide.md`, for an owner or an agent who operates Askfolio rather than changing its code. The `eval` command ships with a built-in case set in `packages/cli/eval/cases.yaml`; `--cases` overrides it.
 
@@ -136,7 +136,7 @@ The two implementations of the `StateStore` interface of `@askfolio/shared` (`Co
 
 | Dependency | Role | Replaceable? |
 |---|---|---|
-| LLM provider behind an OpenAI-compatible API | The main agent model, and card generation in the CLI unless a local agent writes the cards (D21). Default: OpenRouter with `deepseek/deepseek-v4.1-flash-1017`. | Yes, by configuration only. Any OpenAI-compatible endpoint. |
+| LLM provider behind an OpenAI-compatible API | The main agent model, and the grader of `askfolio eval` in the CLI; no card is written through it (D23). Default: OpenRouter with `deepseek/deepseek-v4.1-flash-1017`. | Yes, by configuration only. Any OpenAI-compatible endpoint. |
 | OpenAI Decisions API | The judge. | Fixed in V1. A generic judge is in the backlog. |
 | Cloudflare Turnstile | Bot check at session creation. Test keys exist for development. | Not in V1. |
 | Convex | The state store: one deployment in the EU region `aws-eu-west-1` (Dublin), functions deployed from `packages/state` with `npx convex deploy`. | Behind the `StateStore` interface; a Postgres implementation is in the backlog. Degraded mode keeps the service answering without it. |
@@ -328,7 +328,7 @@ flowchart LR
   B --> C["clone at ref\nresolve commit"]
   C --> D["filter files\nstrip .git, junk, large, binary"]
   D --> E["secret scan\n(fail on findings)"]
-  E --> F["CARD.md by LLM or local agent\n(public prompt, checked, rendered)"]
+  E --> F["CARD.md by a local agent\n(public prompt, checked, rendered)"]
   F --> G["index.md\nmanifest.json\nlock.json"]
   G --> H[".askfolio/snapshot/"]
   H --> I["askfolio push\nvalidate, snapshot.tar"]
@@ -339,9 +339,9 @@ flowchart LR
 
 Rules:
 
-- `build` is incremental per project: a project is rebuilt only when one of its inputs changed, that is the pinned commit, the tier, the filter rules or their version, the card prompt version, the card model of an API-written card, or the owner's card overrides. Otherwise its directory is reused from the previous snapshot. `--force` rebuilds.
-- A card has one of two writers (D21): the configured LLM provider, called by `build` (the default, `--cards api`), or a local agent the owner runs on the filtered copy that `askfolio card prepare` places under `.askfolio/cards/<id>/` (`build --cards local`). Both write the same card JSON, which the CLI checks (schema, no code, verifiable links and numbers, secret and personal-data scan) and renders with one layout. Either way the filtered content of the project, including for `private` and `summary-only` projects, reaches the writer's model provider from the owner's machine at build time, and the owner's privacy notice must say so.
-- `summary-only` projects are cloned and read on the owner's machine to write a richer card, then their files are dropped from the build. Their files never enter the snapshot, the owner image, the host or the state store; they reach only the card writer, and a prepared copy may stay under `.askfolio/` on the owner's machine.
+- `build` is incremental per project: a project is rebuilt only when one of its inputs changed, that is the pinned commit, the tier, the filter rules or their version, the card prompt version, or the owner's card overrides. Otherwise its directory is reused from the previous snapshot. `--force` rebuilds.
+- A card is written by a local agent the owner runs on the filtered copy that `askfolio card prepare` places under `.askfolio/cards/<id>/` (D21, D23); `build` takes it from there and makes no model call. The agent writes the card JSON, which the CLI checks (schema, no code, verifiable links and numbers, secret and personal-data scan) and renders with one layout. The filtered content of the project, including for `private` and `summary-only` projects, reaches the model provider of the owner's agent from the owner's machine, and the owner's privacy notice must say so.
+- `summary-only` projects are cloned and read on the owner's machine to write a richer card, then their files are dropped from the build. Their files never enter the snapshot, the owner image, the host or the state store; they reach only the local agent that writes the card, and a prepared copy may stay under `.askfolio/` on the owner's machine.
 - Cards follow prompts stored in the public repository, so a visitor can inspect how they are produced, and the first line of each card names its writer and the prompt version. The owner reviews cards before pushing; `build` prints a diff of changed cards.
 - `push` ships the whole validated snapshot in one image layer; only the build is incremental. For the Fly target it first deploys the Convex functions, which stay backward compatible with the image currently running, then deploys the owner image. Details: `docs/07-maintainer-cli.md` section 2.6.
 
@@ -393,7 +393,7 @@ Principles that every document must respect:
 | `09-job-offer-analysis.md` | Inputs, PDF extraction, the analysis flow, the report schema, disclaimers, limits. |
 | `10-configuration-reference.md` | Every `ASKFOLIO_*` variable with type, default, description, and which component reads it. |
 | `11-roadmap.md` | V1 scope as a checklist, backlog, explicitly rejected ideas. |
-| `12-operator-guide.md` | Operating Askfolio for an owner (D21): the path from projects and tiers to cards by either writer, build, local push, evaluation and deployment, the commands with their `--json` output and exit codes, the points where the owner decides, and what stays human at the first production setup. Printed by `askfolio guide`. |
+| `12-operator-guide.md` | Operating Askfolio for an owner (D21): the path from projects and tiers to cards written by a local agent, build, local push, evaluation and deployment, the commands with their `--json` output and exit codes, the points where the owner decides, and what stays human at the first production setup. Printed by `askfolio guide`. |
 | `13-integration-guide.md` | Embedding the widget in a portfolio site, for an agent or a person working in the site's repository: a running service, the widget file and its pin, the embedding, the site's side of security, the checks and the stop points. Printed by `askfolio guide integration`. |
 | `14-headless-client.md` | Building a site's own chat interface on the headless client (D22): the client's API, its session and storage, Turnstile, the stream and its failures, Markdown rendering, and what the integrator owns (the disclosure, safe rendering, rule 1, accessibility). Printed by `askfolio guide headless`. |
 | `decisions/` | One ADR per decision, D1 onwards, with context, decision, consequences. |

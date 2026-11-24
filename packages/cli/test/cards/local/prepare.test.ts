@@ -17,7 +17,7 @@ import { describe, expect, test } from "vitest";
 import { z } from "zod";
 import { computeCardKey, ownerInputsSha256 } from "../../../src/cards/card-key.js";
 import { CARD_PROMPT_FILES, PROMPTS_DIR } from "../../../src/cards/prompts.js";
-import { cardResponseJsonSchema } from "../../../src/cards/schema.js";
+import { cardJsonSchemaDocument } from "../../../src/cards/schema.js";
 import { loadConfig } from "../../../src/config-file.js";
 import { Output } from "../../../src/output.js";
 import { cliVersion } from "../../../src/version.js";
@@ -56,12 +56,6 @@ const PrepareDocument = z.strictObject({
   ),
   error: z.strictObject({ code: z.string(), message: z.string() }).optional(),
 });
-
-const BUILD_ENV = {
-  ASKFOLIO_LLM_BASE_URL: "https://llm.example.test/v1",
-  ASKFOLIO_LLM_API_KEY: "test-key-not-a-secret",
-  ASKFOLIO_LLM_MODEL: "mock-card-model",
-};
 
 async function filesUnder(dir: string): Promise<string[]> {
   return (await walk(dir))
@@ -102,7 +96,7 @@ describe("card prepare: the prepared directory (docs/04 §6.7)", () => {
         await readFile(new URL(CARD_PROMPT_FILES[tier], PROMPTS_DIR)),
       );
       expect(await readFile(fx.prepared(id, "card.schema.json"), "utf8")).toBe(
-        `${JSON.stringify(cardResponseJsonSchema(tier), null, 2)}\n`,
+        `${JSON.stringify(cardJsonSchemaDocument(tier), null, 2)}\n`,
       );
       const files = await filesUnder(fx.prepared(id, "files"));
       const input = await readJson<{ tree: string[]; readme: string | null }>(
@@ -148,7 +142,6 @@ describe("card prepare: the prepared directory (docs/04 §6.7)", () => {
           project,
           ownerName: "Jane Doe",
           cardPromptVersion: CARD_PROMPT_VERSIONS[tier],
-          writer: { source: "local" },
         }),
         ownerInputsSha256: ownerInputsSha256(project, "Jane Doe"),
         cliVersion: cliVersion(),
@@ -181,7 +174,7 @@ describe("card prepare: the prepared directory (docs/04 §6.7)", () => {
   test("files/ is what the snapshot holds in projects/<id>/files/ (public, private) and what the build filtered (summary-only)", async () => {
     const fx = await localWorkspace();
     expect((await fx.run(["card", "prepare", "--all"])).code).toBe(0);
-    const build = await fx.run(["build", "--no-cards"], { env: { ...fx.env, ...BUILD_ENV } });
+    const build = await fx.run(["build", "--no-cards"]);
     expect(build.code, build.stderr).toBe(0);
     const lock = await readJson<LockFile>(fx.state("lock.json"));
     for (const id of IDS) {
@@ -214,7 +207,7 @@ describe("card prepare: the prepared directory (docs/04 §6.7)", () => {
       await readFile(fx.prepared("demo-summary", "files", "src", "secret-sauce.ts"), "utf8"),
     ).toContain(SUMMARY_MARKER);
     expect(existsSync(fx.state("snapshot"))).toBe(false);
-    const build = await fx.run(["build", "--no-cards"], { env: { ...fx.env, ...BUILD_ENV } });
+    const build = await fx.run(["build", "--no-cards"]);
     expect(build.code, build.stderr).toBe(0);
     expect(existsSync(fx.state("snapshot", "projects", "demo-summary", "files"))).toBe(false);
     for (const dir of ["snapshot", "work"]) {
@@ -230,7 +223,7 @@ describe("card prepare: the prepared directory (docs/04 §6.7)", () => {
 
   test("prepare never touches .askfolio/snapshot/ (tree hash before and after)", async () => {
     const fx = await localWorkspace();
-    const build = await fx.run(["build", "--no-cards"], { env: { ...fx.env, ...BUILD_ENV } });
+    const build = await fx.run(["build", "--no-cards"]);
     expect(build.code, build.stderr).toBe(0);
     const before = await treeHash(fx.state("snapshot"));
     const lockBefore = await readFile(fx.state("lock.json"), "utf8");
@@ -250,7 +243,7 @@ describe("card prepare: output, failures and reruns (docs/07 §2.9)", () => {
     expect(lines.filter((line) => line.startsWith("· "))).toHaveLength(3); // pinned
     const prepared = lines.filter((line) => line.startsWith("✔ "));
     expect(prepared[0]).toMatch(
-      /^✔ demo-public {4}prepared \.askfolio\/cards\/demo-public \(card-public@2, 11 files, \d+ B\)$/,
+      /^✔ demo-public {4}prepared \.askfolio\/cards\/demo-public \(card-public@3, 11 files, \d+ B\)$/,
     );
     expect(prepared).toHaveLength(3);
     expect(lines.at(-1)).toBe(
@@ -318,7 +311,7 @@ describe("card prepare: output, failures and reruns (docs/07 §2.9)", () => {
 
   test("a pin whose ref differs from askfolio.yaml is resolved again and recorded, no other lock field changes", async () => {
     const fx = await localWorkspace();
-    const build = await fx.run(["build", "--no-cards"], { env: { ...fx.env, ...BUILD_ENV } });
+    const build = await fx.run(["build", "--no-cards"]);
     expect(build.code, build.stderr).toBe(0);
     const before = await readJson<LockFile>(fx.state("lock.json"));
     await gitAt(fx.repos["demo-public"], "tag", "v1");

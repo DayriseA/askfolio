@@ -1,13 +1,12 @@
-// The card record `.askfolio/reports/<id>.card.json`: the validated card JSON a build generated,
-// with the `cardKey`, prompt version, model and writer (`cardSource`, docs/07 §2.5) it was
-// generated for; a record written before the writer was recorded reads as `api`, like a lock entry. `CARD.md` does not render
-// `oneLiner`, and `index.md` needs it and `stack.frameworks` for every project (docs/04 §7, S31),
-// including the projects whose card is reused; `project remove` regenerates `index.md` from the
-// records too, without any LLM call.
+// The card record `.askfolio/reports/<id>.card.json`: the validated card JSON a build took, with
+// the `cardKey`, prompt version and writer (`cardSource`, docs/07 §2.5) it was taken for.
+// `CARD.md` does not render `oneLiner`, and `index.md` needs it and `stack.frameworks` for every
+// project (docs/04 §7, S31), including the projects whose card is reused; `project remove`
+// regenerates `index.md` from the records too, without any model call.
 //
-// Decision (S69): the record is written atomically when a card is generated, before the project
+// Decision (S69): the record is written atomically when a card is taken, before the project
 // directory is replaced; a build reuses a card only when its record exists, passes the card schema
-// of the tier and carries the `cardKey` of `lock.json`, else the card is generated again. It stays
+// of the tier and carries the `cardKey` of `lock.json`, else the card is written again. It stays
 // on the owner's machine (`.askfolio/reports/`), like the filter and scan reports.
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -30,7 +29,6 @@ export type CardRecord = {
   readonly id: string;
   readonly cardKey: string;
   readonly cardPromptVersion: string;
-  readonly cardModel: string;
   readonly cardSource: CardSource;
   readonly card: CardJson;
 };
@@ -39,8 +37,7 @@ const RecordShape = z.strictObject({
   id: DeclaredProjectIdSchema,
   cardKey: z.string().regex(SHA256_HEX_PATTERN),
   cardPromptVersion: z.string().regex(CARD_PROMPT_VERSION_PATTERN),
-  cardModel: z.string().min(1),
-  cardSource: CardSourceSchema.default("api"),
+  cardSource: CardSourceSchema,
   card: z.unknown(),
 });
 

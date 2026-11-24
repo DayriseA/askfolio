@@ -4,7 +4,7 @@ Askfolio is a self-hostable AI agent for personal portfolio websites. A visitor 
 
 ## How it works
 
-- **Build on the owner's machine.** The `askfolio` CLI reads `askfolio.yaml` and `PROFILE.md`, clones each project at a pinned commit with the owner's own git credentials, filters and secret-scans the files, and generates a `CARD.md` per project from public prompts.
+- **Build on the owner's machine.** The `askfolio` CLI reads `askfolio.yaml` and `PROFILE.md`, clones each project at a pinned commit with the owner's own git credentials, filters and secret-scans the files, and renders a `CARD.md` per project, written by the owner's local coding agent following public prompts and checked by the CLI.
 - **Ship a snapshot.** `askfolio push` uploads only the changed projects to the host, where `askfolio snapshot apply` builds a new version and swaps it in atomically. The host never holds a git credential.
 - **Explore, read-only.** For each question, the agent runs a bounded tool loop with `list_files`, `search_files` and `read_file` over a scope view (`profile`, `project:<id>` or `all`). It has no shell, no code execution, no network tool and no write access.
 - **Validate by tier.** Each project is `public`, `private` or `summary-only`. Answers that touched a `private` project are buffered and checked by a judge (OpenAI Decisions API) for raw or disguised code, then rewritten or refused. `summary-only` projects exist on the host only as a card.

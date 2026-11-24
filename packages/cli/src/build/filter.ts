@@ -2,8 +2,8 @@
 // 1-2): one project at its pinned commit becomes a filtered file set in
 // `.askfolio/work/<id>/files/`, with the filter report `.askfolio/reports/<id>.filter.json`, the
 // computed `meta.stack` and `meta.stats`, `filesKey` and `filesHash`. Nothing is moved into the
-// snapshot here (task 11). The stage runs for every tier: a `summary-only` project's files feed its
-// card and its scan, and never leave `work/` (docs/04 §6.1, AGENTS.md rule 8).
+// snapshot here (task 11). The stage runs for every tier: a `summary-only` project's files feed the
+// checks of its card and its scan, and never leave `work/` (docs/04 §4, §6.7, AGENTS.md rule 8).
 //
 // Stages 1 to 6 judge paths only, so they run while the archive streams: what they drop is never
 // written, and neither is a binary that stage 9 drops for sure (no lockfile name, not small

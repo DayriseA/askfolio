@@ -2,7 +2,7 @@
 // §6.7): its layout under `.askfolio/cards/<id>/`, `prepare.json` and `input.json`, the
 // staleness of a prepared card against the project now, and the messages of `card_missing` and
 // `card_stale` (docs/07-maintainer-cli.md §2.5, §2.10). `card prepare` writes the directory,
-// `card check` reads it, and `build --cards local` (task 32) applies the same staleness rule.
+// `card check` reads it, and `build` applies the same staleness rule.
 //
 // Decisions (this module, recorded in docs/04 §6.7 and docs/07 §2.9, §2.10):
 // - a prepared directory whose `prepare.json` or `input.json` is missing or does not parse is not
@@ -33,7 +33,7 @@ import { CliError } from "../../errors.js";
 import { sameSource, shortCommit } from "../../pin.js";
 import { STATE_DIR, type WorkspacePaths } from "../../workspace.js";
 import { computeCardKey, ownerInputsSha256 } from "../card-key.js";
-import { type CardFacts, messageFacts, messageProject, readmePathOf } from "../inputs.js";
+import { type CardFacts, inputFacts, inputProject, readmePathOf } from "../inputs.js";
 
 /** The files of a prepared directory (docs/04 §6.7). */
 export const PREPARED_FILES = Object.freeze({
@@ -102,10 +102,10 @@ export type Prepared = {
 };
 
 /**
- * The text of `input.json` (docs/04 §6.7): `project` and `facts` as in the API writer's message,
- * every filtered path in byte order, never collapsed, and the README's path; two-space indent and a
- * final newline. `card prepare` writes it; `build --cards local` computes it from its own files
- * stage for the number check, so it checks against what the agent received.
+ * The text of `input.json` (docs/04 §6.1): `project` and `facts`, every filtered path in byte
+ * order, and the README's path; two-space indent and a final newline. `card prepare` writes it;
+ * `build` computes it from its own files stage for the number check, so it checks against what
+ * the agent received.
  */
 export function inputJsonText(
   project: ProjectConfig,
@@ -114,8 +114,8 @@ export function inputJsonText(
   kept: readonly string[],
 ): string {
   const inputJson = {
-    project: messageProject(project, ownerName),
-    facts: messageFacts(facts),
+    project: inputProject(project, ownerName),
+    facts: inputFacts(facts),
     tree: [...kept],
     readme: readmePathOf(kept),
   };
@@ -228,7 +228,6 @@ export function preparedStaleness(input: StalenessInput): string | null {
     project,
     ownerName: config.owner.name,
     cardPromptVersion,
-    writer: { source: "local" },
   });
   if (cardKey !== prepare.cardKey) return "the filtered files changed";
   return null;

@@ -92,7 +92,7 @@ describe("warnings", () => {
       devEnv({
         ASKFOLIO_LLM_BASE_URL: "https://llm.example/v1",
         ASKFOLIO_PROT: "8080",
-        ASKFOLIO_CARD_MODEL: "x/y",
+        ASKFOLIO_PUBLIC_URL: "https://askfolio.example",
       }),
     );
     const codes = log.events("config_warning").map((record) => record.code);

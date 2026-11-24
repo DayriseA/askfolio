@@ -1,14 +1,18 @@
-// The checks of a card written by a local agent (docs/04 §6.3, §6.7, docs/07 §2.10), shared by
-// `card check` (on the prepared `files/`) and `build --cards local` (on the build's own filtered
-// set in `work/`): the validator's every-error mode (`checkCard`) in the local writer's context,
-// and its errors as `card check` reports them.
+// The checks of a card (docs/04 §6.3, §6.7, docs/07 §2.10), shared by `card check` (on the
+// prepared `files/`) and `build` (on the build's own filtered set in `work/`): the validator
+// (`checkCard`) in the context of the files the agent received, and its errors as `card check`
+// reports them.
+//
+// Decision (S68, docs/04 §6.3): the texts card URLs may come from are the README and every
+// manifest of the filtered set: the build and package manifests of `isBuildManifest` and the
+// manifests of §4.2 stage 7 (`isManifest`).
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { AskfolioConfig, ProjectConfig } from "@askfolio/shared";
 import { walk } from "@askfolio/shared/node";
 import { byteOrder } from "../../build/filter.js";
+import { isManifest } from "../../build/filter-rules.js";
 import { CARD_PATH } from "../../scan/index.js";
-import { urlSourcesOf } from "../index.js";
 import { type CardFacts, readmePathOf } from "../inputs.js";
 import type { CardJson } from "../schema.js";
 import {
@@ -17,6 +21,57 @@ import {
   checkCard,
   type ValidationStep,
 } from "../validate.js";
+
+/** Build and package manifests by name (docs/04 §6.3). */
+const BUILD_MANIFEST_NAMES: ReadonlySet<string> = new Set([
+  "package.json",
+  "pyproject.toml",
+  "Cargo.toml",
+  "go.mod",
+  "pom.xml",
+  "composer.json",
+  "Gemfile",
+  "Dockerfile",
+  "Makefile",
+  "tsconfig.json",
+]);
+
+/**
+ * `true` for a build or package manifest of docs/04 §6.3: the names above, `build.gradle*`,
+ * `*.csproj`, `docker-compose*.yml` and `.github/workflows/*.yml`.
+ */
+export function isBuildManifest(path: string): boolean {
+  const segments = path.split("/");
+  const name = segments[segments.length - 1] ?? "";
+  if (BUILD_MANIFEST_NAMES.has(name)) return true;
+  if (name.startsWith("build.gradle") || name.endsWith(".csproj")) return true;
+  if (name.startsWith("docker-compose") && name.endsWith(".yml")) return true;
+  return (
+    segments.length === 3 &&
+    segments[0] === ".github" &&
+    segments[1] === "workflows" &&
+    name.endsWith(".yml")
+  );
+}
+
+/**
+ * The full texts card URLs may come from (§6.3): the README and every manifest of the filtered set
+ * (the build and package manifests and those of §4.2 stage 7), in path order.
+ */
+export async function urlSourcesOf(
+  paths: readonly string[],
+  readmePath: string | null,
+  read: (path: string) => Promise<string>,
+): Promise<string[]> {
+  const urlSources: string[] = [];
+  for (const path of paths) {
+    const name = path.slice(path.lastIndexOf("/") + 1);
+    if (path === readmePath || isBuildManifest(path) || isManifest(name)) {
+      urlSources.push(await read(path));
+    }
+  }
+  return urlSources;
+}
 
 /** The steps of docs/07 §2.10, in their order. */
 export const CHECK_STEPS = [
@@ -112,10 +167,10 @@ export async function filteredPaths(filesDir: string): Promise<string[]> {
 }
 
 /**
- * The validation context of the local writer (docs/04 §6.3, §6.7), shared by `card check` (the
- * prepared `files/`) and `build --cards local` (the build's own filtered set in `work/`): the
- * filtered set is `paths` under `filesDir`; the number check reads `inputText` (`input.json`) and
- * every file of the set, since the agent may read any of them; the tree is never collapsed.
+ * The validation context of a card (docs/04 §6.3, §6.7), shared by `card check` (the prepared
+ * `files/`) and `build` (the build's own filtered set in `work/`): the filtered set is `paths`
+ * under `filesDir`; the number check reads `inputText` (`input.json`) and every file of the set,
+ * since the agent may read any of them.
  */
 export async function localValidationContext(input: {
   readonly project: ProjectConfig;
@@ -135,8 +190,6 @@ export async function localValidationContext(input: {
     ownerEmails: config.owner.emails,
     allow: config.scan.allow,
     paths,
-    // The tree of input.json is never collapsed (docs/04 §6.7).
-    collapsed: new Map<string, string>(),
     urlSources: await urlSourcesOf(paths, readmePathOf(paths), read),
     ownerLinks: (project.card?.links ?? []).map((link) => link.url),
     // Numbers may come from anything the agent received; no number token spans a newline.

@@ -7,6 +7,7 @@ import {
   DEVELOPMENT_DEFAULTS,
   defaultProviderOptions,
   formatConfigError,
+  KNOWN_VARIABLES,
   LIMIT_DEFAULTS,
   parseCliConfig,
   parseServiceConfig,
@@ -119,14 +120,12 @@ describe("parseServiceConfig: development", () => {
   test("names read by the CLI or the Convex deployment get their own warning", () => {
     const result = parseServiceConfig({
       ...DEVELOPMENT,
-      ASKFOLIO_CARD_MODEL: "strong/model",
       ASKFOLIO_LOG_RETENTION_DAYS: "30",
       ASKFOLIO_PUBLIC_URL: "https://askfolio-jane.fly.dev",
     });
     expect(result.ok).toBe(true);
     const other = result.warnings.filter((w) => w.code === "other_component_variable");
     expect(other.map((w) => w.message)).toEqual([
-      "ASKFOLIO_CARD_MODEL is read by the CLI, not the service, and is ignored here",
       "ASKFOLIO_LOG_RETENTION_DAYS is read by the Convex deployment, not the service, and is ignored here",
       "ASKFOLIO_PUBLIC_URL is read by the CLI, not the service, and is ignored here",
     ]);
@@ -453,7 +452,7 @@ describe("parseCliConfig (S13)", () => {
     expect(
       cliErrors({ ASKFOLIO_LLM_BASE_URL: "not a url", ASKFOLIO_LLM_TIMEOUT_MS: "soon" }, "card"),
     ).toEqual([]);
-    expect(cliErrors({ ASKFOLIO_LLM_BASE_URL: "not a url" }, "build")).toContain(
+    expect(cliErrors({ ASKFOLIO_LLM_BASE_URL: "not a url" }, "eval")).toContain(
       "ASKFOLIO_LLM_BASE_URL",
     );
   });
@@ -467,24 +466,17 @@ describe("parseCliConfig (S13)", () => {
     ).toEqual([]);
   });
 
-  test("build does not require the LLM key (S95 (n)); the card model defaults to the LLM model", () => {
+  test("build reads no LLM variable: it writes no card through a model (D23)", () => {
     expect(cliErrors({}, "build")).toEqual([]);
-    expect(ok(parseCliConfig({}, "build")).llmApiKey).toBeNull();
-    expect(ok(parseCliConfig({ ASKFOLIO_CARD_MODEL: "strong/model" }, "build")).cardModel).toBe(
-      "strong/model",
-    );
-    expect(cliErrors({ ASKFOLIO_LLM_API_KEY: "" }, "build")).toEqual([]);
-    const config = ok(parseCliConfig({ ASKFOLIO_LLM_API_KEY: "x" }, "build"));
-    expect(config.llmApiKey?.reveal()).toBe("x");
-    expect(config.cardModel).toBe(CONFIG_DEFAULTS.ASKFOLIO_LLM_MODEL);
-    expect(config.llmProviderOptions).toEqual(
-      defaultProviderOptions(CONFIG_DEFAULTS.ASKFOLIO_LLM_BASE_URL),
-    );
-    expect(config.llmTimeoutMs).toBe(LIMIT_DEFAULTS.ASKFOLIO_LLM_TIMEOUT_MS);
-    const card = ok(
-      parseCliConfig({ ASKFOLIO_LLM_API_KEY: "x", ASKFOLIO_CARD_MODEL: "strong/model" }, "build"),
-    );
-    expect(card.cardModel).toBe("strong/model");
+    const config = ok(parseCliConfig({}, "build"));
+    expect(Object.keys(config).sort()).toEqual(["command", "env", "logLevel"]);
+    expect(
+      cliErrors({ ASKFOLIO_LLM_BASE_URL: "not a url", ASKFOLIO_LLM_TIMEOUT_MS: "x" }, "build"),
+    ).toEqual([]);
+  });
+
+  test("no variable configures cards: no command writes one through a model (D23)", () => {
+    expect(KNOWN_VARIABLES.filter((name) => name.includes("CARD"))).toEqual([]);
   });
 
   test("eval requires the LLM key and reads the allowed origins (S04)", () => {
@@ -519,7 +511,7 @@ describe("parseCliConfig (S13)", () => {
       ["unknown_variable", "ASKFOLIO_UNKNOWN_TEST"],
     ]);
     expect(
-      cliErrors({ ASKFOLIO_LLM_API_KEY: "x", ASKFOLIO_LLM_TIMEOUT_MS: "bad" }, "build"),
+      cliErrors({ ASKFOLIO_LLM_API_KEY: "x", ASKFOLIO_LLM_TIMEOUT_MS: "bad" }, "eval"),
     ).toEqual(["ASKFOLIO_LLM_TIMEOUT_MS"]);
   });
 

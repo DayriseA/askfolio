@@ -16,7 +16,7 @@ const j = (...parts: string[]): string => parts.join("");
 export const EXCLUDED_MARKER = j("EXCLUDED", "_NOTES_", "b41c");
 /** Content only the summary-only repository's code holds (rule 8). */
 export const SUMMARY_MARKER = j("SUMMARY", "_ONLY_", "9e2d");
-/** A number that only a file the API writer would not sample holds. */
+/** A number only a deep file of the project holds, which the agent may read. */
 export const DEEP_NUMBER = "4711";
 
 /** Files the filter drops before the scan: never in a prepared directory. */

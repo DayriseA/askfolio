@@ -55,8 +55,8 @@ test("versions", () => {
   expect(JOB_OFFER_PROMPT_VERSION).toBe("job-offer-v2");
   expect(Object.keys(CARD_PROMPT_VERSIONS)).toEqual([...TIERS]);
   expect(CARD_PROMPT_VERSIONS).toEqual({
-    public: "card-public@2",
-    private: "card-private@2",
-    "summary-only": "card-summary-only@2",
+    public: "card-public@3",
+    private: "card-private@3",
+    "summary-only": "card-summary-only@3",
   });
 });

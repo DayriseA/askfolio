@@ -2,7 +2,7 @@
 // written straight into a directory, with the layout of `ASKFOLIO_SNAPSHOT_DIR`, so later tasks
 // can exercise the service without a build or an LLM. Cards follow the layout of docs/04 §6.4 and
 // the index the line format of §7; their prose is placeholder text. Each card is recorded as
-// written through the API by `FIXTURE_CARD_MODEL` and opens with that provenance line (§6.4).
+// written by a local agent and opens with that provenance line (§6.4).
 import { createHash } from "node:crypto";
 import { mkdir, readdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
@@ -32,7 +32,7 @@ export type FixtureProject = {
   /**
    * The filtered file set, POSIX paths to UTF-8 content. Written to `files/` for `public` and
    * `private` projects; for `summary-only` it is only measured for `meta.json` (as in a real
-   * build, where those files reach the card prompt but never the snapshot).
+   * build, where those files reach the card writer but never the snapshot).
    */
   readonly files: Readonly<Record<string, string>>;
 };
@@ -54,7 +54,6 @@ export type FixtureSnapshot = {
 export const FIXTURE_BUILT_AT = "2026-10-20T15:12:00Z";
 export const FIXTURE_OWNER_NAME = "Jane Doe";
 export const FIXTURE_CLI_VERSION = "0.0.0-fixture";
-export const FIXTURE_CARD_MODEL = "fixture/card-model";
 
 const DEMO_PUBLIC: FixtureProject = {
   id: "demo-public",
@@ -261,8 +260,7 @@ function metaOf(project: FixtureProject, builtAt: string): ProjectMeta {
     committedAt,
     builtAt,
     cardPromptVersion: CARD_PROMPT_VERSIONS[project.tier],
-    cardModel: FIXTURE_CARD_MODEL,
-    cardSource: "api",
+    cardSource: "local",
     stack: { languages, dependencies },
     stats: { fileCount: paths.length, lines, bytes },
     links: [],

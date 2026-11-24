@@ -6,7 +6,7 @@
 import { existsSync } from "node:fs";
 import { readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { CARD_PROMPT_VERSIONS, cardProvenanceLine, LOCAL_AGENT_CARD_MODEL } from "@askfolio/shared";
+import { CARD_PROMPT_VERSIONS, cardProvenanceLine } from "@askfolio/shared";
 import { describe, expect, test } from "vitest";
 import { z } from "zod";
 import type { CardFacts } from "../../../src/cards/inputs.js";
@@ -212,7 +212,7 @@ describe("card check: missing and stale cards (docs/04 §6.7)", () => {
         const prepare = await readJson<Record<string, unknown>>(path);
         await writeFile(path, JSON.stringify({ ...prepare, cardPromptVersion: "card-public@1" }));
       },
-      detail: "card prompt card-public@1 → card-public@2",
+      detail: "card prompt card-public@1 → card-public@3",
     },
     {
       name: "a modified file under files/",
@@ -253,13 +253,7 @@ describe("card check: missing and stale cards (docs/04 §6.7)", () => {
 
   test("a project built at an older commit and prepared after project update is current", async () => {
     const fx = await localWorkspace();
-    const env = {
-      ...fx.env,
-      ASKFOLIO_LLM_BASE_URL: "https://llm.example.test/v1",
-      ASKFOLIO_LLM_API_KEY: "test-key-not-a-secret",
-      ASKFOLIO_LLM_MODEL: "mock-card-model",
-    };
-    expect((await fx.run(["build", "--no-cards"], { env })).code).toBe(0);
+    expect((await fx.run(["build", "--no-cards"])).code).toBe(0);
     await commitFiles(fx.repos[PROJECT], { "src/extra.ts": "export const extra = 1;\n" });
     expect((await fx.run(["project", "update", PROJECT])).code).toBe(0);
     expect((await fx.run(["card", "prepare", PROJECT])).code).toBe(0);
@@ -269,13 +263,7 @@ describe("card check: missing and stale cards (docs/04 §6.7)", () => {
 
   test("the lock's filesHash is never compared: built at the same commit, or by a CLI whose filters gave other files", async () => {
     const fx = await localWorkspace();
-    const env = {
-      ...fx.env,
-      ASKFOLIO_LLM_BASE_URL: "https://llm.example.test/v1",
-      ASKFOLIO_LLM_API_KEY: "test-key-not-a-secret",
-      ASKFOLIO_LLM_MODEL: "mock-card-model",
-    };
-    expect((await fx.run(["build", "--no-cards"], { env })).code).toBe(0);
+    expect((await fx.run(["build", "--no-cards"])).code).toBe(0);
     expect((await fx.run(["card", "prepare", PROJECT])).code).toBe(0);
     await writeCard(fx, PROJECT, passingCard(PROJECT));
     expect((await check(fx, [PROJECT])).code).toBe(0);
@@ -372,7 +360,7 @@ describe("card check: the build's checks, every error reported (docs/04 §6.3)",
 
     const human = await fx.run(["card", "check", PROJECT]);
     expect(human.code).toBe(6);
-    expect(human.stdout).toContain("✖ demo-public   card.json failed 5 checks (card-public@2)");
+    expect(human.stdout).toContain("✖ demo-public   card.json failed 5 checks (card-public@3)");
     expect(human.stdout).toContain("    code      architecture: contains an inline code span");
     expect(human.stdout).toContain(
       `    scan      roleAndContext: builtin:email  ${fingerprint}  some…\n`,
@@ -406,7 +394,7 @@ describe("card check: the build's checks, every error reported (docs/04 §6.3)",
     expect(code, JSON.stringify(document)).toBe(0);
   });
 
-  test("numbers may come from any prepared file, which the API writer's samples do not hold", async () => {
+  test("numbers may come from any prepared file, a deep one included", async () => {
     const fx = await prepared(PROJECT);
     await writeCard(fx, PROJECT, {
       ...passingCard(PROJECT),
@@ -542,14 +530,11 @@ describe("card check: a passing card (docs/07 §2.10)", () => {
           project,
           facts: input.facts,
           cardPromptVersion: CARD_PROMPT_VERSIONS[tier],
-          cardSource: "local",
-          cardModel: LOCAL_AGENT_CARD_MODEL,
         }),
       );
       expect(preview.split("\n")[2]).toBe(
         cardProvenanceLine({
           cardSource: "local",
-          cardModel: LOCAL_AGENT_CARD_MODEL,
           cardPromptVersion: CARD_PROMPT_VERSIONS[tier],
           tier,
         }),
@@ -557,7 +542,7 @@ describe("card check: a passing card (docs/07 §2.10)", () => {
     }
     const human = await fx.run(["card", "check", PROJECT]);
     expect(human.stdout).toBe(
-      "✔ demo-public   passed (card-public@2); review .askfolio/cards/demo-public/CARD.preview.md\n",
+      "✔ demo-public   passed (card-public@3); review .askfolio/cards/demo-public/CARD.preview.md\n",
     );
     // A card that fails again loses its preview.
     await writeCard(fx, PROJECT, "{}");
