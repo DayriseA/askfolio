@@ -1,5 +1,5 @@
 # 46 — Headless guide: feedback from the first real integration
-**Status:** in-progress
+**Status:** done
 **Depends on:** 44
 **Human required:** yes: the owner decided items 1 and 2 (2026-11-24) and validates the result before the merge into `dev`.
 **Size:** M
@@ -121,5 +121,5 @@ The focus test covers both (a chat that comes back on screen once the report is 
 
 **The owner's answer on the privacy link** (2026-11-24): a link in the chat is needed only when the site shows none itself; a link the page already has (its footer, for example) is enough, and the integrator answers for it either way. `docs/06` §10 and `docs/14` §4.5 say so.
 
-**Left for the owner at validation:** nothing was checked in a real browser (happy-dom only); the status stays `in-progress` until the owner validates and the branch is merged into `dev`.
+**Validated by the owner** (2026-11-24), who approved the merge into `dev` and its push. Not checked in a real browser: the example's behaviour is tested in happy-dom only.
 
