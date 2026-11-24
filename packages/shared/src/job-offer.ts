@@ -1,12 +1,14 @@
 // Job-offer report schema (docs/09-job-offer-analysis.md §5). The enumerations, the disclaimers
-// (§6) and `renderReportText` (§4.5, §8) live in the zod-free `job-offer-report.ts`, re-exported
-// here, so that the widget uses them without bundling the schemas (S84 (a)).
+// and the notice before an analysis (§6) and `renderReportText` (§4.5, §8) live in the zod-free
+// `job-offer-report.ts`, re-exported here, so that the widget uses them without bundling the
+// schemas (S84 (a)).
 import { z } from "zod";
 import { REQUIREMENT_IMPORTANCES, REQUIREMENT_MATCHES } from "./job-offer-report.js";
 import { PROJECT_ID_PATTERN } from "./scope.js";
 
 export {
   JOB_OFFER_DISCLAIMERS,
+  JOB_OFFER_NOTICES,
   jobOfferDisclaimer,
   orderRequirements,
   REQUIREMENT_IMPORTANCES,

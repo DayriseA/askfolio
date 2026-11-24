@@ -25,6 +25,7 @@ import {
   type DoneEvent,
   isScope,
   JOB_OFFER_DISCLAIMERS,
+  JOB_OFFER_NOTICES,
   type MessageEvent,
   normaliseOfferText,
   normaliseVisitorText,
@@ -348,7 +349,10 @@ export interface JobOfferReport {
   requirements: Requirement[];
   gaps: string[];
   questionsForCandidate: string[];
-  /** The fixed notice that the analysis is AI-generated. Always present; show it first. */
+  /**
+   * The fixed notice that the analysis is AI-generated. Always present. Show it first, unless
+   * the visitor closed it after seeing it (docs/14 §4.5).
+   */
   disclaimer: string;
   input: { kind: "text" | "pdf"; characters: number; pages?: number; truncated: boolean };
 }
@@ -1289,11 +1293,22 @@ export const AI_DISCLOSURE: Readonly<{
 }> = DISCLOSURE;
 
 /**
- * The fixed job-offer disclaimer (docs/09 §6). Every report carries it in `report.disclaimer`;
- * also show it next to the job-offer form (docs/06 §10, item 2).
+ * The fixed job-offer disclaimer (docs/09 §6), in the past tense: every report carries it in
+ * `report.disclaimer`, in French for an offer in French, in English otherwise. Next to the
+ * job-offer form, show `OFFER_NOTICE`.
  */
 export const OFFER_DISCLAIMER: Readonly<{ readonly en: string; readonly fr: string }> =
   JOB_OFFER_DISCLAIMERS;
+
+/**
+ * The job-offer notice before any analysis (docs/09 §6, docs/06 §10, item 2), in the future
+ * tense: show it next to the job-offer form, in the page's language. A text of your own may
+ * replace it if it says the same four things: the analysis is AI-generated, gives no score or
+ * ranking of the candidate, may be wrong, and must be reviewed by a human. The visitor may close
+ * it once seen (docs/14 §4.5).
+ */
+export const OFFER_NOTICE: Readonly<{ readonly en: string; readonly fr: string }> =
+  JOB_OFFER_NOTICES;
 
 /** The Turnstile action the service expects, for `getToken` implementations: "askfolio_session". */
 export const TURNSTILE_ACTION: "askfolio_session" = SESSION_ACTION;
