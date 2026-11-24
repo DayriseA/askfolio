@@ -1,6 +1,6 @@
 # D21 — Cards written through the API or by a local agent
 
-- **Status:** accepted
+- **Status:** accepted, amended by D23 (the API writer is removed; a local agent writes every card)
 - **Date:** 2026-11-03
 - **Amends:** D4 (who writes the card at build time)
 
