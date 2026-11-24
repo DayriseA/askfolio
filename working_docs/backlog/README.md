@@ -113,7 +113,7 @@ Task 02 provides every resource except the production ones: the R3 production pa
 | 46 | [Headless guide: feedback from the first real integration](46-headless-guide-integration-feedback.md) (the owner's feedback of 2026-11-24) | 44 | yes | M | done |
 | 46a | [The widget's texts above the job-offer form](46a-widget-job-offer-form-texts.md) (left by task 46; the owner opens it) | 46 | yes | S | done |
 | 47 | [Remove the API card writer](47-remove-api-card-writer.md) (D23, the owner's decision of 2026-11-24) | 35 | no | L | done |
-| 48 | [The owner's cards under the single writer, evaluation and production push](48-local-only-cards-acceptance.md) | 47 | yes | S | todo |
+| 48 | [The owner's cards under the single writer, evaluation and production push](48-local-only-cards-acceptance.md) | 47 | yes | S | in-progress |
 
 Sizes: S fits easily in one session; M is one full session; L is one long session and the task file lists what may be split off as `NNa` if the session runs out.
 
