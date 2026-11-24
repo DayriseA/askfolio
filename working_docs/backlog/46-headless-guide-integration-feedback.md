@@ -119,5 +119,7 @@ The focus test covers both (a chat that comes back on screen once the report is 
 
 **Final verification:** `node scripts/container.mjs -c 'pnpm lint && pnpm typecheck && pnpm test && pnpm build'` exits 0, run by the supervisor on the final tree. Tests: shared 313, state 273, widget 414, cli 764, service 819. Sizes unchanged. The guide's example and the example files are identical.
 
-**Left for the owner at validation:** the reading that the chat keeps a link to the privacy page once the privacy notice is closed (`docs/06` §10, `docs/14` §4.5); nothing was checked in a real browser (happy-dom only); the status stays `in-progress` until the owner validates and the branch is merged into `dev`.
+**The owner's answer on the privacy link** (2026-11-24): a link in the chat is needed only when the site shows none itself; a link the page already has (its footer, for example) is enough, and the integrator answers for it either way. `docs/06` §10 and `docs/14` §4.5 say so.
+
+**Left for the owner at validation:** nothing was checked in a real browser (happy-dom only); the status stays `in-progress` until the owner validates and the branch is merged into `dev`.
 
