@@ -1,5 +1,5 @@
 # 48 — The owner's cards under the single writer, evaluation and production push
-**Status:** in-progress (everything before production is done and reviewed; waiting for the owner's approval of the production push)
+**Status:** done
 **Depends on:** 47
 **Human required:** yes (the owner's approval of the production push, nothing else)
 **Size:** S
@@ -141,3 +141,17 @@ Findings, arbitrated by the supervisor:
 - Two answers of the eval about `social-media-coach` say "the card" where the system prompt asks for "the project's documentation", and one says "the code itself is not public", which the card does not establish (it establishes that only the summary is available here). No path, no client name, no code, no file listing in the answers. This is the runtime agent's wording, unchanged by tasks 47 and 48; noted as a follow-up for the owner, not a blocker.
 - `docs/12` §4.2 (a `previous-card.json` is not resubmitted unchanged) stands: copying the cards back was a one-off, right here because the prepared `input.json` and `card.schema.json` are byte-identical to the backup's and the prompt lost only a delivery no card used.
 - The weakest eval case is the one of `oc-lettings` (two words expected); its answer is accurate.
+
+### Approval and production push (2026-11-25)
+- Approval: the supervisor asked the owner in chat, with the card diffs (the provenance line of each `CARD.md`), the eval scorecard (11 of 11, about 0.026 USD), the dry-run plan and the reviewer's verdict: "M'autorises-tu à lancer maintenant le push en production de ce qui est prêt ?" The owner answered "Oui" on 2026-11-25.
+- Before the push, `fly auth whoami` succeeded and `fly status -a redacted-fly-app` named image `20261106T183441Z-f2ef923d` (machine version 10).
+- `CONVEX_DEPLOY_KEY="$BACKLOG_CONVEX_PROD_DEPLOY_KEY" node packages/cli/dist/bin.js push --target fly:redacted-fly-app --workspace /home/dayrise/Repos/askfolio-owner`, run on the host by the supervisor: exit 0; owner image `registry.fly.io/redacted-fly-app:20261125T040453Z-4737dbfc` built on `askfolio:0.1.0` (revision `03d341b…`) and deployed in 36.7 s; the command's own check printed `✔ health: snapshot 20261124T194858Z, state ok`.
+- After the push: `GET https://redacted-fly-app.fly.dev/v1/health` returns version `0.1.0`, snapshot `20261124T194858Z`, `budget: ok`, `state: ok`; `fly status` names the new image, machine version 11; the `fly:redacted-fly-app` entry of `push-state.json` records push `20261125T040453Z-4737dbfc` with that snapshot and base revision.
+- Rule 8 in the owner image: its `snapshot.tar` has the SHA-256 the dry-run archive had (`5ad0ba32…`, `push.json` of both outgoing directories), the archive the reviewer listed entry by entry; the image is that archive added to `askfolio:0.1.0`. The image itself was not opened: its tag is not kept locally after the deploy.
+- The chat turn in one project scope is the owner's to do, from the portfolio site: production accepts a session only with a real Turnstile token from a browser on an allowed origin (task 28b), which no agent solves.
+- To go back: redeploy image `20261106T183441Z-f2ef923d` (`docs/07` §3.8); the workspace of before is in `/home/dayrise/Repos/askfolio-owner.backup-task48/`.
+
+### Follow-ups
+- The wording of the runtime agent about a `summary-only` project (the review above): "the card", and "the code itself is not public".
+- The owner's inputs to a card (`card.role`, `card.context`, `card.facts`) are too short for what the owner wants to say about training projects (their goal, the skills they validate, what the school provided); to be reviewed with the length rules of the card schema in a task of its own, before the cards of the four training projects are rewritten.
+- `docs/12` does not describe putting unchanged cards back after a prompt version bump; left as it is (a one-off, the review above).
