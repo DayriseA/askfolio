@@ -417,12 +417,19 @@ describe("the operator guide's contract with the CLI", () => {
       "anything in the writer's text of the owner's section (before the appended bullets) that neither the notes nor project.card.role and project.card.context hold",
       "whether the appended bullets are project.card.facts, word for word and in the same order",
       "anything in another section whose only source is the owner's inputs",
-      "any passage copied word for word from the notes that reads as a third party's text",
+      "any passage copied word for word or translated closely from the notes that reads as a third party's text",
+      "anything another section presents as the owner's choice or work that the owner's section attributes to someone else",
       "Write no file",
     ]) {
       expect(brief?.replace(/\n\s*/g, " "), item).toContain(item);
     }
     expect(section(doc, "## 1.")).toContain("section 4.6");
+    // What the pilot of task 50 taught: material first, and an approved card keeps its other fields.
+    expect(context).toContain("**Collecting the context.** Ask first for what the owner has");
+    const [, variant] = fencedBlocks(section(doc, "### 4.3"), "text");
+    expect(variant?.replace(/\n\s*/g, " ")).toContain(
+      "keep every other field word for word unless a rule of instructions.md or an error of the check requires a change",
+    );
     // The schema keeps one maximum, oneLiner's (D24, S101 (g)).
     expect(section(doc, "### 4.4")).toContain("no maxima except `oneLiner`");
   });

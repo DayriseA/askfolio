@@ -115,7 +115,7 @@ Task 02 provides every resource except the production ones: the R3 production pa
 | 47 | [Remove the API card writer](47-remove-api-card-writer.md) (D23, the owner's decision of 2026-11-24) | 35 | no | L | done |
 | 48 | [The owner's cards under the single writer, evaluation and production push](48-local-only-cards-acceptance.md) | 47 | yes | S | done |
 | 49 | [The owner's context in a card, and limits as guardrails](49-owner-context-in-cards.md) (D24, the owner's decisions of 2026-11-27) | 48 | no | L | done |
-| 50 | [The owner's training-project cards with their context, evaluation and production push](50-training-project-cards.md) | 49 | yes | L | todo |
+| 50 | [The owner's training-project cards with their context, evaluation and production push](50-training-project-cards.md) | 49 | yes | L | in-progress |
 
 Sizes: S fits easily in one session; M is one full session; L is one long session and the task file lists what may be split off as `NNa` if the session runs out.
 

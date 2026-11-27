@@ -1,5 +1,5 @@
 # 50 — The owner's training-project cards with their context, evaluation and production push
-**Status:** todo
+**Status:** in-progress
 **Depends on:** 49
 **Human required:** yes (the owner gives the context of each project in conversation, approves the notes, the names and the cards, and the production push)
 **Size:** L
@@ -45,3 +45,24 @@ CONVEX_DEPLOY_KEY="$BACKLOG_CONVEX_PROD_DEPLOY_KEY" node packages/cli/dist/bin.j
 - **The workspace is not a git repository.** Back it up before the build, as task 48 did, in a new directory beside it.
 - The owner image must be built from the generic image of the CLI's version (`docs/07` §2.6 step 1): the service of task 49 carries `system-v4`.
 ## Execution notes
+**Before the sessions** (supervisor, 2026-11-27). The work continues on the branch of task 49, `backlog/49-owner-context-in-cards`, which the owner merges into `dev` after this task. Backup of the workspace beside it, `askfolio-owner.backup-task50/`: `askfolio.yaml`, `lock.json`, `push-state.json`, the snapshot, the reports, the prepared cards without `files/`, and `reference-sha256.txt`. With the CLI of task 49, `card check --all` reports the six cards `card_stale` (`prepare.json cannot be read by this version of the CLI`), as expected.
+
+**Pilot: `gudlift-registration`** (one session with the owner, an operating agent on Claude Fable 5.2, effort high, briefed with `docs/12` and the owner's request; 2026-11-27).
+- *What the owner gave:* the assignment (a specification and a development guide, read where it was, summarised, not copied), their description of the project on an earlier portfolio, and the permission to read the repository's history. The operator compared the starting branch with the owner's branch in a temporary clone, deleted since.
+- *Left out on the owner's decision:* the official title of the course project and its official list of skills (the operator's recollection, which the owner chose not to confirm), whether the school listed the defects, and the defence. The card states the pedagogical goal and what the project exercises, not an official list: the evaluation case for the prewritten question must expect that.
+- *Names approved by the owner:* OpenClassrooms; Güdlft (the fictional company of the assignment). No name of a person in the notes or in the card.
+- *Card:* written by a confined sub-agent from `previous-card.json`; only `roleAndContext` and `challengesAndDecisions` differ from the card of version 3. `card check`: passed, `card-public@4`, 9,665 characters (about 2,400 tokens), no error, no warning.
+- *Independent review* (before the last correction): names, the two above; three nuances of wording in the owner's section, kept; no owner fact (`card.facts` is empty); nothing in another section whose only source is the notes (three overlaps it could not verify were already in the card written without notes); no third party's text copied. Outside its list, a contradiction: `Challenges and decisions` presented the choice of Flask and of JSON files as decisions of the project, which the owner's section attributes to the starting point. The owner had the two entries removed; the operator checked by comparison that nothing else moved and did not run the review again.
+- *Workspace files changed:* one line of `askfolio.yaml` (`notes: notes/gudlift-registration.md` in the project's entry), `notes/gudlift-registration.md`, `.askfolio/cards/gudlift-registration/`, and what `card prepare` writes for the project under `.askfolio/reports/` and `.askfolio/cache/`. No build, push or eval. The supervisor checked it against the backup: only `askfolio.yaml` and that project's `card.json` differ.
+- *Observed:* `gitleaks` and `trufflehog` are not installed on the machine; only the built-in scan ran.
+
+**What the pilot changed in `docs/12`** (supervisor, before the three other sessions; `guide.test.ts` follows).
+- §4.1: what a prepare writes besides the prepared directory (the project's clone, its reports, a pin under the workspace lock), for sessions that share a workspace.
+- §4.2, §4.3: a variant of the writer's brief for a card the owner approved when only the owner's context changes (start from `previous-card.json`, keep every other field word for word, report each changed field), and the operator's comparison afterwards.
+- §4.4: the `stale` row covers a prepared directory of another version of the CLI; a correction after the owner's review is applied by the writer, and the independent review runs again only when the owner's section or the notes change.
+- §4.5: "Collecting the context" (material first, then only the open questions; "I do not remember" leaves the point out; what the operator believes it knows is not a source); what is listed apart at the approval of the notes (history, profile, the operator's conclusions); adding the approved names is not a change to approve again; which names are listed (a fictional company yes, tools and products no, commit authors only on the owner's request); the figures of the owner's section are not covered by the number check; the permission on the history extends to what the repository's host states publicly (a fork, and of what), under the same rule of confirmation.
+- §4.6: item 5 also covers a close translation; a new item 6, what another section presents as the owner's choice or work that the owner's section attributes to someone else; how the operator settles items 4 and 6.
+
+**Follow-ups so far.**
+- Card prompts: rule 9 forbids repeating the date of `committedAt`, and a period the owner states may end on that day; the writer kept it under rule 8 and the check said nothing. One sentence in the prompts would settle it (a prompt change, so a new version: not in this task).
+- The extension of the history permission to the host's public metadata reads D24 broadly ("the history of a project's source repository"); the owner confirms or narrows it.
