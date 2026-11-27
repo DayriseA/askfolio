@@ -1,6 +1,6 @@
 # D21 — Cards written through the API or by a local agent
 
-- **Status:** accepted, amended by D23 (the API writer is removed; a local agent writes every card)
+- **Status:** accepted, amended by D23 (the API writer is removed; a local agent writes every card) and by D24 (the owner's notes as an input, the owner's section, limits as guardrails)
 - **Date:** 2026-11-03
 - **Amends:** D4 (who writes the card at build time)
 

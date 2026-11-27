@@ -29,6 +29,7 @@ One short architecture decision record (ADR) per decision taken during the desig
 | [D21](D21-card-writers-api-or-local-agent.md) | Cards written through the API or by a local agent | 2026-11-03 | Amends D4: `build --cards api` (default) or `--cards local` with cards a local agent writes from `card prepare`; one schema, one set of checks, one layout; provenance on each card; generous API inputs; operator guide in `docs/12`. |
 | [D22](D22-headless-client-next-to-the-widget.md) | A headless client next to the widget | 2026-11-16 | Amends D13: two integration options, the widget and a client with no visuals built inside `packages/widget`; how rules 1 and 13 read outside the widget; the client's session may outlive a page in `sessionStorage`, the widget's stays in memory. |
 | [D23](D23-cards-written-by-a-local-agent-only.md) | Cards written by a local agent only | 2026-11-24 | Amends D21: the API card writer is removed with its inputs, budgets and settings; every card comes from `card prepare`, a local agent and `card check`; no compatibility path; the agentic API writer is rejected. |
+| [D24](D24-owner-context-in-a-card.md) | The owner's context in a card, and limits as guardrails | 2026-11-27 | Amends D21: owner notes kept in the workspace and handed to the card writer; `Role and context` is the owner's word, the rest comes from the files; schema and owner-field maxima go, one size guardrail (40,000 characters by default) replaces them; names approved by the owner, an independent review before theirs. |
 
 ## Format
 
