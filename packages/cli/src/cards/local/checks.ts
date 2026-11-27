@@ -75,6 +75,7 @@ export async function urlSourcesOf(
 
 /** The steps of docs/07 §2.10, in their order. */
 export const CHECK_STEPS = [
+  "notes",
   "stale",
   "missing",
   "json",
@@ -85,6 +86,7 @@ export const CHECK_STEPS = [
   "number",
   "scan",
   "card-scan",
+  "size",
 ] as const;
 export type CheckStep = (typeof CHECK_STEPS)[number];
 
@@ -169,8 +171,8 @@ export async function filteredPaths(filesDir: string): Promise<string[]> {
 /**
  * The validation context of a card (docs/04 §6.3, §6.7), shared by `card check` (the prepared
  * `files/`) and `build` (the build's own filtered set in `work/`): the filtered set is `paths`
- * under `filesDir`; the number check reads `inputText` (`input.json`) and every file of the set,
- * since the agent may read any of them.
+ * under `filesDir`; the number check reads `inputText` (`input.json`), the owner notes and every
+ * file of the set, since the agent may read any of them.
  */
 export async function localValidationContext(input: {
   readonly project: ProjectConfig;
@@ -178,11 +180,14 @@ export async function localValidationContext(input: {
   readonly filesDir: string;
   readonly paths: readonly string[];
   readonly inputText: string;
+  /** The text of the owner notes (D24), `null` when the project has none. */
+  readonly notesText: string | null;
   readonly facts: CardFacts;
 }): Promise<CardValidationContext> {
   const { project, config, filesDir, paths } = input;
   const read = (path: string) => readFile(join(filesDir, ...path.split("/")), "utf8");
   const texts = [input.inputText];
+  if (input.notesText !== null) texts.push(input.notesText);
   for (const path of paths) texts.push(await read(path));
   return {
     projectId: project.id,

@@ -10,6 +10,8 @@ defaults:
     maxFileBytes: 524288                 # 512 KiB, Decision (this document)
     maxProjectBytes: 20971520            # 20 MiB of filtered text per project
     maxProjectFiles: 5000
+    maxCardChars: 40000                  # guardrail on a rendered CARD.md, in characters (section 6.3)
+    maxNotesChars: 40000                 # guardrail on a project's owner notes, in characters
 scan:
   tools: { gitleaks: auto, trufflehog: auto }   # auto | required | off
   allow:                                 # false positives, section 5.4
@@ -34,6 +36,7 @@ projects:                                # order is preserved in index.md
       context: Open-source side project, 2026
       facts: ["Deployed on janedoe.dev since October 2026"]
       links: [{ label: Live demo, url: "https://janedoe.dev" }]
+      notes: notes/askfolio.md           # owner notes, relative to the workspace (section 6.1)
   - { id: billing-engine, title: SaaS billing engine, source: "git@github.com:jane/billing-engine.git", tier: private }
   - id: client-x-platform
     title: Logistics platform for a client

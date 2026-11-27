@@ -5,6 +5,7 @@
 // Does not build (S43: resolve and pin only; a shallow fetch reads the committer date).
 import { MAX_PROJECTS, ProjectConfigSchema, schemaIssues, type Tier } from "@askfolio/shared";
 import { writeFileAtomic } from "../atomic-write.js";
+import { notesOverlaps } from "../cards/notes.js";
 import {
   appendProjectText,
   checkEdit,
@@ -95,6 +96,15 @@ export async function projectAdd(
         "invalid_config",
         `local source ${JSON.stringify(source.path)} is not a git repository`,
       );
+    }
+    // Owner notes of a declared project inside the new source: its repository would publish them
+    // (docs/04 §1.3), and every later command would refuse the workspace.
+    const overlaps = await notesOverlaps(paths.root, {
+      profile: config.profile,
+      projects: [...config.projects, project],
+    });
+    if (overlaps.length > 0) {
+      throw new CliError("invalid_config", overlaps.map((overlap) => overlap.message).join("\n"));
     }
     const lock = (await readLockFile(paths)) ?? emptyLockFile();
 

@@ -265,10 +265,10 @@ describe("askfolio build (docs/07 §2.5)", () => {
     await expectValid(fx);
 
     expect(result.stdout).toMatch(
-      /^demo-public {4}files ✔ \d+ files, [\d.]+ (?:B|KiB|MiB) {3}card ✔ local \(card-public@3\)$/m,
+      /^demo-public {4}files ✔ \d+ files, [\d.]+ (?:B|KiB|MiB) {3}card ✔ local \(card-public@4\)$/m,
     );
     expect(result.stdout).toMatch(
-      /^demo-summary {3}files ✔ \(dropped, summary-only\) {3}card ✔ local \(card-summary-only@3\)$/m,
+      /^demo-summary {3}files ✔ \(dropped, summary-only\) {3}card ✔ local \(card-summary-only@4\)$/m,
     );
     expect(result.stdout).toContain("--- projects/demo-public/CARD.md (none)");
     expect(result.stdout).toContain("+++ projects/demo-public/CARD.md (new)");
@@ -403,7 +403,7 @@ describe("askfolio build (docs/07 §2.5)", () => {
     expect(cardDiff("projects/demo-public/CARD.md", card1, card2)).toEqual([
       "--- projects/demo-public/CARD.md (previous)",
       "+++ projects/demo-public/CARD.md (new)",
-      "@@ ## Metrics and facts @@",
+      "@@ ## Role and context, as stated by the owner @@",
       "-- Used by 3 teams",
       "+- Used by 4 teams",
     ]);

@@ -64,7 +64,7 @@ describe("schema", () => {
   it("counts whatItIs in words", () => {
     expect(wordCount("  one two\nthree  ")).toBe(3);
     const result = errorsOf({ ...validCard(), whatItIs: "Too short." });
-    expect(result?.errors).toEqual(["whatItIs: must be 40 to 120 words, got 2"]);
+    expect(result?.errors).toEqual(["whatItIs: must be at least 40 words, got 2"]);
   });
 
   it("refuses a non-http link", () => {
@@ -337,7 +337,7 @@ describe("linear running time", () => {
         metricsAndFacts: [{ label: "x", value: line }],
       };
       checkCard(card, { ...CONTEXT, inputText: line, urlSources: [line] });
-      renderCard({ card, project, facts: FIXTURE_FACTS, cardPromptVersion: "card-summary-only@3" });
+      renderCard({ card, project, facts: FIXTURE_FACTS, cardPromptVersion: "card-summary-only@4" });
       slowest.push([JSON.stringify(unit), performance.now() - started]);
     }
     slowest.sort((a, b) => b[1] - a[1]);
@@ -416,8 +416,33 @@ describe("summary-only schema refinements", () => {
       metricsAndFacts: [{ label: "Style", value: "clean" }],
     };
     const errors = errorsOf(card, summaryOnly)?.errors ?? [];
-    expect(errors).toContain("architecture: must be 300 to 900 words, got 2");
+    expect(errors).toContain("architecture: must be at least 300 words, got 2");
     expect(errors).toContainEqual(expect.stringMatching(/^metricsAndFacts: must be quantified/));
+  });
+
+  it("has minima and no maxima: a long card passes the schema (D24, task 49 criterion 4)", () => {
+    const words = (count: number) => Array.from({ length: count }, (_, i) => `word${i}`).join(" ");
+    const long = {
+      ...validCard(),
+      whatItIs: words(200),
+      highlights: Array.from({ length: 20 }, (_, i) => `Highlight ${i}.`),
+    };
+    expect(errorsOf(long)).toBeNull();
+    const summary = {
+      ...validSummaryOnlyCard(),
+      whatItIs: words(200),
+      highlights: Array.from({ length: 20 }, (_, i) => `Highlight ${i}.`),
+      architecture: words(2000),
+      modules: Array.from({ length: 30 }, (_, i) => ({
+        name: `module${i}`,
+        responsibility: "Does one thing.",
+      })),
+    };
+    expect(errorsOf(summary, summaryOnly)).toBeNull();
+    // The minima stay.
+    expect(errorsOf({ ...validCard(), highlights: ["a", "b"] })?.errors).toEqual([
+      "highlights: Too small: expected array to have >=3 items",
+    ]);
   });
 
   it("the public schema accepts a card without modules", () => {

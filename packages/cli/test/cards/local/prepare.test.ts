@@ -51,6 +51,7 @@ const PrepareDocument = z.strictObject({
       fileCount: z.number().int().nullable(),
       bytes: z.number().int().nullable(),
       previousCard: z.boolean(),
+      ownerNotes: z.string().nullable(),
       error: z.strictObject({ code: z.string(), message: z.string() }).optional(),
     }),
   ),
@@ -126,6 +127,7 @@ describe("card prepare: the prepared directory (docs/04 §6.7)", () => {
         "cardPromptVersion",
         "cardKey",
         "ownerInputsSha256",
+        "ownerNotesSha256",
         "cliVersion",
         "preparedAt",
       ]);
@@ -141,9 +143,11 @@ describe("card prepare: the prepared directory (docs/04 §6.7)", () => {
           filesHash,
           project,
           ownerName: "Jane Doe",
+          notesSha256: null,
           cardPromptVersion: CARD_PROMPT_VERSIONS[tier],
         }),
-        ownerInputsSha256: ownerInputsSha256(project, "Jane Doe"),
+        ownerInputsSha256: ownerInputsSha256(project, "Jane Doe", null),
+        ownerNotesSha256: null,
         cliVersion: cliVersion(),
         preparedAt: "2026-10-22T10:00:00Z",
       });
@@ -168,7 +172,13 @@ describe("card prepare: the prepared directory (docs/04 §6.7)", () => {
     const text = await readFile(fx.prepared("demo-public", "input.json"), "utf8");
     expect(text).toBe((await readFile(GOLDEN, "utf8")).replace(/\r\n/g, "\n"));
     // Written like the message: two-space indent, keys in the message's order.
-    expect(Object.keys(JSON.parse(text))).toEqual(["project", "facts", "tree", "readme"]);
+    expect(Object.keys(JSON.parse(text))).toEqual([
+      "project",
+      "facts",
+      "tree",
+      "readme",
+      "ownerNotes",
+    ]);
   });
 
   test("files/ is what the snapshot holds in projects/<id>/files/ (public, private) and what the build filtered (summary-only)", async () => {
@@ -243,7 +253,7 @@ describe("card prepare: output, failures and reruns (docs/07 §2.9)", () => {
     expect(lines.filter((line) => line.startsWith("· "))).toHaveLength(3); // pinned
     const prepared = lines.filter((line) => line.startsWith("✔ "));
     expect(prepared[0]).toMatch(
-      /^✔ demo-public {4}prepared \.askfolio\/cards\/demo-public \(card-public@3, 11 files, \d+ B\)$/,
+      /^✔ demo-public {4}prepared \.askfolio\/cards\/demo-public \(card-public@4, 11 files, \d+ B\)$/,
     );
     expect(prepared).toHaveLength(3);
     expect(lines.at(-1)).toBe(

@@ -7,8 +7,9 @@
 //    said so; the files stage fetches the pinned commit;
 // 2. the files stage runs when `filesKey` differs from `lock.json` (or with `--force`), and its
 //    filtered set is scanned, every tier, before any card is taken;
-// 3. the card stage runs when `cardKey` differs (or with `--force`): the prepared card is taken
-//    (`cards/local/take.ts`), then written and scanned;
+// 3. the card stage runs when `cardKey` differs (or with `--force`): the owner notes, when the
+//    project declares them, are scanned, then the prepared card is taken (`cards/local/take.ts`),
+//    written and scanned;
 // 4. otherwise the directory is reused, after its tree hash is checked against `lock.json`.
 //
 // A project whose card is current also takes its prepared card when that card is current and
@@ -25,9 +26,16 @@
 //
 // Decisions (S69): see `00-spec-feedback.md` and docs/07 §2.5 (re-pin on a source change, the
 // hand-modification check whenever a part of the previous directory is reused, the card of a
-// pending project, which failures update `configSha256`, exit codes and output).
+// pending project, which failures update `configSha256`, exit codes and output). The owner notes
+// of every project are read once, before the first project (D24): `cardKey` needs their hash, for
+// the freshness of the projects not selected too; notes that cannot be used fail their project
+// with `invalid_config` (exit 3) and leave it not fresh. A project that is not selected and stays
+// in the snapshot is checked too (`Builder.retained`): its card against `limits.maxCardChars` and
+// its notes through the scan, so `configSha256` never records a configuration under which a
+// retained project was not checked.
 import { existsSync } from "node:fs";
-import { cp, readdir, readFile, rm } from "node:fs/promises";
+import { cp, lstat, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
 import {
   type AskfolioConfig,
@@ -45,6 +53,8 @@ import { sha256File, treeHash, validateSnapshot, walk } from "@askfolio/shared/n
 import { renameWithRetry, replaceDirectory, writeFileAtomic } from "../atomic-write.js";
 import { computeCardKey } from "../cards/index.js";
 import { probeLocalCard, takeLocalCard } from "../cards/local/take.js";
+import { type OwnerNotes, readOwnerNotes } from "../cards/notes.js";
+import { cardSize } from "../cards/render.js";
 import type { CliContext } from "../environment.js";
 import { CLI_EXIT_CODES, CliError, type CliErrorCode } from "../errors.js";
 import { pinnedProject, UNBUILT_HASH, writeLockFile } from "../lock-file.js";
@@ -57,6 +67,7 @@ import {
   type ScanContext,
   type ScanInput,
   type ScannerRunner,
+  type ScanResult,
   scanPassed,
   scanReportPath,
   scanTarget,
@@ -227,6 +238,13 @@ export function pinNoteLine(note: string, recorded: boolean): string {
   return `${note} ${recorded ? "(pinned)" : "(not recorded: the project failed)"}`;
 }
 
+/** What a scan of a project's card or notes names after the project id in its failure message. */
+function scannedLabel(input: ScanInput): string {
+  if (input.kind === "card") return " (CARD.md)";
+  if (input.kind === "notes") return ` (owner notes ${input.files[0] ?? ""})`;
+  return "";
+}
+
 /**
  * Scans one target as the build does (docs/04 §5): prints its report and writes its JSON; throws
  * `secrets_found` on findings. Shared with `card prepare`.
@@ -235,7 +253,7 @@ export async function scanOrFail(
   paths: WorkspacePaths,
   input: ScanInput,
   context: ScanContext,
-): Promise<void> {
+): Promise<ScanResult> {
   const { output } = context;
   const result = await scanTarget(input, context);
   await reportScan(paths, result, output);
@@ -246,8 +264,52 @@ export async function scanOrFail(
     const count = `${result.findings.length} ${result.findings.length === 1 ? "finding" : "findings"}`;
     throw new CliError(
       "secrets_found",
-      `secret scan failed for ${input.target}${input.kind === "card" ? " (CARD.md)" : ""}: ${count}; see ${report}`,
+      `secret scan failed for ${input.target}${scannedLabel(input)}: ${count}; see ${report}`,
     );
+  }
+  return result;
+}
+
+/** The 0-based positions of the `scan.allow` entries a scan used. */
+export function usedEntries(result: ScanResult): Set<number> {
+  return new Set(result.allowed.map((finding) => finding.entry - 1));
+}
+
+/**
+ * Scans the owner notes of a project as `askfolio.yaml` names them (docs/04 §5.1, D24): the bytes
+ * the command read (`readOwnerNotes`), never the file opened again, written at their declared path
+ * in a private temporary directory, so the findings and the allow entries keep that path; with the
+ * built-in rules of `PROFILE.md`, whatever the notes' name. `otherUsed`: the entries the files scan
+ * of the project used in this command, or `null` when it did not run. Throws `secrets_found` on a
+ * finding.
+ */
+export async function scanOwnerNotes(
+  paths: WorkspacePaths,
+  id: string,
+  notes: OwnerNotes,
+  context: ScanContext,
+  otherUsed: ReadonlySet<number> | null,
+): Promise<void> {
+  const root = await mkdtemp(join(tmpdir(), "askfolio-notes-"));
+  try {
+    const file = join(root, ...notes.path.split("/"));
+    await mkdir(dirname(file), { recursive: true });
+    await writeFile(file, notes.bytes);
+    await scanOrFail(
+      paths,
+      {
+        target: id,
+        root,
+        files: [notes.path],
+        kind: "notes",
+        notesPath: notes.path,
+        rulesOf: basename(PROFILE_PATH),
+        otherUsed,
+      },
+      context,
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true, maxRetries: 3 });
   }
 }
 
@@ -289,6 +351,8 @@ class Builder {
   readonly #scan: ScanContext;
   readonly #pinNotes = new Map<string, string | null>();
   readonly #notes = new Map<string, string[]>();
+  /** The owner notes of every project of `askfolio.yaml`, or the error that reading them gave. */
+  readonly #ownerNotes: ReadonlyMap<string, OwnerNotes | null | CliError>;
 
   /** The re-pin note of a project this build handled (`pinStep`), or `null`. */
   pinNote(id: string): string | null {
@@ -300,8 +364,9 @@ class Builder {
     return this.#notes.get(id) ?? [];
   }
 
-  constructor(input: BuildInput) {
+  constructor(input: BuildInput, ownerNotes: ReadonlyMap<string, OwnerNotes | null | CliError>) {
     this.#input = input;
+    this.#ownerNotes = ownerNotes;
     this.#builtAt = isoSeconds(input.context.now());
     this.#scan = {
       config: input.config,
@@ -318,35 +383,92 @@ class Builder {
   }
 
   /** Scans one target, prints its report and writes its JSON; throws `secrets_found` on findings. */
-  async scan(input: ScanInput): Promise<void> {
-    await scanOrFail(this.#input.paths, input, this.#scan);
+  async scan(input: ScanInput): Promise<ScanResult> {
+    return scanOrFail(this.#input.paths, input, this.#scan);
+  }
+
+  /** Scans the owner notes of `id` (`scanOwnerNotes`). */
+  async scanNotes(id: string, notes: OwnerNotes, otherUsed: ReadonlySet<number> | null) {
+    await scanOwnerNotes(this.#input.paths, id, notes, this.#scan, otherUsed);
   }
 
   /**
    * `cardKey` of the project (docs/04 §6.6). A placeholder (`none`) has the key `UNBUILT_HASH`,
    * which no computed key equals.
    */
-  #cardKeyOf(project: ProjectConfig, filesHash: string): string {
+  #cardKeyOf(project: ProjectConfig, filesHash: string, notes: OwnerNotes | null): string {
     return computeCardKey({
       filesHash,
       project,
       ownerName: this.#input.config.owner.name,
+      notesSha256: notes?.sha256 ?? null,
       cardPromptVersion: CARD_PROMPT_VERSIONS[project.tier],
     });
+  }
+
+  /**
+   * Refuses a card the build keeps from the previous snapshot when it is over the guardrail
+   * `limits.maxCardChars` (docs/04 §6.3): the limit is not an input of `cardKey`, so lowering it
+   * leaves the card current, and the build measures it again. The placeholder of `--no-cards` is
+   * exempt.
+   */
+  async #keptCardFits(project: ProjectConfig, markdown: string): Promise<void> {
+    if (markdown.split("\n", 3)[2]?.startsWith("> Card pending:")) return;
+    const max = this.#input.config.defaults.limits.maxCardChars;
+    const size = cardSize(markdown);
+    if (size.chars <= max) return;
+    throw new CliError(
+      "card_invalid",
+      `projects/${project.id}/CARD.md holds ${size.chars} characters, over limits.maxCardChars (${max}); shorten .askfolio/cards/${project.id}/card.json and run: askfolio card check ${project.id}, or raise defaults.limits.maxCardChars in askfolio.yaml`,
+    );
+  }
+
+  /** The owner notes of `project`; throws the error reading them gave. */
+  #notesOf(project: ProjectConfig): OwnerNotes | null {
+    const notes = this.#ownerNotes.get(project.id) ?? null;
+    if (notes instanceof CliError) throw notes;
+    return notes;
   }
 
   /** Whether a lock entry describes the project as `askfolio.yaml` declares it now. */
   isFresh(project: ProjectConfig, entry: LockProject | undefined): boolean {
     const { config, paths } = this.#input;
     if (entry === undefined || entry.filesHash === null || entry.dirHash === null) return false;
+    const notes = this.#ownerNotes.get(project.id) ?? null;
+    if (notes instanceof CliError) return false;
     return (
       entry.ref === (project.ref ?? config.defaults.ref) &&
       sameSource(entry, project) &&
       entry.tier === project.tier &&
       entry.filesKey === filesKeyOf(config, project, entry.commit) &&
-      (entry.cardPending || entry.cardKey === this.#cardKeyOf(project, entry.filesHash)) &&
+      (entry.cardPending || entry.cardKey === this.#cardKeyOf(project, entry.filesHash, notes)) &&
       existsSync(projectDir(paths, project.id))
     );
+  }
+
+  /**
+   * Checks a project this build did not select and whose directory the snapshot retains (docs/07
+   * §2.5): its owner notes must be usable and, when its lock entry is fresh, its card is measured
+   * against the guardrail and its notes are scanned, both under the configuration of this build,
+   * neither being an input of its keys. A build records the configuration as built only when every
+   * retained project passes, so a targeted build never makes an unchecked project pushable. Throws
+   * what the project's own build would report.
+   */
+  async retained(project: ProjectConfig, entry: LockProject | undefined): Promise<void> {
+    const dir = projectDir(this.#input.paths, project.id);
+    if (entry === undefined || entry.dirHash === null || !existsSync(dir)) return;
+    // Unusable notes leave the project not fresh; said here rather than by a later push.
+    const notes = this.#notesOf(project);
+    if (!this.isFresh(project, entry)) return;
+    // Only a regular file is read: the snapshot validation reports anything else (docs/04 §3.3).
+    const cardPath = join(dir, CARD_FILE);
+    const isFile = await lstat(cardPath).then(
+      (stat) => stat.isFile(),
+      () => false,
+    );
+    const card = isFile ? await readOptionalText(cardPath) : null;
+    if (card !== null) await this.#keptCardFits(project, card);
+    if (notes !== null) await this.scanNotes(project.id, notes, null);
   }
 
   /** Builds one project; never throws for a failure of the project itself. */
@@ -389,6 +511,8 @@ class Builder {
     const { paths, config, options, output } = this.#input;
     const { id, tier } = project;
     const dir = projectDir(paths, id);
+    const notes = this.#notesOf(project);
+    const notesPath = notes?.path ?? null;
 
     const { entry: pinned, note } = await pinStep(this.#input, project, original);
     this.#pinNotes.set(id, note);
@@ -413,6 +537,7 @@ class Builder {
         entry,
         filesKey: files.filesKey,
         filesHash: files.filesHash,
+        notes,
         recorded: record.card,
       });
       if (result.kind === "take") takeLocal = true;
@@ -435,7 +560,7 @@ class Builder {
 
     const needFiles = options.force || entry.filesHash === null || filesKey !== entry.filesKey;
     if (!needFiles && entry.filesHash !== null) {
-      const cardKey = this.#cardKeyOf(project, entry.filesHash);
+      const cardKey = this.#cardKeyOf(project, entry.filesHash, notes);
       let needCard =
         options.force || cardOutdated || cardKey !== entry.cardKey || !recordCurrent(entry.cardKey);
       if (!needCard) {
@@ -443,8 +568,11 @@ class Builder {
         needCard = takeLocal;
       }
       if (!needCard || (noCards && !cardOutdated)) {
-        // Nothing in the directory changes: it is reused as it is.
+        // Nothing in the directory changes: it is reused as it is, once its card is measured
+        // against the guardrail and its notes scanned, as every build does (docs/04 §5.1, §6.3).
         await checkIntact();
+        await this.#keptCardFits(project, await readFile(join(dir, CARD_FILE), "utf8"));
+        if (notes !== null) await this.scanNotes(id, notes, null);
         const pending = needCard;
         return {
           result: {
@@ -471,6 +599,7 @@ class Builder {
       key !== entry.cardKey ||
       !recordCurrent(entry.cardKey);
     let files: FilesState;
+    let filesUsed: ReadonlySet<number> | null = null;
     // Past the reuse above, a card is due whenever the files stage does not have to run: a
     // summary-only project then filters its files again, since only work/ ever holds them.
     if (needFiles || tier === "summary-only") {
@@ -482,12 +611,14 @@ class Builder {
         git: { env: this.#input.context.env, output },
       });
       printFilterCounts(stageResult.report, output);
-      await this.scan({
+      const scanned = await this.scan({
         target: id,
         root: stageResult.filesDir,
         files: stageResult.report.kept,
         kind: "project",
+        notesPath,
       });
+      filesUsed = usedEntries(scanned);
       files = {
         filesDir: stageResult.filesDir,
         kept: stageResult.report.kept,
@@ -527,7 +658,7 @@ class Builder {
       };
     }
 
-    const cardKey = this.#cardKeyOf(project, files.filesHash);
+    const cardKey = this.#cardKeyOf(project, files.filesHash, notes);
     if (!cardDue(cardKey)) await probe(files);
     const cardPath = join(work, CARD_FILE);
     const facts = { stats: files.stats, stack: files.stack, committedAt: entry.committedAt };
@@ -540,6 +671,9 @@ class Builder {
       state: "local" | "kept" | "pending";
     };
     let takenRecord: Parameters<typeof writeCardRecord>[1] | null = null;
+    // The owner notes are scanned in every build of the project, like the profile, before a card
+    // is taken (docs/04 §5.1).
+    if (notes !== null) await this.scanNotes(id, notes, filesUsed);
     if (cardDue(cardKey) && !noCards) {
       // The prepared card, checked against this build's own filtered set.
       const taken = await takeLocalCard({
@@ -552,6 +686,7 @@ class Builder {
         filesDir: files.filesDir,
         kept: files.kept,
         facts,
+        notes,
       });
       await writeFileAtomic(cardPath, taken.markdown, output);
       await this.scan({ target: id, root: work, files: [CARD_FILE], kind: "card" });
@@ -571,10 +706,13 @@ class Builder {
         card: taken.card,
       };
     } else if (!cardDue(cardKey)) {
-      // The files changed but not the card's inputs: the previous card is kept.
+      // The files changed but not the card's inputs: the previous card is kept, within the
+      // guardrail.
       await checkIntact();
+      const kept = await readFile(join(dir, CARD_FILE), "utf8");
+      await this.#keptCardFits(project, kept);
       card = {
-        text: await readFile(join(dir, CARD_FILE), "utf8"),
+        text: kept,
         cardKey: entry.cardKey,
         cardPromptVersion: entry.cardPromptVersion,
         cardSource: entry.cardSource,
@@ -583,7 +721,9 @@ class Builder {
       };
     } else {
       // --no-cards: the previous card when it is intact and of the same tier, else a placeholder.
+      // A previous card is a real card: only the placeholder is exempt from the guardrail.
       const previous = await this.#previousCard(dir, entry, tier);
+      if (previous !== null) await this.#keptCardFits(project, previous);
       card =
         previous === null
           ? {
@@ -788,7 +928,15 @@ export async function runBuild(input: BuildInput): Promise<BuildResult> {
 
   await restoreInterrupted(paths, config, output);
   await clearWork(paths, output);
-  const builder = new Builder(input);
+  const ownerNotes = new Map<string, OwnerNotes | null | CliError>();
+  for (const project of config.projects) {
+    try {
+      ownerNotes.set(project.id, await readOwnerNotes(paths, config, project));
+    } catch (error) {
+      ownerNotes.set(project.id, asCliError(error));
+    }
+  }
+  const builder = new Builder(input, ownerNotes);
   const previous = input.lock;
   const lock: LockFile = { ...previous, projects: { ...previous.projects } };
   const failures: { label: string; error: CliError }[] = [];
@@ -823,6 +971,25 @@ export async function runBuild(input: BuildInput): Promise<BuildResult> {
     if (outcome.diff.length > 0) {
       diffs.push(outcome.diff);
       cardsChanged.push(project.id);
+    }
+  }
+
+  // The projects not selected stay in the snapshot as they are: each is checked under the
+  // configuration of this build before that configuration is recorded as built.
+  const chosen = new Set(selected.map((project) => project.id));
+  for (const project of config.projects) {
+    if (chosen.has(project.id)) continue;
+    try {
+      await builder.retained(project, lock.projects[project.id]);
+    } catch (error) {
+      const failure = asCliError(error);
+      failures.push({
+        label: `${project.id} (not selected, kept from the previous build)`,
+        error: new CliError(
+          failure.code,
+          `${failure.message}; then run: askfolio build --project ${project.id}`,
+        ),
+      });
     }
   }
 

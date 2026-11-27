@@ -1,6 +1,7 @@
 // The secret and personal-data scan (docs/04-snapshot-and-manifest.md §5; docs/02 §10, §11:
 // secrets are scanned before anything leaves the owner's machine). `scanTarget` checks one target,
-// a project's filtered set, `PROFILE.md`, a generated card or `index.md`, with the built-in rules,
+// a project's filtered set, `PROFILE.md`, a generated card, `index.md` or a project's owner notes,
+// with the built-in rules,
 // then gitleaks, then trufflehog (as `scan.tools` says), applies `scan.allow` and returns
 // structured results; `reportScan` prints the §5.4 report and writes the JSON file. The build
 // (task 11) turns any finding into `secrets_found` (exit 5). Nothing here prints or stores a
@@ -65,13 +66,25 @@ export const PROFILE_TARGET = "profile";
 export const INDEX_TARGET = "index.md";
 
 export type ScanInput = {
-  /** A project id (kinds `project`, `card`), `profile` or `index.md`. */
+  /** A project id (kinds `project`, `card`, `notes`), `profile` or `index.md`. */
   readonly target: string;
   /** The directory `files` are relative to: the filtered work directory, the workspace, … */
   readonly root: string;
   /** POSIX paths relative to `root`; they are the paths of the findings. */
   readonly files: readonly string[];
   readonly kind: ScanKind;
+  /**
+   * The `card.notes` path of the project (kinds `project` and `notes`): the allow entries with that
+   * path apply to the notes scan only.
+   */
+  readonly notesPath?: string | null;
+  /** The path whose built-in rules apply to every file, when not their own (`TextScanOptions`). */
+  readonly rulesOf?: string;
+  /**
+   * Kind `notes`: the entries the files scan of the same project used in this command, or `null`
+   * when it did not run (`unusedAllowEntries`).
+   */
+  readonly otherUsed?: ReadonlySet<number> | null;
 };
 
 export type ScanContext = {
@@ -116,7 +129,11 @@ async function builtinScan(
   const warnings: RawFinding[] = [];
   for (const path of files) {
     const text = await readFile(join(input.root, ...path.split("/")), "utf8");
-    const scan = scanText(text, { path, ownerEmails });
+    const scan = scanText(text, {
+      path,
+      ownerEmails,
+      ...(input.rulesOf === undefined ? {} : { rulesOf: input.rulesOf }),
+    });
     for (const match of scan.findings) findings.push({ path, ...match });
     for (const match of scan.warnings) warnings.push({ path, ...match });
   }
@@ -239,15 +256,24 @@ export async function scanTarget(input: ScanInput, context: ScanContext): Promis
   }
 
   const entries = config.scan.allow;
+  const notesPath = input.notesPath ?? null;
   const all = [...builtin.findings, ...gitleaks.findings, ...trufflehog.findings];
-  const findings = applyAllowlist(all, entries, input.target, input.kind);
-  const phrases = applyAllowlist(builtin.warnings, entries, input.target, input.kind);
+  const findings = applyAllowlist(all, entries, input.target, input.kind, notesPath);
+  const phrases = applyAllowlist(builtin.warnings, entries, input.target, input.kind, notesPath);
   const used = new Set([...findings.used, ...phrases.used]);
   const warnings: ScanWarning[] = phrases.kept.map((match) => ({
     kind: "injection-phrase",
     ...match,
   }));
-  for (const index of unusedAllowEntries(entries, input.target, input.kind, used)) {
+  const otherUsed = input.otherUsed ?? null;
+  for (const index of unusedAllowEntries(
+    entries,
+    input.target,
+    input.kind,
+    used,
+    notesPath,
+    otherUsed,
+  )) {
     const entry = entries[index];
     if (entry === undefined) continue;
     warnings.push({

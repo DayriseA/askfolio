@@ -163,7 +163,10 @@ function renderCard(project: FixtureProject, meta: ProjectMeta): string {
   const languages = meta.stack.languages.map((language) => language.name).join(", ");
   const sections: [string, string][] = [
     ["What it is", project.oneLiner],
-    ["Role and context", "Role not specified. Fixture project of the Askfolio test suite."],
+    [
+      "Role and context, as stated by the owner",
+      "Role not specified. Fixture project of the Askfolio test suite.",
+    ],
     ["Stack", languages === "" ? "Not documented." : `Languages: ${languages}.`],
     [
       "Architecture",

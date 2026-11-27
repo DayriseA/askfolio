@@ -150,7 +150,12 @@ export async function buildManifest(input: {
     builtAt: input.builtAt,
     cliVersion: input.cliVersion,
     owner: { name: input.config.owner.name },
-    limits: { ...input.config.defaults.limits },
+    // The snapshot limits only: the card guardrails are checked by the build, not the service.
+    limits: {
+      maxFileBytes: input.config.defaults.limits.maxFileBytes,
+      maxProjectBytes: input.config.defaults.limits.maxProjectBytes,
+      maxProjectFiles: input.config.defaults.limits.maxProjectFiles,
+    },
     profile: { path: PROFILE_PATH, sha256: input.profileSha256 },
     index: { path: INDEX_PATH, sha256: input.indexSha256 },
     projects,

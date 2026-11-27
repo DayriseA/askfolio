@@ -1,8 +1,10 @@
 // `CARD.md` from a validated card (docs/04-snapshot-and-manifest.md §6.3, §6.4): the title, the
 // provenance line of a card written by a local agent (`cardProvenanceLine` of @askfolio/shared,
-// which the snapshot validator also checks), then the eight sections in their fixed order, `Not documented.` for an empty
-// one. Computed facts and the owner's `card.facts` and `card.links` are added verbatim. Nothing
-// variable (no timestamp) is written, so the same inputs give the same bytes.
+// which the snapshot validator also checks), then the eight sections in their fixed order, `Not
+// documented.` for an empty one. The second section is the owner's (D24): its title says the
+// owner states it, and it holds the agent's `roleAndContext`, then the owner's `card.facts`
+// verbatim. Computed facts and the owner's `card.links` are added verbatim. Nothing variable (no
+// timestamp) is written, so the same inputs give the same bytes.
 //
 // Decision (S31, recorded in docs/04 §6.4): texts are written as given, with line endings
 // normalised to LF, leading and trailing spaces removed from every line, runs of blank lines
@@ -12,13 +14,16 @@
 // adds a section, a heading or a code block; lists stay. Stack is four bullet lines
 // `Languages:`, `Frameworks:`, `Infrastructure:`, `Tools:` (an empty list is `Not documented.`);
 // Modules (`summary-only` only) are `- **<name>**: <responsibility>`; highlights are bullets;
-// challenges are `- **Challenge.** … **Decision.** … **Rationale.** …`; Metrics and facts lists
-// the computed facts (`Languages:` with each language's lines, `Files:`, `Lines:`,
-// `Last commit:` with the date of `committedAt`), then the owner's facts, then the card's
-// metrics as `- <label>: <value>`; Links lists the owner's links, then the card's links whose
+// challenges are `- **Challenge.** … **Decision.** … **Rationale.** …`; the owner's section is
+// `roleAndContext`, then, when the owner gave facts, a blank line and one bullet per `card.facts`
+// entry, in the order of `askfolio.yaml` (S101 (e)); Metrics and facts lists the computed facts
+// (`Languages:` with each language's lines, `Files:`, `Lines:`, `Last commit:` with the date of
+// `committedAt`), then the card's metrics as `- <label>: <value>`; Links lists the owner's links, then the card's links whose
 // URL the owner did not list, as `- [label](url)`; `evidence` is not rendered.
 import {
   cardProvenanceLine,
+  codePointLength,
+  estimatedCardTokens,
   type Link,
   type ProjectConfig,
   type Tier,
@@ -28,6 +33,9 @@ import type { CardFacts } from "./inputs.js";
 import type { CardJson } from "./schema.js";
 
 export const NOT_DOCUMENTED = "Not documented.";
+
+/** The title of the owner's section (docs/04 §6.4, D24, S101 (e)). */
+export const OWNER_SECTION_TITLE = "Role and context, as stated by the owner";
 
 export type CardRenderInput = {
   readonly card: CardJson;
@@ -158,10 +166,17 @@ export function computedFactLines(facts: CardFacts): string[] {
   return lines;
 }
 
+/** The owner's section: the agent's `roleAndContext`, then the owner's `card.facts` verbatim. */
+function ownerSection(input: CardRenderInput): string {
+  const text = clean(input.card.roleAndContext);
+  const facts = input.project.card?.facts ?? [];
+  const parts = [...(text === "" ? [] : [text]), ...(facts.length === 0 ? [] : [bullets(facts)])];
+  return parts.length === 0 ? NOT_DOCUMENTED : parts.join("\n\n");
+}
+
 function metricsSection(input: CardRenderInput): string {
   const items = [
     ...computedFactLines(input.facts),
-    ...(input.project.card?.facts ?? []),
     ...input.card.metricsAndFacts.map((metric) => `${inline(metric.label)}: ${metric.value}`),
   ];
   return bullets(items);
@@ -186,7 +201,7 @@ export function renderCard(input: CardRenderInput): string {
       tier: project.tier,
     }),
     section("What it is", paragraph(card.whatItIs)),
-    section("Role and context", paragraph(card.roleAndContext)),
+    section(OWNER_SECTION_TITLE, ownerSection(input)),
     section("Stack", stackSection(card)),
     section("Architecture", architectureSection(card, project.tier)),
     section("Highlights", bullets(card.highlights)),
@@ -195,4 +210,26 @@ export function renderCard(input: CardRenderInput): string {
     section("Links", linksSection(input)),
   ];
   return `${blocks.join("\n\n")}\n`;
+}
+
+/** The size of a rendered card (docs/07 §2.10, D24): characters (code points) and the estimate. */
+export type CardSize = { readonly chars: number; readonly estimatedTokens: number };
+
+export function cardSize(markdown: string): CardSize {
+  const chars = codePointLength(markdown);
+  return { chars, estimatedTokens: estimatedCardTokens(chars) };
+}
+
+/** The size line of `card check` (S101 (h)). */
+export function cardSizeLine(size: CardSize): string {
+  return `card: ${size.chars} characters (about ${size.estimatedTokens} tokens)`;
+}
+
+/**
+ * Why a rendered card is refused by the guardrail `limits.maxCardChars` (docs/04 §6.3, D24), or
+ * `null` when it is within it. The message names the limit and the key to raise.
+ */
+export function cardTooLarge(size: CardSize, maxCardChars: number): string | null {
+  if (size.chars <= maxCardChars) return null;
+  return `CARD.md would hold ${size.chars} characters, over limits.maxCardChars (${maxCardChars}); shorten the card, or raise defaults.limits.maxCardChars in askfolio.yaml`;
 }

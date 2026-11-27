@@ -61,5 +61,6 @@
     "test/parser.test.ts",
     "tsconfig.json"
   ],
-  "readme": "README.md"
+  "readme": "README.md",
+  "ownerNotes": null
 }

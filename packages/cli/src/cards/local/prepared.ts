@@ -5,14 +5,20 @@
 // `card check` reads it, and `build` applies the same staleness rule.
 //
 // Decisions (this module, recorded in docs/04 §6.7 and docs/07 §2.9, §2.10):
-// - a prepared directory whose `prepare.json` or `input.json` is missing or does not parse is not
-//   prepared (`card_missing`, run `card prepare`), like a missing directory;
+// - a prepared directory whose `prepare.json` or `input.json` is missing, or whose `input.json` does
+//   not parse, is not prepared (`card_missing`, run `card prepare`), like a missing directory; a
+//   `prepare.json` that exists and does not parse or fails the current schema cannot be read by
+//   this version of the CLI, whether another version wrote it or it was damaged, which the CLI
+//   does not tell apart: the card is stale (`card_stale`, `incompatibleMessage`);
 // - the first changed input is looked for in the order of §6.7: the pin (ref, source, commit), the
-//   tier, the filters or limits, the title, the owner inputs, the card prompt, then `files/`; a
-//   `files/` holding anything but directories and regular files counts as modified;
+//   tier, the filters or limits, the title, the owner notes, the other owner inputs, the card
+//   prompt, then `files/` and `owner-notes.md`; a `files/` holding anything but directories and
+//   regular files counts as modified, and so does an `owner-notes.md` whose SHA-256 is not the
+//   `ownerNotesSha256` of `prepare.json`;
 // - the `cardKey` of the check uses the tree hash of the prepared `files/`, never the
 //   `filesHash` of `lock.json` (which describes the last build, possibly of another commit or of
 //   an older CLI's filters); the build passes the `filesHash` of its own files stage instead.
+import { createHash } from "node:crypto";
 import { lstat, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
@@ -34,6 +40,7 @@ import { sameSource, shortCommit } from "../../pin.js";
 import { STATE_DIR, type WorkspacePaths } from "../../workspace.js";
 import { computeCardKey, ownerInputsSha256 } from "../card-key.js";
 import { type CardFacts, inputFacts, inputProject, readmePathOf } from "../inputs.js";
+import { OWNER_NOTES_FILE, type OwnerNotes } from "../notes.js";
 
 /** The files of a prepared directory (docs/04 §6.7). */
 export const PREPARED_FILES = Object.freeze({
@@ -41,6 +48,7 @@ export const PREPARED_FILES = Object.freeze({
   schema: "card.schema.json",
   input: "input.json",
   files: "files",
+  ownerNotes: OWNER_NOTES_FILE,
   prepare: "prepare.json",
   previousCard: "previous-card.json",
   card: "card.json",
@@ -77,6 +85,7 @@ export const PreparedCardSchema = z.strictObject({
   cardPromptVersion: z.string().regex(CARD_PROMPT_VERSION_PATTERN),
   cardKey: Sha256Schema,
   ownerInputsSha256: Sha256Schema,
+  ownerNotesSha256: Sha256Schema.nullable(),
   cliVersion: z.string().min(1),
   preparedAt: z.iso.datetime(),
 });
@@ -103,21 +112,23 @@ export type Prepared = {
 
 /**
  * The text of `input.json` (docs/04 §6.1): `project` and `facts`, every filtered path in byte
- * order, and the README's path; two-space indent and a final newline. `card prepare` writes it;
- * `build` computes it from its own files stage for the number check, so it checks against what
- * the agent received.
+ * order, the README's path, and `ownerNotes`, the name of the prepared notes or `null`; two-space
+ * indent and a final newline. `card prepare` writes it; `build` computes it from its own files
+ * stage for the number check, so it checks against what the agent received.
  */
 export function inputJsonText(
   project: ProjectConfig,
   ownerName: string,
   facts: CardFacts,
   kept: readonly string[],
+  hasNotes: boolean,
 ): string {
   const inputJson = {
     project: inputProject(project, ownerName),
     facts: inputFacts(facts),
     tree: [...kept],
     readme: readmePathOf(kept),
+    ownerNotes: hasNotes ? OWNER_NOTES_FILE : null,
   };
   return `${JSON.stringify(inputJson, null, 2)}\n`;
 }
@@ -142,24 +153,42 @@ async function readJson(path: string): Promise<{ text: string; value: unknown } 
   }
 }
 
-/** The prepared directory of `id`, or `null` when it is missing or not a complete preparation. */
-export async function readPrepared(paths: WorkspacePaths, id: string): Promise<Prepared | null> {
+/**
+ * What `.askfolio/cards/<id>/` holds: a complete preparation; nothing usable (`missing`: no
+ * directory, no `prepare.json`, or an `input.json` that is missing or does not parse); or a
+ * `prepare.json` that exists and does not parse or match the current schema (`incompatible`:
+ * prepared by another version of the CLI, or damaged, docs/04 §6.7), which is stale, not missing.
+ */
+export type PreparedRead =
+  | { readonly kind: "prepared"; readonly prepared: Prepared }
+  | { readonly kind: "missing" }
+  | { readonly kind: "incompatible"; readonly dir: string };
+
+/** Reads the prepared directory of `id` (`PreparedRead`). */
+export async function readPreparedDir(paths: WorkspacePaths, id: string): Promise<PreparedRead> {
   const dir = preparedDir(paths, id);
   try {
-    if (!(await lstat(dir)).isDirectory()) return null;
+    if (!(await lstat(dir)).isDirectory()) return { kind: "missing" };
   } catch {
-    return null;
+    return { kind: "missing" };
   }
-  const prepare = await readJson(join(dir, PREPARED_FILES.prepare));
+  const prepareFile = join(dir, PREPARED_FILES.prepare);
+  try {
+    if (!(await lstat(prepareFile)).isFile()) return { kind: "missing" };
+  } catch {
+    return { kind: "missing" };
+  }
+  const prepare = await readJson(prepareFile);
+  const parsedPrepare = prepare === null ? null : PreparedCardSchema.safeParse(prepare.value);
+  if (parsedPrepare === null || !parsedPrepare.success) return { kind: "incompatible", dir };
   const input = await readJson(join(dir, PREPARED_FILES.input));
-  if (prepare === null || input === null) return null;
-  const parsedPrepare = PreparedCardSchema.safeParse(prepare.value);
-  const parsedInput = InputJsonSchema.safeParse(input.value);
-  if (!parsedPrepare.success || !parsedInput.success || parsedPrepare.data.id !== id) return null;
+  const parsedInput = input === null ? null : InputJsonSchema.safeParse(input.value);
+  if (parsedInput === null || !parsedInput.success || parsedPrepare.data.id !== id) {
+    return { kind: "missing" };
+  }
   return {
-    dir,
-    prepare: parsedPrepare.data,
-    facts: parsedInput.data.facts,
+    kind: "prepared",
+    prepared: { dir, prepare: parsedPrepare.data, facts: parsedInput.data.facts },
   };
 }
 
@@ -179,10 +208,34 @@ export async function preparedFilesHash(dir: string): Promise<string | null> {
   }
 }
 
+/** A value no SHA-256 equals: the prepared notes are not a regular file. */
+const NOT_A_FILE = "not a regular file";
+
+/**
+ * The SHA-256 of the prepared `owner-notes.md`, `null` when there is none; a value no hash equals
+ * when it is not a regular file (it counts as modified).
+ */
+export async function preparedNotesHash(dir: string): Promise<string | null> {
+  const path = join(dir, PREPARED_FILES.ownerNotes);
+  try {
+    if (!(await lstat(path)).isFile()) return NOT_A_FILE;
+    return createHash("sha256")
+      .update(await readFile(path))
+      .digest("hex");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    return NOT_A_FILE;
+  }
+}
+
 export type StalenessInput = {
   readonly prepare: PreparedCard;
   readonly project: ProjectConfig;
   readonly config: AskfolioConfig;
+  /** The owner notes of the project now (`readOwnerNotes`). */
+  readonly notes: OwnerNotes | null;
+  /** `preparedNotesHash` of the prepared directory. */
+  readonly preparedNotesSha256: string | null;
   /** The project's entry of `lock.json`, if any. */
   readonly entry: LockProject | undefined;
   /** The `filesKey` of the project now (`filesKeyOf` with the pinned commit). */
@@ -213,7 +266,14 @@ export function preparedStaleness(input: StalenessInput): string | null {
     return "filters or limits changed";
   }
   if (prepare.title !== project.title) return "title changed";
-  if (prepare.ownerInputsSha256 !== ownerInputsSha256(project, config.owner.name)) {
+  const notesSha256 = input.notes?.sha256 ?? null;
+  if (prepare.ownerNotesSha256 !== notesSha256) {
+    if (input.notes === null) return "owner notes removed from askfolio.yaml";
+    return prepare.ownerNotesSha256 === null
+      ? `owner notes ${input.notes.path} added`
+      : `owner notes ${input.notes.path} changed`;
+  }
+  if (prepare.ownerInputsSha256 !== ownerInputsSha256(project, config.owner.name, notesSha256)) {
     return "hints, card overrides or owner name changed";
   }
   const cardPromptVersion = CARD_PROMPT_VERSIONS[project.tier];
@@ -223,10 +283,14 @@ export function preparedStaleness(input: StalenessInput): string | null {
   if (input.filesTreeHash === null || input.filesTreeHash !== prepare.filesHash) {
     return "files/ was modified";
   }
+  if (input.preparedNotesSha256 !== prepare.ownerNotesSha256) {
+    return `${PREPARED_FILES.ownerNotes} was modified`;
+  }
   const cardKey = computeCardKey({
     filesHash: input.filesHash ?? input.filesTreeHash,
     project,
     ownerName: config.owner.name,
+    notesSha256,
     cardPromptVersion,
   });
   if (cardKey !== prepare.cardKey) return "the filtered files changed";
@@ -241,6 +305,15 @@ export function notPreparedMessage(id: string): string {
 /** The message of a prepared directory without `card.json` (docs/07 §2.5). */
 export function noCardMessage(id: string): string {
   return `no card at ${preparedLabel(id, PREPARED_FILES.card)}; write it following ${preparedLabel(id, PREPARED_FILES.instructions)}, then run: askfolio card check ${id}`;
+}
+
+/**
+ * The message of a prepared directory whose `prepare.json` this CLI cannot read (docs/04 §6.7):
+ * written by another version, or damaged. One message for both, since a damaged file of this
+ * version and an older layout cannot be told apart reliably.
+ */
+export function incompatibleMessage(id: string): string {
+  return `${preparedLabel(id, PREPARED_FILES.prepare)} cannot be read by this version of the CLI (prepared by another version, or damaged); run: askfolio card prepare ${id}, update card.json (the previous one is ${PREPARED_FILES.previousCard}), then askfolio card check ${id}`;
 }
 
 /** The message of a stale prepared card (docs/07 §2.5). */

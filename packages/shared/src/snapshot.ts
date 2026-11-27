@@ -45,6 +45,25 @@ export const SNAPSHOT_LIMIT_DEFAULTS = Object.freeze({
   maxProjectFiles: 5000,
 });
 
+/**
+ * Defaults of the card guardrails of `defaults.limits` (docs/04 §1.2, §6.3, D24): the rendered
+ * `CARD.md` and the owner notes of a project, in characters (Unicode code points). 40,000
+ * characters is about 10,000 tokens.
+ */
+export const CARD_LIMIT_DEFAULTS = Object.freeze({
+  maxCardChars: 40_000,
+  maxNotesChars: 40_000,
+});
+
+/** Every default of `defaults.limits` (docs/04 §1.2): the snapshot limits and the card guardrails. */
+export const CONFIG_LIMIT_DEFAULTS = Object.freeze({
+  ...SNAPSHOT_LIMIT_DEFAULTS,
+  ...CARD_LIMIT_DEFAULTS,
+});
+
+/** Most characters of an allow entry's `reason` (docs/04 §1.2). */
+export const ALLOW_REASON_MAX_CHARS = 200;
+
 /** Most direct dependencies listed in `meta.json` `stack.dependencies` (docs/04 §3.1). */
 export const MAX_STACK_DEPENDENCIES = 40;
 
@@ -116,7 +135,7 @@ export const RefSchema = z
 
 const GlobSchema = z.string().min(1);
 
-function limitSchema(name: keyof typeof SNAPSHOT_LIMIT_DEFAULTS) {
+function limitSchema(name: keyof typeof CONFIG_LIMIT_DEFAULTS) {
   const max = name === "maxFileBytes" ? MAX_FILE_BYTES_CEILING : Number.MAX_SAFE_INTEGER;
   return z
     .number({ error: (issue) => `invalid limit ${name}: ${quoted(issue.input)}` })
@@ -149,7 +168,7 @@ export const AllowEntrySchema = z.strictObject({
   fingerprint: z.string().regex(ALLOW_FINGERPRINT_PATTERN, {
     message: "fingerprint must be 16 hex characters or *",
   }),
-  reason: chars(1, 200),
+  reason: chars(1, ALLOW_REASON_MAX_CHARS),
 });
 export type AllowEntry = z.infer<typeof AllowEntrySchema>;
 
@@ -157,9 +176,12 @@ export const ConfigLimitsSchema = z.strictObject({
   maxFileBytes: limitSchema("maxFileBytes").default(SNAPSHOT_LIMIT_DEFAULTS.maxFileBytes),
   maxProjectBytes: limitSchema("maxProjectBytes").default(SNAPSHOT_LIMIT_DEFAULTS.maxProjectBytes),
   maxProjectFiles: limitSchema("maxProjectFiles").default(SNAPSHOT_LIMIT_DEFAULTS.maxProjectFiles),
+  maxCardChars: limitSchema("maxCardChars").default(CARD_LIMIT_DEFAULTS.maxCardChars),
+  maxNotesChars: limitSchema("maxNotesChars").default(CARD_LIMIT_DEFAULTS.maxNotesChars),
 });
+export type ConfigLimits = z.infer<typeof ConfigLimitsSchema>;
 
-/** The limits recorded in the manifest: every field present. */
+/** The limits recorded in the manifest: every field present; the card guardrails are not recorded. */
 export const SnapshotLimitsSchema = z.strictObject({
   maxFileBytes: limitSchema("maxFileBytes"),
   maxProjectBytes: limitSchema("maxProjectBytes"),
@@ -168,6 +190,36 @@ export const SnapshotLimitsSchema = z.strictObject({
 export type SnapshotLimits = z.infer<typeof SnapshotLimitsSchema>;
 
 const HintListSchema = z.array(chars(1, 40)).max(20);
+
+/**
+ * `true` for a path the owner notes may have (docs/04 §1.3, S101 (a)): relative to the workspace,
+ * with `/` separators and no empty, `.` or `..` segment, so it stays inside the workspace and is
+ * written as the scan reports it and `scan.allow` names it.
+ */
+export function isWorkspaceRelativePath(path: string): boolean {
+  if (path === "" || path.startsWith("/") || path.includes("\\") || /^[A-Za-z]:/.test(path)) {
+    return false;
+  }
+  return path.split("/").every((segment) => segment !== "" && segment !== "." && segment !== "..");
+}
+
+/**
+ * Paths the owner notes may not take: `CARD.md` is the path a card is scanned and allowlisted under
+ * (docs/04 §5.4), so an allow entry for notes at that path would also approve the rendered card.
+ */
+export const RESERVED_NOTES_PATHS: readonly string[] = Object.freeze(["CARD.md"]);
+
+/** `card.notes`: the owner notes of a project, a UTF-8 text file of the workspace (D24). */
+const NotesPathSchema = z
+  .string()
+  .refine(isWorkspaceRelativePath, {
+    error: (issue) =>
+      `invalid notes path ${quoted(issue.input)}: use a path relative to the workspace, inside it, with forward slashes and no . or .. segment`,
+  })
+  .refine((path) => !RESERVED_NOTES_PATHS.includes(path), {
+    error: (issue) =>
+      `reserved notes path ${quoted(issue.input)}: it names the rendered card in scan.allow; choose another path, such as one under notes/`,
+  });
 
 export const ProjectConfigSchema = z.strictObject({
   id: DeclaredProjectIdSchema,
@@ -182,10 +234,12 @@ export const ProjectConfigSchema = z.strictObject({
     .optional(),
   card: z
     .strictObject({
-      role: chars(0, 300).optional(),
-      context: chars(0, 300).optional(),
-      facts: z.array(chars(1, 200)).max(20).optional(),
+      // No length or count limit on the owner's texts (D24); the card's size has its guardrail.
+      role: z.string().optional(),
+      context: z.string().optional(),
+      facts: z.array(NonEmptySchema).optional(),
       links: z.array(LinkSchema).max(10).optional(),
+      notes: NotesPathSchema.optional(),
     })
     .optional(),
 });

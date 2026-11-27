@@ -1,14 +1,16 @@
 # Demo
 
-> Card written by a local agent following the public prompt `card-public@3`. Tier: public.
+> Card written by a local agent following the public prompt `card-public@4`. Tier: public.
 
 ## What it is
 
 Demo is a small TypeScript tool that turns plain notes into structured cards. It parses the text of a note, splits it into lines and renders each part as HTML, so that a portfolio page can show notes without any manual formatting. It is written for developers who keep notes in plain text files and want to publish them quickly.
 
-## Role and context
+## Role and context, as stated by the owner
 
 Sole author of the project.
+
+- Used by 3 teams
 
 ## Stack
 
@@ -39,7 +41,6 @@ A renderer turns each line into an HTML paragraph.
 - Files: 10
 - Lines: 26
 - Last commit: 2026-10-20
-- Used by 3 teams
 - Throughput: 120 requests per second
 - Source files: 6 TypeScript files
 

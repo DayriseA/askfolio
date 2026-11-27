@@ -35,7 +35,7 @@ Three properties shape everything:
 | **Manifest (resolved)** | `manifest.json` inside a snapshot: the resolved form, with pinned commits and build metadata. | manifeste résolu |
 | **Project** | One showcased piece of work, usually one git repository. Identified by a `project id`. | projet, repo |
 | **Tier** | `public`, `private` or `summary-only`. Governs what the agent can read and what the visitor can receive. | niveau |
-| **Card** | `CARD.md`, a markdown summary of one project, written on the owner's machine by a local agent the owner runs, following a public prompt, then checked and rendered by the CLI (D21, D23). | fiche |
+| **Card** | `CARD.md`, a markdown summary of one project, written on the owner's machine by a local agent the owner runs, following a public prompt, from the project's files and the owner's own context (overrides and notes), then checked and rendered by the CLI. One section is the owner's word and says so; the others come from the files (D21, D23, D24). | fiche |
 | **Profile** | `PROFILE.md`, written by the owner. Career, CV, how they work. | fiche profil, CV |
 | **Index** | `index.md`, generated list of all projects with one line each, used when the scope is `all`. | index |
 | **Scope** | What a conversation is about: `profile`, `project:<id>` or `all`. Sent by the widget with every request, validated by the service. | scope, périmètre |
@@ -184,6 +184,8 @@ Proposed tooling defaults, to be confirmed in `AGENTS.md`: pnpm workspaces, Type
   askfolio.yaml                  the manifest (config): profile path, projects, tiers, sources, refs
   profile/
     PROFILE.md                   written by the owner
+  notes/
+    <id>.md                      optional owner notes of a project's card (card.notes), approved by the owner; reach the snapshot only through the card
   .askfolio/
     cache/                       git clones, reused between builds
     cards/                       per project, the filtered copy and inputs a local agent writes its card from; never in the snapshot
@@ -339,9 +341,10 @@ flowchart LR
 
 Rules:
 
-- `build` is incremental per project: a project is rebuilt only when one of its inputs changed, that is the pinned commit, the tier, the filter rules or their version, the card prompt version, or the owner's card overrides. Otherwise its directory is reused from the previous snapshot. `--force` rebuilds.
-- A card is written by a local agent the owner runs on the filtered copy that `askfolio card prepare` places under `.askfolio/cards/<id>/` (D21, D23); `build` takes it from there and makes no model call. The agent writes the card JSON, which the CLI checks (schema, no code, verifiable links and numbers, secret and personal-data scan) and renders with one layout. The filtered content of the project, including for `private` and `summary-only` projects, reaches the model provider of the owner's agent from the owner's machine, and the owner's privacy notice must say so.
+- `build` is incremental per project: a project is rebuilt only when one of its inputs changed, that is the pinned commit, the tier, the filter rules or their version, the card prompt version, or the owner's card overrides and notes. Otherwise its directory is reused from the previous snapshot. `--force` rebuilds.
+- A card is written by a local agent the owner runs on the filtered copy that `askfolio card prepare` places under `.askfolio/cards/<id>/` (D21, D23); `build` takes it from there and makes no model call. The agent writes the card JSON, which the CLI checks (schema, no code, verifiable links and numbers, secret and personal-data scan, a size guardrail on the rendered card that the owner may raise) and renders with one layout. The filtered content of the project, including for `private` and `summary-only` projects, reaches the model provider of the owner's agent from the owner's machine, and the owner's privacy notice must say so.
 - `summary-only` projects are cloned and read on the owner's machine to write a richer card, then their files are dropped from the build. Their files never enter the snapshot, the owner image, the host or the state store; they reach only the local agent that writes the card, and a prepared copy may stay under `.askfolio/` on the owner's machine.
+- What a repository cannot show, the owner states: the card overrides and a notes file of the workspace, drafted by the operating agent from what the owner says and gives and approved by the owner, reach the writing agent as authoritative inputs, apart from the project's files (D24). The notes are scanned like the profile. One section of the card, the owner's, holds what they state and says so; every other section comes from the files. Material the owner gives never enters the snapshot; what the notes hold becomes public through the card, for every tier, and the owner's review is the control. An independent review of each card precedes the owner's.
 - Cards follow prompts stored in the public repository, so a visitor can inspect how they are produced, and the first line of each card names its writer and the prompt version. The owner reviews cards before pushing; `build` prints a diff of changed cards.
 - `push` ships the whole validated snapshot in one image layer; only the build is incremental. For the Fly target it first deploys the Convex functions, which stay backward compatible with the image currently running, then deploys the owner image. Details: `docs/07-maintainer-cli.md` section 2.6.
 

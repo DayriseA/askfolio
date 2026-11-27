@@ -14,7 +14,7 @@ import {
   INTEGRATION_GUIDE_URL,
 } from "../src/commands/guide.js";
 import { CLI_EXIT_CODES } from "../src/index.js";
-import { readDoc, section, tableRows } from "./docs.js";
+import { fencedBlocks, readDoc, section, tableRows } from "./docs.js";
 import { cli, tempDir } from "./helpers.js";
 
 const DOC_URL = new URL("../../../docs/12-operator-guide.md", import.meta.url);
@@ -384,9 +384,46 @@ describe("the operator guide's contract with the CLI", () => {
       "**Stop point:** a card still failing after five rounds goes to the owner",
       "**Stop point: the owner's review.**",
       "**Stop point: every production deployment needs the owner's explicit approval, each time,**",
+      // D24, task 49: the owner's context and the names it holds.
+      "**Stop point: the owner's notes.**",
+      "**Stop point: names of people and organisations.**",
     ]) {
       expect(doc, stop).toContain(stop);
     }
     expect(doc).toContain("is published only if the owner says so");
+  });
+
+  test("it describes the owner's context, the names and the independent review (D24, S101)", () => {
+    const context = section(doc, "### 4.5");
+    expect(context).toContain("`notes: notes/<id>.md`");
+    expect(context).toContain("`## Names approved for publication`");
+    expect(context).toContain("for every tier");
+    expect(context).toContain("quote it word for word only when the owner asks you to");
+    expect(context).toContain("It is a permission, never a default step");
+    expect(context).toContain(
+      "Nothing you find there enters the notes until the owner confirms it",
+    );
+    // Unusable notes are the operator's to fix: the writer stops at the first round.
+    const [writerBrief] = fencedBlocks(section(doc, "### 4.3"), "text");
+    expect(writerBrief?.replace(/\n\s*/g, " ")).toContain(
+      'or "stale", an error whose step is "notes" (field card.notes), or an askfolio.yaml error instead of its document, stop and report at once',
+    );
+    expect(section(doc, "### 4.4")).toContain("| `notes` | The owner notes of `card.notes`");
+    const review = section(doc, "### 4.6");
+    expect(review).toContain("a separate sub-agent, not the one that wrote the card");
+    const [brief] = fencedBlocks(review, "text");
+    for (const item of [
+      "every name of a person or an organisation in the card and in the notes",
+      "anything in the writer's text of the owner's section (before the appended bullets) that neither the notes nor project.card.role and project.card.context hold",
+      "whether the appended bullets are project.card.facts, word for word and in the same order",
+      "anything in another section whose only source is the owner's inputs",
+      "any passage copied word for word from the notes that reads as a third party's text",
+      "Write no file",
+    ]) {
+      expect(brief?.replace(/\n\s*/g, " "), item).toContain(item);
+    }
+    expect(section(doc, "## 1.")).toContain("section 4.6");
+    // The schema keeps one maximum, oneLiner's (D24, S101 (g)).
+    expect(section(doc, "### 4.4")).toContain("no maxima except `oneLiner`");
   });
 });

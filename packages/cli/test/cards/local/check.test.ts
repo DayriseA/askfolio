@@ -46,6 +46,7 @@ const CheckErrorShape = z.strictObject({
     "number",
     "scan",
     "card-scan",
+    "size",
   ]),
   field: z.string().nullable(),
   message: z.string(),
@@ -73,6 +74,8 @@ const CardEntryShape = z.strictObject({
   errors: z.array(CheckErrorShape).max(50),
   warnings: z.array(z.object({ field: z.string(), message: z.string() }).loose()),
   preview: z.string().nullable(),
+  chars: z.number().int().nonnegative().nullable(),
+  estimatedTokens: z.number().int().nonnegative().nullable(),
 });
 
 /** The `--json` document of docs/07 §2.10 (with the error member of §1.1 when it failed). */
@@ -212,7 +215,7 @@ describe("card check: missing and stale cards (docs/04 §6.7)", () => {
         const prepare = await readJson<Record<string, unknown>>(path);
         await writeFile(path, JSON.stringify({ ...prepare, cardPromptVersion: "card-public@1" }));
       },
-      detail: "card prompt card-public@1 → card-public@3",
+      detail: "card prompt card-public@1 → card-public@4",
     },
     {
       name: "a modified file under files/",
@@ -360,7 +363,7 @@ describe("card check: the build's checks, every error reported (docs/04 §6.3)",
 
     const human = await fx.run(["card", "check", PROJECT]);
     expect(human.code).toBe(6);
-    expect(human.stdout).toContain("✖ demo-public   card.json failed 5 checks (card-public@3)");
+    expect(human.stdout).toContain("✖ demo-public   card.json failed 5 checks (card-public@4)");
     expect(human.stdout).toContain("    code      architecture: contains an inline code span");
     expect(human.stdout).toContain(
       `    scan      roleAndContext: builtin:email  ${fingerprint}  some…\n`,
@@ -508,6 +511,8 @@ describe("card check: a passing card (docs/07 §2.10)", () => {
     for (const [index, id] of IDS.entries()) {
       const tier = TIERS[id];
       const entry = document.cards[index];
+      const preview = await readFile(fx.prepared(id, "CARD.preview.md"), "utf8");
+      const chars = Array.from(preview).length;
       expect(entry).toEqual({
         id,
         tier,
@@ -518,12 +523,14 @@ describe("card check: a passing card (docs/07 §2.10)", () => {
         errors: [],
         warnings: [],
         preview: `.askfolio/cards/${id}/CARD.preview.md`,
+        // The size of the rendered card: characters and their quarter, rounded to the hundred.
+        chars,
+        estimatedTokens: Math.round(chars / 400) * 100,
       });
       expect(await readJson(fx.prepared(id, "check.json"))).toEqual(entry);
       const project = config.projects.find((candidate) => candidate.id === id);
       if (project === undefined) throw new Error("no project");
       const input = await readJson<{ facts: CardFacts }>(fx.prepared(id, "input.json"));
-      const preview = await readFile(fx.prepared(id, "CARD.preview.md"), "utf8");
       expect(preview).toBe(
         renderCard({
           card: passingCard(id),
@@ -541,8 +548,9 @@ describe("card check: a passing card (docs/07 §2.10)", () => {
       );
     }
     const human = await fx.run(["card", "check", PROJECT]);
+    const size = document.cards[0];
     expect(human.stdout).toBe(
-      "✔ demo-public   passed (card-public@3); review .askfolio/cards/demo-public/CARD.preview.md\n",
+      `✔ demo-public   passed (card-public@4); review .askfolio/cards/demo-public/CARD.preview.md\n    card: ${size?.chars} characters (about ${size?.estimatedTokens} tokens)\n`,
     );
     // A card that fails again loses its preview.
     await writeCard(fx, PROJECT, "{}");

@@ -5,6 +5,7 @@ import {
   type AskfolioConfigInput,
   AskfolioConfigSchema,
   CARD_PROMPT_VERSIONS,
+  CONFIG_LIMIT_DEFAULTS,
   LockFileSchema,
   LockProjectSchema,
   ManifestProjectSchema,
@@ -104,7 +105,12 @@ describe("AskfolioConfigSchema (docs/04 §1)", () => {
   test("defaults of §1.2 and §4.2 are filled in", () => {
     const config = AskfolioConfigSchema.parse(minimal());
     expect(config.profile).toBe("profile/PROFILE.md");
-    expect(config.defaults).toEqual({ ref: "main", exclude: [], limits: SNAPSHOT_LIMIT_DEFAULTS });
+    expect(config.defaults).toEqual({ ref: "main", exclude: [], limits: CONFIG_LIMIT_DEFAULTS });
+    expect(CONFIG_LIMIT_DEFAULTS).toEqual({
+      ...SNAPSHOT_LIMIT_DEFAULTS,
+      maxCardChars: 40_000,
+      maxNotesChars: 40_000,
+    });
     expect(config.scan).toEqual({ tools: { gitleaks: "auto", trufflehog: "auto" }, allow: [] });
     expect(config.projects[0]).toMatchObject({ include: ["**"], exclude: [] });
     expect(config.projects[0]?.ref).toBeUndefined();
@@ -114,13 +120,13 @@ describe("AskfolioConfigSchema (docs/04 §1)", () => {
         scan: { tools: { gitleaks: "off" } },
       }),
     );
-    expect(partial.defaults.limits).toEqual({ ...SNAPSHOT_LIMIT_DEFAULTS, maxFileBytes: 1000 });
+    expect(partial.defaults.limits).toEqual({ ...CONFIG_LIMIT_DEFAULTS, maxFileBytes: 1000 });
     expect(partial.scan.tools).toEqual({ gitleaks: "off", trufflehog: "auto" });
   });
 
   test("the limit defaults are those of §1.1 and §4.2", () => {
     const limits = AskfolioConfigSchema.parse(example()).defaults.limits;
-    expect(limits).toEqual(SNAPSHOT_LIMIT_DEFAULTS);
+    expect(limits).toEqual(CONFIG_LIMIT_DEFAULTS);
     expect(section(doc04, "### 4.2")).toContain("default 524,288 bytes");
     expect(section(doc04, "### 4.2")).toContain("default 20 MiB");
     expect(section(doc04, "### 4.2")).toContain("default 5,000");
@@ -264,22 +270,19 @@ describe("AskfolioConfigSchema (docs/04 §1)", () => {
     expect(ok({ stack: Array(21).fill("x") })).toBe(false);
   });
 
-  test("card: role and context up to 300, 20 facts of 200, 10 http(s) links", () => {
+  test("card: role, context and facts without length or count limit (D24), 10 http(s) links", () => {
     const ok = (card: unknown) => AskfolioConfigSchema.safeParse(project({ card })).success;
     const link = { label: "Demo", url: "https://example.com" };
     expect(
       ok({
-        role: "x".repeat(300),
-        context: "x".repeat(300),
-        facts: Array(20).fill("x".repeat(200)),
+        role: "x".repeat(5000),
+        context: "x".repeat(5000),
+        facts: Array(100).fill("x".repeat(2000)),
         links: Array(10).fill(link),
       }),
     ).toBe(true);
     expect(ok({ links: [{ label: "Demo", url: "http://example.com" }] })).toBe(true);
-    expect(ok({ role: "x".repeat(301) })).toBe(false);
-    expect(ok({ context: "x".repeat(301) })).toBe(false);
-    expect(ok({ facts: Array(21).fill("x") })).toBe(false);
-    expect(ok({ facts: ["x".repeat(201)] })).toBe(false);
+    expect(ok({ facts: [""] })).toBe(false);
     expect(ok({ links: Array(11).fill(link) })).toBe(false);
     expect(ok({ links: [{ label: "x", url: "javascript:alert(1)" }] })).toBe(false);
     expect(ok({ links: [{ label: "x", url: "not a url" }] })).toBe(false);
@@ -294,6 +297,36 @@ describe("AskfolioConfigSchema (docs/04 §1)", () => {
     expect(ok({ maxProjectBytes: -1 })).toBe(false);
     expect(ok({ maxProjectFiles: 1.5 })).toBe(false);
     expect(ok({ maxProjectFiles: "5000" })).toBe(false);
+    expect(ok({ maxCardChars: 100_000, maxNotesChars: 1 })).toBe(true);
+    expect(ok({ maxCardChars: 0 })).toBe(false);
+    expect(ok({ maxNotesChars: 1.5 })).toBe(false);
+  });
+
+  test("card.notes is a path relative to the workspace, inside it (S101 (a))", () => {
+    const ok = (notes: string) =>
+      AskfolioConfigSchema.safeParse(project({ card: { notes } })).success;
+    for (const path of ["notes/app.md", "app-notes.txt", "a/b/c.md"])
+      expect(ok(path), path).toBe(true);
+    for (const path of [
+      "",
+      "/abs/notes.md",
+      "../notes.md",
+      "notes/../x.md",
+      "./notes.md",
+      "notes//x.md",
+      "notes\\x.md",
+      "C:/notes.md",
+    ]) {
+      expect(ok(path), path).toBe(false);
+    }
+    expect(ok("CARD.md")).toBe(false);
+    expect(ok("docs/CARD.md")).toBe(true);
+    expect(messages(project({ card: { notes: "CARD.md" } }))).toEqual([
+      fill(docMessage("`card.notes` is `CARD.md`"), { path: "CARD.md" }),
+    ]);
+    expect(messages(project({ card: { notes: "../x.md" } }))).toEqual([
+      fill(docMessage("`card.notes` is not"), { path: "../x.md" }),
+    ]);
   });
 
   test("tool modes: auto, required or off", () => {
