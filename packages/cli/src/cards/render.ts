@@ -1,6 +1,6 @@
 // `CARD.md` from a validated card (docs/04-snapshot-and-manifest.md §6.3, §6.4): the title, the
-// provenance line of its writer (`cardProvenanceLine` of @askfolio/shared, which the snapshot
-// validator also checks), then the eight sections in their fixed order, `Not documented.` for an empty
+// provenance line of a card written by a local agent (`cardProvenanceLine` of @askfolio/shared,
+// which the snapshot validator also checks), then the eight sections in their fixed order, `Not documented.` for an empty
 // one. Computed facts and the owner's `card.facts` and `card.links` are added verbatim. Nothing
 // variable (no timestamp) is written, so the same inputs give the same bytes.
 //
@@ -8,17 +8,16 @@
 // normalised to LF, leading and trailing spaces removed from every line, runs of blank lines
 // collapsed to one, and a backslash before a line that would start a block: a heading (`#`), a
 // setext underline (`-` or `=` only), a block quote (`>`), a code fence (three backticks or
-// tildes), a thematic break (`***`, `___`, `- - -`) or raw HTML (`<`). So model and owner text never
+// tildes), a thematic break (`***`, `___`, `- - -`) or raw HTML (`<`). So agent and owner text never
 // adds a section, a heading or a code block; lists stay. Stack is four bullet lines
 // `Languages:`, `Frameworks:`, `Infrastructure:`, `Tools:` (an empty list is `Not documented.`);
 // Modules (`summary-only` only) are `- **<name>**: <responsibility>`; highlights are bullets;
 // challenges are `- **Challenge.** … **Decision.** … **Rationale.** …`; Metrics and facts lists
 // the computed facts (`Languages:` with each language's lines, `Files:`, `Lines:`,
-// `Last commit:` with the date of `committedAt`), then the owner's facts, then the model's
-// metrics as `- <label>: <value>`; Links lists the owner's links, then the model's links whose
+// `Last commit:` with the date of `committedAt`), then the owner's facts, then the card's
+// metrics as `- <label>: <value>`; Links lists the owner's links, then the card's links whose
 // URL the owner did not list, as `- [label](url)`; `evidence` is not rendered.
 import {
-  type CardSource,
   cardProvenanceLine,
   type Link,
   type ProjectConfig,
@@ -36,10 +35,6 @@ export type CardRenderInput = {
   readonly facts: CardFacts;
   /** `<id>@<version>` of the prompt that produced the card. */
   readonly cardPromptVersion: string;
-  /** The writer of the card, for its provenance line (§6.4). */
-  readonly cardSource: Exclude<CardSource, "none">;
-  /** The model id the API writer called, or `local-agent`. */
-  readonly cardModel: string;
 };
 
 const BLANK_RUN = /\n{3,}/g;
@@ -186,8 +181,7 @@ export function renderCard(input: CardRenderInput): string {
   const blocks = [
     `# ${inline(project.title)}`,
     cardProvenanceLine({
-      cardSource: input.cardSource,
-      cardModel: input.cardModel,
+      cardSource: "local",
       cardPromptVersion: input.cardPromptVersion,
       tier: project.tier,
     }),

@@ -1,11 +1,10 @@
-// The local card of a build (`askfolio build --cards local`, docs/04-snapshot-and-manifest.md §6.6,
-// §6.7, docs/07-maintainer-cli.md §2.5): a card the build must write is taken from the prepared
+// The card of a build (`askfolio build`, docs/04-snapshot-and-manifest.md §6.6, §6.7,
+// docs/07-maintainer-cli.md §2.5): a card the build must write is taken from the prepared
 // `.askfolio/cards/<id>/card.json`, and refused when it is missing (`card_missing`), not current
-// (`card_stale`) or fails a check (`card_invalid`); the build never falls back to the API (D21).
+// (`card_stale`) or fails a check (`card_invalid`). No model writes a card (D23).
 // The rules are those of `card check`, reused, not re-implemented: `readPrepared`,
 // `preparedStaleness` with the build's own `filesKey` and `filesHash`, `parseCardJson`, and
-// `checkLocalCard` in the local writer's context (`input.json` and every filtered file for the
-// number check, no collapsed tree), but on the build's own filtered set in `work/`, never the
+// `checkLocalCard` (`input.json` and every filtered file for the number check), but on the build's own filtered set in `work/`, never the
 // prepared copy (the matching `filesHash` shows they are equal). Nothing here writes a file.
 //
 // Decisions (this module, docs/07 §2.5): the message of a card that fails its checks names the
@@ -17,7 +16,6 @@
 import {
   type AskfolioConfig,
   CARD_PROMPT_VERSIONS,
-  LOCAL_AGENT_CARD_MODEL,
   type LockProject,
   type ProjectConfig,
 } from "@askfolio/shared";
@@ -137,10 +135,9 @@ export type TakenCard = {
   readonly card: CardJson;
   /** The rendered `CARD.md`, with the local provenance line. */
   readonly markdown: string;
-  /** `cardKey` for the writer `local`, with the build's `filesHash`. */
+  /** `cardKey`, with the build's `filesHash`. */
   readonly cardKey: string;
   readonly cardPromptVersion: string;
-  readonly cardModel: typeof LOCAL_AGENT_CARD_MODEL;
 };
 
 /**
@@ -201,8 +198,6 @@ export async function takeLocalCard(
     project,
     facts: input.facts,
     cardPromptVersion,
-    cardSource: "local",
-    cardModel: LOCAL_AGENT_CARD_MODEL,
   });
   return {
     card: checked.card,
@@ -212,9 +207,7 @@ export async function takeLocalCard(
       project,
       ownerName: config.owner.name,
       cardPromptVersion,
-      writer: { source: "local" },
     }),
     cardPromptVersion,
-    cardModel: LOCAL_AGENT_CARD_MODEL,
   };
 }

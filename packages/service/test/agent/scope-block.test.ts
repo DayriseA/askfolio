@@ -99,7 +99,7 @@ describe("buildScopeBlock", () => {
       const block = buildScopeBlock(version, scope);
       expect(block).not.toContain(FIXTURE_BUILT_AT);
       expect(block).not.toContain(version.name);
-      expect(block).not.toMatch(/builtAt|committedAt|cardPromptVersion|cardModel/);
+      expect(block).not.toMatch(/builtAt|committedAt|cardPromptVersion/);
       expect(block).not.toMatch(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/);
     }
   });

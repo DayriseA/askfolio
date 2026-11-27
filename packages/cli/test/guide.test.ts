@@ -69,8 +69,11 @@ describe("askfolio guide (docs/07 §2.11)", () => {
       readFileSync(new URL("../package.json", import.meta.url), "utf8"),
     ) as { files: string[]; scripts: { build: string } };
     expect(manifest.files).toContain("guide");
-    // The copy is made by the build, before the compiler, from the docs of the same checkout.
-    expect(manifest.scripts.build).toMatch(/^node scripts\/embed-guide\.mjs && /);
+    // The copy is made by the build, before the compiler, from the docs of the same checkout,
+    // once the previous dist/ is deleted; the entry point is made executable last (docs/07 §2.11).
+    expect(manifest.scripts.build).toMatch(
+      /^node scripts\/clean-dist\.mjs && node scripts\/embed-guide\.mjs && node scripts\/embed-revision\.mjs && tsc [^&]+ && node scripts\/mark-executable\.mjs$/,
+    );
   });
 
   test("the guide is UTF-8 text with LF line ends and no other control byte", () => {
@@ -365,7 +368,7 @@ describe("the operator guide's contract with the CLI", () => {
       "askfolio project remove",
       "askfolio card prepare",
       "askfolio card check",
-      "askfolio build --cards local",
+      "askfolio build",
       "askfolio push --target local:",
       "askfolio push --target fly:",
       "askfolio eval",

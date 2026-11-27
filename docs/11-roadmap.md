@@ -66,7 +66,7 @@ State and operations:
 
 - [ ] `askfolio init`: creates `askfolio.yaml`, `profile/PROFILE.md` and `.askfolio/`.
 - [ ] `askfolio project add|update|remove`: clone at the configured ref using the owner's git credentials, pin the commit, never touch other projects.
-- [ ] `askfolio build`: incremental per project (rebuild when the commit, tier, filter rules or their version, card prompt version, card model or owner card overrides change), `--force`; filters (no `.git`, symlinks, binaries, lockfiles, dependency directories, oversized files); secret scan that fails the build; `CARD.md` generation from versioned public prompts; `summary-only` files dropped after card generation; `index.md`, `manifest.json`, `lock.json`; diff of changed cards printed for review.
+- [ ] `askfolio build`: incremental per project (rebuild when the commit, tier, filter rules or their version, card prompt version or owner card overrides change), `--force`; filters (no `.git`, symlinks, binaries, lockfiles, dependency directories, oversized files); secret scan that fails the build; `CARD.md` from versioned public prompts, written by a local agent (section 2, D23); `summary-only` files dropped from the build; `index.md`, `manifest.json`, `lock.json`; diff of changed cards printed for review.
 - [ ] `askfolio push --target fly:<app>`: validation, reproducible `snapshot.tar`, base image version check, `convex deploy` of the state functions, then `fly deploy --local-only --ha=false` of the owner image to the app's private registry, health verification.
 - [ ] `askfolio push --target local:<dir>`: validated snapshot written into a directory mounted read-only by docker compose.
 - [ ] `askfolio eval`: on-demand evaluation battery (answer quality, scope behaviour, private-code leakage), run manually after a model or prompt change; built-in cases in `packages/cli/eval/cases.yaml`, overridden by `--cases`.
@@ -104,18 +104,17 @@ State and operations:
 - [ ] `docs/01-vision.md` to `docs/11-roadmap.md`.
 - [ ] `docs/decisions/` with D1 to D20 and an index.
 - [ ] Integration recipe for the widget, including the CSP entries to add (owner: `docs/08-widget.md`).
-- [ ] Deployment notes the owner must handle: AI disclosure, fit-analysis disclaimer, privacy notice, including the disclosure that card generation sends private and summary-only content to the LLM provider at build time (owner: `docs/06-security-and-abuse.md`).
+- [ ] Deployment notes the owner must handle: AI disclosure, fit-analysis disclaimer, privacy notice, including the disclosure that the local agent writing the cards sends private and summary-only content to its model provider (owner: `docs/06-security-and-abuse.md`).
 
-## 2. V1.1: card writers (after V1)
+## 2. V1.1: cards written by a local agent (after V1)
 
-Not part of the V1 checklist above, which V1's definition of done (`AGENTS.md`) refers to: these items come after V1, decided in D21. An item is done when it meets its owning document and is covered by tests.
+Not part of the V1 checklist above, which V1's definition of done (`AGENTS.md`) refers to: these items come after V1, decided in D21 and D23. An item is done when it meets its owning document and is covered by tests.
 
 - [ ] `askfolio card prepare`: the fetch, filter and scan of `build`, then the filtered copy, the computed inputs, the tier's public prompt and the card's JSON Schema under `.askfolio/cards/<id>/`, for a local agent to write `card.json` (owner: `docs/04-snapshot-and-manifest.md` section 6.7, `docs/07-maintainer-cli.md` section 2.9).
 - [ ] `askfolio card check`: the build's deterministic card checks on `card.json`, every error reported with its field, `--json`, no workspace lock (owner: `docs/07-maintainer-cli.md` section 2.10).
-- [ ] `askfolio build --cards api|local`: the API writer by default; locally written cards without any model call; a missing or stale local card refused, never replaced by an API call (owner: `docs/07-maintainer-cli.md` section 2.5, `docs/04-snapshot-and-manifest.md` section 6.6).
-- [ ] Optional `evidence` in the card schema; card prompts at a new version that describe both deliveries of their inputs (owner: `docs/04-snapshot-and-manifest.md` sections 6.2 and 6.3).
+- [ ] `askfolio build`: each card it must write taken from its prepared directory, without any model call; a missing or stale card refused (owner: `docs/07-maintainer-cli.md` section 2.5, `docs/04-snapshot-and-manifest.md` section 6.6).
+- [ ] Optional `evidence` in the card schema; card prompts that describe the prepared directory (owner: `docs/04-snapshot-and-manifest.md` sections 6.2 and 6.3).
 - [ ] Card provenance: `cardSource` in `meta.json`, `lock.json` and the card record, the provenance line of `CARD.md`, checked by the snapshot validator (owner: `docs/04-snapshot-and-manifest.md` sections 3.1, 3.3 and 6.4).
-- [ ] API writer inputs: the named budgets and the adaptive tree bound of `docs/04-snapshot-and-manifest.md` section 6.1; `CARD_API_INPUTS_VERSION` in the rebuild key.
 - [x] Operator guide `docs/12-operator-guide.md`, pointed to from `AGENTS.md`, printed by `askfolio guide`; `askfolio init` creates no agent instruction file (owner: `docs/07-maintainer-cli.md` sections 2.1 and 2.11).
 
 ## 3. Headless client (after V1)
@@ -139,7 +138,6 @@ Not in V1. Each item needs its own decision before implementation.
 | **Generic fallback judge** | A judge implementation behind the OpenAI-compatible endpoint (structured output), usable when the Decisions API is unavailable or unwanted. Excluded from V1 by D14. |
 | **Postgres `StateStore`** | A third `StateStore` implementation on Postgres (for example Neon's free plan in Frankfurt), the documented fallback if Convex stops fitting. Passes the same conformance suite; needs its own retention job, since Postgres has no scheduled functions. D19. |
 | **Standby second machine** | A second stateless machine in another region. Rejected for V1 because the Fly proxy wakes the nearest machine and no automatic failover on a failed start is documented; adding one later needs no code change. D18. |
-| **Agentic API card writer** | The API writer running the runtime's read-only tool loop over the prepared copy of `docs/04-snapshot-and-manifest.md` section 6.7, instead of one call on sampled inputs. To be evaluated against the one-call writer of V1.1 (quality on large and `summary-only` projects, cost, determinism, the package boundary between `service` and `cli`) before a decision. D21. |
 | **Owner alerts** | Open question, no design. Whether, when and how the owner is notified of events such as budget exhaustion or abuse is undecided. A Grafana-to-Discord route was mentioned once as a possibility and nothing more. |
 
 ## 5. Rejected ideas
@@ -159,3 +157,4 @@ Not in V1. Each item needs its own decision before implementation.
 | Contact capture in conversation | Contact belongs to the portfolio site; the widget only links to `contact-url` (D17). |
 | Scope-language passthrough (sending the widget `lang` to the agent) | The agent answers in the language of the visitor's message; `lang` controls UI chrome only (D16). |
 | Unanswered-question alerts | Not wanted in V1; the anonymous question log is enough to spot gaps (D17). |
+| Agentic API card writer | A tool loop of our own in the CLI writing cards through the configured LLM provider: a second agent harness to build and secure inside the CLI, across the boundary between `service` and `cli`, to replace the coding agent the owner already runs (D23). |

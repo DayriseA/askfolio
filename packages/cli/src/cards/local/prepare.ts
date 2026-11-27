@@ -46,7 +46,7 @@ import { cliVersion } from "../../version.js";
 import type { WorkspacePaths } from "../../workspace.js";
 import { computeCardKey, ownerInputsSha256 } from "../card-key.js";
 import { CARD_PROMPT_FILES, PROMPTS_DIR, parseCardPrompt } from "../prompts.js";
-import { cardResponseJsonSchema } from "../schema.js";
+import { cardJsonSchemaDocument } from "../schema.js";
 import {
   inputJsonText,
   PREPARED_FILES,
@@ -221,7 +221,6 @@ class Preparer {
         project,
         ownerName: config.owner.name,
         cardPromptVersion: prompt.cardPromptVersion,
-        writer: { source: "local" },
       }),
       ownerInputsSha256: ownerInputsSha256(project, config.owner.name),
       cliVersion: cliVersion(),
@@ -232,7 +231,7 @@ class Preparer {
     await write(PREPARED_FILES.instructions, promptBytes);
     await write(
       PREPARED_FILES.schema,
-      `${JSON.stringify(cardResponseJsonSchema(tier), null, 2)}\n`,
+      `${JSON.stringify(cardJsonSchemaDocument(tier), null, 2)}\n`,
     );
     await write(
       PREPARED_FILES.input,

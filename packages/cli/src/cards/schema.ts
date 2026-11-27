@@ -1,9 +1,9 @@
-// The card JSON the model returns (docs/04-snapshot-and-manifest.md §6.3), validated before it is
-// rendered. Every object is strict: a key the schema does not define fails the schema, so the model
-// returns "one JSON object matching the card schema and nothing else" (§6.2). The `summary-only`
+// The card JSON a local agent writes (docs/04-snapshot-and-manifest.md §6.3), validated before it
+// is rendered. Every object is strict: a key the schema does not define fails the schema, so the
+// agent writes "one JSON object matching the card schema and nothing else" (§6.2). The `summary-only`
 // refinements (§6.2) apply to that tier only.
 //
-// Changing this schema changes what the model is asked for and what passes: bump the version of
+// Changing this schema changes what the agent is asked for and what passes: bump the version of
 // every card prompt it affects (§6.2); the prompt-hash test records the JSON schema per version.
 import { codePointLength, LinkSchema, type Tier } from "@askfolio/shared";
 import { z } from "zod";
@@ -112,10 +112,11 @@ export function cardJsonSchemaFor(tier: Tier): z.ZodType<CardJson> {
 }
 
 /**
- * The JSON Schema sent as `response_format` in schema mode (§6.3). Refinements (word counts, the
- * quantified metrics) cannot be expressed there; the Zod schema checks them after the call.
+ * The JSON Schema of a card of `tier`, written as `card.schema.json` of a prepared directory
+ * (§6.7). Refinements (word counts, the quantified metrics) cannot be expressed there; the Zod
+ * schema checks them (`card check`, the build).
  */
-export function cardResponseJsonSchema(tier: Tier): Record<string, unknown> {
+export function cardJsonSchemaDocument(tier: Tier): Record<string, unknown> {
   return z.toJSONSchema(cardJsonSchemaFor(tier), {
     target: "draft-7",
     unrepresentable: "any",

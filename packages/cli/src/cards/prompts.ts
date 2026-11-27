@@ -1,10 +1,10 @@
 // The card prompts (docs/04-snapshot-and-manifest.md §6.2): one public file per tier in
 // `packages/cli/prompts/`, shipped with the package. Each starts with a front matter holding `id`
-// (the file stem) and an integer `version`; the body after it is the instructions of the card call.
+// (the file stem) and an integer `version`; the body after it is the instructions a local agent
+// follows to write the card.
 // `cardPromptVersion` is `<id>@<version>`, read from the front matter, which is authoritative
 // (S41); `CARD_PROMPT_VERSIONS` of `@askfolio/shared` mirrors it and a test asserts equality.
 import { createHash } from "node:crypto";
-import { readFile } from "node:fs/promises";
 import { CARD_PROMPT_VERSION_PATTERN, type Tier } from "@askfolio/shared";
 import { CliError } from "../errors.js";
 
@@ -88,10 +88,4 @@ export function parseCardPrompt(tier: Tier, text: string): CardPrompt {
     throw new CliError("internal_error", `prompts/${file}: invalid prompt id`);
   }
   return { tier, ...prompt, cardPromptVersion };
-}
-
-/** Reads the prompt of `tier` from `dir` (default: the package's `prompts/`). */
-export async function loadCardPrompt(tier: Tier, dir: URL = PROMPTS_DIR): Promise<CardPrompt> {
-  const text = await readFile(new URL(CARD_PROMPT_FILES[tier], dir), "utf8");
-  return parseCardPrompt(tier, text);
 }

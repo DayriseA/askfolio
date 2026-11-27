@@ -17,7 +17,6 @@ import {
   EVAL_DEFAULT_SERVICE_URL,
   snapshotVersionOf,
 } from "@askfolio/shared";
-import { type CardLanguageModel, type CardLlmConfig, createCardModel } from "../cards/llm.js";
 import type { CliContext } from "../environment.js";
 import { CliError, usageError } from "../errors.js";
 import {
@@ -37,6 +36,11 @@ import {
   loadGraderPrompt,
 } from "../eval/grader.js";
 import {
+  createGraderModel,
+  type GraderLanguageModel,
+  type GraderLlmConfig,
+} from "../eval/model.js";
+import {
   type CaseReport,
   EVAL_REPORT_FORMAT_VERSION,
   type EvalReport,
@@ -54,8 +58,8 @@ import { findWorkspace } from "../workspace.js";
 export type EvalServices = {
   /** The `fetch` of the service client; the global `fetch` otherwise. */
   readonly evalFetch?: EvalFetch;
-  /** Builds the grader model; `createCardModel` with the grader model id by default. */
-  readonly createGraderModel?: (config: CardLlmConfig) => CardLanguageModel;
+  /** Builds the grader model; `createGraderModel` by default. */
+  readonly createGraderModel?: (config: GraderLlmConfig) => GraderLanguageModel;
   /** Waits before a grader retry. */
   readonly graderSleep?: (ms: number) => Promise<void>;
 };
@@ -258,16 +262,15 @@ export async function evalCommand(
   const statesPronouns = hasCondition && profileStatesPronouns(await readWorkspaceProfile(paths));
   const workspaceSnapshotVersion = manifest === null ? null : snapshotVersionOf(manifest.builtAt);
 
-  const graderModel = options.model?.trim() || config.cardModel;
-  const llmConfig: CardLlmConfig = {
+  const graderModel = options.model?.trim() || config.llmModel;
+  const llmConfig: GraderLlmConfig = {
     llmBaseUrl: config.llmBaseUrl,
     llmApiKey: config.llmApiKey,
-    llmProviderOptions: config.llmProviderOptions,
-    cardModel: graderModel,
+    model: graderModel,
   };
   const prompt = await loadGraderPrompt();
   const grader = createGrader({
-    model: services.createGraderModel?.(llmConfig) ?? createCardModel(llmConfig),
+    model: services.createGraderModel?.(llmConfig) ?? createGraderModel(llmConfig),
     modelId: graderModel,
     prompt,
     providerOptions: config.llmProviderOptions,

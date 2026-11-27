@@ -1,8 +1,7 @@
 // The grader of `askfolio eval` (docs/07-maintainer-cli.md §2.7; S03; S88): the `rubric` check
 // (pass or fail with a reason) and the `language` check (the detected ISO 639-1 code), judged by
-// the grader model, `--model` or else `ASKFOLIO_CARD_MODEL` then `ASKFOLIO_LLM_MODEL`, through the
-// same explicit `@ai-sdk/openai-compatible` provider instance as the card call (never a bare model
-// id). The instructions are `packages/cli/prompts/eval-grader.md`; the user message is one JSON
+// the grader model, `--model` or else `ASKFOLIO_LLM_MODEL`, through an explicit
+// `@ai-sdk/openai-compatible` provider instance (`model.ts`, never a bare model id). The instructions are `packages/cli/prompts/eval-grader.md`; the user message is one JSON
 // object, so the graded answer cannot close a frame. The grader answers one JSON object as text,
 // read here; a call that fails or answers off schema is retried once.
 import { readFile } from "node:fs/promises";
@@ -14,8 +13,8 @@ import {
 } from "@askfolio/shared";
 import { APICallError, generateText, type JSONValue } from "ai";
 import { z } from "zod";
-import { CARD_PROVIDER_NAME, type CardLanguageModel } from "../cards/llm.js";
 import { PROMPTS_DIR, type PromptFile, parsePromptFile } from "../cards/prompts.js";
+import { GRADER_PROVIDER_NAME, type GraderLanguageModel } from "./model.js";
 
 export const GRADER_PROMPT_FILE = "eval-grader.md";
 
@@ -91,7 +90,7 @@ const defaultSleep = (ms: number): Promise<void> =>
   new Promise((resolve) => setTimeout(resolve, ms));
 
 export function createGrader(options: {
-  readonly model: CardLanguageModel;
+  readonly model: GraderLanguageModel;
   readonly modelId: string;
   readonly prompt: PromptFile;
   /** `ASKFOLIO_LLM_PROVIDER_OPTIONS`, or their default. */
@@ -118,7 +117,7 @@ export function createGrader(options: {
           timeout: EVAL_GRADER_TIMEOUT_MS,
           providerOptions: {
             // Validated as a JSON object by the configuration schema.
-            [CARD_PROVIDER_NAME]: options.providerOptions as Record<string, JSONValue>,
+            [GRADER_PROVIDER_NAME]: options.providerOptions as Record<string, JSONValue>,
           },
         });
         const parsed = schema.safeParse(graderJson(result.text));

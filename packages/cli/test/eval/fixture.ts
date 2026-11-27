@@ -5,8 +5,10 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { type ResolvedManifest, ResolvedManifestSchema, type Tier } from "@askfolio/shared";
+import { APICallError } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import type { CliContext } from "../../src/environment.js";
+import type { GraderLlmConfig } from "../../src/eval/model.js";
 import type { EvalFetch } from "../../src/eval/runner.js";
 import { type RunServices, run } from "../../src/main.js";
 import { tempDir, testEnv, workspace } from "../helpers.js";
@@ -295,7 +297,13 @@ export function passingGrader(language = "en") {
   );
 }
 
-export type EvalRun = { code: number; stdout: string; stderr: string };
+export type EvalRun = {
+  code: number;
+  stdout: string;
+  stderr: string;
+  /** What `eval` passed to the grader model factory, once per run that built one. */
+  graderConfigs: GraderLlmConfig[];
+};
 
 /** Runs `askfolio eval` in-process with the fake service, the clock and the grader model. */
 export async function runEval(
@@ -314,11 +322,38 @@ export async function runEval(
     stderr: { write: (chunk: string) => (stderr += chunk) },
     now: service.clock.now,
   };
+  const graderConfigs: GraderLlmConfig[] = [];
   const services: RunServices = {
     evalFetch: service.fetch,
-    createGraderModel: () => grader,
+    createGraderModel: (config) => {
+      graderConfigs.push(config);
+      return grader;
+    },
     graderSleep: async () => {},
   };
   const code = await run(["eval", ...args], context, services);
-  return { code, stdout, stderr };
+  return { code, stdout, stderr, graderConfigs };
+}
+
+/** An HTTP error of the provider. */
+export function httpError(statusCode: number, body = "{}"): APICallError {
+  return new APICallError({
+    message: `status ${statusCode}`,
+    url: "https://llm.example.test/v1/chat/completions",
+    requestBodyValues: {},
+    statusCode,
+    responseBody: body,
+    isRetryable: statusCode === 429 || statusCode >= 500,
+  });
+}
+
+/** Records the waits of the retry loop instead of sleeping. */
+export function recordingSleep(): { sleep: (ms: number) => Promise<void>; waits: number[] } {
+  const waits: number[] = [];
+  return {
+    waits,
+    sleep: async (ms: number) => {
+      waits.push(ms);
+    },
+  };
 }

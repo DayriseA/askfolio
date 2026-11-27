@@ -126,7 +126,10 @@ export async function projectAdd(
     output.line(
       `✔ ${project.id}: ${project.source} ${ref} → ${shortCommit(pin.commit)} (${pin.committedAt.slice(0, 10)})`,
     );
-    output.line(`Added to ${CONFIG_FILE} as tier ${project.tier}. Run askfolio build to build it.`);
+    output.line(`Added to ${CONFIG_FILE} as tier ${project.tier}.`);
+    output.line(
+      `Next: askfolio card prepare ${project.id}, write and check its card.json (askfolio card check ${project.id}), then askfolio build`,
+    );
     output.setResult({
       project: {
         id: project.id,

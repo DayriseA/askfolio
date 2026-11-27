@@ -1,5 +1,5 @@
 // Validation of the card JSON (docs/04-snapshot-and-manifest.md §6.3), in this order:
-//   1. the card schema (`schema.ts`), the output first parsed as JSON;
+//   1. the card schema (`schema.ts`);
 //   2. no code: no fenced or indented code block, no inline code span longer than 40 characters
 //      or holding spaces and operators, no line whose share of `{}();=<>` exceeds 10 %;
 //   3. every URL appears in the README, a manifest or `card.links`;
@@ -7,12 +7,8 @@
 //   5. every number in `metricsAndFacts` equals a computed fact or appears in the inputs;
 //   6. the built-in scan rules (`scanText` of task 09).
 // Errors name the field (`highlights[2]`) and never repeat a matched secret: a scan error shows
-// the rule and the 4-character preview only.
-//
-// Two reporting modes of the same checks, which never change pass or fail: the API writer
-// (`validateCard`) stops at the first step that fails and reports every error of that step, its
-// repair message; the local writer (`checkCard`, `askfolio card check`, docs/04 §6.3) reports,
-// once the card passes the schema, every error of every step, so one round fixes them all.
+// the rule and the 4-character preview only. Once the card passes the schema, every error of every
+// step is reported, so one round of the agent fixes them all (`askfolio card check`, docs/04 §6.3).
 //
 // Decisions (S32, S68): the checks of steps 2, 3 and 6 apply to every string of the card, decoded
 // (a JSON escape such as `\n` could hide a match behind a word boundary), except that step 2 skips
@@ -24,12 +20,7 @@
 // fact when its value, read with `,` as a thousands separator or as a decimal comma, equals
 // `stats.fileCount`, `stats.lines`, `stats.bytes`, a language's files or lines, or the number of
 // languages or dependencies; the scan runs as for `CARD.md`, and the card entries of `scan.allow`
-// apply (S51), so a false positive the owner accepted in the card does not fail its generation.
-//
-// Decision (S92): an evidence path that is not a file or a directory of the filtered set passes
-// when it is exactly a collapsed entry of the tree sent to the model (`a/b/c/d/ (N files)`, as
-// written, count included), and the validated card holds the directory (`a/b/c/d/`) in its place.
-// Every other path keeps the rule above, unchanged in the card.
+// apply (S51), so a false positive the owner accepted in the card does not fail its checks.
 import { type AllowEntry, codePointLength, type Tier } from "@askfolio/shared";
 import { applyAllowlist } from "../scan/allowlist.js";
 import { CARD_PATH, scanText } from "../scan/index.js";
@@ -55,21 +46,14 @@ export type CardValidationContext = {
   readonly allow: readonly AllowEntry[];
   /** Every POSIX path of the filtered set. */
   readonly paths: readonly string[];
-  /** Every collapsed entry of the tree sent to the model, as written, mapped to its directory. */
-  readonly collapsed: ReadonlyMap<string, string>;
   /** Full texts of the README and of the manifests, where card URLs may come from. */
   readonly urlSources: readonly string[];
   /** `card.links[].url` of the project. */
   readonly ownerLinks: readonly string[];
-  /** The texts numbers may come from: the serialised message (API writer), or `input.json` and
-   * every filtered file (local writer, docs/04 §6.3). */
+  /** The texts numbers may come from: `input.json` and every filtered file (docs/04 §6.3). */
   readonly inputText: string;
   readonly facts: CardFacts;
 };
-
-export type CardValidation =
-  | { readonly ok: true; readonly card: CardJson }
-  | { readonly ok: false; readonly step: ValidationStep; readonly errors: readonly string[] };
 
 /** A scan rule match, by rule, fingerprint and 4-character preview only. */
 export type CardScanMatch = {
@@ -93,17 +77,12 @@ export type CardCheckError = {
 export type CardCheckWarning = { readonly field: string } & CardScanMatch;
 
 export type CardCheck = {
-  /** The card as validated (resolved evidence paths) once it passes the schema, else `null`. */
+  /** The card as the schema parsed it once it passes the schema, else `null`. */
   readonly card: CardJson | null;
   /** Schema errors alone when the schema fails; otherwise every error of every later step. */
   readonly errors: readonly CardCheckError[];
   readonly warnings: readonly CardCheckWarning[];
 };
-
-/** An error as the API writer's repair message lists it: `<field>: <message>`. */
-export function errorText(error: Pick<CardCheckError, "field" | "message">): string {
-  return `${error.field}: ${error.message}`;
-}
 
 /** Code fence markers. */
 const FENCE = /^\s*(?:`{3}|~{3})/;
@@ -278,61 +257,32 @@ function urlErrors(leaves: readonly Leaf[], context: CardValidationContext): Car
   return errors;
 }
 
-/**
- * Resolves the evidence paths of a card: each path as the card keeps it, or `null` when it names
- * nothing of the filtered set. A file or directory stays as written; an exact collapsed entry of the
- * tree becomes its directory.
- */
-function resolveEvidencePaths(
-  card: CardJson,
-  context: Pick<CardValidationContext, "paths" | "collapsed">,
-): (string | null)[][] {
-  const files = new Set(context.paths);
+/** An error for every evidence path that names neither a file nor a directory of the filtered set. */
+function evidenceErrors(card: CardJson, paths: readonly string[]): CardCheckError[] {
+  const files = new Set(paths);
   const dirs = new Set<string>();
-  for (const path of context.paths) {
+  for (const path of paths) {
     let slash = path.lastIndexOf("/");
     while (slash > 0) {
       dirs.add(path.slice(0, slash));
       slash = path.lastIndexOf("/", slash - 1);
     }
   }
-  return (card.evidence ?? []).map((evidence) =>
-    evidence.paths.map((raw) => {
-      let path = raw.startsWith("./") ? raw.slice(2) : raw;
-      if (path.endsWith("/")) path = path.slice(0, -1);
-      if (files.has(path) || dirs.has(path)) return raw;
-      return context.collapsed.get(raw) ?? null;
-    }),
-  );
-}
-
-function evidenceErrors(card: CardJson, resolved: readonly (string | null)[][]): CardCheckError[] {
   const errors: CardCheckError[] = [];
   (card.evidence ?? []).forEach((evidence, i) => {
     evidence.paths.forEach((raw, j) => {
-      if (resolved[i]?.[j] === null) {
-        errors.push({
-          step: "evidence",
-          field: `evidence[${i}].paths[${j}]`,
-          message: `"${raw}" is not a path of the filtered tree`,
-          quoted: raw,
-        });
-      }
+      let path = raw.startsWith("./") ? raw.slice(2) : raw;
+      if (path.endsWith("/")) path = path.slice(0, -1);
+      if (files.has(path) || dirs.has(path)) return;
+      errors.push({
+        step: "evidence",
+        field: `evidence[${i}].paths[${j}]`,
+        message: `"${raw}" is not a path of the filtered tree`,
+        quoted: raw,
+      });
     });
   });
   return errors;
-}
-
-/** The card with its evidence paths as resolved, collapsed entries replaced by their directory. */
-function withResolvedEvidence(card: CardJson, resolved: readonly (string | null)[][]): CardJson {
-  if (card.evidence === undefined) return card;
-  return {
-    ...card,
-    evidence: card.evidence.map((evidence, i) => ({
-      ...evidence,
-      paths: evidence.paths.map((raw, j) => resolved[i]?.[j] ?? raw),
-    })),
-  };
 }
 
 function numberErrors(card: CardJson, context: CardValidationContext): CardCheckError[] {
@@ -386,41 +336,22 @@ function scanLeaves(
   return { errors, warnings };
 }
 
-/** Parses and validates the model's output text. */
-export function validateCardText(text: string, context: CardValidationContext): CardValidation {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(text);
-  } catch {
-    return { ok: false, step: "schema", errors: ["the output is not valid JSON"] };
-  }
-  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-    return { ok: false, step: "schema", errors: ["the output is not a JSON object"] };
-  }
-  return validateCard(parsed, context);
-}
-
 type Steps = {
-  readonly card: CardJson;
-  readonly resolved: readonly (string | null)[][];
   /** The steps after the schema, in order, each computed when it is called. */
   readonly steps: readonly (readonly [ValidationStep, () => readonly CardCheckError[]])[];
   /** The scan of the card's strings: its errors are the `scan` step's. */
   readonly scan: () => { errors: CardCheckError[]; warnings: CardCheckWarning[] };
 };
 
-/** The checks after the schema, for a card that passed it; one list for both modes. */
+/** The checks after the schema, for a card that passed it. */
 function stepsOf(card: CardJson, context: CardValidationContext): Steps {
   const leaves = stringLeaves(card);
-  const resolved = resolveEvidencePaths(card, context);
   let scanned: { errors: CardCheckError[]; warnings: CardCheckWarning[] } | undefined;
   const scan = () => {
     scanned ??= scanLeaves(leaves, context);
     return scanned;
   };
   return {
-    card,
-    resolved,
     scan,
     steps: [
       [
@@ -439,7 +370,7 @@ function stepsOf(card: CardJson, context: CardValidationContext): Steps {
             ),
       ],
       ["urls", () => urlErrors(leaves, context)],
-      ["evidence", () => evidenceErrors(card, resolved)],
+      ["evidence", () => evidenceErrors(card, context.paths)],
       ["numbers", () => numberErrors(card, context)],
       ["scan", () => scan().errors],
     ],
@@ -455,24 +386,5 @@ export function checkCard(value: unknown, context: CardValidationContext): CardC
   if (Array.isArray(card)) return { card: null, errors: card, warnings: [] };
   const checks = stepsOf(card, context);
   const errors = checks.steps.flatMap(([, run]) => run());
-  return {
-    card: withResolvedEvidence(card, checks.resolved),
-    errors,
-    warnings: checks.scan().warnings,
-  };
-}
-
-/**
- * Validates a parsed card as the API writer does: the steps in order, stopping at the first one
- * that fails, with that step's errors as its repair message lists them.
- */
-export function validateCard(value: unknown, context: CardValidationContext): CardValidation {
-  const card = schemaErrors(value, context.tier);
-  if (Array.isArray(card)) return { ok: false, step: "schema", errors: card.map(errorText) };
-  const checks = stepsOf(card, context);
-  for (const [step, run] of checks.steps) {
-    const errors = run();
-    if (errors.length > 0) return { ok: false, step, errors: errors.map(errorText) };
-  }
-  return { ok: true, card: withResolvedEvidence(card, checks.resolved) };
+  return { card, errors, warnings: checks.scan().warnings };
 }

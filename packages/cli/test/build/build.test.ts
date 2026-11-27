@@ -1,14 +1,14 @@
 // `askfolio build` end to end (task 11): a fixture workspace with a public project (an https URL
 // mapped to a local repository by the owner's git configuration), a private and a summary-only
-// project (local repositories), run in-process through `run` with the AI SDK mock model injected
-// (no test reaches a provider) and the external scanners off. Everything lives under os.tmpdir().
+// project (local repositories), run in-process through `run`, with the external scanners off. The
+// cards are written as a local agent writes them: `card prepare`, then `card.json` (D23).
+// Everything lives under os.tmpdir().
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { LockFile, ProjectMeta, ResolvedManifest } from "@askfolio/shared";
 import { treeHash, validateSnapshot, walk } from "@askfolio/shared/node";
-import { MockLanguageModelV4 } from "ai/test";
 import { describe, expect, test } from "vitest";
 import { cardDiff } from "../../src/build/card-diff.js";
 import { indexLine, renderIndex } from "../../src/build/index-md.js";
@@ -104,9 +104,6 @@ async function fixture(): Promise<Fixture> {
     GIT_CONFIG_COUNT: "1",
     GIT_CONFIG_KEY_0: `url.${fileUrl(repos.public)}.insteadOf`,
     GIT_CONFIG_VALUE_0: PUBLIC_URL,
-    ASKFOLIO_LLM_BASE_URL: "https://llm.example.test/v1",
-    ASKFOLIO_LLM_API_KEY: "test-key-not-a-secret",
-    ASKFOLIO_LLM_MODEL: "mock-card-model",
   });
   const config = async (options: { publicFacts?: string[]; privateRef?: string } = {}) => {
     const facts = options.publicFacts ?? ["Used by 3 teams"];
@@ -144,8 +141,8 @@ async function fixture(): Promise<Fixture> {
   return { ws, repos, env, config };
 }
 
-/** Cards the mock model returns, by project id; a function may vary the answer per call. */
-type Answers = Record<string, () => string>;
+/** The `card.json` a local agent writes, by project id. */
+type Cards = Record<string, () => string>;
 
 /** `validCard` with a metric whose number the README holds, whatever the computed facts. */
 function card(): CardJson {
@@ -165,7 +162,7 @@ const PUBLIC_CARD: CardJson = {
   },
 };
 
-function defaultAnswers(): Answers {
+function defaultCards(): Cards {
   return {
     "demo-public": () => JSON.stringify(PUBLIC_CARD),
     "demo-private": () => JSON.stringify({ ...card(), oneLiner: "A private notes service." }),
@@ -178,47 +175,9 @@ function defaultAnswers(): Answers {
   };
 }
 
-const USAGE = {
-  inputTokens: { total: 100, noCache: 100, cacheRead: 0, cacheWrite: 0 },
-  outputTokens: { total: 50, text: 50, reasoning: 0 },
-};
-
-type CallOptions = MockLanguageModelV4["doGenerateCalls"][number];
-
-function projectOf(options: CallOptions): string {
-  const text = JSON.stringify(options.prompt);
-  const id = IDS.find((candidate) => text.includes(candidate));
-  if (id === undefined) throw new Error("mock model: no project id in the prompt");
-  return id;
-}
-
-/** The mock card model; `calls()` lists the project id of every request. */
-function cardModel(answers: Answers = defaultAnswers()) {
-  const model = new MockLanguageModelV4({
-    provider: "askfolio.chat",
-    modelId: "mock-card-model",
-    doGenerate: async (options) => {
-      const answer = answers[projectOf(options)];
-      if (answer === undefined) throw new Error("mock model: no answer for the project");
-      return {
-        content: [{ type: "text", text: answer() }],
-        finishReason: { unified: "stop", raw: "stop" },
-        usage: USAGE,
-        warnings: [],
-      };
-    },
-  });
-  return { model, calls: () => model.doGenerateCalls.map(projectOf) };
-}
-
 type BuildRun = { code: number; stdout: string; stderr: string };
 
-async function cliRun(
-  fx: Fixture,
-  argv: string[],
-  model: MockLanguageModelV4,
-  now: Date = T1,
-): Promise<BuildRun> {
+async function cliRun(fx: Fixture, argv: string[], now: Date = T1): Promise<BuildRun> {
   let stdout = "";
   let stderr = "";
   const context: CliContext = {
@@ -228,8 +187,31 @@ async function cliRun(
     stderr: { write: (chunk: string) => (stderr += chunk) },
     now: () => now,
   };
-  const code = await run(argv, context, { createModel: () => model, sleep: async () => {} });
+  const code = await run(argv, context);
   return { code, stdout, stderr };
+}
+
+/**
+ * What a local agent does for `ids`: `card prepare`, then each `card.json`. Returns the output of
+ * `card prepare`, which records the pins it resolves.
+ */
+async function writeCards(
+  fx: Fixture,
+  ids: readonly string[] = IDS,
+  cards: Cards = defaultCards(),
+): Promise<BuildRun> {
+  const prepared = await cliRun(fx, ["card", "prepare", ...ids]);
+  expect(prepared.code, prepared.stderr).toBe(0);
+  for (const id of ids) {
+    const text = cards[id]?.() ?? "";
+    await writeFile(join(fx.ws, ".askfolio", "cards", id, "card.json"), text);
+  }
+  return prepared;
+}
+
+/** The projects whose card a build took from its prepared directory, from its output lines. */
+function taken(stdout: string): string[] {
+  return [...stdout.matchAll(/^(\S+) .*card ✔ local \(/gm)].map((match) => match[1] ?? "");
 }
 
 const snapshotDir = (fx: Fixture) => join(fx.ws, ".askfolio", "snapshot");
@@ -265,8 +247,8 @@ async function expectNoSummaryContent(fx: Fixture): Promise<void> {
 }
 
 async function firstBuild(fx: Fixture): Promise<BuildRun> {
-  const { model } = cardModel();
-  const result = await cliRun(fx, ["build"], model);
+  await writeCards(fx);
+  const result = await cliRun(fx, ["build"]);
   expect(result.code, result.stderr).toBe(0);
   return result;
 }
@@ -274,19 +256,19 @@ async function firstBuild(fx: Fixture): Promise<BuildRun> {
 describe("askfolio build (docs/07 §2.5)", () => {
   test("criterion 1: a first build produces a valid snapshot; summary-only files never enter it", async () => {
     const fx = await fixture();
-    const { model, calls } = cardModel();
-    const result = await cliRun(fx, ["build"], model);
+    const prepared = await writeCards(fx);
+    // Pins are resolved by card prepare, as by the build, and said so.
+    expect(prepared.stdout).toMatch(/^· demo-public: main → [0-9a-f]{10} \(pinned\)$/m);
+    const result = await cliRun(fx, ["build"]);
     expect(result.code, result.stderr).toBe(0);
-    expect(calls().sort()).toEqual([...IDS].sort());
+    expect(taken(result.stdout)).toEqual([...IDS]);
     await expectValid(fx);
 
-    // Pins are resolved by the build and said so.
-    expect(result.stdout).toMatch(/^· demo-public: main → [0-9a-f]{10} \(pinned\)$/m);
     expect(result.stdout).toMatch(
-      /^demo-public {4}files ✔ \d+ files, [\d.]+ (?:B|KiB|MiB) {3}card ✔ regenerated \(card-public@2\)$/m,
+      /^demo-public {4}files ✔ \d+ files, [\d.]+ (?:B|KiB|MiB) {3}card ✔ local \(card-public@3\)$/m,
     );
     expect(result.stdout).toMatch(
-      /^demo-summary {3}files ✔ \(dropped, summary-only\) {3}card ✔ regenerated \(card-summary-only@2\)$/m,
+      /^demo-summary {3}files ✔ \(dropped, summary-only\) {3}card ✔ local \(card-summary-only@3\)$/m,
     );
     expect(result.stdout).toContain("--- projects/demo-public/CARD.md (none)");
     expect(result.stdout).toContain("+++ projects/demo-public/CARD.md (new)");
@@ -334,32 +316,32 @@ describe("askfolio build (docs/07 §2.5)", () => {
       expect(entry?.dirHash).toBe(project.dirHash);
       expect(entry?.commit).toBe(project.commit);
       expect(entry?.cardPending).toBe(false);
-      expect(entry?.cardModel).toBe("mock-card-model");
-      expect(entry?.cardSource).toBe("api");
+      expect(entry?.cardSource).toBe("local");
+      expect(entry).not.toHaveProperty("cardModel");
       expect(entry?.builtAt).toBe("2026-10-22T10:00:00Z");
     }
 
-    // Provenance (docs/04 §6.4, §3.1, docs/07 §2.5): every card written through the API.
+    // Provenance (docs/04 §6.4, §3.1, docs/07 §2.5): every card written by a local agent.
     for (const project of manifest.projects) {
       const meta = await metaOf(fx, project.id);
-      expect([meta.cardSource, meta.cardModel]).toEqual(["api", "mock-card-model"]);
+      expect(meta.cardSource).toBe("local");
+      expect(meta).not.toHaveProperty("cardModel");
       const card = await readFile(projectPath(fx, project.id, "CARD.md"), "utf8");
       expect(card.split("\n")[2]).toBe(
-        `> Card generated by the model \`mock-card-model\` following the public prompt \`${project.cardPromptVersion}\`. Tier: ${project.tier}.`,
+        `> Card written by a local agent following the public prompt \`${project.cardPromptVersion}\`. Tier: ${project.tier}.`,
       );
       const record = JSON.parse(
         await readFile(join(fx.ws, ".askfolio", "reports", `${project.id}.card.json`), "utf8"),
       );
       expect(record).toMatchObject({
         cardKey: lock.projects[project.id]?.cardKey,
-        cardModel: "mock-card-model",
-        cardSource: "api",
+        cardSource: "local",
       });
     }
     expect(await readFile(join(snapshotDir(fx), "profile", "PROFILE.md"), "utf8")).toBe(PROFILE);
   });
 
-  test("criterion 2: a second build makes no LLM call and reuses every project", async () => {
+  test("criterion 2: a second build reuses every project", async () => {
     const fx = await fixture();
     await firstBuild(fx);
     const before = {
@@ -367,10 +349,9 @@ describe("askfolio build (docs/07 §2.5)", () => {
       lock: await readFile(join(fx.ws, ".askfolio", "lock.json"), "utf8"),
       index: await readFile(join(snapshotDir(fx), "index.md"), "utf8"),
     };
-    const { model, calls } = cardModel();
-    const result = await cliRun(fx, ["build"], model, T2);
+    const result = await cliRun(fx, ["build"], T2);
     expect(result.code, result.stderr).toBe(0);
-    expect(calls()).toEqual([]);
+    expect(taken(result.stdout)).toEqual([]);
     for (const id of IDS) expect(result.stdout).toMatch(new RegExp(`^${id} +reused$`, "m"));
     expect(result.stdout).toContain("0 cards changed. Run: askfolio push --target <target>");
     const after = await manifestOf(fx);
@@ -381,29 +362,33 @@ describe("askfolio build (docs/07 §2.5)", () => {
     await expectValid(fx);
   });
 
-  test("criterion 3: a card.facts change regenerates one card; a commit bump reruns both stages", async () => {
+  test("criterion 3: a card.facts change takes one new card; a commit bump reruns both stages", async () => {
     const fx = await fixture();
     await firstBuild(fx);
     const lock1 = await lockOf(fx);
     const card1 = await readFile(projectPath(fx, "demo-public", "CARD.md"), "utf8");
 
     await fx.config({ publicFacts: ["Used by 4 teams"] });
-    const facts = cardModel();
-    const changed = await cliRun(fx, ["--json", "build"], facts.model, T2);
+    await writeCards(fx, ["demo-public"]);
+    const changed = await cliRun(fx, ["--json", "build"], T2);
     expect(changed.code, changed.stderr).toBe(0);
-    expect(facts.calls()).toEqual(["demo-public"]);
     const document = JSON.parse(changed.stdout) as {
       projects: { id: string; status: string; filesRebuilt: boolean; cardRebuilt: boolean }[];
       cardsChanged: string[];
     };
-    const reused = { status: "reused", filesRebuilt: false, cardRebuilt: false, cardSource: "api" };
+    const reused = {
+      status: "reused",
+      filesRebuilt: false,
+      cardRebuilt: false,
+      cardSource: "local",
+    };
     expect(document.projects).toEqual([
       {
         id: "demo-public",
         status: "built",
         filesRebuilt: false,
         cardRebuilt: true,
-        cardSource: "api",
+        cardSource: "local",
       },
       { id: "demo-private", ...reused },
       { id: "demo-summary", ...reused },
@@ -426,13 +411,10 @@ describe("askfolio build (docs/07 §2.5)", () => {
 
     // A new commit, pinned by project update: both stages of that project only.
     await commitFiles(fx.repos.private, { "src/extra.ts": "export const extra = 1;\n" });
-    expect((await cliRun(fx, ["project", "update", "demo-private"], cardModel().model)).code).toBe(
-      0,
-    );
-    const bump = cardModel();
-    const bumped = await cliRun(fx, ["--json", "build"], bump.model, T3);
+    expect((await cliRun(fx, ["project", "update", "demo-private"])).code).toBe(0);
+    await writeCards(fx, ["demo-private"]);
+    const bumped = await cliRun(fx, ["--json", "build"], T3);
     expect(bumped.code, bumped.stderr).toBe(0);
-    expect(bump.calls()).toEqual(["demo-private"]);
     expect((JSON.parse(bumped.stdout) as typeof document).projects).toEqual([
       { id: "demo-public", ...reused },
       {
@@ -440,7 +422,7 @@ describe("askfolio build (docs/07 §2.5)", () => {
         status: "built",
         filesRebuilt: true,
         cardRebuilt: true,
-        cardSource: "api",
+        cardSource: "local",
       },
       { id: "demo-summary", ...reused },
     ]);
@@ -457,10 +439,10 @@ describe("askfolio build (docs/07 §2.5)", () => {
       join(fx.ws, "askfolio.yaml"),
       yaml.replace("    title: Summary demo\n", "    title: Summary demo, renamed\n"),
     );
-    const { model, calls } = cardModel();
-    const result = await cliRun(fx, ["build"], model, T2);
+    await writeCards(fx, ["demo-summary"]);
+    const result = await cliRun(fx, ["build"], T2);
     expect(result.code, result.stderr).toBe(0);
-    expect(calls()).toEqual(["demo-summary"]);
+    expect(taken(result.stdout)).toEqual(["demo-summary"]);
     expect(result.stdout).toMatch(/^demo-summary +files ✔ \(dropped, summary-only\) +card ✔/m);
     expect((await lockOf(fx)).projects["demo-summary"]?.filesHash).toBe(
       lock1.projects["demo-summary"]?.filesHash,
@@ -469,20 +451,17 @@ describe("askfolio build (docs/07 §2.5)", () => {
     await expectValid(fx);
   });
 
-  test("criterion 4: --no-cards makes no LLM call and marks the projects needing a card", async () => {
+  test("criterion 4: --no-cards takes no card and marks the projects needing a card", async () => {
     const fx = await fixture();
-    const first = cardModel();
-    const pending = await cliRun(fx, ["build", "--no-cards"], first.model);
+    const pending = await cliRun(fx, ["build", "--no-cards"]);
     expect(pending.code, pending.stderr).toBe(0);
-    expect(first.calls()).toEqual([]);
+    expect(taken(pending.stdout)).toEqual([]);
     const lock = await lockOf(fx);
     for (const id of IDS) {
       expect(lock.projects[id]?.cardPending).toBe(true);
       expect(lock.projects[id]?.cardSource).toBe("none");
-      expect([(await metaOf(fx, id)).cardSource, (await metaOf(fx, id)).cardModel]).toEqual([
-        "none",
-        "unbuilt",
-      ]);
+      expect((await metaOf(fx, id)).cardSource).toBe("none");
+      expect(await metaOf(fx, id)).not.toHaveProperty("cardModel");
     }
     expect(lock.configSha256).not.toBe("0".repeat(64));
     expect(await readFile(projectPath(fx, "demo-public", "CARD.md"), "utf8")).toBe(
@@ -494,25 +473,24 @@ describe("askfolio build (docs/07 §2.5)", () => {
     await expectValid(fx);
     await expectNoSummaryContent(fx);
 
-    const second = cardModel();
-    const built = await cliRun(fx, ["build"], second.model, T2);
+    await writeCards(fx);
+    const built = await cliRun(fx, ["build"], T2);
     expect(built.code, built.stderr).toBe(0);
-    expect(second.calls().sort()).toEqual([...IDS].sort());
+    expect(taken(built.stdout)).toEqual([...IDS]);
     for (const id of IDS) {
       expect((await lockOf(fx)).projects[id]?.cardPending).toBe(false);
-      expect((await lockOf(fx)).projects[id]?.cardSource).toBe("api");
+      expect((await lockOf(fx)).projects[id]?.cardSource).toBe("local");
     }
 
     // A card input changes: --no-cards keeps the previous card and marks the project pending.
     await fx.config({ publicFacts: ["Used by 5 teams"] });
     const card = await readFile(projectPath(fx, "demo-public", "CARD.md"), "utf8");
-    const third = cardModel();
-    const kept = await cliRun(fx, ["build", "--no-cards"], third.model, T3);
+    const kept = await cliRun(fx, ["build", "--no-cards"], T3);
     expect(kept.code, kept.stderr).toBe(0);
-    expect(third.calls()).toEqual([]);
+    expect(taken(kept.stdout)).toEqual([]);
     expect(kept.stdout).toMatch(/^demo-public +reused {3}card · pending \(--no-cards\)$/m);
     expect((await lockOf(fx)).projects["demo-public"]?.cardPending).toBe(true);
-    expect((await lockOf(fx)).projects["demo-public"]?.cardSource).toBe("api");
+    expect((await lockOf(fx)).projects["demo-public"]?.cardSource).toBe("local");
     expect((await lockOf(fx)).projects["demo-private"]?.cardPending).toBe(false);
     expect(await readFile(projectPath(fx, "demo-public", "CARD.md"), "utf8")).toBe(card);
     await expectValid(fx);
@@ -526,32 +504,25 @@ describe("askfolio build (docs/07 §2.5)", () => {
     const edited = `${await readFile(cardPath, "utf8")}Edited by hand.\n`;
     await writeFile(cardPath, edited);
     await commitFiles(fx.repos.private, { "src/extra.ts": "export const extra = 1;\n" });
-    expect((await cliRun(fx, ["project", "update", "demo-private"], cardModel().model)).code).toBe(
-      0,
-    );
+    expect((await cliRun(fx, ["project", "update", "demo-private"])).code).toBe(0);
+    await writeCards(fx, ["demo-private"]);
 
-    const { model, calls } = cardModel();
-    const result = await cliRun(fx, ["build"], model, T2);
+    const result = await cliRun(fx, ["build"], T2);
     expect(result.code).toBe(8);
     expect(result.stderr).toContain(
       "demo-public: projects/demo-public was modified by hand; run askfolio build --project demo-public --force",
     );
     expect(result.stderr).toContain("✖ snapshot_invalid");
     expect(result.stdout).toMatch(/^demo-public +✖ snapshot_invalid$/m);
-    expect(result.stdout).toMatch(/^demo-private +files ✔ .*card ✔ regenerated/m);
-    expect(calls()).toEqual(["demo-private"]);
+    expect(result.stdout).toMatch(/^demo-private +files ✔ .*card ✔ local/m);
+    expect(taken(result.stdout)).toEqual(["demo-private"]);
     expect(await readFile(cardPath, "utf8")).toBe(edited);
     expect((await lockOf(fx)).projects["demo-public"]).toEqual(lock1.projects["demo-public"]);
 
-    const forced = cardModel();
-    const fixed = await cliRun(
-      fx,
-      ["build", "--project", "demo-public", "--force"],
-      forced.model,
-      T3,
-    );
+    // The prepared card of demo-public is still current: --force takes it again.
+    const fixed = await cliRun(fx, ["build", "--project", "demo-public", "--force"], T3);
     expect(fixed.code, fixed.stderr).toBe(0);
-    expect(forced.calls()).toEqual(["demo-public"]);
+    expect(taken(fixed.stdout)).toEqual(["demo-public"]);
     expect(await readFile(cardPath, "utf8")).not.toBe(edited);
     await expectValid(fx);
   });
@@ -566,18 +537,13 @@ describe("askfolio build (docs/07 §2.5)", () => {
     await commitFiles(fx.repos.private, {
       "src/config.ts": `export const key = "${FAKE["aws-access-key-id"]}";\n`,
     });
-    expect((await cliRun(fx, ["project", "update", "demo-private"], cardModel().model)).code).toBe(
-      0,
-    );
-    const pinnedLock = await lockOf(fx);
+    expect((await cliRun(fx, ["project", "update", "demo-private"])).code).toBe(0);
     // The public project's card fails too (exit 6): the secret has priority.
     await fx.config({ publicFacts: ["Used by 6 teams"] });
-    const answers = defaultAnswers();
-    answers["demo-public"] = () => "not json";
-    const { model, calls } = cardModel(answers);
-    const result = await cliRun(fx, ["--json", "build"], model, T2);
+    await writeCards(fx, ["demo-public"], { "demo-public": () => "not json" });
+    const pinnedLock = await lockOf(fx);
+    const result = await cliRun(fx, ["--json", "build"], T2);
     expect(result.code).toBe(5);
-    expect(calls()).toEqual(["demo-public", "demo-public"]);
     const document = JSON.parse(result.stdout) as {
       projects: { id: string; status: string; error?: { code: string; message: string } }[];
       error: { code: string; message: string };
@@ -619,12 +585,10 @@ describe("askfolio build (docs/07 §2.5)", () => {
 
   test("a failed summary-only card leaves no file of the project anywhere", async () => {
     const fx = await fixture();
-    const answers = defaultAnswers();
-    answers["demo-summary"] = () => "{}";
-    const { model } = cardModel(answers);
-    const result = await cliRun(fx, ["build"], model);
+    await writeCards(fx, IDS, { ...defaultCards(), "demo-summary": () => "{}" });
+    const result = await cliRun(fx, ["build"]);
     expect(result.code).toBe(6);
-    expect(result.stderr).toContain("demo-summary: card for demo-summary failed");
+    expect(result.stderr).toContain("demo-summary: card.json failed");
     expect(existsSync(projectPath(fx, "demo-summary"))).toBe(false);
     await expectNoSummaryContent(fx);
     // The snapshot holds the projects that built; it is valid without the failed one.
@@ -654,13 +618,11 @@ describe("askfolio build (docs/07 §2.5)", () => {
     ).toEqual(["Python", "TypeScript", "Go", "Ruby"]);
   });
 
-  test("criterion 8: project remove regenerates index.md and manifest.json without LLM call", async () => {
+  test("criterion 8: project remove regenerates index.md and manifest.json", async () => {
     const fx = await fixture();
     await firstBuild(fx);
-    const { model, calls } = cardModel();
-    const result = await cliRun(fx, ["project", "remove", "demo-private"], model, T2);
+    const result = await cliRun(fx, ["project", "remove", "demo-private"], T2);
     expect(result.code, result.stderr).toBe(0);
-    expect(calls()).toEqual([]);
     expect(result.stdout).toContain("regenerated .askfolio/snapshot/index.md and manifest.json");
     const index = await readFile(join(snapshotDir(fx), "index.md"), "utf8");
     expect(index).not.toContain("demo-private");
@@ -673,8 +635,8 @@ describe("askfolio build (docs/07 §2.5)", () => {
 
   test("criterion 9: --json writes the document of §2.5", async () => {
     const fx = await fixture();
-    const { model } = cardModel();
-    const result = await cliRun(fx, ["--json", "build"], model);
+    await writeCards(fx);
+    const result = await cliRun(fx, ["--json", "build"]);
     expect(result.code, result.stderr).toBe(0);
     const document = JSON.parse(result.stdout) as Record<string, unknown>;
     expect(Object.keys(document)).toEqual([
@@ -684,21 +646,18 @@ describe("askfolio build (docs/07 §2.5)", () => {
       "notes",
       "snapshot",
     ]);
-    expect(document.cards).toBe("api");
+    expect(document.cards).toBe("local");
     expect(document.snapshot).toBe(".askfolio/snapshot");
     expect(document.cardsChanged).toEqual([...IDS]);
-    expect(document.notes).toEqual(
-      IDS.map((id) =>
-        expect.stringMatching(new RegExp(`^· ${id}: main → [0-9a-f]{10} \\(pinned\\)$`)),
-      ),
-    );
+    // card prepare resolved the pins: the build has none to record.
+    expect(document.notes).toEqual([]);
     expect(document.projects).toEqual(
       IDS.map((id) => ({
         id,
         status: "built",
         filesRebuilt: true,
         cardRebuilt: true,
-        cardSource: "api",
+        cardSource: "local",
       })),
     );
   });
@@ -709,13 +668,13 @@ describe("askfolio build (docs/07 §2.5)", () => {
     await git(fx.repos.private, "switch", "-q", "-c", "next");
     await commitFiles(fx.repos.private, { "src/next.ts": "export const next = 1;\n" });
     await fx.config({ privateRef: "next" });
-    const { model, calls } = cardModel();
-    const result = await cliRun(fx, ["build", "--project", "demo-private"], model, T2);
+    // --no-cards: the prepared card describes the previous commit.
+    const result = await cliRun(fx, ["build", "--no-cards", "--project", "demo-private"], T2);
     expect(result.code, result.stderr).toBe(0);
     expect(result.stdout).toMatch(
       /^· demo-private: ref changed in askfolio\.yaml \(main → next\); next → [0-9a-f]{10} \(pinned\)$/m,
     );
-    expect(calls()).toEqual(["demo-private"]);
+    expect(result.stdout).toMatch(/^demo-private +files ✔ .* {3}card · pending \(--no-cards\)$/m);
     expect(result.stdout).not.toMatch(/^demo-public/m);
     const lock = await lockOf(fx);
     expect(lock.projects["demo-private"]?.ref).toBe("next");
@@ -743,33 +702,23 @@ describe("askfolio build (docs/07 §2.5)", () => {
     await git(fx.repos.private, "switch", "-q", "-c", "next");
     await commitFiles(fx.repos.private, { "src/next.ts": "export const next = 1;\n" });
     await fx.config({ privateRef: "next" });
-    const { model, calls } = cardModel();
-    const result = await cliRun(
-      fx,
-      ["build", "--no-cards", "--project", "demo-private"],
-      model,
-      T2,
-    );
+    const result = await cliRun(fx, ["build", "--no-cards", "--project", "demo-private"], T2);
     expect(result.code, result.stderr).toBe(0);
-    expect(calls()).toEqual([]);
+    expect(taken(result.stdout)).toEqual([]);
     expect(await readFile(path, "utf8")).toBe(
       "# Private demo\n\n> Card pending: run askfolio build to generate it. Tier: private.\n",
     );
     const after = (await lockOf(fx)).projects["demo-private"];
-    expect([after?.cardPending, after?.cardSource, after?.cardModel]).toEqual([
-      true,
-      "none",
-      "unbuilt",
-    ]);
+    expect([after?.cardPending, after?.cardSource]).toEqual([true, "none"]);
     await expectValid(fx);
   });
 
-  describe("a project directory written before task 30 (no cardSource, the review line)", () => {
+  describe("a project directory whose meta.json fails the schema (no cardSource, an older line)", () => {
     const OLD_LINE = (tier: string) =>
       `> Card generated with the public prompt \`card-${tier}@2\` and reviewed by the owner. Tier: ${tier}.`;
 
-    /** Turns every project of a first build into a pre-task-30 directory, intact for lock.json. */
-    async function makePreTask30(fx: Fixture): Promise<void> {
+    /** Makes every project of a first build hold an older meta.json and line, intact for lock.json. */
+    async function makeOutdated(fx: Fixture): Promise<void> {
       const lockPath = join(fx.ws, ".askfolio", "lock.json");
       const lock = JSON.parse(await readFile(lockPath, "utf8"));
       for (const id of IDS) {
@@ -782,23 +731,24 @@ describe("askfolio build (docs/07 §2.5)", () => {
         lines[2] = OLD_LINE(meta.tier);
         await writeFile(cardPath, lines.join("\n"));
         lock.projects[id].dirHash = await treeHash(projectPath(fx, id));
-        delete lock.projects[id].cardSource;
       }
       await writeFile(lockPath, `${JSON.stringify(lock, null, 2)}\n`);
     }
 
-    test("build --no-cards gives each untouched project the placeholder; the snapshot validates", async () => {
+    test("build --no-cards refuses to reuse its files; with --force, each project gets the placeholder", async () => {
       const fx = await fixture();
       await firstBuild(fx);
-      const files = await readFile(projectPath(fx, "demo-public", "files", "README.md"), "utf8");
-      await makePreTask30(fx);
-      const { model, calls } = cardModel();
-      const result = await cliRun(fx, ["build", "--no-cards"], model, T2);
-      expect(result.code, result.stderr).toBe(0);
-      expect(calls()).toEqual([]);
-      expect(result.stdout).toMatch(
-        /^demo-public +files · unchanged {3}card · pending \(--no-cards\)$/m,
+      await makeOutdated(fx);
+      // No legacy reader: the files of a directory whose meta.json fails the schema are not reused.
+      const refused = await cliRun(fx, ["build", "--no-cards"], T2);
+      expect(refused.code).toBe(8);
+      expect(refused.stdout).toMatch(/^demo-public +✖ snapshot_invalid$/m);
+      expect(refused.stderr).toContain(
+        "demo-public: projects/demo-public was modified by hand; run askfolio build --project demo-public --force",
       );
+      const result = await cliRun(fx, ["build", "--no-cards", "--force"], T3);
+      expect(result.code, result.stderr).toBe(0);
+      expect(taken(result.stdout)).toEqual([]);
       const lock = await lockOf(fx);
       for (const id of IDS) {
         const card = await readFile(projectPath(fx, id, "CARD.md"), "utf8");
@@ -806,35 +756,71 @@ describe("askfolio build (docs/07 §2.5)", () => {
         expect((await metaOf(fx, id)).cardSource).toBe("none");
         expect(lock.projects[id]?.cardPending).toBe(true);
       }
-      // The files were reused, not rebuilt.
-      expect(await readFile(projectPath(fx, "demo-public", "files", "README.md"), "utf8")).toBe(
-        files,
-      );
       await expectValid(fx);
       await expectNoSummaryContent(fx);
     });
 
-    test("a default build writes each card again through the API; the snapshot validates", async () => {
+    test("a build refuses to reuse its files; --force rebuilds them and takes each prepared card", async () => {
       const fx = await fixture();
       await firstBuild(fx);
-      await makePreTask30(fx);
-      const { model, calls } = cardModel();
-      const result = await cliRun(fx, ["build"], model, T2);
+      await makeOutdated(fx);
+      const refused = await cliRun(fx, ["build"], T2);
+      expect(refused.code).toBe(8);
+      expect(refused.stdout).toMatch(/^demo-public +✖ snapshot_invalid$/m);
+      const result = await cliRun(fx, ["build", "--force"], T3);
       expect(result.code, result.stderr).toBe(0);
-      expect(calls().sort()).toEqual([...IDS].sort());
-      expect(result.stdout).toMatch(/^demo-public +files · unchanged {3}card ✔ regenerated/m);
+      expect(taken(result.stdout)).toEqual([...IDS]);
       for (const id of IDS) {
-        expect((await metaOf(fx, id)).cardSource).toBe("api");
-        expect((await lockOf(fx)).projects[id]?.cardSource).toBe("api");
+        expect((await metaOf(fx, id)).cardSource).toBe("local");
+        expect((await lockOf(fx)).projects[id]?.cardSource).toBe("local");
       }
       await expectValid(fx);
       await expectNoSummaryContent(fx);
     });
   });
 
+  test("a lock.json naming an API-written card, or recording a card model, is refused (D23)", async () => {
+    const fx = await fixture();
+    await firstBuild(fx);
+    const lockPath = join(fx.ws, ".askfolio", "lock.json");
+    const good = await readFile(lockPath, "utf8");
+    for (const [change, field] of [
+      [
+        (entry: Record<string, unknown>) => Object.assign(entry, { cardSource: "api" }),
+        "cardSource",
+      ],
+      [(entry: Record<string, unknown>) => Object.assign(entry, { cardModel: "local-agent" }), ""],
+      [(entry: Record<string, unknown>) => delete entry.cardSource, "cardSource"],
+    ] as const) {
+      const lock = JSON.parse(good);
+      change(lock.projects["demo-public"]);
+      await writeFile(lockPath, `${JSON.stringify(lock, null, 2)}\n`);
+      const result = await cliRun(fx, ["--json", "build"], T2);
+      expect(result.code).toBe(3);
+      const error = JSON.parse(result.stdout).error as { code: string; message: string };
+      expect(error.code).toBe("invalid_config");
+      expect(error.message).toContain(
+        `.askfolio/lock.json: projects.demo-public${field === "" ? "" : `.${field}`}`,
+      );
+      // Fixing the entry keeps the pins; deletion is the other remedy, not the only one.
+      expect(error.message.split("\n").at(-1)).toBe(
+        "fix the named field or entry of .askfolio/lock.json to keep the pins, or delete it to re-pin every project at the latest commit of its ref",
+      );
+    }
+    await writeFile(lockPath, "{ not json");
+    const broken = JSON.parse((await cliRun(fx, ["--json", "build"], T2)).stdout).error;
+    expect(broken).toEqual({
+      code: "invalid_config",
+      message:
+        ".askfolio/lock.json is not valid JSON; repair it to keep the pins, or delete it to re-pin every project at the latest commit of its ref",
+    });
+    await writeFile(lockPath, good);
+    expect((await cliRun(fx, ["build"], T3)).code).toBe(0);
+  });
+
   test("an unknown --project id exits 3", async () => {
     const fx = await fixture();
-    const result = await cliRun(fx, ["build", "--project", "nope"], cardModel().model);
+    const result = await cliRun(fx, ["build", "--project", "nope"]);
     expect(result.code).toBe(3);
     expect(result.stderr).toContain('unknown project id "nope"');
   });
@@ -849,10 +835,9 @@ describe("askfolio build: reuse paths and recovery (review)", () => {
       join(fx.ws, "askfolio.yaml"),
       yaml.replace("scan:\n", 'defaults:\n  exclude: ["**/*.matches-nothing"]\nscan:\n'),
     );
-    const { model, calls } = cardModel();
-    const result = await cliRun(fx, ["build"], model, T2);
+    const result = await cliRun(fx, ["build"], T2);
     expect(result.code, result.stderr).toBe(0);
-    expect(calls()).toEqual([]);
+    expect(taken(result.stdout)).toEqual([]);
     expect(result.stdout).toMatch(/^demo-public +files ✔ \d+ files, .* {3}card · unchanged$/m);
     expect(result.stdout).toMatch(
       /^demo-summary +files ✔ \(dropped, summary-only\) {3}card · unchanged$/m,
@@ -862,14 +847,13 @@ describe("askfolio build: reuse paths and recovery (review)", () => {
     await expectValid(fx);
   });
 
-  test("a deleted card record makes that card be generated again", async () => {
+  test("a deleted card record makes the build take that card again", async () => {
     const fx = await fixture();
     await firstBuild(fx);
     await rm(join(fx.ws, ".askfolio", "reports", "demo-public.card.json"));
-    const { model, calls } = cardModel();
-    const result = await cliRun(fx, ["build"], model, T2);
+    const result = await cliRun(fx, ["build"], T2);
     expect(result.code, result.stderr).toBe(0);
-    expect(calls()).toEqual(["demo-public"]);
+    expect(taken(result.stdout)).toEqual(["demo-public"]);
     expect(existsSync(join(fx.ws, ".askfolio", "reports", "demo-public.card.json"))).toBe(true);
     await expectValid(fx);
   });
@@ -881,11 +865,10 @@ describe("askfolio build: reuse paths and recovery (review)", () => {
       projectPath(fx, "demo-public"),
       join(fx.ws, ".askfolio", "work", "demo-public.previous"),
     );
-    const { model, calls } = cardModel();
-    const result = await cliRun(fx, ["build"], model, T2);
+    const result = await cliRun(fx, ["build"], T2);
     expect(result.code, result.stderr).toBe(0);
     expect(result.stderr).toContain("restoring projects/demo-public/ after an interrupted build");
-    expect(calls()).toEqual([]);
+    expect(taken(result.stdout)).toEqual([]);
     expect(result.stdout).toMatch(/^demo-public +reused$/m);
     expect(existsSync(join(fx.ws, ".askfolio", "work", "demo-public.previous"))).toBe(false);
     await expectValid(fx);
@@ -895,7 +878,7 @@ describe("askfolio build: reuse paths and recovery (review)", () => {
     const fx = await fixture();
     await firstBuild(fx);
     await writeTree(projectPath(fx, "stray"), { "CARD.md": "# Stray\n" });
-    const result = await cliRun(fx, ["build"], cardModel().model, T2);
+    const result = await cliRun(fx, ["build"], T2);
     expect(result.code, result.stderr).toBe(0);
     expect(result.stderr).toContain(
       "warning: deleting projects/stray/ of the snapshot: stray is not in askfolio.yaml",
@@ -914,7 +897,7 @@ describe("askfolio build: reuse paths and recovery (review)", () => {
       "files/src/secret-sauce.ts": SUMMARY_FILES["src/secret-sauce.ts"] ?? "",
     });
     await writeTree(work, { "index.md": "# draft\n" });
-    const result = await cliRun(fx, ["build", "--project", "demo-public"], cardModel().model, T2);
+    const result = await cliRun(fx, ["build", "--project", "demo-public"], T2);
     expect(result.code, result.stderr).toBe(0);
     await expectNoSummaryContent(fx);
     await expectValid(fx);

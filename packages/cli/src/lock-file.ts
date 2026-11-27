@@ -7,7 +7,7 @@
 // a new entry has `filesHash`, `dirHash` and `builtAt` null and, for the fields the schema
 // requires as hashes (`configSha256`, `filesKey`, `cardKey`), `UNBUILT_HASH`, which no computed
 // SHA-256 equals: the next build runs both stages and `push` refuses until then (S62). Its card
-// has no writer yet: `cardSource` `none`, `cardModel` `unbuilt` (docs/04 §2).
+// has no writer yet: `cardSource` `none` (docs/04 §2).
 import { readFile } from "node:fs/promises";
 import {
   CARD_PROMPT_VERSIONS,
@@ -16,7 +16,6 @@ import {
   type LockProject,
   schemaIssues,
   type Tier,
-  UNBUILT_CARD_MODEL,
 } from "@askfolio/shared";
 import { writeFileAtomic } from "./atomic-write.js";
 import { CliError } from "./errors.js";
@@ -44,7 +43,7 @@ export async function readLockFile(paths: WorkspacePaths): Promise<LockFile | nu
   } catch {
     throw new CliError(
       "invalid_config",
-      `${LOCK_LABEL} is not valid JSON; delete it to re-pin every project`,
+      `${LOCK_LABEL} is not valid JSON; repair it to keep the pins, or delete it to re-pin every project at the latest commit of its ref`,
     );
   }
   const result = LockFileSchema.safeParse(value);
@@ -57,7 +56,7 @@ export async function readLockFile(paths: WorkspacePaths): Promise<LockFile | nu
       .join("\n");
     throw new CliError(
       "invalid_config",
-      `${details}\ndelete ${LOCK_LABEL} to re-pin every project`,
+      `${details}\nfix the named field or entry of ${LOCK_LABEL} to keep the pins, or delete it to re-pin every project at the latest commit of its ref`,
     );
   }
   return result.data;
@@ -92,7 +91,6 @@ export function pinnedProject(previous: LockProject | undefined, pin: Pin): Lock
           filesHash: previous.filesHash,
           cardKey: previous.cardKey,
           cardPromptVersion: previous.cardPromptVersion,
-          cardModel: previous.cardModel,
           cardSource: previous.cardSource,
           cardPending: previous.cardPending,
           dirHash: previous.dirHash,
@@ -103,7 +101,6 @@ export function pinnedProject(previous: LockProject | undefined, pin: Pin): Lock
           filesHash: null,
           cardKey: UNBUILT_HASH,
           cardPromptVersion: CARD_PROMPT_VERSIONS[pin.tier],
-          cardModel: UNBUILT_CARD_MODEL,
           cardSource: "none" as const,
           cardPending: false,
           dirHash: null,

@@ -1,7 +1,4 @@
-// Fixtures of the card tests: a filtered set written under os.tmpdir(), its configuration and
-// facts, a valid card, and the AI SDK mock model (no test reaches a real provider).
-import { mkdir, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+// Fixtures of the card tests: a filtered set, its configuration and facts, and a valid card.
 import {
   type AskfolioConfig,
   type AskfolioConfigInput,
@@ -9,11 +6,8 @@ import {
   type ProjectConfig,
   type Tier,
 } from "@askfolio/shared";
-import { APICallError } from "ai";
-import { MockLanguageModelV4 } from "ai/test";
 import type { CardFacts } from "../../src/cards/inputs.js";
 import type { CardJson } from "../../src/cards/schema.js";
-import { tempDir } from "../helpers.js";
 
 /** The files of the fixture project, by POSIX path. */
 export const FIXTURE_FILES: Readonly<Record<string, string>> = Object.freeze({
@@ -41,17 +35,6 @@ export const FIXTURE_FILES: Readonly<Record<string, string>> = Object.freeze({
 });
 
 export const OWNER_NAME = "Jane Doe";
-
-/** Writes `files` into a new directory; returns it. */
-export async function writeFiles(files: Readonly<Record<string, string>>): Promise<string> {
-  const dir = await tempDir("askfolio-cards-");
-  for (const [path, content] of Object.entries(files)) {
-    const target = join(dir, ...path.split("/"));
-    await mkdir(dirname(target), { recursive: true });
-    await writeFile(target, content);
-  }
-  return dir;
-}
 
 export function fixtureConfig(
   tier: Tier = "public",
@@ -160,118 +143,4 @@ export function validSummaryOnlyCard(): CardJson {
       { challenge: "Speed.", decision: "Single pass.", rationale: "Notes are short." },
     ],
   };
-}
-
-const USAGE = {
-  inputTokens: { total: 100, noCache: 100, cacheRead: 0, cacheWrite: 0 },
-  outputTokens: { total: 50, text: 50, reasoning: 0 },
-};
-
-/** A model answer: a text, or an error the provider call throws. */
-export type MockAnswer = string | Error;
-
-/** The mock model answering `answers` in order; `calls` records each request's options. */
-export function mockModel(answers: readonly MockAnswer[]): MockLanguageModelV4 {
-  const queue = [...answers];
-  return new MockLanguageModelV4({
-    provider: "askfolio.chat",
-    modelId: "mock-card-model",
-    doGenerate: async () => {
-      const answer = queue.shift();
-      if (answer === undefined) throw new Error("mock model: no answer left");
-      if (answer instanceof Error) throw answer;
-      return {
-        content: [{ type: "text", text: answer }],
-        finishReason: { unified: "stop", raw: "stop" },
-        usage: USAGE,
-        warnings: [],
-      };
-    },
-  });
-}
-
-/** An HTTP error of the provider. */
-export function httpError(statusCode: number, body = "{}"): APICallError {
-  return new APICallError({
-    message: `status ${statusCode}`,
-    url: "https://llm.example.test/v1/chat/completions",
-    requestBodyValues: {},
-    statusCode,
-    responseBody: body,
-    isRetryable: statusCode === 429 || statusCode >= 500,
-  });
-}
-
-/** Records the waits of the retry loop instead of sleeping. */
-export function recordingSleep(): { sleep: (ms: number) => Promise<void>; waits: number[] } {
-  const waits: number[] = [];
-  return {
-    waits,
-    sleep: async (ms: number) => {
-      waits.push(ms);
-    },
-  };
-}
-
-// Tree shapes for the bound of docs/04 §6.1 (task 33): each is sorted in byte order.
-const pad = (n: number, width: number) => String(n).padStart(width, "0");
-
-/**
- * Paths under one directory 4 levels deep (`lib/generated/fixtures/padding/`), long enough that
- * the whole tree exceeds `CARD_TREE_MAX_BYTES`, while their level-4 collapse is one entry.
- */
-export function paddingPaths(count = 600): string[] {
-  return Array.from(
-    { length: count },
-    (_, i) => `lib/generated/fixtures/padding/filler-${pad(i, 4)}-${"x".repeat(60)}.txt`,
-  );
-}
-
-/** A flat project: 3,000 files at the root, and nothing else. */
-export function flatTreePaths(): string[] {
-  return Array.from({ length: 3000 }, (_, i) => `component-${pad(i, 4)}.tsx`).sort();
-}
-
-/** A deep project: 1,200 modules of three files, four or more levels deep. */
-export function deepTreePaths(): string[] {
-  const paths: string[] = [];
-  for (let i = 0; i < 1200; i += 1) {
-    const mod = `src/modules/mod-${pad(i, 4)}`;
-    paths.push(`${mod}/handlers/create.ts`, `${mod}/handlers/delete.ts`, `${mod}/models/record.ts`);
-  }
-  return paths.sort();
-}
-
-/** A mixed project: root files, 300 shallow scripts, and 800 apps of five files each. */
-export function mixedTreePaths(): string[] {
-  const paths = ["README.md", "package.json", "tsconfig.json"];
-  for (let i = 0; i < 300; i += 1) paths.push(`scripts/task-${pad(i, 3)}.sh`);
-  for (let i = 0; i < 800; i += 1) {
-    const app = `apps/app-${pad(i, 3)}`;
-    paths.push(`${app}/src/main.ts`, `${app}/test/main.test.ts`);
-    for (let k = 0; k < 3; k += 1) paths.push(`${app}/src/lib/util-${k}.ts`);
-  }
-  return paths.sort();
-}
-
-/** Many shallow files in directories: 30 root directories of 100 files each. */
-export function shallowDirsTreePaths(): string[] {
-  const paths: string[] = [];
-  for (let d = 0; d < 30; d += 1) {
-    for (let i = 0; i < 100; i += 1) {
-      paths.push(`area-${pad(d, 2)}/document-with-a-long-name-${pad(i, 3)}.md`);
-    }
-  }
-  return paths.sort();
-}
-
-/** A root holding thousands of files and two directories: the tree needs its last entry. */
-export function fallbackTreePaths(): string[] {
-  return [
-    ...flatTreePaths(),
-    "apps/web/src/main.ts",
-    "apps/web/src/view.ts",
-    "zeta/one.ts",
-    "zeta/two.ts",
-  ].sort();
 }

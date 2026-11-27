@@ -5,7 +5,6 @@ import {
   type AskfolioConfigInput,
   AskfolioConfigSchema,
   CARD_PROMPT_VERSIONS,
-  LOCAL_AGENT_CARD_MODEL,
   LockFileSchema,
   LockProjectSchema,
   ManifestProjectSchema,
@@ -17,7 +16,6 @@ import {
   SNAPSHOT_VERSION_PATTERN,
   schemaIssues,
   snapshotVersionOf,
-  UNBUILT_CARD_MODEL,
 } from "../src/index.js";
 import { fencedBlocks, readDoc, section, tableRows } from "./docs.js";
 
@@ -418,29 +416,22 @@ describe("manifest.json and meta.json (docs/04 §3)", () => {
     ).toBe(false);
   });
 
-  test("meta.json requires cardSource, the writer of the card (§3.1)", () => {
-    expect(meta().cardSource).toBe("api");
+  test("meta.json requires cardSource, the writer of the card: local or none (§3.1)", () => {
+    expect(meta().cardSource).toBe("local");
     const { cardSource: _, ...without } = meta();
     const missing = ProjectMetaSchema.safeParse(without);
     expect(missing.success).toBe(false);
     expect(missing.error?.issues.map((issue) => issue.path)).toEqual([["cardSource"]]);
-    expect(ProjectMetaSchema.safeParse({ ...meta(), cardSource: "owner" }).success).toBe(false);
+    expect(ProjectMetaSchema.safeParse({ ...meta(), cardSource: "none" }).success).toBe(true);
+    for (const cardSource of ["api", "owner", null]) {
+      expect(ProjectMetaSchema.safeParse({ ...meta(), cardSource }).success).toBe(false);
+    }
   });
 
-  test("meta.json cardModel follows the writer: local-agent, unbuilt, or a model id", () => {
-    const ok = (cardSource: string, cardModel: string) =>
-      ProjectMetaSchema.safeParse({ ...meta(), cardSource, cardModel }).success;
-    expect(LOCAL_AGENT_CARD_MODEL).toBe("local-agent");
-    expect(UNBUILT_CARD_MODEL).toBe("unbuilt");
-    expect(ok("local", "local-agent")).toBe(true);
-    expect(ok("none", "unbuilt")).toBe(true);
-    expect(ok("api", "vendor/model")).toBe(true);
-    expect(ok("local", "vendor/model")).toBe(false);
-    expect(ok("none", "vendor/model")).toBe(false);
-    expect(ok("none", "local-agent")).toBe(false);
-    const prose = section(doc04, "### 3.1");
-    expect(prose).toContain("`local` with `cardModel` `local-agent`");
-    expect(prose).toContain("`none` with `cardModel` `unbuilt`");
+  test("meta.json has no cardModel (§3.1, D23)", () => {
+    expect(meta()).not.toHaveProperty("cardModel");
+    const withModel = ProjectMetaSchema.safeParse({ ...meta(), cardModel: "local-agent" });
+    expect(withModel.success).toBe(false);
   });
 
   test("meta.json languages are sorted by lines, descending; at most 40 dependencies", () => {
@@ -523,7 +514,7 @@ describe("lock.json (docs/04 §2)", () => {
     filesHash: null,
     cardKey: hex(64),
     cardPromptVersion: "card-public@1",
-    cardModel: "deepseek/deepseek-v4.1-flash-1017",
+    cardSource: "local",
     cardPending: false,
     dirHash: null,
     builtAt: null,
@@ -548,18 +539,20 @@ describe("lock.json (docs/04 §2)", () => {
     ).toBe(false);
   });
 
-  test("an entry without cardSource reads as api; another value fails (§2)", () => {
-    expect(section(doc04, "## 2.")).toContain("An entry without `cardSource`");
-    expect(section(doc04, "## 2.")).toContain("reads as `api`");
-    expect(LockProjectSchema.parse(lockProject).cardSource).toBe("api");
-    expect(LockFileSchema.parse(lock).projects.askfolio?.cardSource).toBe("api");
-    for (const cardSource of ["api", "local", "none"] as const) {
+  test("cardSource is required, local or none; api and another value fail (§2, D23)", () => {
+    expect(section(doc04, "## 2.")).toContain("`cardSource`");
+    expect(LockFileSchema.parse(lock).projects.askfolio?.cardSource).toBe("local");
+    for (const cardSource of ["local", "none"] as const) {
       expect(LockProjectSchema.parse({ ...lockProject, cardSource }).cardSource).toBe(cardSource);
     }
-    expect(LockProjectSchema.safeParse({ ...lockProject, cardSource: "owner" }).success).toBe(
+    const { cardSource: _, ...without } = lockProject;
+    expect(LockProjectSchema.safeParse(without).success).toBe(false);
+    for (const cardSource of ["api", "owner", null]) {
+      expect(LockProjectSchema.safeParse({ ...lockProject, cardSource }).success).toBe(false);
+    }
+    expect(LockProjectSchema.safeParse({ ...lockProject, cardModel: "local-agent" }).success).toBe(
       false,
     );
-    expect(LockProjectSchema.safeParse({ ...lockProject, cardSource: null }).success).toBe(false);
   });
 
   test("project keys follow the declared-id rules; abbreviated commits fail", () => {

@@ -124,7 +124,8 @@ describe("askfolio project add (docs/07 §2.2)", () => {
     );
     expect(result.stdout).toBe(
       `✔ demo: ${repo} release → ${short(head)} (${committedAt.toISOString().slice(0, 10)})\n` +
-        "Added to askfolio.yaml as tier private. Run askfolio build to build it.\n",
+        "Added to askfolio.yaml as tier private.\n" +
+        "Next: askfolio card prepare demo, write and check its card.json (askfolio card check demo), then askfolio build\n",
     );
     const after = await read(config);
     expect(after).toBe(
@@ -150,8 +151,7 @@ describe("askfolio project add (docs/07 §2.2)", () => {
       filesKey: UNBUILT_HASH,
       filesHash: null,
       cardKey: UNBUILT_HASH,
-      cardPromptVersion: "card-private@2",
-      cardModel: "unbuilt",
+      cardPromptVersion: "card-private@3",
       cardSource: "none",
       cardPending: false,
       dirHash: null,

@@ -180,7 +180,6 @@ export const serviceEnvSchema = z.object({
  */
 export const cliEnvSchema = z.object({
   ...commonRules,
-  ASKFOLIO_CARD_MODEL: stringRule(),
   ASKFOLIO_PUBLIC_URL: urlRule(),
 });
 
@@ -502,17 +501,6 @@ type CliLlmConfig = {
   readonly llmProviderOptions: Readonly<Record<string, unknown>>;
   readonly llmTimeoutMs: number;
   readonly llmMaxRetries: number;
-  /** `ASKFOLIO_CARD_MODEL`, else `ASKFOLIO_LLM_MODEL`: card model (`build`), grader (`eval`). */
-  readonly cardModel: string;
-};
-
-/**
- * `build` reads the LLM variables like `eval`, but `ASKFOLIO_LLM_API_KEY` is checked lazily: only
- * when the build reaches a card it must write through the API (docs/07 §1.3, §2.5, S95 (n)).
- * `null` when it is not set.
- */
-type CliBuildLlmConfig = Omit<CliLlmConfig, "llmApiKey"> & {
-  readonly llmApiKey: RedactedString | null;
 };
 
 type CliStateConfig = { readonly stateUrl: string; readonly stateSecret: RedactedString };
@@ -521,8 +509,7 @@ export type CliConfig<C extends CliCommand = CliCommand> = {
   readonly command: C;
   readonly env: Environment;
   readonly logLevel: LogLevel;
-} & (C extends "build" ? CliBuildLlmConfig : unknown) &
-  (C extends "eval" ? CliLlmConfig : unknown) &
+} & (C extends "eval" ? CliLlmConfig : unknown) &
   (C extends "eval" ? { readonly allowedOrigins: readonly string[] | null } : unknown) &
   (C extends "push" ? { readonly publicUrl: string | null } : unknown) &
   (C extends "log export" ? CliStateConfig : unknown);
@@ -534,14 +521,13 @@ const CLI_LLM_VARIABLES = [
   "ASKFOLIO_LLM_PROVIDER_OPTIONS",
   "ASKFOLIO_LLM_TIMEOUT_MS",
   "ASKFOLIO_LLM_MAX_RETRIES",
-  "ASKFOLIO_CARD_MODEL",
 ] as const;
 
 type CliVariable = keyof typeof cliEnvSchema.shape;
 
 function cliVariables(command: CliCommand): readonly CliVariable[] {
   const names: CliVariable[] = ["ASKFOLIO_ENV", "ASKFOLIO_LOG_LEVEL"];
-  if (command === "build" || command === "eval") names.push(...CLI_LLM_VARIABLES);
+  if (command === "eval") names.push(...CLI_LLM_VARIABLES);
   if (command === "eval") names.push("ASKFOLIO_ALLOWED_ORIGINS");
   if (command === "push") names.push("ASKFOLIO_PUBLIC_URL");
   if (command === "log export") names.push("ASKFOLIO_STATE_URL", "ASKFOLIO_STATE_SECRET");
@@ -564,7 +550,6 @@ export function parseCliConfig<C extends CliCommand>(
       errors.push({ variable: name, rule: `is required by askfolio ${command}` });
     }
   };
-  // build: the key is required only for a card written through the API, checked by the build.
   if (command === "eval") requireValue("ASKFOLIO_LLM_API_KEY");
   if (command === "log export") {
     requireValue("ASKFOLIO_STATE_URL");
@@ -580,19 +565,16 @@ export function parseCliConfig<C extends CliCommand>(
     env: v.ASKFOLIO_ENV === "development" ? "development" : "production",
     logLevel: required(v.ASKFOLIO_LOG_LEVEL),
   };
-  if (command === "build" || command === "eval") {
+  if (command === "eval") {
     const llmBaseUrl = required(v.ASKFOLIO_LLM_BASE_URL);
-    const llmModel = required(v.ASKFOLIO_LLM_MODEL);
     Object.assign(config, {
       llmBaseUrl,
-      llmApiKey:
-        command === "eval" ? required(v.ASKFOLIO_LLM_API_KEY) : (v.ASKFOLIO_LLM_API_KEY ?? null),
-      llmModel,
+      llmApiKey: required(v.ASKFOLIO_LLM_API_KEY),
+      llmModel: required(v.ASKFOLIO_LLM_MODEL),
       llmProviderOptions: v.ASKFOLIO_LLM_PROVIDER_OPTIONS ?? defaultProviderOptions(llmBaseUrl),
       llmTimeoutMs: required(v.ASKFOLIO_LLM_TIMEOUT_MS),
       llmMaxRetries: required(v.ASKFOLIO_LLM_MAX_RETRIES),
-      cardModel: v.ASKFOLIO_CARD_MODEL ?? llmModel,
-    } satisfies CliBuildLlmConfig);
+    } satisfies CliLlmConfig);
   }
   if (command === "eval") config.allowedOrigins = v.ASKFOLIO_ALLOWED_ORIGINS ?? null;
   if (command === "push") config.publicUrl = v.ASKFOLIO_PUBLIC_URL ?? null;

@@ -1,30 +1,22 @@
 // The validation steps of docs/04 §6.3 one by one (S32, S68), and linear running time of every
 // pattern of the card module on long adversarial lines.
 
-import { CARD_TREE_MAX_BYTES } from "@askfolio/shared";
 import { describe, expect, it } from "vitest";
-import { cardTree, collapseTree, treeBytes } from "../../src/cards/inputs.js";
 import { parseCardPrompt } from "../../src/cards/prompts.js";
 import { renderCard } from "../../src/cards/render.js";
-import { sampleScore } from "../../src/cards/samples.js";
-import { cardResponseJsonSchema, wordCount } from "../../src/cards/schema.js";
+import { cardJsonSchemaDocument, wordCount } from "../../src/cards/schema.js";
 import {
+  type CardCheckError,
   type CardValidationContext,
   checkCard,
   codeProblems,
-  errorText,
   extractUrls,
   tokenValues,
-  validateCard,
-  validateCardText,
 } from "../../src/cards/validate.js";
 import {
   FIXTURE_FACTS,
-  fallbackTreePaths,
   fixtureConfig,
   fixtureProject,
-  mixedTreePaths,
-  paddingPaths,
   validCard,
   validSummaryOnlyCard,
 } from "./fixture.js";
@@ -35,16 +27,20 @@ const CONTEXT: CardValidationContext = {
   ownerEmails: ["jane@janedoe.dev"],
   allow: [],
   paths: ["README.md", "src/parser.ts", "src/render/html.ts"],
-  collapsed: new Map(),
   urlSources: ["See https://docs.example.dev/guide/."],
   ownerLinks: ["https://demo.example.dev"],
   inputText: '{"readme":"It handles 120 requests per second."}',
   facts: FIXTURE_FACTS,
 };
 
+const errorText = (error: CardCheckError) => `${error.field}: ${error.message}`;
+
+/** The first step that fails and its errors as `<field>: <message>`; `null` when the card passes. */
 function errorsOf(card: unknown, context: CardValidationContext = CONTEXT) {
-  const result = validateCard(card, context);
-  return result.ok ? null : { step: result.step, errors: result.errors };
+  const { errors } = checkCard(card, context);
+  const step = errors[0]?.step;
+  if (step === undefined) return null;
+  return { step, errors: errors.filter((error) => error.step === step).map(errorText) };
 }
 
 describe("schema", () => {
@@ -69,13 +65,6 @@ describe("schema", () => {
     expect(wordCount("  one two\nthree  ")).toBe(3);
     const result = errorsOf({ ...validCard(), whatItIs: "Too short." });
     expect(result?.errors).toEqual(["whatItIs: must be 40 to 120 words, got 2"]);
-  });
-
-  it("reports text that is not a JSON object", () => {
-    expect(validateCardText("[1]", CONTEXT)).toMatchObject({
-      ok: false,
-      errors: ["the output is not a JSON object"],
-    });
   });
 
   it("refuses a non-http link", () => {
@@ -159,10 +148,10 @@ describe("evidence", () => {
     (tier) => {
       const { evidence: _, ...card } =
         tier === "summary-only" ? validSummaryOnlyCard() : validCard();
-      const result = validateCard(card, { ...CONTEXT, tier });
-      expect(result.ok ? null : result.errors).toBeNull();
-      expect(result.ok && "evidence" in result.card).toBe(false);
-      const schema = cardResponseJsonSchema(tier) as { required: string[]; properties: object };
+      const result = checkCard(card, { ...CONTEXT, tier });
+      expect(result.errors).toEqual([]);
+      expect(result.card !== null && "evidence" in result.card).toBe(false);
+      const schema = cardJsonSchemaDocument(tier) as { required: string[]; properties: object };
       expect(schema.required).not.toContain("evidence");
       expect(Object.keys(schema.properties)).toContain("evidence");
     },
@@ -173,13 +162,12 @@ describe("evidence", () => {
     (tier) => {
       const base = tier === "summary-only" ? validSummaryOnlyCard() : validCard();
       const card = { ...base, evidence: [{ claim: "x", paths: ["src/rend"] }] };
-      const result = validateCard(card, { ...CONTEXT, tier });
-      expect(result.ok ? null : { step: result.step, errors: result.errors }).toEqual({
+      expect(errorsOf(card, { ...CONTEXT, tier })).toEqual({
         step: "evidence",
         errors: ['evidence[0].paths[0]: "src/rend" is not a path of the filtered tree'],
       });
-      expect(validateCard({ ...base, evidence: [] }, { ...CONTEXT, tier }).ok).toBe(true);
-      expect(validateCard({ ...base, evidence: null }, { ...CONTEXT, tier }).ok).toBe(false);
+      expect(errorsOf({ ...base, evidence: [] }, { ...CONTEXT, tier })).toBeNull();
+      expect(errorsOf({ ...base, evidence: null }, { ...CONTEXT, tier })).not.toBeNull();
     },
   );
 
@@ -198,152 +186,16 @@ describe("evidence", () => {
     ]);
   });
 
-  it("refuses an annotation when the tree is not collapsed", () => {
+  it("refuses an annotated directory: the tree lists every path", () => {
     const card = { ...validCard(), evidence: [{ claim: "x", paths: ["src/render/ (1 file)"] }] };
     expect(errorsOf(card)?.errors).toEqual([
       'evidence[0].paths[0]: "src/render/ (1 file)" is not a path of the filtered tree',
     ]);
   });
-});
 
-describe("evidence in a tree collapsed at level 4 (S92)", () => {
-  const filler = paddingPaths();
-  const deep = [
-    "apps/api/src/queue/jobs.ts",
-    "apps/api/src/queue/retry.ts",
-    "apps/api/src/queue/workers/pool.ts",
-    "apps/web/src/pages/home.tsx",
-    "apps/web/src/main.tsx",
-  ];
-  const paths = [...CONTEXT.paths, ...deep, ...filler].sort();
-  const tree = collapseTree(paths);
-  const context: CardValidationContext = { ...CONTEXT, paths, collapsed: tree.collapsed };
-  const withEvidence = (...evidencePaths: string[]) => ({
-    ...validCard(),
-    evidence: [{ claim: "x", paths: evidencePaths }],
-  });
-
-  it("collapses the deep directories of a project whose whole tree does not fit", () => {
-    expect(treeBytes(paths)).toBeGreaterThan(CARD_TREE_MAX_BYTES);
-    expect(tree.level).toBe(4);
-    expect(tree.entries).toContain("apps/api/src/queue/ (3 files)");
-    expect(tree.entries).toContain("apps/web/src/pages/ (1 file)");
-    expect(tree.entries).toContain("apps/web/src/main.tsx");
-    expect([...tree.collapsed]).toEqual([
-      ["apps/api/src/queue/ (3 files)", "apps/api/src/queue/"],
-      ["apps/web/src/pages/ (1 file)", "apps/web/src/pages/"],
-      ["lib/generated/fixtures/padding/ (600 files)", "lib/generated/fixtures/padding/"],
-    ]);
-    expect(tree.entries).toEqual(cardTree(paths));
-  });
-
-  it("accepts an entry copied from the tree and keeps the directory path in the card", () => {
-    const result = validateCard(
-      withEvidence(
-        "apps/api/src/queue/ (3 files)",
-        "src/parser.ts",
-        "apps/web/src/pages/ (1 file)",
-        "./src/render/",
-        "apps/api/src/queue/workers",
-      ),
-      context,
-    );
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.card.evidence).toEqual([
-      {
-        claim: "x",
-        paths: [
-          "apps/api/src/queue/",
-          "src/parser.ts",
-          "apps/web/src/pages/",
-          "./src/render/",
-          "apps/api/src/queue/workers",
-        ],
-      },
-    ]);
-  });
-
-  it.each([
-    ["a wrong count", "apps/api/src/queue/ (99 files)"],
-    ["a wrong noun", "apps/web/src/pages/ (1 files)"],
-    ["an annotation on a directory that is not collapsed", "src/render/ (1 file)"],
-    ["an annotation on a file", "src/parser.ts (1 file)"],
-    ["a collapsed entry with a ./ prefix", "./apps/api/src/queue/ (3 files)"],
-    ["a collapsed entry without its slash", "apps/api/src/queue (3 files)"],
-    ["a collapsed entry with a changed space", "apps/api/src/queue/  (3 files)"],
-    ["a path that is not in the tree", "apps/api/src/billing/"],
-    ["a well-formed collapsed entry of another tree", "apps/web/src/other/ (2 files)"],
-  ])("refuses %s", (_, path) => {
-    expect(errorsOf(withEvidence("apps/api/src/queue/ (3 files)", path), context)).toEqual({
-      step: "evidence",
-      errors: [`evidence[0].paths[1]: "${path}" is not a path of the filtered tree`],
-    });
-  });
-
-  it("accepts a collapsed entry in a summary-only card, whose evidence is never rendered", () => {
-    const result = validateCard(
-      {
-        ...validSummaryOnlyCard(),
-        evidence: [{ claim: "x", paths: ["apps/api/src/queue/ (3 files)"] }],
-      },
-      { ...context, tier: "summary-only" },
-    );
-    expect(result.ok && result.card.evidence?.[0]?.paths).toEqual(["apps/api/src/queue/"]);
-  });
-});
-
-describe("evidence in a tree collapsed at level 2 or cut after level 1 (task 33)", () => {
-  const contextFor = (paths: string[]): CardValidationContext => ({
-    ...CONTEXT,
-    paths,
-    collapsed: collapseTree(paths).collapsed,
-  });
-  const withEvidence = (...evidencePaths: string[]) => ({
-    ...validCard(),
-    evidence: [{ claim: "x", paths: evidencePaths }],
-  });
-
-  it("accepts an entry copied from a level-2 tree and keeps its directory", () => {
-    const paths = mixedTreePaths();
-    expect(collapseTree(paths).level).toBe(2);
-    const result = validateCard(withEvidence("apps/app-042/ (5 files)"), contextFor(paths));
-    expect(result.ok && result.card.evidence?.[0]?.paths).toEqual(["apps/app-042/"]);
-  });
-
-  it("refuses a level-4 annotation of a directory the level-2 tree did not collapse", () => {
-    const paths = mixedTreePaths();
-    expect(errorsOf(withEvidence("apps/app-042/src/lib/ (3 files)"), contextFor(paths))).toEqual({
-      step: "evidence",
-      errors: [
-        'evidence[0].paths[0]: "apps/app-042/src/lib/ (3 files)" is not a path of the filtered tree',
-      ],
-    });
-  });
-
-  it("accepts a kept level-1 entry of a cut tree, and refuses its (N more entries) entry", () => {
-    const paths = fallbackTreePaths();
-    const tree = collapseTree(paths);
-    const last = tree.entries.at(-1) ?? "";
-    expect(last).toMatch(/^\(\d+ more entries\)$/);
-    const context = contextFor(paths);
-    const kept = validateCard(withEvidence("apps/ (2 files)"), context);
-    expect(kept.ok && kept.card.evidence?.[0]?.paths).toEqual(["apps/"]);
-    expect(errorsOf(withEvidence(last), context)).toEqual({
-      step: "evidence",
-      errors: [`evidence[0].paths[0]: "${last}" is not a path of the filtered tree`],
-    });
-  });
-
-  it("refuses the annotation of a level-1 entry the cut left out; its directory still passes", () => {
-    const paths = fallbackTreePaths();
-    expect(collapseTree(paths).entries).not.toContain("zeta/ (2 files)");
-    const context = contextFor(paths);
-    expect(errorsOf(withEvidence("zeta/ (2 files)"), context)).toEqual({
-      step: "evidence",
-      errors: ['evidence[0].paths[0]: "zeta/ (2 files)" is not a path of the filtered tree'],
-    });
-    expect(errorsOf(withEvidence("zeta/", "zeta/one.ts"), context)).toBeNull();
+  it("keeps every evidence path as written", () => {
+    const evidence = [{ claim: "x", paths: ["./src/render/", "src/parser.ts", "src"] }];
+    expect(checkCard({ ...validCard(), evidence }, CONTEXT).card?.evidence).toEqual(evidence);
   });
 });
 
@@ -431,17 +283,6 @@ describe("scan", () => {
   });
 });
 
-describe("steps run in order", () => {
-  it("reports only the first failing step", () => {
-    const card = {
-      ...validCard(),
-      architecture: "```x```",
-      links: [{ label: "x", url: "https://nope.example.dev" }],
-    };
-    expect(errorsOf(card)?.step).toBe("no-code");
-  });
-});
-
 describe("linear running time", () => {
   it("every card pattern stays fast on adversarial 512 KiB lines", () => {
     const size = 512 * 1024;
@@ -485,8 +326,6 @@ describe("linear running time", () => {
       codeProblems(line);
       extractUrls(line);
       wordCount(line);
-      sampleScore(line);
-      cardTree([line]);
       try {
         parseCardPrompt("public", line);
       } catch {
@@ -497,25 +336,22 @@ describe("linear running time", () => {
         architecture: line,
         metricsAndFacts: [{ label: "x", value: line }],
       };
-      validateCard(card, { ...CONTEXT, inputText: line, urlSources: [line] });
-      renderCard({
-        card,
-        project,
-        facts: FIXTURE_FACTS,
-        cardPromptVersion: "card-summary-only@2",
-        cardSource: "api",
-        cardModel: "vendor/model",
-      });
+      checkCard(card, { ...CONTEXT, inputText: line, urlSources: [line] });
+      renderCard({ card, project, facts: FIXTURE_FACTS, cardPromptVersion: "card-summary-only@3" });
       slowest.push([JSON.stringify(unit), performance.now() - started]);
     }
     slowest.sort((a, b) => b[1] - a[1]);
-    expect(slowest[0]?.[1] ?? 0, JSON.stringify(slowest.slice(0, 3))).toBeLessThan(5_000);
+    // checkCard runs every step, so both 512 KiB fields are scanned too: about 1.6 s alone for the
+    // one-letter lines, in proportion with the 128 KiB case below, and three times that when every
+    // package's tests run in parallel. The bound leaves room for that load; a quadratic pattern
+    // would still take minutes.
+    expect(slowest[0]?.[1] ?? 0, JSON.stringify(slowest.slice(0, 3))).toBeLessThan(20_000);
   }, 120_000);
 
-  // The every-error mode also scans a card that failed an earlier step. One field of a 128 KiB
+  // checkCard also scans a card that failed an earlier step. One field of a 128 KiB
   // line keeps the test short (the scan of 65,536 one-letter lines is its slowest case, a fraction
   // of a second) while a quadratic pattern would still take minutes.
-  it("the every-error mode (checkCard) runs every step, the scan included, in linear time", () => {
+  it("checkCard runs every step, the scan included, in linear time", () => {
     const size = 128 * 1024;
     const slowest: [string, number][] = [];
     for (const unit of [" ", "a ", "`", "` a=", "{", "https://", "1,000.", "1.1", "#", "a\n"]) {
@@ -530,7 +366,7 @@ describe("linear running time", () => {
   }, 120_000);
 });
 
-describe("every-error mode (checkCard, the local writer, docs/04 §6.3)", () => {
+describe("every error of every step (checkCard, docs/04 §6.3)", () => {
   const several = {
     ...validCard(),
     architecture: "The parser calls `splitLinesIntoParagraphsAndRenderThemAsHtml()` first.",
@@ -539,7 +375,7 @@ describe("every-error mode (checkCard, the local writer, docs/04 §6.3)", () => 
     metricsAndFacts: [{ label: "Users", value: "987654 users" }],
   };
 
-  it("reports every error of every step; the API mode reports the first failing step's", () => {
+  it("reports every error of every step, in step order", () => {
     const checked = checkCard(several, CONTEXT);
     expect([...new Set(checked.errors.map((error) => error.step))]).toEqual([
       "no-code",
@@ -547,22 +383,45 @@ describe("every-error mode (checkCard, the local writer, docs/04 §6.3)", () => 
       "evidence",
       "numbers",
     ]);
-    const first = validateCard(several, CONTEXT);
-    expect(first.ok).toBe(false);
-    if (first.ok) return;
-    expect(first.step).toBe("no-code");
-    expect(first.errors).toEqual(
-      checked.errors.filter((error) => error.step === "no-code").map(errorText),
-    );
+    expect(checked.card).not.toBeNull();
   });
 
-  it("pass or fail does not depend on the mode", () => {
-    for (const card of [validCard(), several, { ...validCard(), whatItIs: "Too short." }]) {
-      expect(checkCard(card, CONTEXT).errors.length === 0).toBe(validateCard(card, CONTEXT).ok);
-    }
-    // Schema errors come alone, with the card null.
+  it("reports schema errors alone, with the card null", () => {
     const schema = checkCard({ ...several, whatItIs: "Too short." }, CONTEXT);
     expect(schema.card).toBeNull();
     expect(schema.errors.map((error) => error.step)).toEqual(["schema"]);
+  });
+});
+
+describe("summary-only schema refinements", () => {
+  const summaryOnly = { ...CONTEXT, tier: "summary-only" as const };
+
+  it("fails without modules", () => {
+    const { modules: _, ...card } = validSummaryOnlyCard();
+    expect(errorsOf(card, summaryOnly)?.errors).toEqual([expect.stringMatching(/^modules: /)]);
+  });
+
+  it("fails with 2 challenges", () => {
+    const card = validSummaryOnlyCard();
+    const two = { ...card, challengesAndDecisions: card.challengesAndDecisions.slice(0, 2) };
+    expect(errorsOf(two, summaryOnly)?.errors).toEqual([
+      expect.stringMatching(/^challengesAndDecisions: /),
+    ]);
+  });
+
+  it("fails with a short architecture and unquantified metrics", () => {
+    const card = {
+      ...validSummaryOnlyCard(),
+      architecture: "Too short.",
+      metricsAndFacts: [{ label: "Style", value: "clean" }],
+    };
+    const errors = errorsOf(card, summaryOnly)?.errors ?? [];
+    expect(errors).toContain("architecture: must be 300 to 900 words, got 2");
+    expect(errors).toContainEqual(expect.stringMatching(/^metricsAndFacts: must be quantified/));
+  });
+
+  it("the public schema accepts a card without modules", () => {
+    const { modules: _, ...card } = validSummaryOnlyCard();
+    expect(errorsOf({ ...card, architecture: "Short." })).toBeNull();
   });
 });

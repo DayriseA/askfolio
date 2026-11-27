@@ -315,40 +315,9 @@ export const HTTP_KEEP_ALIVE_TIMEOUT_MS = 5000;
 /** Node `connectionsCheckingInterval`: how often the two request timeouts are checked. */
 export const HTTP_CONNECTIONS_CHECK_INTERVAL_MS = 1000;
 
-// Card generation (docs/04-snapshot-and-manifest.md §6.1, §6.3): fixed by the document, without a
-// variable. `ASKFOLIO_LLM_TIMEOUT_MS` and `ASKFOLIO_LLM_MAX_RETRIES` do not apply to the card call.
+// Card checks (docs/04-snapshot-and-manifest.md §6.3): fixed by the document, without a variable.
 
-const KIB = 1024;
-/** Timeout of one card call (§6.3): it covers the largest message of §6.1 at a slow pace. */
-export const CARD_LLM_TIMEOUT_MS = 300_000;
-/** `max_tokens` of a `public` or `private` card call (§6.3). */
-export const CARD_MAX_OUTPUT_TOKENS = 8000;
-/** `max_tokens` of a `summary-only` card call (§6.3). */
-export const CARD_SUMMARY_ONLY_MAX_OUTPUT_TOKENS = 16_000;
-/** Waits before the 3 retries of a card call answered with HTTP 429 or 5xx (§6.3). */
-export const CARD_RETRY_DELAYS_MS: readonly number[] = Object.freeze([1000, 4000, 16_000]);
-/** Each card sample holds at most the first 32 KiB of its file (§6.1). */
-export const CARD_SAMPLE_MAX_BYTES = 32 * KIB;
-/** Sample budget of a `public` or `private` card (§6.1). */
-export const CARD_SAMPLE_BUDGET_BYTES = 192 * KIB;
-/**
- * Sample budget of a `summary-only` card (§6.1): smaller than the other tiers' because its output
- * allowance is twice as large, so the worst case stays at or under about 110,000 tokens.
- */
-export const CARD_SUMMARY_ONLY_SAMPLE_BUDGET_BYTES = 176 * KIB;
-/**
- * Bound of the card tree: its bytes as the message writes it, from `[` to `]`, indent, quotes,
- * escapes, commas and line breaks included (§6.1).
- */
-export const CARD_TREE_MAX_BYTES = 48 * KIB;
-/**
- * The collapse levels tried, in this order, when the whole card tree does not fit in
- * `CARD_TREE_MAX_BYTES` (§6.1): at level L, every directory L levels deep is one entry.
- */
-export const CARD_TREE_COLLAPSE_LEVELS: readonly number[] = Object.freeze([4, 3, 2, 1]);
-/** The README given to the card model is truncated to 32 KiB (§6.1). */
-export const CARD_README_MAX_BYTES = 32 * KIB;
-/** Validation errors listed in a card repair message or a `card_invalid` message (S68). */
+/** Errors listed for one card in the `card check` report (docs/07 §2.10, S68). */
 export const CARD_MAX_LISTED_ERRORS = 50;
 
 // `askfolio push` (docs/07-maintainer-cli.md §2.6): fixed by the CLI, without a variable.

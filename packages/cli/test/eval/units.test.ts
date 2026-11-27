@@ -3,13 +3,12 @@
 // stubbed `fetch` (no network).
 import { EVAL_GRADER_RETRY_DELAY_MS, RedactedString } from "@askfolio/shared";
 import { describe, expect, test } from "vitest";
-import { createCardModel } from "../../src/cards/llm.js";
 import { foldText, gradedChecks, localChecks } from "../../src/eval/checks.js";
 import { createGrader, graderJson, loadGraderPrompt } from "../../src/eval/grader.js";
+import { createGraderModel } from "../../src/eval/model.js";
 import type { TurnRecord } from "../../src/eval/runner.js";
 import { formatScorecard, scoreOf, shortNotes } from "../../src/eval/scorecard.js";
-import { httpError, recordingSleep } from "../cards/fixture.js";
-import { graderModel } from "./fixture.js";
+import { graderModel, httpError, recordingSleep } from "./fixture.js";
 
 function turn(overrides: Partial<TurnRecord> = {}): TurnRecord {
   return {
@@ -272,12 +271,11 @@ describe("the grader", () => {
         usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
       });
     };
-    const model = createCardModel(
+    const model = createGraderModel(
       {
         llmBaseUrl: "https://llm.example.test/api/v1",
         llmApiKey: new RedactedString("test-key-not-a-secret"),
-        llmProviderOptions: { provider: { data_collection: "deny" } },
-        cardModel: "vendor/grader",
+        model: "vendor/grader",
       },
       { fetch: fetch as typeof globalThis.fetch },
     );

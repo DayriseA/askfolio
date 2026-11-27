@@ -1,11 +1,10 @@
 // `askfolio card check (<id>... | --all)` (docs/07-maintainer-cli.md §2.10, docs/04 §6.3, §6.7):
-// the checks `build --cards local` applies to a prepared `card.json`, with every error reported.
-// For each card: staleness against `askfolio.yaml`, `lock.json`, the CLI's card prompt and the
-// prepared `files/`; the JSON parse; then the checks of the build (`checkCard`, the validator of
-// the API writer in its every-error mode), with the inputs of the local writer: the filtered set
-// is the prepared `files/` and the number check reads `input.json` and every file of it; then,
-// once the card's own scan passed, the card is rendered as the build renders it (local
-// provenance line) and the rendered `CARD.md` is scanned like any card. The result of each card is
+// the checks `build` applies to a prepared `card.json`, with every error reported. For each card:
+// staleness against `askfolio.yaml`, `lock.json`, the CLI's card prompt and the prepared `files/`;
+// the JSON parse; then the checks of the build (`checkCard`): the filtered set is the prepared
+// `files/` and the number check reads `input.json` and every file of it; then, once the card's own
+// scan passed, the card is rendered as the build renders it (provenance line included) and the
+// rendered `CARD.md` is scanned like any card. The result of each card is
 // written to `check.json`, and `CARD.preview.md` when the card passed. No model call, no lock:
 // the command only refuses while another command holds `.askfolio/.busy` (checked before and
 // again before anything is written), so one agent per card may run it in parallel.
@@ -22,7 +21,6 @@ import {
   type AskfolioConfig,
   CARD_MAX_LISTED_ERRORS,
   CARD_PROMPT_VERSIONS,
-  LOCAL_AGENT_CARD_MODEL,
   type LockFile,
   type ProjectConfig,
   type Tier,
@@ -200,8 +198,6 @@ class Checker {
         project,
         facts: prepared.facts,
         cardPromptVersion,
-        cardSource: "local",
-        cardModel: LOCAL_AGENT_CARD_MODEL,
       });
       errors.push(...(await this.#scanRendered(id, rendered)));
       if (errors.length === 0) markdown = rendered;
