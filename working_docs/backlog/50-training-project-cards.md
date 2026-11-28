@@ -96,4 +96,3 @@ No name of a person in any notes file or card. In the four projects the owner le
 **Follow-ups, added.**
 - `card prepare` should keep `previous-card.json` when it finds no `card.json` (a code change; the guide gives the recovery meanwhile).
 - The date of `committedAt` in the owner's section (rule 9 against rule 8 of the card prompts): met again in `oc-lettings` and `softdesk-api`.
-
