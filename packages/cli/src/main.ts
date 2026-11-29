@@ -23,7 +23,7 @@ import { projectUpdate } from "./commands/project-update.js";
 import { type PushServices, push } from "./commands/push.js";
 import { type CliContext, loadCliConfig } from "./environment.js";
 import { CliError, type ExitCode, usageError } from "./errors.js";
-import { Output } from "./output.js";
+import { guardStream, Output } from "./output.js";
 import { cliVersion } from "./version.js";
 
 /** Every flag of every command, with its type; each command accepts the global ones plus its own. */
@@ -387,12 +387,25 @@ export async function run(
   context: CliContext,
   services: RunServices = {},
 ): Promise<ExitCode> {
+  // A reader that closes the pipe (`askfolio build | head -1`) ends the output, not the command;
+  // any other stream error stays an uncaught one (task 51).
+  guardStream(context.stdout);
+  guardStream(context.stderr);
   const output = new Output({
     json: wantsJson(argv),
     verbose: argv.includes("--verbose"),
     stdout: context.stdout,
     stderr: context.stderr,
   });
+  return runCommand(argv, context, services, output);
+}
+
+async function runCommand(
+  argv: readonly string[],
+  context: CliContext,
+  services: RunServices,
+  output: Output,
+): Promise<ExitCode> {
   try {
     let parsed: { values: Values; positionals: string[] };
     try {

@@ -5,7 +5,7 @@
 // Everything lives under os.tmpdir().
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { LockFile, ProjectMeta, ResolvedManifest } from "@askfolio/shared";
 import { treeHash, validateSnapshot, walk } from "@askfolio/shared/node";
@@ -451,6 +451,54 @@ describe("askfolio build (docs/07 §2.5)", () => {
     await expectValid(fx);
   });
 
+  test("the placeholder of an earlier CLI is replaced by the next build --no-cards (task 51, S102 (c))", async () => {
+    const fx = await fixture();
+    expect((await cliRun(fx, ["build", "--no-cards"])).code).toBe(0);
+    // A snapshot built with --no-cards before task 51: its placeholder line, intact for lock.json.
+    const path = projectPath(fx, "demo-private", "CARD.md");
+    await writeFile(
+      path,
+      "# Private demo\n\n> Card pending: run askfolio build to generate it. Tier: private.\n",
+    );
+    const lockPath = join(fx.ws, ".askfolio", "lock.json");
+    const lock = JSON.parse(await readFile(lockPath, "utf8"));
+    lock.projects["demo-private"].dirHash = await treeHash(projectPath(fx, "demo-private"));
+    await writeFile(lockPath, `${JSON.stringify(lock, null, 2)}\n`);
+    const result = await cliRun(fx, ["build", "--no-cards"], T2);
+    expect(result.code, result.stderr).toBe(0);
+    expect(await readFile(path, "utf8")).toBe(
+      "# Private demo\n\n> Card pending: write this project's card, then run askfolio build. Tier: private.\n",
+    );
+    expect((await lockOf(fx)).projects["demo-private"]?.cardPending).toBe(true);
+    await expectValid(fx);
+  });
+
+  test("a targeted build that keeps an earlier placeholder names the command that replaces it (task 51 review)", async () => {
+    const fx = await fixture();
+    expect((await cliRun(fx, ["build", "--no-cards"])).code).toBe(0);
+    const path = projectPath(fx, "demo-private", "CARD.md");
+    await writeFile(
+      path,
+      "# Private demo\n\n> Card pending: run askfolio build to generate it. Tier: private.\n",
+    );
+    const lockPath = join(fx.ws, ".askfolio", "lock.json");
+    const lock = JSON.parse(await readFile(lockPath, "utf8"));
+    lock.projects["demo-private"].dirHash = await treeHash(projectPath(fx, "demo-private"));
+    await writeFile(lockPath, `${JSON.stringify(lock, null, 2)}\n`);
+
+    const result = await cliRun(fx, ["build", "--no-cards", "--project", "demo-public"], T2);
+    expect(result.code).toBe(8);
+    expect(result.stderr.split("\n")).toContain(
+      "demo-private (not selected, kept from the previous build): projects/demo-private/CARD.md holds the placeholder of another version of the CLI; run askfolio build --project demo-private --no-cards, or write its card (askfolio card check demo-private), then askfolio build --project demo-private",
+    );
+    const fixed = await cliRun(fx, ["build", "--no-cards", "--project", "demo-private"], T3);
+    expect(fixed.code, fixed.stderr).toBe(0);
+    expect((await readFile(path, "utf8")).split("\n")[2]).toBe(
+      "> Card pending: write this project's card, then run askfolio build. Tier: private.",
+    );
+    await expectValid(fx);
+  });
+
   test("criterion 4: --no-cards takes no card and marks the projects needing a card", async () => {
     const fx = await fixture();
     const pending = await cliRun(fx, ["build", "--no-cards"]);
@@ -465,7 +513,7 @@ describe("askfolio build (docs/07 §2.5)", () => {
     }
     expect(lock.configSha256).not.toBe("0".repeat(64));
     expect(await readFile(projectPath(fx, "demo-public", "CARD.md"), "utf8")).toBe(
-      "# Public demo\n\n> Card pending: run askfolio build to generate it. Tier: public.\n",
+      "# Public demo\n\n> Card pending: write this project's card, then run askfolio build. Tier: public.\n",
     );
     expect(await readFile(join(snapshotDir(fx), "index.md"), "utf8")).toContain(
       "(`project:demo-public`, public). Card pending. Stack:",
@@ -706,14 +754,73 @@ describe("askfolio build (docs/07 §2.5)", () => {
     expect(result.code, result.stderr).toBe(0);
     expect(taken(result.stdout)).toEqual([]);
     expect(await readFile(path, "utf8")).toBe(
-      "# Private demo\n\n> Card pending: run askfolio build to generate it. Tier: private.\n",
+      "# Private demo\n\n> Card pending: write this project's card, then run askfolio build. Tier: private.\n",
     );
     const after = (await lockOf(fx)).projects["demo-private"];
     expect([after?.cardPending, after?.cardSource]).toEqual([true, "none"]);
     await expectValid(fx);
   });
 
-  describe("a project directory whose meta.json fails the schema (no cardSource, an older line)", () => {
+  test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+    "a selected project whose meta.json cannot be read from the file system is modified by hand (task 51 review)",
+    async () => {
+      const fx = await fixture();
+      await firstBuild(fx);
+      const metaPath = projectPath(fx, "demo-public", "meta.json");
+      await chmod(metaPath, 0o000);
+      for (const flags of [[], ["--no-cards"]]) {
+        const result = await cliRun(fx, ["build", "--project", "demo-public", ...flags], T2);
+        expect(result.code).toBe(8);
+        expect(result.stdout).toMatch(/^demo-public +✖ snapshot_invalid$/m);
+        expect(result.stderr).toContain(
+          "demo-public: projects/demo-public was modified by hand; run askfolio build --project demo-public --force",
+        );
+        expect(result.stderr).not.toContain("unexpected error");
+        expect(result.stderr).not.toContain("EACCES");
+      }
+      // The remedy the message names.
+      const fixed = await cliRun(fx, ["build", "--project", "demo-public", "--force"], T3);
+      expect(fixed.code, fixed.stderr).toBe(0);
+      await expectValid(fx);
+    },
+  );
+
+  test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+    "a directory that cannot be hashed is never replaced: the snapshot and lock.json stay as they were (task 51 review)",
+    async () => {
+      const fx = await fixture();
+      await firstBuild(fx);
+      const files = projectPath(fx, "demo-private", "files");
+      const sub = (await readdir(files, { withFileTypes: true })).find((e) => e.isDirectory());
+      if (sub === undefined) throw new Error("the fixture has no directory under files/");
+      const locked = join(files, sub.name);
+      const metaBefore = await readFile(projectPath(fx, "demo-private", "meta.json"), "utf8");
+      const lockBefore = (await lockOf(fx)).projects["demo-private"];
+      // The files stage is due, so the build would replace the directory.
+      await git(fx.repos.private, "switch", "-q", "-c", "next");
+      await commitFiles(fx.repos.private, { "src/next.ts": "export const next = 1;\n" });
+      await fx.config({ privateRef: "next" });
+      await chmod(locked, 0o000);
+      try {
+        const result = await cliRun(fx, ["build", "--no-cards", "--project", "demo-private"], T2);
+        expect(result.code).not.toBe(0);
+        expect(result.stdout).toMatch(/^demo-private +✖ /m);
+      } finally {
+        await chmod(locked, 0o755);
+      }
+      expect(await readFile(projectPath(fx, "demo-private", "meta.json"), "utf8")).toBe(metaBefore);
+      expect((await lockOf(fx)).projects["demo-private"]).toEqual(lockBefore);
+      expect(await readdir(join(fx.ws, ".askfolio", "work"))).not.toContain(
+        "demo-private.previous",
+      );
+      // Once the directory can be read again, the same build goes through.
+      const fixed = await cliRun(fx, ["build", "--no-cards", "--project", "demo-private"], T3);
+      expect(fixed.code, fixed.stderr).toBe(0);
+      await expectValid(fx);
+    },
+  );
+
+  describe("a project directory whose meta.json fails the schema (no cardSource or a cardModel, an older line)", () => {
     const OLD_LINE = (tier: string) =>
       `> Card generated with the public prompt \`card-${tier}@2\` and reviewed by the owner. Tier: ${tier}.`;
 
@@ -724,7 +831,9 @@ describe("askfolio build (docs/07 §2.5)", () => {
       for (const id of IDS) {
         const metaPath = projectPath(fx, id, "meta.json");
         const meta = JSON.parse(await readFile(metaPath, "utf8"));
-        delete meta.cardSource;
+        // Two layouts of older CLIs: without cardSource, and with the cardModel of task 47.
+        if (id === "demo-private") meta.cardModel = "local-agent";
+        else delete meta.cardSource;
         await writeFile(metaPath, `${JSON.stringify(meta, null, 2)}\n`);
         const cardPath = projectPath(fx, id, "CARD.md");
         const lines = (await readFile(cardPath, "utf8")).split("\n");
@@ -740,24 +849,63 @@ describe("askfolio build (docs/07 §2.5)", () => {
       await firstBuild(fx);
       await makeOutdated(fx);
       // No legacy reader: the files of a directory whose meta.json fails the schema are not reused.
+      // The directory is intact for lock.json: its cause is named, not a change by hand (task 51).
       const refused = await cliRun(fx, ["build", "--no-cards"], T2);
       expect(refused.code).toBe(8);
       expect(refused.stdout).toMatch(/^demo-public +✖ snapshot_invalid$/m);
       expect(refused.stderr).toContain(
-        "demo-public: projects/demo-public was modified by hand; run askfolio build --project demo-public --force",
+        "demo-public: projects/demo-public/meta.json cannot be read by this version of the CLI (written by another version, or damaged); run askfolio build --project demo-public --force",
       );
+      expect(refused.stderr).not.toContain("modified by hand");
       const result = await cliRun(fx, ["build", "--no-cards", "--force"], T3);
       expect(result.code, result.stderr).toBe(0);
       expect(taken(result.stdout)).toEqual([]);
       const lock = await lockOf(fx);
       for (const id of IDS) {
         const card = await readFile(projectPath(fx, id, "CARD.md"), "utf8");
-        expect(card.split("\n")[2]).toMatch(/^> Card pending: run askfolio build to generate it\./);
+        expect(card.split("\n")[2]).toMatch(
+          /^> Card pending: write this project's card, then run askfolio build\./,
+        );
         expect((await metaOf(fx, id)).cardSource).toBe("none");
         expect(lock.projects[id]?.cardPending).toBe(true);
       }
       await expectValid(fx);
       await expectNoSummaryContent(fx);
+    });
+
+    test("a targeted build names the cause in a project it did not select, and the command to run (task 51 review)", async () => {
+      const fx = await fixture();
+      await firstBuild(fx);
+      const lockPath = join(fx.ws, ".askfolio", "lock.json");
+      const lock = JSON.parse(await readFile(lockPath, "utf8"));
+      // demo-private: the meta.json of an older CLI, the directory intact for lock.json.
+      const metaPath = projectPath(fx, "demo-private", "meta.json");
+      const meta = JSON.parse(await readFile(metaPath, "utf8"));
+      meta.cardModel = "local-agent";
+      await writeFile(metaPath, `${JSON.stringify(meta, null, 2)}\n`);
+      lock.projects["demo-private"].dirHash = await treeHash(projectPath(fx, "demo-private"));
+      await writeFile(lockPath, `${JSON.stringify(lock, null, 2)}\n`);
+      // demo-summary: meta.json deleted, so the directory differs from lock.json.
+      await rm(projectPath(fx, "demo-summary", "meta.json"));
+
+      const result = await cliRun(fx, ["build", "--project", "demo-public"], T2);
+      expect(result.code).toBe(8);
+      const lines = result.stderr.split("\n");
+      expect(lines).toContain(
+        "demo-private (not selected, kept from the previous build): projects/demo-private/meta.json cannot be read by this version of the CLI (written by another version, or damaged); run askfolio build --project demo-private --force",
+      );
+      expect(lines).toContain(
+        "demo-summary (not selected, kept from the previous build): projects/demo-summary was modified by hand; run askfolio build --project demo-summary --force",
+      );
+      expect((await lockOf(fx)).configSha256).toBe(lock.configSha256);
+
+      const fixed = await cliRun(
+        fx,
+        ["build", "--project", "demo-private", "--project", "demo-summary", "--force"],
+        T3,
+      );
+      expect(fixed.code, fixed.stderr).toBe(0);
+      await expectValid(fx);
     });
 
     test("a build refuses to reuse its files; --force rebuilds them and takes each prepared card", async () => {
@@ -767,6 +915,12 @@ describe("askfolio build (docs/07 §2.5)", () => {
       const refused = await cliRun(fx, ["build"], T2);
       expect(refused.code).toBe(8);
       expect(refused.stdout).toMatch(/^demo-public +✖ snapshot_invalid$/m);
+      for (const id of ["demo-public", "demo-private"]) {
+        expect(refused.stderr).toContain(
+          `${id}: projects/${id}/meta.json cannot be read by this version of the CLI (written by another version, or damaged); run askfolio build --project ${id} --force`,
+        );
+      }
+      expect(refused.stderr).not.toContain("modified by hand");
       const result = await cliRun(fx, ["build", "--force"], T3);
       expect(result.code, result.stderr).toBe(0);
       expect(taken(result.stdout)).toEqual([...IDS]);

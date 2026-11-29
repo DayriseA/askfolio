@@ -259,6 +259,24 @@ const CASES: readonly Case[] = [
     needle: "repos/lib/NOTES.md",
   },
   {
+    rule: "A local source holds the whole workspace",
+    // S102 (a): the workspace is the source of `site`, so every notes path lies inside it; the
+    // message names the remedies that work. `site`'s own issue (no git work tree here) follows.
+    name: "owner notes in a workspace that is the local source of a project",
+    yaml: () =>
+      base({
+        project: [
+          "    card: { notes: notes/app.md }",
+          "  - id: site",
+          "    title: Site",
+          "    source: .",
+          "    tier: public",
+        ].join("\n"),
+      }),
+    values: { path: "notes/app.md", id: "app", other: "site", source: "." },
+    needle: "notes/app.md",
+  },
+  {
     rule: "`card.notes` names the `profile` file",
     name: "owner notes that are the profile file",
     yaml: () => base({ project: "    card: { notes: profile/PROFILE.md }" }),

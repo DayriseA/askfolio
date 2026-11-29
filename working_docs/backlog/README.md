@@ -116,7 +116,7 @@ Task 02 provides every resource except the production ones: the R3 production pa
 | 48 | [The owner's cards under the single writer, evaluation and production push](48-local-only-cards-acceptance.md) | 47 | yes | S | done |
 | 49 | [The owner's context in a card, and limits as guardrails](49-owner-context-in-cards.md) (D24, the owner's decisions of 2026-11-27) | 48 | no | L | done |
 | 50 | [The owner's training-project cards with their context, evaluation and production push](50-training-project-cards.md) | 49 | yes | L | done |
-| 51 | [The CLI after tasks 47 to 50: the previous card kept by `card prepare`, and messages that name the wrong cause](51-cli-previous-card-and-messages.md) (left by tasks 47, 49 and 50) | 50 | no | M | todo |
+| 51 | [The CLI after tasks 47 to 50: the previous card kept by `card prepare`, and messages that name the wrong cause](51-cli-previous-card-and-messages.md) (left by tasks 47, 49 and 50) | 50 | no | M | done |
 | 52 | [A removed `scan.allow` entry takes effect at the next build](52-revoked-scan-allowance.md) (left by task 49) | 51 | no | S | todo |
 | 53 | [Card prompts, version 5: what the owner does not want named, and the date of the last commit](53-card-prompts-v5-owner-limits.md) (left by task 50; starts with the owner's approval of D25) | 51 | yes | L | todo |
 | 54 | [The assistant never says "the card", in any language](54-system-prompt-never-the-card.md) (left by tasks 48 and 50; may be folded into 43 or done with 53) | 50 | yes | S | todo |

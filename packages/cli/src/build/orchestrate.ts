@@ -94,7 +94,14 @@ import {
   snapshotProjects,
   writeManifest,
 } from "./manifest.js";
-import { CARD_FILE, META_FILE, metaText, projectMeta, readProjectMeta } from "./meta.js";
+import {
+  CARD_FILE,
+  META_FILE,
+  metaText,
+  projectMeta,
+  readProjectMeta,
+  readProjectMetaState,
+} from "./meta.js";
 
 /**
  * The cards of a build: `local`, each card it must write taken from its prepared directory, or
@@ -171,11 +178,60 @@ async function provenanceCurrent(dir: string): Promise<boolean> {
   return card !== null && card.split("\n", 3)[2] === cardProvenanceLine(meta);
 }
 
+/**
+ * A failure of a project directory in the snapshot whose message already names the command that
+ * repairs it (`build --project <id> --force`): the check of a project not selected adds no other.
+ */
+class DirectoryError extends CliError {}
+
 /** The message of a reused directory whose tree hash differs from `lock.json` (docs/04 §6.5). */
 export function modifiedByHand(id: string): CliError {
-  return new CliError(
+  return new DirectoryError(
     "snapshot_invalid",
     `projects/${id} was modified by hand; run askfolio build --project ${id} --force`,
+  );
+}
+
+/**
+ * The message of a reused directory whose tree hash is the one `lock.json` records but whose
+ * `meta.json` does not parse or pass the current schema (task 51): written by another version of
+ * the CLI (for example one that recorded `cardModel`), or damaged with its lock entry; the files of
+ * such a directory are not reused, and `--force` builds them again. A `meta.json` that cannot be
+ * read from the file system (missing, or a read error) is classified as missing, and the directory
+ * as modified by hand.
+ */
+export function metaUnreadable(id: string): CliError {
+  return new DirectoryError(
+    "snapshot_invalid",
+    `projects/${id}/${META_FILE} cannot be read by this version of the CLI (written by another version, or damaged); run askfolio build --project ${id} --force`,
+  );
+}
+
+/**
+ * Whether the tree hash of `dir` is `dirHash`, the one `lock.json` records. A directory that
+ * cannot be hashed (a file of it cannot be read, `EACCES`) is not the one the build wrote: it is
+ * not intact, so it gets the message of a directory modified by hand (docs/07 §2.5). Only for
+ * callers that refuse the directory on `false`; one that would replace it hashes it itself.
+ */
+async function sameTree(dir: string, dirHash: string): Promise<boolean> {
+  try {
+    return (await treeHash(dir)) === dirHash;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The message of a directory intact for `lock.json` whose `CARD.md` line 3 is not the provenance
+ * line of its `meta.json` (docs/04 §6.4): a placeholder of an earlier CLI, which `--no-cards`
+ * replaces, or another card, which the project's prepared card replaces (task 51 review).
+ */
+export function outdatedProvenance(id: string, cardSource: CardSource): CliError {
+  return new DirectoryError(
+    "snapshot_invalid",
+    cardSource === "none"
+      ? `projects/${id}/${CARD_FILE} holds the placeholder of another version of the CLI; run askfolio build --project ${id} --no-cards, or write its card (askfolio card check ${id}), then askfolio build --project ${id}`
+      : `projects/${id}/${CARD_FILE} does not hold the provenance line of this version of the CLI (written by another version, or damaged); run askfolio build --project ${id} once its prepared card is current (askfolio card check ${id})`,
   );
 }
 
@@ -457,9 +513,19 @@ class Builder {
   async retained(project: ProjectConfig, entry: LockProject | undefined): Promise<void> {
     const dir = projectDir(this.#input.paths, project.id);
     if (entry === undefined || entry.dirHash === null || !existsSync(dir)) return;
+    const dirHash = entry.dirHash;
     // Unusable notes leave the project not fresh; said here rather than by a later push.
     const notes = this.#notesOf(project);
-    if (!this.isFresh(project, entry)) return;
+    // A directory whose meta.json this CLI cannot use is left out of manifest.json, which the
+    // validation then reports without its cause: the cause and its command are named here, as the
+    // project's own build names them (task 51 review).
+    const intact = () => sameTree(dir, dirHash);
+    const meta = await readProjectMetaState(dir);
+    if (meta.kind !== "meta" || meta.meta.id !== project.id) {
+      throw meta.kind !== "missing" && (await intact())
+        ? metaUnreadable(project.id)
+        : modifiedByHand(project.id);
+    }
     // Only a regular file is read: the snapshot validation reports anything else (docs/04 §3.3).
     const cardPath = join(dir, CARD_FILE);
     const isFile = await lstat(cardPath).then(
@@ -467,6 +533,13 @@ class Builder {
       () => false,
     );
     const card = isFile ? await readOptionalText(cardPath) : null;
+    // A card or placeholder of another version of the CLI: the validation's rule 5 would name the
+    // line only; the command that replaces it is named here.
+    if (card !== null && card.split("\n", 3)[2] !== cardProvenanceLine(meta.meta)) {
+      if (!(await intact())) throw modifiedByHand(project.id);
+      throw outdatedProvenance(project.id, meta.meta.cardSource);
+    }
+    if (!this.isFresh(project, entry)) return;
     if (card !== null) await this.#keptCardFits(project, card);
     if (notes !== null) await this.scanNotes(project.id, notes, null);
   }
@@ -548,7 +621,7 @@ class Builder {
     const checkIntact = async (): Promise<void> => {
       if (intact) return;
       const same =
-        existsSync(dir) && entry.dirHash !== null && (await treeHash(dir)) === entry.dirHash;
+        existsSync(dir) && entry.dirHash !== null && (await sameTree(dir, entry.dirHash));
       if (!same) throw modifiedByHand(id);
       intact = true;
     };
@@ -631,7 +704,10 @@ class Builder {
     } else {
       // public or private: the card changes, the files are those of the previous directory.
       await checkIntact();
-      const previous = await readProjectMeta(dir);
+      const state = await readProjectMetaState(dir);
+      // The directory is the one lock.json records: a meta.json it cannot read was written so.
+      if (state.kind === "unreadable") throw metaUnreadable(id);
+      const previous = state.kind === "meta" ? state.meta : null;
       const filesDir = join(work, "files");
       if (previous === null || entry.filesHash === null || !existsSync(join(dir, "files"))) {
         throw modifiedByHand(id);
@@ -812,6 +888,9 @@ class Builder {
    */
   async #previousCard(dir: string, entry: LockProject, tier: string): Promise<string | null> {
     if (!existsSync(dir) || entry.dirHash === null) return null;
+    // Not `sameTree`: a directory that cannot be hashed fails the project here, before anything
+    // is replaced. Read as "not intact", it would be swapped for a new one that the lock does not
+    // describe when the old one cannot be deleted either (task 51 review).
     if ((await treeHash(dir)) !== entry.dirHash) return null;
     const meta = await readProjectMeta(dir);
     if (meta === null || !meta.cardPromptVersion.startsWith(`card-${tier}@`)) return null;
@@ -985,10 +1064,13 @@ export async function runBuild(input: BuildInput): Promise<BuildResult> {
       const failure = asCliError(error);
       failures.push({
         label: `${project.id} (not selected, kept from the previous build)`,
-        error: new CliError(
-          failure.code,
-          `${failure.message}; then run: askfolio build --project ${project.id}`,
-        ),
+        error:
+          failure instanceof DirectoryError
+            ? failure
+            : new CliError(
+                failure.code,
+                `${failure.message}; then run: askfolio build --project ${project.id}`,
+              ),
       });
     }
   }

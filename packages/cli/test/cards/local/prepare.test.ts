@@ -4,7 +4,7 @@
 // finding fails with exit 5 and keeps the previous directory; card.json moves to
 // previous-card.json; usage, unknown ids, the workspace lock; project remove deletes the directory.
 import { existsSync } from "node:fs";
-import { readdir, readFile, rename } from "node:fs/promises";
+import { chmod, readdir, readFile, rename, rm, symlink } from "node:fs/promises";
 import { join } from "node:path";
 import {
   CARD_PROMPT_VERSIONS,
@@ -33,6 +33,7 @@ import {
   readJson,
   SUMMARY_MARKER,
   TIERS,
+  type Workspace,
   whileBusy,
   writeCard,
 } from "./fixture.js";
@@ -271,13 +272,137 @@ describe("card prepare: output, failures and reruns (docs/07 §2.9)", () => {
     expect(PrepareDocument.parse(JSON.parse(result.stdout)).projects[0]?.previousCard).toBe(true);
     expect(existsSync(fx.prepared("demo-private", "card.json"))).toBe(false);
     expect(await readFile(fx.prepared("demo-private", "previous-card.json"))).toEqual(written);
-    const human = await fx.run(["card", "prepare", "demo-private"]);
-    expect(human.stdout).not.toContain("previous-card.json"); // no card.json this time
-    // previous-card.json is the card.json this prepare found: none, so none is left.
-    expect(existsSync(fx.prepared("demo-private", "previous-card.json"))).toBe(false);
     await writeCard(fx, "demo-private", passingCard("demo-private"));
     const again = await fx.run(["card", "prepare", "demo-private"]);
     expect(again.stdout).toContain("; card.json moved to previous-card.json)");
+  });
+
+  test("two prepares in a row, no card.json written between them, keep the previous-card.json of the first (task 51)", async () => {
+    const fx = await localWorkspace();
+    expect((await fx.run(["card", "prepare", "demo-private"])).code).toBe(0);
+    await writeCard(fx, "demo-private", passingCard("demo-private"));
+    const written = await readFile(fx.prepared("demo-private", "card.json"));
+    expect((await fx.run(["card", "prepare", "demo-private"])).code).toBe(0);
+    // The second prepare finds previous-card.json and no card.json: the approved card stays.
+    const json = await fx.run(["--json", "card", "prepare", "demo-private"]);
+    expect(json.code, json.stderr).toBe(0);
+    // previousCard says that a card.json was moved; none was.
+    expect(PrepareDocument.parse(JSON.parse(json.stdout)).projects[0]?.previousCard).toBe(false);
+    expect(await readFile(fx.prepared("demo-private", "previous-card.json"))).toEqual(written);
+    expect(existsSync(fx.prepared("demo-private", "card.json"))).toBe(false);
+    const human = await fx.run(["card", "prepare", "demo-private"]);
+    expect(human.code, human.stderr).toBe(0);
+    expect(human.stdout).toMatch(
+      /^✔ demo-private {3}prepared \.askfolio\/cards\/demo-private \(card-private@4, .*; previous-card\.json kept\)$/m,
+    );
+    expect(await readFile(fx.prepared("demo-private", "previous-card.json"))).toEqual(written);
+  });
+
+  test("a prepare that finds both card.json and previous-card.json keeps the card.json as previous-card.json", async () => {
+    const fx = await localWorkspace();
+    expect((await fx.run(["card", "prepare", "demo-private"])).code).toBe(0);
+    await writeCard(fx, "demo-private", passingCard("demo-private"));
+    expect((await fx.run(["card", "prepare", "demo-private"])).code).toBe(0);
+    const older = await readFile(fx.prepared("demo-private", "previous-card.json"));
+    const newer = { ...passingCard("demo-private"), oneLiner: "A newer card of the private demo." };
+    await writeCard(fx, "demo-private", newer);
+    const written = await readFile(fx.prepared("demo-private", "card.json"));
+    expect(written).not.toEqual(older);
+    const result = await fx.run(["card", "prepare", "demo-private"]);
+    expect(result.code, result.stderr).toBe(0);
+    expect(result.stdout).toContain("; card.json moved to previous-card.json)");
+    expect(await readFile(fx.prepared("demo-private", "previous-card.json"))).toEqual(written);
+    expect(existsSync(fx.prepared("demo-private", "card.json"))).toBe(false);
+  });
+
+  test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+    "a prepared directory that cannot be searched fails the project and stays as it was (task 51 review)",
+    async () => {
+      const fx = await localWorkspace();
+      expect((await fx.run(["card", "prepare", "demo-private"])).code).toBe(0);
+      await writeCard(fx, "demo-private", passingCard("demo-private"));
+      const written = await readFile(fx.prepared("demo-private", "card.json"));
+      const prepareJson = await readFile(fx.prepared("demo-private", "prepare.json"));
+      // Readable and writable, not searchable: lstat of its entries fails with EACCES; its parent
+      // stays writable, so the directory could be moved aside.
+      await chmod(fx.prepared("demo-private"), 0o600);
+      let result: Awaited<ReturnType<Workspace["run"]>>;
+      try {
+        result = await fx.run(["card", "prepare", "demo-private", "demo-public"]);
+      } finally {
+        await chmod(fx.prepared("demo-private"), 0o755);
+      }
+      expect(result.code).toBe(1);
+      expect(result.stdout).toMatch(/^✖ demo-private +internal_error$/m);
+      expect(result.stdout).toMatch(/^✔ demo-public +prepared /m);
+      expect(result.stderr).toContain(
+        "demo-private: cannot inspect .askfolio/cards/demo-private/card.json (EACCES); the prepared directory of demo-private was left as it was; fix the access to .askfolio/cards/demo-private/card.json, then run: askfolio card prepare demo-private",
+      );
+      expect(await readFile(fx.prepared("demo-private", "card.json"))).toEqual(written);
+      expect(await readFile(fx.prepared("demo-private", "prepare.json"))).toEqual(prepareJson);
+      expect(existsSync(fx.state("cards", "demo-private.previous"))).toBe(false);
+    },
+  );
+
+  test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+    "a previous card that cannot be copied fails the project, naming both paths and the code (task 51 review)",
+    async () => {
+      const fx = await localWorkspace();
+      expect((await fx.run(["card", "prepare", "demo-private"])).code).toBe(0);
+      await writeCard(fx, "demo-private", passingCard("demo-private"));
+      await chmod(fx.prepared("demo-private", "card.json"), 0o000);
+      let result: Awaited<ReturnType<Workspace["run"]>>;
+      try {
+        result = await fx.run(["card", "prepare", "demo-private"]);
+      } finally {
+        await chmod(fx.prepared("demo-private", "card.json"), 0o644);
+      }
+      expect(result.code).toBe(1);
+      expect(result.stderr).toContain(
+        "demo-private: cannot copy .askfolio/cards/demo-private/card.json to .askfolio/work/demo-private/previous-card.json (EACCES); the prepared directory of demo-private was left as it was; fix the cause the error code names, then run: askfolio card prepare demo-private",
+      );
+      expect(existsSync(fx.prepared("demo-private", "card.json"))).toBe(true);
+      expect(existsSync(fx.prepared("demo-private", "prepare.json"))).toBe(true);
+    },
+  );
+
+  test.skipIf(process.platform === "win32")(
+    "the backup of an interrupted prepare is kept beside a dangling link at the live path (task 51 review)",
+    async () => {
+      const fx = await localWorkspace();
+      expect((await fx.run(["card", "prepare", "demo-private"])).code).toBe(0);
+      await writeCard(fx, "demo-private", passingCard("demo-private"));
+      expect((await fx.run(["card", "prepare", "demo-private"])).code).toBe(0);
+      const kept = await readFile(fx.prepared("demo-private", "previous-card.json"));
+      // The only copy of the card is in the backup; the live path is a link to nothing.
+      const backup = fx.state("cards", "demo-private.previous");
+      await rename(fx.prepared("demo-private"), backup);
+      await symlink(fx.state("cards", "nowhere"), fx.prepared("demo-private"));
+      const result = await fx.run(["card", "prepare", "demo-private", "demo-public"]);
+      expect(result.code).toBe(1);
+      expect(result.stdout).toMatch(/^✖ demo-private +internal_error$/m);
+      expect(result.stdout).toMatch(/^✔ demo-public +prepared /m);
+      expect(result.stderr).toContain(
+        "demo-private: cannot restore .askfolio/cards/demo-private.previous to .askfolio/cards/demo-private, which exists and is not a directory; .askfolio/cards/demo-private.previous, the prepared directory an interrupted card prepare left (it may hold the only copy of the card), was kept; move or remove .askfolio/cards/demo-private, then run: askfolio card prepare demo-private",
+      );
+      expect(await readFile(join(backup, "previous-card.json"))).toEqual(kept);
+      // The remedy the message names: the backup is restored, and the card kept.
+      await rm(fx.prepared("demo-private"));
+      const again = await fx.run(["card", "prepare", "demo-private"]);
+      expect(again.code, again.stderr).toBe(0);
+      expect(again.stdout).toContain("; previous-card.json kept)");
+      expect(await readFile(fx.prepared("demo-private", "previous-card.json"))).toEqual(kept);
+      expect(existsSync(backup)).toBe(false);
+    },
+  );
+
+  test("a prepare that finds neither file leaves no previous-card.json", async () => {
+    const fx = await localWorkspace();
+    expect((await fx.run(["card", "prepare", "demo-private"])).code).toBe(0);
+    const again = await fx.run(["card", "prepare", "demo-private"]);
+    expect(again.code, again.stderr).toBe(0);
+    expect(again.stdout).not.toContain("previous-card.json");
+    expect(existsSync(fx.prepared("demo-private", "previous-card.json"))).toBe(false);
   });
 
   test("a scan finding fails with exit 5, keeps the previous directory, and the others still prepare", async () => {

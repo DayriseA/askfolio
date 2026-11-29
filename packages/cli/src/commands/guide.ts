@@ -6,7 +6,7 @@
 // workspace, no variable, no network, no file written; `--json` has no effect.
 import { readFileSync } from "node:fs";
 import { CliError } from "../errors.js";
-import type { TextSink } from "../output.js";
+import { guardStream, type TextSink } from "../output.js";
 
 /** `packages/cli/guide/12-operator-guide.md`, from `src/commands/` and `dist/commands/` alike. */
 export const GUIDE_URL = new URL("../../guide/12-operator-guide.md", import.meta.url);
@@ -41,20 +41,14 @@ export function readGuide(url: URL = GUIDE_URL, name = "operator guide"): string
   }
 }
 
-type ErrorSink = TextSink & { on(event: "error", listener: (error: unknown) => void): unknown };
-
 /**
  * Writes a guide to stdout as is, without the redaction of human output lines: it is the package's
  * own text. A reader that closes the pipe early (`askfolio guide | head`, `EPIPE`) ends the command
- * quietly.
+ * quietly, as for every command; any other stream error is thrown (`guardStream`, which `run`
+ * calls too).
  */
 export function guide(stdout: TextSink, url: URL = GUIDE_URL, name = "operator guide"): void {
   const text = readGuide(url, name);
-  const events = stdout as Partial<ErrorSink>;
-  if (typeof events.on === "function") {
-    events.on("error", (error) => {
-      if ((error as { code?: unknown }).code !== "EPIPE") throw error;
-    });
-  }
+  guardStream(stdout);
   stdout.write(text);
 }

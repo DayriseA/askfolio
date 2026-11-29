@@ -20,7 +20,7 @@ import type { CliContext } from "../environment.js";
 import { CliError, usageError } from "../errors.js";
 import { CSV_HEADER, csvRecord } from "../log-export/csv.js";
 import { questionLogPages, UnexpectedPageError } from "../log-export/pager.js";
-import type { Output, TextSink } from "../output.js";
+import { type Output, ownStreamErrors, type TextSink } from "../output.js";
 
 export const LOG_EXPORT_FORMATS = ["json", "csv"] as const;
 export type LogExportFormat = (typeof LOG_EXPORT_FORMATS)[number];
@@ -102,7 +102,10 @@ class StdoutWriter {
   constructor(sink: TextSink) {
     this.#sink = sink;
     // Kept for the rest of the process: an error of the last chunk can arrive after the export.
+    // From here the exporter owns the errors of the stream: the listener of the run leaves them
+    // to it (`ownStreamErrors`), until another run of the same process takes the stream back.
     if (isEventSink(sink)) {
+      ownStreamErrors(sink);
       sink.on("error", (error) => this.#record(error));
       sink.on("close", () => {
         this.#closed = true;

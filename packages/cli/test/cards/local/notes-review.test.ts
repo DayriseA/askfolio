@@ -133,7 +133,7 @@ describe("notes that cannot be used fail with exit 3 (item 1, item 7)", () => {
       fx,
       "repos/demo/notes.md",
       "lie inside the source repository of project demo-public, which would publish them as a file",
-      "move them out of it, for example to notes/demo-public.md, and update card.notes of demo-public in askfolio.yaml",
+      "no command runs until askfolio.yaml is edited by hand, askfolio project remove included: move the notes out of it, for example to notes/demo-public.md, and update card.notes of demo-public, or remove card.notes of demo-public, or remove the entry of project demo-public",
     );
     const build = await fx.run(["build", "--project", PROJECT]);
     expect(build.code).toBe(3);
@@ -146,7 +146,7 @@ describe("notes that cannot be used fail with exit 3 (item 1, item 7)", () => {
 describe("notes that a file of the snapshot would publish are a fault of the workspace (second review, 1 and 2)", () => {
   const OTHER = "demo-private" as const;
   const inside = (path: string) =>
-    `owner notes "${path}" of demo-public lie inside the source repository of project demo-private, which would publish them as a file; move them out of it, for example to notes/demo-public.md, and update card.notes of demo-public in askfolio.yaml; the copy the repository keeps stays a file of demo-private until exclude of demo-private in askfolio.yaml lists it or demo-private is pinned to a commit without it`;
+    `owner notes "${path}" of demo-public lie inside the source repository of project demo-private, which would publish them as a file; no command runs until askfolio.yaml is edited by hand, askfolio project remove included: move the notes out of it, for example to notes/demo-public.md, and update card.notes of demo-public, or remove card.notes of demo-public, or remove the entry of project demo-private; the copy the repository keeps stays a file of demo-private until exclude of demo-private in askfolio.yaml lists it or demo-private is pinned to a commit without it`;
 
   /** demo-private's repository cloned into the workspace as `repos/b`, holding `context.md`. */
   async function otherRepository(fx: Workspace): Promise<void> {
@@ -165,6 +165,8 @@ describe("notes that a file of the snapshot would publish are a fault of the wor
       ["build", "--project", OTHER, "--no-cards"],
       ["card", "prepare", PROJECT],
       ["build"],
+      // S102 (b): the command that would remove the conflicting project is refused too.
+      ["project", "remove", OTHER],
     ]) {
       const result = await fx.run(argv);
       expect(result.code, argv.join(" ")).toBe(3);
@@ -175,6 +177,7 @@ describe("notes that a file of the snapshot would publish are a fault of the wor
     expect(existsSync(fx.prepared(PROJECT))).toBe(false);
     expect(existsSync(fx.state("snapshot", "projects", OTHER))).toBe(false);
     expect(existsSync(fx.state("snapshot", "profile", "PROFILE.md"))).toBe(false);
+    expect(await readFile(join(fx.ws, "askfolio.yaml"), "utf8")).toContain(`- id: ${OTHER}`);
   }
 
   test("notes of one project inside the repository of another: card prepare and build of that other project are refused", async () => {
@@ -200,11 +203,95 @@ describe("notes that a file of the snapshot would publish are a fault of the wor
   test("notes that are the profile file are refused, written the same or through a link", async () => {
     const fx = await localWorkspace({ publicNotes: "profile/PROFILE.md" });
     const profile = (path: string) =>
-      `owner notes "${path}" of demo-public are the profile file (profile: "profile/PROFILE.md"), which is published whole; keep the notes in a file of their own, for example notes/demo-public.md, and update card.notes of demo-public in askfolio.yaml`;
+      `owner notes "${path}" of demo-public are the profile file (profile: "profile/PROFILE.md"), which is published whole; no command runs until askfolio.yaml is edited by hand, askfolio project remove included: keep the notes in a file of their own, for example notes/demo-public.md, and update card.notes of demo-public, or remove card.notes of demo-public, or remove the entry of project demo-public`;
     await expectWorkspaceRefused(fx, profile("profile/PROFILE.md"));
     await symlink(join(fx.ws, "profile"), join(fx.ws, "notes"));
     await fx.config({ publicNotes: "notes/PROFILE.md" });
     await expectWorkspaceRefused(fx, profile("notes/PROFILE.md"));
+  });
+
+  test("the edit the message names repairs the workspace: removing the entry of the other project (S102 (b))", async () => {
+    const fx = await localWorkspace();
+    await otherRepository(fx);
+    await fx.config({ privateSource: "repos/b", publicNotes: "repos/b/context.md" });
+    const refused = await fx.run(["project", "remove", OTHER]);
+    expect(refused.code).toBe(3);
+    expect(refused.stderr).toContain(inside("repos/b/context.md"));
+    // The owner edits askfolio.yaml by hand: demo-private's entry removed.
+    const yaml = await readFile(join(fx.ws, "askfolio.yaml"), "utf8");
+    const start = yaml.indexOf(`  - id: ${OTHER}`);
+    const end = yaml.indexOf("  - id: demo-summary");
+    await writeFile(join(fx.ws, "askfolio.yaml"), yaml.slice(0, start) + yaml.slice(end));
+    const prepared = await fx.run(["card", "prepare", PROJECT]);
+    expect(prepared.code, prepared.stderr).toBe(0);
+    expect(prepared.stdout).toContain("owner notes repos/b/context.md");
+  });
+
+  describe("a workspace that is the local source of a project (source: ., S102 (a))", () => {
+    /** The workspace as a git work tree whose one commit holds a README only. */
+    async function initWorkspaceRepository(ws: string): Promise<void> {
+      await gitAt(ws, "init", "-q", "-b", "main");
+      await writeFile(join(ws, "README.md"), "# Portfolio\n");
+      await gitAt(ws, "add", "README.md");
+      await gitAt(ws, "commit", "-q", "-m", "init");
+    }
+
+    /** The workspace as a git work tree, demo-private's source, and the notes of demo-public. */
+    async function workspaceSource(): Promise<Workspace> {
+      const fx = await notesWorkspace(NOTES);
+      await initWorkspaceRepository(fx.ws);
+      await fx.config({ privateSource: ".", publicNotes: NOTES_PATH });
+      return fx;
+    }
+    const whole = (other: string) =>
+      `owner notes "${NOTES_PATH}" of demo-public lie inside the source repository of project ${other}, whose source "." holds the whole workspace, so no file of the workspace can hold owner notes while ${other} keeps that source; no command runs until askfolio.yaml is edited by hand, askfolio project remove included: check ${other} out in a directory of its own, for example repos/${other}, and set its source to that path, or remove card.notes of demo-public, or remove the entry of project ${other}; the copy the repository keeps stays a file of ${other} until exclude of ${other} in askfolio.yaml lists it or ${other} is pinned to a commit without it`;
+
+    test("every command is refused with the message of that case, never a destination that cannot work", async () => {
+      const fx = await workspaceSource();
+      await expectWorkspaceRefused(fx, whole(OTHER));
+      const result = await fx.run(["card", "prepare", PROJECT]);
+      expect(result.stderr).not.toContain("for example to notes/");
+    });
+
+    test("it is preferred to the general message when a nested repository holds the notes too", async () => {
+      const fx = await workspaceSource();
+      await gitAt(fx.ws, "clone", "-q", fx.repos[PROJECT], join(fx.ws, "repos", "demo"));
+      await fx.config({ privateSource: ".", publicSource: "repos/demo", publicNotes: NOTES_PATH });
+      // notes/ is not inside repos/demo: only the workspace source holds them.
+      expect((await fx.run(["card", "prepare", PROJECT])).stderr).toContain(whole(OTHER));
+      await fx.config({
+        privateSource: ".",
+        publicSource: "repos/demo",
+        publicNotes: "repos/demo/notes.md",
+      });
+      const result = await fx.run(["card", "prepare", PROJECT]);
+      expect(result.code).toBe(3);
+      expect(result.stderr).toContain(
+        `owner notes "repos/demo/notes.md" of demo-public lie inside the source repository of project ${OTHER}, whose source "." holds the whole workspace`,
+      );
+    });
+
+    test("the remedy it names works: a checkout of its own as the source", async () => {
+      const fx = await workspaceSource();
+      await gitAt(fx.ws, "clone", "-q", fx.ws, join(fx.ws, "repos", OTHER));
+      await fx.config({ privateSource: `repos/${OTHER}`, publicNotes: NOTES_PATH });
+      const result = await fx.run(["card", "prepare", PROJECT, OTHER]);
+      expect(result.code, result.stderr).toBe(0);
+      expect(result.stdout).toContain(`owner notes ${NOTES_PATH}`);
+    });
+
+    test("project add refuses such a source with the remedies of that command", async () => {
+      const fx = await notesWorkspace(NOTES);
+      await initWorkspaceRepository(fx.ws);
+      const before = await readFile(join(fx.ws, "askfolio.yaml"), "utf8");
+      const result = await fx.run(["project", "add", "site", "--source", ".", "--tier", "public"]);
+      expect(result.code).toBe(3);
+      expect(result.stderr).toContain(
+        `owner notes "${NOTES_PATH}" of demo-public lie inside the source repository of project site, whose source "." holds the whole workspace, so no file of the workspace can hold owner notes while site keeps that source; add site from a checkout of its own, for example repos/site, or remove card.notes of demo-public from askfolio.yaml; the copy`,
+      );
+      expect(result.stderr).not.toContain("no command runs");
+      expect(await readFile(join(fx.ws, "askfolio.yaml"), "utf8")).toBe(before);
+    });
   });
 
   test("project add refuses a local source that holds the notes of a declared project", async () => {
