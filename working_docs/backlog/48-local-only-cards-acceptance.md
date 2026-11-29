@@ -156,3 +156,4 @@ Findings, arbitrated by the supervisor:
 - The wording of the runtime agent about a `summary-only` project (the review above): "the card", and "the code itself is not public".
 - The owner's inputs to a card (`card.role`, `card.context`, `card.facts`) are too short for what the owner wants to say about training projects (their goal, the skills they validate, what the school provided); to be reviewed with the length rules of the card schema in a task of its own, before the cards of the four training projects are rewritten.
 - `docs/12` does not describe putting unchanged cards back after a prompt version bump; left as it is (a one-off, the review above).
+- 2026-11-29: what remains of these follow-ups is carried by open tasks: the production chat turn by task 55, the wording of the runtime agent by task 54, the cards put back after a prompt version bump by task 53; the owner's inputs to a card were tasks 49 and 50.

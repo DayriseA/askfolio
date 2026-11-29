@@ -137,3 +137,4 @@ Each behaviour test was run with its fix disabled and failed (13 failures: the 1
 - Hard links to the profile or to a repository file are not detected by the overlap rules.
 - `askfolio build | head` exits 1 when the reader closes the pipe (existing behaviour).
 - Task 50: the owner's six prepared directories are of the previous layout, so `card check` and `build` report them `card_stale` with the "cannot be read by this version of the CLI" message until `card prepare` runs, which keeps each `card.json` as `previous-card.json`.
+- 2026-11-29: these follow-ups are carried by open tasks: `source: .`, `project remove` and the closed pipe by task 51; the removed allow entry by task 52. Hard links: accepted, nothing to do (task 51, "Out").
