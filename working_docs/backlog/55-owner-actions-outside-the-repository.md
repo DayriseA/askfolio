@@ -1,5 +1,5 @@
 # 55 — The owner's actions outside this repository
-**Status:** todo
+**Status:** in-progress (two items of three done; open: the production chat turn, which waits for the portfolio's publication)
 **Depends on:** 50
 **Human required:** yes (every item is the owner's to do; an agent can only record the result)
 **Size:** S
@@ -27,3 +27,17 @@ curl -s https://redacted-fly-app.fly.dev/v1/health   # version, snapshot, state:
 ## Notes for the implementer
 - Nothing to implement. An agent that opens this task asks the owner which items are done and records them.
 ## Execution notes
+**2026-11-29, recorded by the supervising agent from what the owner said in chat.** The task stays open for its last item; it is not blocked, and nothing else waits on it.
+
+| Item | State |
+|---|---|
+| The prewritten question of the portfolio | Done: the owner reworded it in the portfolio's repository (the new wording was not given here) |
+| One chat turn against production | **Open**: waits for the portfolio's publication with the assistant |
+| Scanners on the machine that builds the snapshot | Done for `gitleaks`; `trufflehog` not installed, the owner's decision |
+
+**Scanners.** The owner's decision: `gitleaks` only. It is light, runs entirely on the machine and knows many more key formats than the built-in scan, which is most of the gain; `trufflehog` on top would add little at this scale and is heavier. The agent agrees, and adds that what `trufflehog` brings beyond patterns is the verification of a credential against its provider, a network call this workspace has no use for.
+- Installed: `gitleaks` 8.30.1 (the release of 2026-03-21, `linux_x64`, SHA-256 checked against the release's checksum file), at `~/.local/bin/gitleaks`, no system package.
+- What it changes: with `scan.tools.gitleaks: auto`, it runs whenever a project's files stage, a card, the notes or the profile are scanned. A directory the build keeps is not scanned again, so the snapshot in production was built without it.
+- A read-only preview with the CLI's own options (`--redact`, reports outside the workspace, since removed) on the filtered files of the six projects, the notes, the profile and the snapshot: **one finding**, `gitleaks:generic-api-key` in `epicevents-crm`, `tests/unit_tests/test_database.py` line 24: a value of the mocked environment of a unit test, next to `test_user` and `test_pwd`, in a test that mocks the decryption. `askfolio card prepare epicevents-crm` confirms it (`secrets_found`, the prepared directory and its card untouched, the report in `.askfolio/reports/epicevents-crm.secrets.json`) and prints the allow entry, fingerprint `d2f9e1a86c9a98a2`.
+- Until the owner accepts that entry in `scan.allow`, or the file is excluded, the next build that runs the files stage of `epicevents-crm` (a new commit, `--force`, a change of its filters) fails for that project and keeps its previous directory. Nothing else is affected.
+- Proposed to the owner, not done: the allow entry; and `scan.tools: { gitleaks: required, trufflehog: off }`, so that a machine without `gitleaks` fails the build instead of scanning less without a sign, and the decision on `trufflehog` is written where the next agent reads it.

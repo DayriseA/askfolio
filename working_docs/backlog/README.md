@@ -120,7 +120,7 @@ Task 02 provides every resource except the production ones: the R3 production pa
 | 52 | [A removed `scan.allow` entry takes effect at the next build](52-revoked-scan-allowance.md) (left by task 49) | 51 | no | S | done |
 | 53 | [Card prompts, version 5: what the owner does not want named, and the date of the last commit](53-card-prompts-v5-owner-limits.md) (left by task 50; D25, approved by the owner on 2026-11-29) | 51 | yes | L | done |
 | 54 | [The assistant knows what it is and what it has](54-assistant-knows-what-it-is.md) (D26, the owner's decision of 2026-11-29; done with 53) | 50 | yes | M | done |
-| 55 | [The owner's actions outside this repository](55-owner-actions-outside-the-repository.md) (the portfolio's prewritten question, the production chat turn; the owner's to do) | 50 | yes | S | todo |
+| 55 | [The owner's actions outside this repository](55-owner-actions-outside-the-repository.md) (two items of three done on 2026-11-29: the portfolio's prewritten question, `gitleaks`; **open: the production chat turn, when the portfolio is published**) | 50 | yes | S | in-progress |
 | 56 | [The built-in evaluation set after its audit](56-eval-set-after-the-audit.md) (the audit the owner asked for on 2026-11-29; the owner decides two changes of the `askfolio eval` contract first) | 54 | yes | M | todo |
 
 Sizes: S fits easily in one session; M is one full session; L is one long session and the task file lists what may be split off as `NNa` if the session runs out.
