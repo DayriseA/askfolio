@@ -18,7 +18,10 @@
           "label": "Live demo",
           "url": "https://demo.example.dev"
         }
-      ]
+      ],
+      "restrictions": [],
+      "forbiddenTerms": [],
+      "forbiddenPatterns": []
     },
     "owner": {
       "name": "Jane Doe"

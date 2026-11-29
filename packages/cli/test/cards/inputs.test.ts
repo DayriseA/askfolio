@@ -8,7 +8,15 @@ describe("input.json project and facts", () => {
   it("holds the documented keys in a fixed order", () => {
     const project = inputProject(fixtureProject(fixtureConfig("public")), OWNER_NAME);
     expect(Object.keys(project)).toEqual(["id", "title", "tier", "hints", "card", "owner"]);
-    expect(Object.keys(project.card)).toEqual(["role", "context", "facts", "links"]);
+    expect(Object.keys(project.card)).toEqual([
+      "role",
+      "context",
+      "facts",
+      "links",
+      "restrictions",
+      "forbiddenTerms",
+      "forbiddenPatterns",
+    ]);
     expect(project.card.context).toBeNull();
     expect(project.owner.name).toBe(OWNER_NAME);
     const facts = inputFacts(FIXTURE_FACTS);
@@ -20,7 +28,28 @@ describe("input.json project and facts", () => {
     const config = fixtureConfig("private", { hints: undefined, card: undefined });
     const project = inputProject(fixtureProject(config), OWNER_NAME);
     expect(project.hints).toEqual({ languages: [], stack: [] });
-    expect(project.card).toEqual({ role: null, context: null, facts: [], links: [] });
+    expect(project.card).toEqual({
+      role: null,
+      context: null,
+      facts: [],
+      links: [],
+      restrictions: [],
+      forbiddenTerms: [],
+      forbiddenPatterns: [],
+    });
+  });
+
+  it("copies the owner's limit in the order of askfolio.yaml (D25)", () => {
+    const config = fixtureConfig("public", {
+      card: {
+        restrictions: ["Name no client.", "Name no city."],
+        forbiddenTerms: ["Zorblax", "Qux"],
+      },
+    });
+    expect(inputProject(fixtureProject(config), OWNER_NAME).card).toMatchObject({
+      restrictions: ["Name no client.", "Name no city."],
+      forbiddenTerms: ["Zorblax", "Qux"],
+    });
   });
 
   it("writes a blank role or context as null", () => {

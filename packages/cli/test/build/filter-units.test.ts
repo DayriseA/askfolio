@@ -574,6 +574,12 @@ describe("filesKey (criterion 8)", () => {
         expect(computeFilesKey(mutate(base, field, next)), `field ${field}`).not.toBe(key);
       }
     }
+    // The workspace's askfolio.yaml in the repository (task 53): an input only when present.
+    const plain = input(next);
+    expect(computeFilesKey({ ...plain, workspaceManifest: null })).toBe(computeFilesKey(plain));
+    expect(computeFilesKey({ ...plain, workspaceManifest: "askfolio.yaml" })).not.toBe(
+      computeFilesKey(plain),
+    );
     // A glob moved from one list to another is a different key.
     const base = input(next);
     expect(computeFilesKey({ ...base, include: ["a/**"], exclude: [] })).not.toBe(

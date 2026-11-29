@@ -550,8 +550,8 @@ describe("the provenance line of CARD.md (docs/04 §6.4, §3.3 rule 5)", () => {
 
   test("the shared renderer writes the two documented lines, without any review claim", () => {
     const cases: CardProvenance[] = [
-      { cardSource: "local", cardPromptVersion: "card-private@4", tier: "private" },
-      { cardSource: "none", cardPromptVersion: "card-summary-only@4", tier: "summary-only" },
+      { cardSource: "local", cardPromptVersion: "card-private@5", tier: "private" },
+      { cardSource: "none", cardPromptVersion: "card-summary-only@5", tier: "summary-only" },
     ];
     for (const provenance of cases) {
       const line = cardProvenanceLine(provenance);
@@ -600,18 +600,18 @@ describe("the provenance line of CARD.md (docs/04 §6.4, §3.3 rule 5)", () => {
     expect(
       cardProvenanceLine({
         cardSource: "none",
-        cardPromptVersion: "card-public@4",
+        cardPromptVersion: "card-public@5",
         tier: "public",
       }),
     ).toBe("> Card pending: write this project's card, then run askfolio build. Tier: public.");
     expect(
       cardProvenanceLine({
         cardSource: "local",
-        cardPromptVersion: "card-public@4",
+        cardPromptVersion: "card-public@5",
         tier: "public",
       }),
     ).toBe(
-      "> Card written by a local agent following the public prompt `card-public@4`. Tier: public.",
+      "> Card written by a local agent following the public prompt `card-public@5`. Tier: public.",
     );
   });
 

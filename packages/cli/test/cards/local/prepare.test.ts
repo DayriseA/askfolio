@@ -254,7 +254,7 @@ describe("card prepare: output, failures and reruns (docs/07 §2.9)", () => {
     expect(lines.filter((line) => line.startsWith("· "))).toHaveLength(3); // pinned
     const prepared = lines.filter((line) => line.startsWith("✔ "));
     expect(prepared[0]).toMatch(
-      /^✔ demo-public {4}prepared \.askfolio\/cards\/demo-public \(card-public@4, 11 files, \d+ B\)$/,
+      /^✔ demo-public {4}prepared \.askfolio\/cards\/demo-public \(card-public@5, 11 files, \d+ B\)$/,
     );
     expect(prepared).toHaveLength(3);
     expect(lines.at(-1)).toBe(
@@ -293,7 +293,7 @@ describe("card prepare: output, failures and reruns (docs/07 §2.9)", () => {
     const human = await fx.run(["card", "prepare", "demo-private"]);
     expect(human.code, human.stderr).toBe(0);
     expect(human.stdout).toMatch(
-      /^✔ demo-private {3}prepared \.askfolio\/cards\/demo-private \(card-private@4, .*; previous-card\.json kept\)$/m,
+      /^✔ demo-private {3}prepared \.askfolio\/cards\/demo-private \(card-private@5, .*; previous-card\.json kept\)$/m,
     );
     expect(await readFile(fx.prepared("demo-private", "previous-card.json"))).toEqual(written);
   });

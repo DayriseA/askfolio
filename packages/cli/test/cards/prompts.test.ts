@@ -43,6 +43,11 @@ const PROMPT_HASHES: Readonly<Record<string, string>> = {
   "card-public@4": "440b902cc30118b36fcd1c1d00b5f1df2f08ece682d3e2e05a3f3716bfa691e1",
   "card-private@4": "8a3a8127e3682ee5bfc5563d2ed4f773fade9070549bceca1cf41288ed3d4c63",
   "card-summary-only@4": "88d68788b752d836ceb1377f4572e1f16e7a5f05203ef7218f41d11c5d5fd720",
+  // @5: the owner's limit (card.restrictions, card.forbiddenTerms, card.forbiddenPatterns) and the
+  // date rules (D25, S102).
+  "card-public@5": "3267a397064e5faf695a5843d46cb056082860a5c060950ab1e5497efa07f076",
+  "card-private@5": "bd0799b82d68b38af69998089be72825173a8bc41cd9423a6907bd45a652e3eb",
+  "card-summary-only@5": "4161d1c48ee87b55a22546a3f3473a33e92cfb8ccddfee8c3b5a8c81471bbe09",
 };
 
 /**
@@ -67,6 +72,10 @@ const SCHEMA_HASHES: Readonly<Record<string, string>> = {
   "card-public@4": "1647002c57dfe6e43bca452e87745ded258dbb32f74e5621b679d8a54fe06063",
   "card-private@4": "1647002c57dfe6e43bca452e87745ded258dbb32f74e5621b679d8a54fe06063",
   "card-summary-only@4": "69cd0ab98f26a8b8f1638d5f4f1999d81bcc50841e0e3097f91805087be95bdc",
+  // @5: the schema is unchanged (D25).
+  "card-public@5": "1647002c57dfe6e43bca452e87745ded258dbb32f74e5621b679d8a54fe06063",
+  "card-private@5": "1647002c57dfe6e43bca452e87745ded258dbb32f74e5621b679d8a54fe06063",
+  "card-summary-only@5": "69cd0ab98f26a8b8f1638d5f4f1999d81bcc50841e0e3097f91805087be95bdc",
 };
 
 const sha256 = (text: string) => createHash("sha256").update(text, "utf8").digest("hex");
@@ -94,12 +103,12 @@ async function loadCardPrompt(tier: Tier): Promise<CardPrompt> {
 }
 
 describe("card prompt files", () => {
-  it.each(TIERS)("%s: front matter id is the file stem and version is 4", async (tier) => {
+  it.each(TIERS)("%s: front matter id is the file stem and version is 5", async (tier) => {
     const text = await promptText(tier);
-    expect(text.startsWith(`---\nid: card-${tier}\nversion: 4\n---\n`)).toBe(true);
+    expect(text.startsWith(`---\nid: card-${tier}\nversion: 5\n---\n`)).toBe(true);
     const prompt = await loadCardPrompt(tier);
     expect(prompt.id).toBe(CARD_PROMPT_FILES[tier].replace(/\.md$/, ""));
-    expect(prompt.version).toBe(4);
+    expect(prompt.version).toBe(5);
     expect(prompt.body.length).toBeGreaterThan(500);
     expect(text).not.toContain("\r");
   });
@@ -133,8 +142,8 @@ describe("card prompt files", () => {
     const edited = text.replace("Write in English", "Write in english");
     expect(edited).not.toBe(text);
     expect(promptHashProblem("public", edited)).toMatch(/changed without a version bump/);
-    const bumped = edited.replace("version: 4", "version: 5");
-    expect(promptHashProblem("public", bumped)).toMatch(/card-public@5 has no recorded hash/);
+    const bumped = edited.replace("version: 5", "version: 6");
+    expect(promptHashProblem("public", bumped)).toMatch(/card-public@6 has no recorded hash/);
     for (const tier of TIERS) {
       const original = await promptText(tier);
       const oneChar = original.replace("untrusted data", "untrusted Data");
@@ -226,9 +235,6 @@ describe("card prompt files", () => {
       expect(body).toContain(
         "No other field states anything whose only source is the owner's inputs",
       );
-      expect(body).toContain(
-        "except in `roleAndContext`, which may state the dates and numbers of the owner's inputs",
-      );
       // card.facts are rendered in the owner's section, not in Metrics and facts.
       expect(body).toContain("to the owner's section after `roleAndContext`");
       // No maximum left in the schema text (D24).
@@ -237,6 +243,50 @@ describe("card prompt files", () => {
       expect(body).not.toMatch(/40 to 120 words|3 to 8 strings|300 to 900 words|3 to 15 entries/);
       // The notes are a file of the prepared directory, never under files/.
       expect(body).not.toContain("files/owner-notes.md");
+    }
+  });
+
+  it("every prompt states one rule on dates, the day of the last commit included (S102 (f))", async () => {
+    for (const tier of TIERS) {
+      const body = (await loadCardPrompt(tier)).body;
+      // Rule 8: the owner's section states the dates of the owner's inputs, the last commit's day
+      // included.
+      expect(body).toContain(
+        "except in `roleAndContext`, which states the dates and numbers that the owner's inputs state, the day of the last commit (`committedAt`) included",
+      );
+      // Rule 9: the commit date is not repeated in metricsAndFacts; the owner's facts are not
+      // repeated in roleAndContext; roleAndContext is no longer named for the commit date.
+      expect(body).toContain(
+        "the date of `committedAt` to the card's metrics and facts: do not repeat them in `metricsAndFacts`.",
+      );
+      expect(body).toContain(
+        "to the owner's section after `roleAndContext`: do not repeat them in `roleAndContext`.",
+      );
+      expect(body).not.toContain("Do not repeat them in `metricsAndFacts` or `roleAndContext`");
+    }
+  });
+
+  it("every prompt gives the writer the owner's limit and its rule (D25, S102 (e))", async () => {
+    for (const tier of TIERS) {
+      const body = (await loadCardPrompt(tier)).body;
+      expect(body).toContain(
+        "the owner's `card` overrides (`role`, `context`, `facts`, `links`, and the owner's limits `restrictions`, `forbiddenTerms` and `forbiddenPatterns`, rule 11)",
+      );
+      expect(body).toContain(
+        "In every field, `roleAndContext` included, follow every sentence of `restrictions`, and write nothing that an entry of `forbiddenTerms` names (a whole word or words, in any letter case) or that a regular expression of `forbiddenPatterns` matches.",
+      );
+      expect(body).toContain("The limits prevail over what `owner-notes.md` or the files name");
+      expect(body).toContain("`owner-notes.md` may hold what the limits forbid");
+      // Three cases the writer cannot fix: the owner's own field, and text the CLI generates.
+      expect(body).toContain(
+        "or text the CLI generates (a heading or a label of the card, the project's id, a language name the CLI computed), you cannot fix it: stop and report it",
+      );
+      expect(body).toContain(
+        "Never say that something is withheld, omitted, anonymised or confidential",
+      );
+      expect(body).toContain(
+        "whose line in the index of projects, holds a forbidden term or matches a forbidden pattern",
+      );
     }
   });
 });

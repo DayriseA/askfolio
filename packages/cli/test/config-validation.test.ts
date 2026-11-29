@@ -277,6 +277,55 @@ const CASES: readonly Case[] = [
     needle: "notes/app.md",
   },
   {
+    rule: "`profile` names `askfolio.yaml`",
+    // Task 53: the manifest holds every project's owner's limit; the profile is published whole.
+    name: "a profile that is the manifest itself",
+    // Whatever askfolio.yaml declares (task 53: the one exception to the unchanged behaviour).
+    yaml: () => base().replace("profile: profile/PROFILE.md", "profile: askfolio.yaml"),
+    values: { path: "askfolio.yaml" },
+    needle: "askfolio.yaml",
+  },
+  {
+    rule: "An entry of `card.forbiddenPatterns` is not a valid regular expression",
+    // D25: the message never repeats the entry.
+    name: "an invalid forbidden pattern",
+    yaml: () => base({ project: '    card: { forbiddenPatterns: ["\\\\bok\\\\w*", "vexil("] }' }),
+    values: { field: "projects[0].card.forbiddenPatterns[1]" },
+    needle: '"vexil("',
+  },
+  {
+    rule: "An entry of `card.forbiddenPatterns` is not a valid regular expression",
+    name: "a forbidden pattern that matches the empty text",
+    yaml: () => base({ project: '    card: { forbiddenPatterns: ["(?:vexil)*"] }' }),
+    variant: 1,
+    values: { field: "projects[0].card.forbiddenPatterns[0]" },
+    needle: '"(?:vexil)*"',
+  },
+  {
+    rule: "An entry of `card.restrictions` or `card.forbiddenTerms` is empty",
+    // D25: an empty term would match every card; the message names the entry, never a term.
+    name: "a blank restriction",
+    yaml: () => base({ project: '    card: { restrictions: ["Name no client.", "  "] }' }),
+    values: { field: "projects[0].card.restrictions[1]" },
+    needle: '"  "',
+  },
+  {
+    rule: "An entry of `card.restrictions` or `card.forbiddenTerms` is empty",
+    name: "an empty forbidden term",
+    yaml: () => base({ project: '    card: { forbiddenTerms: [Zorblax, ""] }' }),
+    variant: 1,
+    values: { field: "projects[0].card.forbiddenTerms[1]" },
+    needle: '""',
+  },
+  {
+    rule: "An entry of `card.restrictions` or `card.forbiddenTerms` is empty",
+    name: "a forbidden term of invisible characters only",
+    yaml: () => base({ project: '    card: { forbiddenTerms: ["\\u200B "] }' }),
+    variant: 1,
+    values: { field: "projects[0].card.forbiddenTerms[0]" },
+    needle: '"\\u200B "',
+  },
+  {
     rule: "`card.notes` names the `profile` file",
     name: "owner notes that are the profile file",
     yaml: () => base({ project: "    card: { notes: profile/PROFILE.md }" }),

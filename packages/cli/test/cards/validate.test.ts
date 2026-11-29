@@ -29,6 +29,8 @@ const CONTEXT: CardValidationContext = {
   paths: ["README.md", "src/parser.ts", "src/render/html.ts"],
   urlSources: ["See https://docs.example.dev/guide/."],
   ownerLinks: ["https://demo.example.dev"],
+  forbiddenTerms: [],
+  forbiddenPatterns: [],
   inputText: '{"readme":"It handles 120 requests per second."}',
   facts: FIXTURE_FACTS,
 };
@@ -337,7 +339,7 @@ describe("linear running time", () => {
         metricsAndFacts: [{ label: "x", value: line }],
       };
       checkCard(card, { ...CONTEXT, inputText: line, urlSources: [line] });
-      renderCard({ card, project, facts: FIXTURE_FACTS, cardPromptVersion: "card-summary-only@4" });
+      renderCard({ card, project, facts: FIXTURE_FACTS, cardPromptVersion: "card-summary-only@5" });
       slowest.push([JSON.stringify(unit), performance.now() - started]);
     }
     slowest.sort((a, b) => b[1] - a[1]);

@@ -1,6 +1,6 @@
 # Demo
 
-> Card written by a local agent following the public prompt `card-public@4`. Tier: public.
+> Card written by a local agent following the public prompt `card-public@5`. Tier: public.
 
 ## What it is
 

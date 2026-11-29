@@ -1,7 +1,10 @@
 import { describe, expect, test } from "vitest";
 import {
   CARD_PROMPT_VERSIONS,
+  caselessText,
   codePointLength,
+  forbiddenPatternRegExp,
+  forbiddenTermRegExp,
   JOB_OFFER_PROMPT_VERSION,
   normaliseOfferText,
   normaliseVisitorText,
@@ -10,6 +13,120 @@ import {
   SYSTEM_PROMPT_VERSION,
   TIERS,
 } from "../src/index.js";
+
+describe("caselessText (docs/04 §6.3, D25)", () => {
+  const same = (a: string, b: string) => expect(caselessText(a)).toBe(caselessText(b));
+
+  test("folds case, locale-independent, full case folding of ß and final sigma", () => {
+    same("Zorblax", "ZORBLAX");
+    same("zOrBlAx", "zorblax");
+    same("STRASSE", "straße");
+    same("STRASSE", "STRAẞE");
+    same("ΟΔΟΣ", "οδοσ");
+    same("οδος", "ΟΔΟΣ");
+    // Dotted capital I folds as Unicode says, whatever the machine's locale.
+    expect(caselessText("I")).toBe("i");
+    expect(caselessText("Zorblax")).toBe("zorblax");
+  });
+
+  test("NFKC: composed and decomposed, full-width and ligatures alike", () => {
+    same("Café", "Cafe\u0301");
+    same("ｚｏｒｂｌａｘ", "zorblax");
+    same("ﬁne", "fine");
+  });
+
+  test("white space runs are one space; invisible characters are removed", () => {
+    expect(caselessText("Quuxwerk\n  Labs")).toBe("quuxwerk labs");
+    expect(caselessText("Quux\u00A0werk")).toBe("quux werk");
+    same("Zor\u200Bbl\u00ADax", "zorblax");
+    // The full White_Space set: U+0085 (NEXT LINE), which \s and trim() leave out.
+    expect(caselessText("Quuxwerk\u0085Labs")).toBe("quuxwerk labs");
+    expect(caselessText("\u0085").trim()).toBe("");
+  });
+
+  test("lone surrogates do not throw", () => {
+    expect(caselessText("a\uD800b")).toBe("a\uFFFDb");
+  });
+});
+
+describe("forbiddenTermRegExp: whole words on the folded text (docs/04 §6.3, D25)", () => {
+  const finds = (term: string, text: string) => {
+    const regexp = forbiddenTermRegExp(term);
+    if (regexp === null) throw new Error("blank term");
+    return regexp.test(caselessText(text));
+  };
+
+  test.each([
+    ["hg", "HG"],
+    ["hg", "the HG project"],
+    ["haoge", "haoge.co"],
+    ["smic", "SMIC AI"],
+    ["smic", "smic-coin"],
+    ["smic", "smic_coin"],
+    ["smic", "smic"],
+    ["smic", "smic opens the text"],
+    ["smic", "the text ends with smic"],
+    ["smic", "café smic, naïve"],
+    ["smic", "東京 smic"],
+    ["quuxwerk labs", "Quuxwerk\nLabs"],
+    [".co", "haoge.co"],
+    [".co", "at haoge.co."],
+    ["c++", "written in C++"],
+    ["c++", "c++20"],
+  ])("%s is found in %s", (term, text) => {
+    expect(finds(term, text)).toBe(true);
+  });
+
+  test.each([
+    ["hg", "highlight"],
+    ["hg", "pushgate"],
+    ["smic", "cosmic"],
+    ["smic", "SmicCoin"],
+    ["smic", "smicai"],
+    ["smic", "smicé"],
+    ["smic", "ésmic"],
+    ["smic", "Αsmic"],
+    ["smic", "東京smic"],
+    // A combining mark belongs to the word of the letter it follows.
+    ["smic", "smic\u0308"],
+    ["quuxwerk labs", "quuxwerk labsx"],
+    [".co", "haoge.com"],
+    ["c++", "abc++"],
+  ])("%s is not found in %s", (term, text) => {
+    expect(finds(term, text)).toBe(false);
+  });
+
+  test("a term that folds to nothing has no expression", () => {
+    expect(forbiddenTermRegExp(" \u0085\u200B")).toBeNull();
+  });
+});
+
+describe("forbiddenPatternRegExp: flags i and u (docs/04 §6.3, D25)", () => {
+  const matches = (pattern: string, text: string) => {
+    const regexp = forbiddenPatternRegExp(pattern);
+    if (regexp === null) throw new Error("invalid pattern");
+    return regexp.test(caselessText(text));
+  };
+
+  test("a family of words, in any case", () => {
+    expect(matches("\\bsmic\\w*", "SmicCoin")).toBe(true);
+    expect(matches("\\bsmic\\w*", "the SMIC token")).toBe(true);
+    expect(matches("\\bsmic\\w*", "cosmic")).toBe(false);
+    expect(matches("SMIC", "smic")).toBe(true);
+  });
+
+  test("a lookbehind and a Unicode class", () => {
+    expect(matches("(?<=haoge\\.)co\\b", "haoge.co")).toBe(true);
+    expect(matches("(?<=haoge\\.)co\\b", "the co-op")).toBe(false);
+    expect(matches("\\p{Script=Greek}{4,}", "Αθήνα")).toBe(true);
+    expect(matches("\\p{Script=Greek}{4,}", "Athens")).toBe(false);
+  });
+
+  test("an invalid pattern has no expression; one that matches the empty text is recognisable", () => {
+    expect(forbiddenPatternRegExp("smic(")).toBeNull();
+    expect(forbiddenPatternRegExp("x*")?.test("")).toBe(true);
+  });
+});
 
 describe("normaliseVisitorText (docs/03 §1)", () => {
   test("NFC", () => {
@@ -55,8 +172,8 @@ test("versions", () => {
   expect(JOB_OFFER_PROMPT_VERSION).toBe("job-offer-v2");
   expect(Object.keys(CARD_PROMPT_VERSIONS)).toEqual([...TIERS]);
   expect(CARD_PROMPT_VERSIONS).toEqual({
-    public: "card-public@4",
-    private: "card-private@4",
-    "summary-only": "card-summary-only@4",
+    public: "card-public@5",
+    private: "card-private@5",
+    "summary-only": "card-summary-only@5",
   });
 });

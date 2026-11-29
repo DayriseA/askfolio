@@ -2,7 +2,8 @@
 // docs/07-maintainer-cli.md §2.5): a card the build must write is taken from the prepared
 // `.askfolio/cards/<id>/card.json`, and refused when it is missing (`card_missing`), not current
 // (`card_stale`) or fails a check (`card_invalid`), the guardrail `limits.maxCardChars` on the
-// rendered card included (D24). No model writes a card (D23).
+// rendered card included (D24), and the owner's limit of `card.forbiddenTerms` on the rendered card
+// and the project's line of `index.md` (D25). No model writes a card (D23).
 // The rules are those of `card check`, reused, not re-implemented: `readPreparedDir`,
 // `preparedStaleness` with the build's own `filesKey` and `filesHash`, `parseCardJson`, and
 // `checkLocalCard` (`input.json` and every filtered file for the number check), but on the build's own filtered set in `work/`, never the
@@ -24,6 +25,7 @@ import { CliError } from "../../errors.js";
 import type { WorkspacePaths } from "../../workspace.js";
 import { computeCardKey } from "../card-key.js";
 import type { CardFacts } from "../inputs.js";
+import { cardTermFindings, termFailure } from "../limits.js";
 import type { OwnerNotes } from "../notes.js";
 import { cardSize, cardTooLarge, renderCard } from "../render.js";
 import { type CardJson, cardJsonSchemaFor } from "../schema.js";
@@ -232,6 +234,10 @@ export async function takeLocalCard(
   if (tooLarge !== null) {
     throw new CliError("card_invalid", `${tooLarge}, then run: askfolio card check ${id}`);
   }
+  // The owner's limit (D25): checked before anything is written, so no file of the build holds a
+  // term; the message names the term's key and where it is, never the term.
+  const terms = cardTermFindings(project, markdown, input.facts, checked.card);
+  if (terms.length > 0) throw new CliError("card_invalid", termFailure(id, terms));
   return {
     card: checked.card,
     markdown,

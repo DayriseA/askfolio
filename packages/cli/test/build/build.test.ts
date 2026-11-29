@@ -265,10 +265,10 @@ describe("askfolio build (docs/07 §2.5)", () => {
     await expectValid(fx);
 
     expect(result.stdout).toMatch(
-      /^demo-public {4}files ✔ \d+ files, [\d.]+ (?:B|KiB|MiB) {3}card ✔ local \(card-public@4\)$/m,
+      /^demo-public {4}files ✔ \d+ files, [\d.]+ (?:B|KiB|MiB) {3}card ✔ local \(card-public@5\)$/m,
     );
     expect(result.stdout).toMatch(
-      /^demo-summary {3}files ✔ \(dropped, summary-only\) {3}card ✔ local \(card-summary-only@4\)$/m,
+      /^demo-summary {3}files ✔ \(dropped, summary-only\) {3}card ✔ local \(card-summary-only@5\)$/m,
     );
     expect(result.stdout).toContain("--- projects/demo-public/CARD.md (none)");
     expect(result.stdout).toContain("+++ projects/demo-public/CARD.md (new)");

@@ -220,8 +220,11 @@ describe("golden fixture (criterion 1)", () => {
       notebook: 1,
       "too-large": 1,
     });
-    // Every reason of the pipeline is exercised, in stage order.
-    expect(Object.keys(result.report.countsByReason)).toEqual([...FILTER_REASONS]);
+    // Every reason of the pipeline is exercised, in stage order, but the workspace's own
+    // askfolio.yaml, which needs a source holding the workspace (limits.test.ts, task 53).
+    expect(Object.keys(result.report.countsByReason)).toEqual(
+      FILTER_REASONS.filter((reason) => reason !== "workspace-manifest"),
+    );
     expect(result.report.id).toBe("demo");
     expect(result.report.commit).toBe(commit);
     const onDisk = JSON.parse(await readFile(result.reportPath, "utf8"));
@@ -256,7 +259,7 @@ describe("golden fixture (criterion 1)", () => {
     const lines = filterCountLines(result.report);
     expect(lines[0]).toBe(`demo: kept ${GOLDEN_KEPT.length} files, dropped 23`);
     expect(lines).toContain("  generated: 4");
-    expect(lines).toHaveLength(1 + FILTER_REASONS.length);
+    expect(lines).toHaveLength(FILTER_REASONS.length);
   });
 
   test("a remote source goes through the bare cache and gives the same result", async () => {

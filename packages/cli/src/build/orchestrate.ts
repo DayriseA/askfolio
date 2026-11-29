@@ -31,8 +31,13 @@
 // the freshness of the projects not selected too; notes that cannot be used fail their project
 // with `invalid_config` (exit 3) and leave it not fresh. A project that is not selected and stays
 // in the snapshot is checked too (`Builder.retained`): its card against `limits.maxCardChars` and
-// its notes through the scan, so `configSha256` never records a configuration under which a
-// retained project was not checked.
+// `card.forbiddenTerms` and its notes through the scan, so `configSha256` never records a
+// configuration under which a retained project was not checked. Every card the snapshot keeps from
+// the previous build is checked the same way (`#keptCardFits`), and a card the build takes is
+// checked by `takeLocalCard` before it is written (D25: no file of the build holds a term). The
+// card of a project not selected is checked against its current `card.forbiddenTerms` even when
+// its lock entry is no longer current (`keptCardTerms`); `push` is the gate for every other
+// sequence (docs/07 §2.6). No diff line printed holds a term of the project's current list.
 //
 // Decision (docs/04 §5.4, task 52, S102 (d)): `lock.json` records, per project, the findings the
 // scans of its files and card accepted (`scans`). Whenever a build keeps files or a card without
@@ -62,9 +67,12 @@ import {
 import { treeHash, validateSnapshot, walk } from "@askfolio/shared/node";
 import { renameWithRetry, replaceDirectory, writeFileAtomic } from "../atomic-write.js";
 import { computeCardKey } from "../cards/index.js";
+import { forbiddenTermFindings, projectIndexLine, termFailure } from "../cards/limits.js";
 import { probeLocalCard, takeLocalCard } from "../cards/local/take.js";
 import { type OwnerNotes, readOwnerNotes } from "../cards/notes.js";
 import { cardSize } from "../cards/render.js";
+import type { CardJson } from "../cards/schema.js";
+import { declaresLimit, limitMatchers, maskedDiffLine } from "../cards/terms.js";
 import type { CliContext } from "../environment.js";
 import { CLI_EXIT_CODES, CliError, type CliErrorCode } from "../errors.js";
 import { pinnedProject, UNBUILT_HASH, writeLockFile } from "../lock-file.js";
@@ -166,6 +174,68 @@ export type BuildResult = {
   readonly notes: readonly string[];
   readonly snapshot: string;
 };
+
+/** `true` for the placeholder `CARD.md` of `build --no-cards` (docs/04 §6.4). */
+function isPlaceholder(markdown: string): boolean {
+  return markdown.split("\n", 3)[2]?.startsWith("> Card pending:") === true;
+}
+
+/**
+ * Refuses a card the snapshot keeps when it, or the line `index.md` gives the project, holds a
+ * term of the project's current `card.forbiddenTerms` (D25, docs/04 §6.3). `shown` is the project
+ * as the directory was built (its id, title and tier, which the line of `index.md` shows); the
+ * line is computed from `languages` and `card` (its card record, `null` without a current one),
+ * as `index.md` computes it.
+ */
+function keptCardTerms(
+  project: ProjectConfig,
+  shown: Pick<ProjectConfig, "id" | "title" | "tier">,
+  markdown: string,
+  languages: readonly string[],
+  card: CardJson | null,
+): CliError | null {
+  const findings = forbiddenTermFindings({
+    project: { id: shown.id, title: shown.title, tier: shown.tier, card: project.card },
+    markdown,
+    indexLine: projectIndexLine(shown, languages, card),
+    languages,
+    card,
+  });
+  if (findings.length === 0) return null;
+  return new CliError(
+    "card_invalid",
+    `projects/${project.id}/CARD.md is kept from the previous build: ${termFailure(project.id, findings)}`,
+  );
+}
+
+/**
+ * Runs the re-checks of a kept directory (`checks`: the recorded scans under the current
+ * `scan.allow`, the notes) after its card was found to hold a term (`termError`), so that the term
+ * never hides them (task 53 review): both are reported, in one message whose code is the first in
+ * the build's exit priority (a revoked allowance, exit 5, before a term, exit 6). The same
+ * combination carries a failed notes scan (`termError` then being that failure) over the checks
+ * of a kept card, so the term those checks find is reported with it.
+ */
+async function alongTermError<T>(termError: CliError | null, checks: () => Promise<T>): Promise<T> {
+  let result: T;
+  try {
+    result = await checks();
+  } catch (error) {
+    if (termError === null) throw error;
+    const other = asCliError(error);
+    const [first, second] =
+      priority(other) <= priority(termError) ? [other, termError] : [termError, other];
+    const Failure = other instanceof DirectoryError ? DirectoryError : CliError;
+    throw new Failure(first.code, `${first.message}; and ${second.message}`);
+  }
+  if (termError !== null) throw termError;
+  return result;
+}
+
+/** The language names of a project's stack, as `index.md` lists them (docs/04 §7). */
+function languagesOf(source: Pick<ProjectMeta, "stack">): string[] {
+  return source.stack.languages.map((language) => language.name);
+}
 
 /** The exit priority of failures (docs/07 §2.5: 5, then 7, 6, 4), then the others. */
 const EXIT_PRIORITY: readonly number[] = [5, 7, 6, 4, 8, 3, 2, 1];
@@ -562,7 +632,11 @@ class Builder {
     const notesPath = this.#notesOf(project)?.path ?? null;
     if (built.tier === "summary-only") {
       const asBuilt: ProjectConfig = { ...project, tier: built.tier };
-      if (entry.filesKey !== filesKeyOf(this.#input.config, asBuilt, entry.commit)) return null;
+      if (
+        entry.filesKey !==
+        filesKeyOf(this.#input.config, asBuilt, entry.commit, this.#input.paths.root)
+      )
+        return null;
       return this.#filterAgain(asBuilt, entry, notesPath);
     }
     if (!existsSync(filesDir)) throw modifiedByHand(project.id);
@@ -662,18 +736,31 @@ class Builder {
   /**
    * Refuses a card the build keeps from the previous snapshot when it is over the guardrail
    * `limits.maxCardChars` (docs/04 §6.3): the limit is not an input of `cardKey`, so lowering it
-   * leaves the card current, and the build measures it again. The placeholder of `--no-cards` is
-   * exempt.
+   * leaves the card current, and the build measures it again. Refuses it too when it, or the line
+   * `index.md` will give the project, holds a term of `card.forbiddenTerms` (D25): the line is
+   * computed from `languages` (those of the `meta.json` the directory will have) and `card` (its
+   * current card record, `null` without one), as `index.md` computes it. The placeholder of
+   * `--no-cards` is exempt from both: `push` refuses a pending card.
    */
-  async #keptCardFits(project: ProjectConfig, markdown: string): Promise<void> {
-    if (markdown.split("\n", 3)[2]?.startsWith("> Card pending:")) return;
+  async #keptCardFits(
+    project: ProjectConfig,
+    markdown: string,
+    indexInputs: () => Promise<{ languages: readonly string[]; card: CardJson | null }>,
+  ): Promise<CliError | null> {
+    if (isPlaceholder(markdown)) return null;
     const max = this.#input.config.defaults.limits.maxCardChars;
     const size = cardSize(markdown);
-    if (size.chars <= max) return;
-    throw new CliError(
-      "card_invalid",
-      `projects/${project.id}/CARD.md holds ${size.chars} characters, over limits.maxCardChars (${max}); shorten .askfolio/cards/${project.id}/card.json and run: askfolio card check ${project.id}, or raise defaults.limits.maxCardChars in askfolio.yaml`,
-    );
+    if (size.chars > max) {
+      throw new CliError(
+        "card_invalid",
+        `projects/${project.id}/CARD.md holds ${size.chars} characters, over limits.maxCardChars (${max}); shorten .askfolio/cards/${project.id}/card.json and run: askfolio card check ${project.id}, or raise defaults.limits.maxCardChars in askfolio.yaml`,
+      );
+    }
+    // Read only for a project that declares terms: a workspace without them reads what it read
+    // before task 53.
+    if (!declaresLimit(project)) return null;
+    const { languages, card } = await indexInputs();
+    return keptCardTerms(project, project, markdown, languages, card);
   }
 
   /** The owner notes of `project`; throws the error reading them gave. */
@@ -693,7 +780,7 @@ class Builder {
       entry.ref === (project.ref ?? config.defaults.ref) &&
       sameSource(entry, project) &&
       entry.tier === project.tier &&
-      entry.filesKey === filesKeyOf(config, project, entry.commit) &&
+      entry.filesKey === filesKeyOf(config, project, entry.commit, paths.root) &&
       (entry.cardPending || entry.cardKey === this.#cardKeyOf(project, entry.filesHash, notes)) &&
       existsSync(projectDir(paths, project.id))
     );
@@ -743,25 +830,43 @@ class Builder {
       throw outdatedProvenance(project.id, meta.meta.cardSource);
     }
     const fresh = this.isFresh(project, entry);
-    if (fresh && card !== null) await this.#keptCardFits(project, card);
-    // The recorded scans describe the directory the snapshot keeps, whatever the configuration
-    // would rebuild: they are re-checked for every retained directory, current or not (task 52).
-    const recorded = entry.scans;
-    if (recorded !== undefined) {
-      await this.#keptFiles(project, entry, dir);
-      if (fresh && notes !== null) await this.scanNotes(project.id, notes, null);
-      await this.#keptCard(project, entry, dir);
-      return undefined;
+    let termError: CliError | null = null;
+    if (card !== null) {
+      const indexInputs = async () => {
+        const record = await readCardRecord(this.#input.paths, project.id, meta.meta.tier);
+        const built = record !== null && record.cardKey === entry.cardKey ? record.card : null;
+        return { languages: languagesOf(meta.meta), card: built };
+      };
+      if (fresh) termError = await this.#keptCardFits(project, card, indexInputs);
+      // The owner's limit as it is now, whether or not the card's key is current (D25): a term
+      // added after the card was built leaves the project stale, and its card and line of
+      // index.md, as the snapshot keeps them, are refused (the title and tier of its meta.json).
+      else if (declaresLimit(project) && !isPlaceholder(card)) {
+        const { languages, card: built } = await indexInputs();
+        termError = keptCardTerms(project, meta.meta, card, languages, built);
+      }
     }
-    // An entry without them has them made once, from the directory itself: it must be the one the
-    // entry describes, and its own meta.json says what it was built as. The card it holds is
-    // scanned even when its files cannot be had again (`#firstFilesScan`): the entry then stays
-    // without a record, which push refuses, but a finding of the card is reported by this build.
-    if (!(await intact())) throw modifiedByHand(project.id);
-    const files = await this.#firstFilesScan(project, entry, meta.meta, join(dir, "files"));
-    if (fresh && notes !== null) await this.scanNotes(project.id, notes, null);
-    const cardScan = await this.#firstCardScan(project.id, meta.meta, dir);
-    return files === null ? undefined : { ...entry, scans: { files, card: cardScan } };
+    // A term never hides the re-checks below: both are reported (`alongTermError`).
+    return alongTermError(termError, async () => {
+      // The recorded scans describe the directory the snapshot keeps, whatever the configuration
+      // would rebuild: they are re-checked for every retained directory, current or not (task 52).
+      const recorded = entry.scans;
+      if (recorded !== undefined) {
+        await this.#keptFiles(project, entry, dir);
+        if (fresh && notes !== null) await this.scanNotes(project.id, notes, null);
+        await this.#keptCard(project, entry, dir);
+        return undefined;
+      }
+      // An entry without them has them made once, from the directory itself: it must be the one
+      // the entry describes, and its own meta.json says what it was built as. The card it holds is
+      // scanned even when its files cannot be had again (`#firstFilesScan`): the entry then stays
+      // without a record, which push refuses, but a finding of the card is reported by this build.
+      if (!(await intact())) throw modifiedByHand(project.id);
+      const files = await this.#firstFilesScan(project, entry, meta.meta, join(dir, "files"));
+      if (fresh && notes !== null) await this.scanNotes(project.id, notes, null);
+      const cardScan = await this.#firstCardScan(project.id, meta.meta, dir);
+      return files === null ? undefined : { ...entry, scans: { files, card: cardScan } };
+    });
   }
 
   /** Builds one project; never throws for a failure of the project itself. */
@@ -803,6 +908,7 @@ class Builder {
   ): Promise<ProjectOutcome> {
     const { paths, config, options, output } = this.#input;
     const { id, tier } = project;
+    const terms = limitMatchers(project.card);
     const dir = projectDir(paths, id);
     const notes = this.#notesOf(project);
     const notesPath = notes?.path ?? null;
@@ -810,9 +916,12 @@ class Builder {
     const { entry: pinned, note } = await pinStep(this.#input, project, original);
     this.#pinNotes.set(id, note);
     const entry: LockProject = { ...pinned, tier };
-    const filesKey = filesKeyOf(config, project, entry.commit);
+    const filesKey = filesKeyOf(config, project, entry.commit, paths.root);
     const record = await readCardRecord(paths, id, tier);
     const recordCurrent = (key: string) => record !== null && record.cardKey === key;
+    /** The card `index.md` describes the project with when its lock entry keeps `cardKey`. */
+    const indexCard = (): CardJson | null =>
+      record !== null && recordCurrent(entry.cardKey) ? record.card : null;
     const noCards = options.cards === "none";
 
     // For a project whose card is current: its prepared card is taken when it is current and
@@ -865,13 +974,19 @@ class Builder {
         // against the guardrail, the recorded scans of its files and card re-checked under the
         // current scan.allow and its notes scanned, as every build does (docs/04 §5.1, §5.4, §6.3).
         await checkIntact();
-        await this.#keptCardFits(project, await readFile(join(dir, CARD_FILE), "utf8"));
-        const filesScan = await this.#keptFiles(project, entry, dir);
-        if (notes !== null) await this.scanNotes(id, notes, null);
-        const scans: LockScans = {
-          files: filesScan,
-          card: await this.#keptCard(project, entry, dir),
-        };
+        const termError = await this.#keptCardFits(
+          project,
+          await readFile(join(dir, CARD_FILE), "utf8"),
+          async () => {
+            const kept = await readProjectMeta(dir);
+            return { languages: kept === null ? [] : languagesOf(kept), card: indexCard() };
+          },
+        );
+        const scans: LockScans = await alongTermError(termError, async () => {
+          const filesScan = await this.#keptFiles(project, entry, dir);
+          if (notes !== null) await this.scanNotes(id, notes, null);
+          return { files: filesScan, card: await this.#keptCard(project, entry, dir) };
+        });
         const pending = needCard;
         return {
           result: {
@@ -979,8 +1094,18 @@ class Builder {
     let takenRecord: Parameters<typeof writeCardRecord>[1] | null = null;
     let cardScan: ScanRecord | null;
     // The owner notes are scanned in every build of the project, like the profile, before a card
-    // is taken (docs/04 §5.1).
-    if (notes !== null) await this.scanNotes(id, notes, filesUsed);
+    // is taken (docs/04 §5.1). A failure stops the project here, as before task 53, unless the
+    // project keeps its card and declares terms: that card is then still checked, and a term it
+    // holds is reported with the notes' failure (`alongTermError`, docs/04 §6.3).
+    let notesError: CliError | null = null;
+    if (notes !== null) {
+      try {
+        await this.scanNotes(id, notes, filesUsed);
+      } catch (error) {
+        if ((cardDue(cardKey) && !noCards) || !declaresLimit(project)) throw error;
+        notesError = asCliError(error);
+      }
+    }
     if (cardDue(cardKey) && !noCards) {
       // The prepared card, checked against this build's own filtered set.
       const taken = await takeLocalCard({
@@ -1017,10 +1142,17 @@ class Builder {
     } else if (!cardDue(cardKey)) {
       // The files changed but not the card's inputs: the previous card is kept, within the
       // guardrail.
-      await checkIntact();
-      const kept = await readFile(join(dir, CARD_FILE), "utf8");
-      await this.#keptCardFits(project, kept);
-      cardScan = await this.#keptCard(project, entry, dir);
+      const { kept, scan } = await alongTermError(notesError, async () => {
+        await checkIntact();
+        const kept = await readFile(join(dir, CARD_FILE), "utf8");
+        const termError = await this.#keptCardFits(project, kept, async () => ({
+          languages: languagesOf(files),
+          card: indexCard(),
+        }));
+        const scan = await alongTermError(termError, () => this.#keptCard(project, entry, dir));
+        return { kept, scan };
+      });
+      cardScan = scan;
       card = {
         text: kept,
         cardKey: entry.cardKey,
@@ -1032,9 +1164,22 @@ class Builder {
     } else {
       // --no-cards: the previous card when it is intact and of the same tier, else a placeholder.
       // A previous card is a real card: only the placeholder is exempt from the guardrail.
-      const previous = await this.#previousCard(dir, entry, tier);
-      if (previous !== null) await this.#keptCardFits(project, previous);
-      cardScan = previous === null ? null : await this.#keptCard(project, entry, dir);
+      const { previous, scan } = await alongTermError(notesError, async () => {
+        const previous = await this.#previousCard(dir, entry, tier);
+        const termError =
+          previous === null
+            ? null
+            : await this.#keptCardFits(project, previous, async () => ({
+                languages: languagesOf(files),
+                card: indexCard(),
+              }));
+        const scan =
+          previous === null
+            ? null
+            : await alongTermError(termError, () => this.#keptCard(project, entry, dir));
+        return { previous, scan };
+      });
+      cardScan = scan;
       card =
         previous === null
           ? {
@@ -1113,7 +1258,10 @@ class Builder {
         scans: { files: filesScan, card: cardScan },
       },
       line: `${filesPart}   ${cardPart}`,
-      diff: cardDiff(`projects/${id}/${CARD_FILE}`, previousCard, card.text),
+      // No diff line shows a term of the project's current card.forbiddenTerms (D25).
+      diff: cardDiff(`projects/${id}/${CARD_FILE}`, previousCard, card.text).map((line) =>
+        maskedDiffLine(line, terms),
+      ),
     };
   }
 

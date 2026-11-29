@@ -212,7 +212,7 @@ describe("the notes in the checks and the key (S101 (c))", () => {
     await prepare(fx);
     await writeCard(fx, PROJECT, ownerCard());
     const first = await fx.run(["build", "--project", PROJECT]);
-    expect(first.stdout).toMatch(/^demo-public {3}files ✔ .* {3}card ✔ local \(card-public@4\)$/m);
+    expect(first.stdout).toMatch(/^demo-public {3}files ✔ .* {3}card ✔ local \(card-public@5\)$/m);
     const card = await readFile(fx.state("snapshot", "projects", PROJECT, "CARD.md"), "utf8");
     expect(card).toContain(`## ${OWNER_SECTION_TITLE}\n\nSole author. Built during`);
     // Nothing of the notes enters the snapshot but what the card states.
@@ -285,7 +285,7 @@ describe("the size guardrail and the size line (S101 (h))", () => {
     ]);
     const human = await fx.run(["card", "check", PROJECT]);
     expect(human.stdout).toContain(
-      `✖ demo-public   card.json failed 1 check (card-public@4)\n    card: ${chars} characters (about ${entry?.estimatedTokens} tokens)\n    size      CARD.md: CARD.md would hold`,
+      `✖ demo-public   card.json failed 1 check (card-public@5)\n    card: ${chars} characters (about ${entry?.estimatedTokens} tokens)\n    size      CARD.md: CARD.md would hold`,
     );
     const build = await fx.run(["build", "--project", PROJECT]);
     expect(build.code).toBe(6);

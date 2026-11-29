@@ -302,6 +302,38 @@ describe("AskfolioConfigSchema (docs/04 §1)", () => {
     expect(ok({ maxNotesChars: 1.5 })).toBe(false);
   });
 
+  test("card.restrictions and card.forbiddenTerms are optional lists of non-blank entries (D25)", () => {
+    const ok = (card: Record<string, unknown>) =>
+      AskfolioConfigSchema.safeParse(project({ card })).success;
+    expect(ok({ restrictions: ["Name no client."], forbiddenTerms: ["Zorblax", "Z"] })).toBe(true);
+    expect(ok({ restrictions: [], forbiddenTerms: [] })).toBe(true);
+    for (const blank of ["", "  ", "\n\t", "\u200B", "\u00A0\uFEFF", "\u0085"]) {
+      expect(ok({ forbiddenTerms: ["Zorblax", blank] }), JSON.stringify(blank)).toBe(false);
+    }
+    for (const blank of ["", " \n ", "\u0085", " \u0085\u2028"]) {
+      expect(ok({ restrictions: [blank] }), JSON.stringify(blank)).toBe(false);
+    }
+    expect(ok({ forbiddenTerms: "Zorblax" })).toBe(false);
+    expect(ok({ forbiddenTerms: [3] })).toBe(false);
+    // The message never repeats an entry.
+    for (const message of messages(project({ card: { forbiddenTerms: ["Zorblax", " "] } }))) {
+      expect(message).not.toContain("Zorblax");
+    }
+  });
+
+  test("card.forbiddenPatterns: valid regular expressions that do not match the empty text (D25)", () => {
+    const ok = (forbiddenPatterns: unknown) =>
+      AskfolioConfigSchema.safeParse(project({ card: { forbiddenPatterns } })).success;
+    expect(ok(["\\bsmic\\w*", "(?<=haoge\\.)co\\b", "\\p{Lu}"])).toBe(true);
+    expect(ok([])).toBe(true);
+    for (const bad of ["smic(", "[a-", "\\p{NoSuchClass}", "", "x*", "(?:)", "a|"]) {
+      expect(ok([bad]), bad).toBe(false);
+    }
+    const messages_ = messages(project({ card: { forbiddenPatterns: ["smicx(", "(?:smicy)*"] } }));
+    expect(messages_).toHaveLength(2);
+    for (const message of messages_) expect(message).not.toContain("smic");
+  });
+
   test("card.notes is a path relative to the workspace, inside it (S101 (a))", () => {
     const ok = (notes: string) =>
       AskfolioConfigSchema.safeParse(project({ card: { notes } })).success;

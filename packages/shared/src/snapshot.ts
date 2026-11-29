@@ -8,7 +8,12 @@
 // key, with the key as the last path element.
 import { z } from "zod";
 import { PROJECT_ID_PATTERN } from "./scope.js";
-import { codePointLength } from "./text.js";
+import {
+  codePointLength,
+  forbiddenPatternRegExp,
+  forbiddenTermRegExp,
+  isWhiteSpaceOnly,
+} from "./text.js";
 import { TierSchema } from "./tier.js";
 
 // Patterns and constants
@@ -221,6 +226,51 @@ const NotesPathSchema = z
       `reserved notes path ${quoted(issue.input)}: it names the rendered card in scan.allow; choose another path, such as one under notes/`,
   });
 
+/**
+ * A term of `card.forbiddenTerms` (D25, docs/04 §1.3): refused when it folds to nothing
+ * (`caselessText`: empty, white space or invisible characters only), since an empty term would
+ * match every card. The message never repeats the entry.
+ */
+export function isBlankTerm(term: string): boolean {
+  // caselessText makes every White_Space run one space, so trim() removes what is left of them.
+  return forbiddenTermRegExp(term) === null;
+}
+
+/**
+ * A sentence of `card.restrictions` (D25): refused when empty or made only of characters with the
+ * Unicode `White_Space` property (U+0085 included, which `trim()` keeps).
+ */
+const RestrictionSchema = z.string().refine((sentence) => !isWhiteSpaceOnly(sentence), {
+  message: "empty restriction: write the owner's sentence, or remove the entry",
+});
+
+/**
+ * A pattern of `card.forbiddenPatterns` (D25, docs/04 §1.3): refused when it is not a valid
+ * regular expression with the flags `i` and `u`, or when it matches the empty text (it would match
+ * every card). No other limit; the messages never repeat the entry.
+ */
+const ForbiddenPatternSchema = z.string().superRefine((pattern, ctx) => {
+  const compiled = forbiddenPatternRegExp(pattern);
+  if (compiled === null) {
+    ctx.addIssue({
+      code: "custom",
+      message:
+        "invalid pattern: not a regular expression in ECMAScript syntax with the flags i and u; fix it, or remove the entry",
+    });
+  } else if (compiled.test("")) {
+    ctx.addIssue({
+      code: "custom",
+      message:
+        "empty-matching pattern: it matches the empty text, so it would match every card; fix it, or remove the entry",
+    });
+  }
+});
+
+/** A term of `card.forbiddenTerms` (D25). */
+const ForbiddenTermSchema = z.string().refine((term) => !isBlankTerm(term), {
+  message: "empty term: it would match every card; write the term, or remove the entry",
+});
+
 export const ProjectConfigSchema = z.strictObject({
   id: DeclaredProjectIdSchema,
   title: chars(1, 80),
@@ -240,6 +290,12 @@ export const ProjectConfigSchema = z.strictObject({
       facts: z.array(NonEmptySchema).optional(),
       links: z.array(LinkSchema).max(10).optional(),
       notes: NotesPathSchema.optional(),
+      // The owner's limit on what the card names (D25): no count or length limit beyond a
+      // non-blank entry, since an empty term would match every card, and a pattern that compiles
+      // and does not match the empty text.
+      restrictions: z.array(RestrictionSchema).optional(),
+      forbiddenTerms: z.array(ForbiddenTermSchema).optional(),
+      forbiddenPatterns: z.array(ForbiddenPatternSchema).optional(),
     })
     .optional(),
 });

@@ -21,6 +21,7 @@ export const FILTER_REASONS = [
   "excluded", // 4: matches a project `exclude` or a `defaults.exclude` glob
   "dependency-dir", // 5
   "sensitive-name", // 6
+  "workspace-manifest", // 6: the workspace's own askfolio.yaml (task 53)
   "lockfile", // 7
   "lfs-pointer", // 8
   "binary-extension", // 9
