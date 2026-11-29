@@ -1,5 +1,5 @@
 # 52 — A removed `scan.allow` entry takes effect at the next build
-**Status:** todo
+**Status:** in-progress
 **Depends on:** 51
 **Human required:** no
 **Size:** S
