@@ -1,5 +1,5 @@
 # 54 — The assistant knows what it is and what it has
-**Status:** todo
+**Status:** in-progress
 **Depends on:** 50; done with 53 (one evaluation and one production push for both)
 **Human required:** yes (the owner approved D26 and the text below on 2026-11-29; the production push needs the owner's explicit approval)
 **Size:** M
