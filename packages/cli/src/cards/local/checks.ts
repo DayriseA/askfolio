@@ -15,7 +15,12 @@ import { isManifest } from "../../build/filter-rules.js";
 import { CARD_PATH } from "../../scan/index.js";
 import { type CardFacts, readmePathOf } from "../inputs.js";
 import type { CardJson } from "../schema.js";
-import { type FoldedTerm, foldedTerms, holdsForbiddenTerm, TERM_PLACEHOLDER } from "../terms.js";
+import {
+  holdsForbiddenTerm,
+  type LimitMatcher,
+  limitMatchers,
+  TERM_PLACEHOLDER,
+} from "../terms.js";
 import {
   type CardCheckError,
   type CardValidationContext,
@@ -140,13 +145,14 @@ export function allowFor(id: string, rule: string, fingerprint: string): AllowSu
  * A validator error as `card check` reports it. A text it quotes from a field that matched a scan
  * rule is not repeated (`matched`: the fields of the card's `scan` errors): only the scan error
  * shows that match, by rule, fingerprint and preview. Nor is a quoted text that holds a term of
- * `card.forbiddenTerms` (D25: no message holds a term).
+ * `card.forbiddenTerms` or matches a pattern of `card.forbiddenPatterns` (D25: no message holds
+ * either).
  */
 function reported(
   id: string,
   error: CardCheckError,
   matched: ReadonlySet<string>,
-  terms: readonly FoldedTerm[],
+  terms: readonly LimitMatcher[],
 ): CheckError {
   const step = STEP_OF[error.step];
   if (error.match === undefined) {
@@ -210,6 +216,7 @@ export async function localValidationContext(input: {
     urlSources: await urlSourcesOf(paths, readmePathOf(paths), read),
     ownerLinks: (project.card?.links ?? []).map((link) => link.url),
     forbiddenTerms: project.card?.forbiddenTerms ?? [],
+    forbiddenPatterns: project.card?.forbiddenPatterns ?? [],
     // Numbers may come from anything the agent received; no number token spans a newline.
     inputText: texts.join("\n"),
     facts: input.facts,
@@ -229,7 +236,7 @@ export function checkLocalCard(
   const matched = new Set(
     checked.errors.filter((error) => error.match !== undefined).map((error) => error.field),
   );
-  const terms = foldedTerms(context.forbiddenTerms);
+  const terms = limitMatchers(context);
   return {
     card: checked.card,
     errors: checked.errors.map((error) => reported(id, error, matched, terms)),

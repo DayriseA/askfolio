@@ -36,6 +36,7 @@ import { treeHash, validateSnapshot } from "@askfolio/shared/node";
 import { oneLine } from "../build/index-md.js";
 import { CARD_FILE, readProjectMeta } from "../build/meta.js";
 import { describeTermFinding, forbiddenTermFindings } from "../cards/limits.js";
+import { declaresLimit } from "../cards/terms.js";
 import { parseConfigText } from "../config-file.js";
 import { CliError } from "../errors.js";
 import { readLockFile } from "../lock-file.js";
@@ -185,7 +186,7 @@ async function forbiddenTermLines(paths: WorkspacePaths, lock: LockFile, config:
   for (const project of config.projects) {
     const entry = lock.projects[project.id];
     if (entry === undefined || entry.dirHash === null) continue;
-    if ((project.card?.forbiddenTerms ?? []).length === 0) continue;
+    if (!declaresLimit(project)) continue;
     const dir = join(paths.snapshotDir, "projects", project.id);
     const card = await regularText(join(dir, CARD_FILE));
     if (card === null || card.split("\n", 3)[2]?.startsWith("> Card pending:")) continue;
@@ -206,7 +207,7 @@ async function forbiddenTermLines(paths: WorkspacePaths, lock: LockFile, config:
     const line = indexLines === null ? null : projectLine(indexLines, shown);
     if (indexLines !== null && line === null) {
       lines.push(
-        `${project.id}: ${INDEX_PATH} holds no line, or more than one, of the form the build writes for this project, so its card.forbiddenTerms cannot be checked there; run: askfolio build`,
+        `${project.id}: ${INDEX_PATH} holds no line, or more than one, of the form the build writes for this project, so its card.forbiddenTerms and card.forbiddenPatterns cannot be checked there; run: askfolio build`,
       );
     }
     const findings = forbiddenTermFindings({
@@ -218,7 +219,7 @@ async function forbiddenTermLines(paths: WorkspacePaths, lock: LockFile, config:
     });
     if (findings.length === 0) continue;
     lines.push(
-      `${project.id}: the snapshot holds a term of its card.forbiddenTerms (${findings.map(describeTermFinding).join("; ")}); run: askfolio card check ${project.id} and do what it reports, then askfolio build`,
+      `${project.id}: the snapshot holds what its card.forbiddenTerms or card.forbiddenPatterns forbid (${findings.map(describeTermFinding).join("; ")}); run: askfolio card check ${project.id} and do what it reports, then askfolio build`,
     );
   }
   return lines;

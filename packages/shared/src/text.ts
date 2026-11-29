@@ -85,3 +85,44 @@ export function caselessText(text: string): string {
     .replace(FINAL_SIGMA, "σ")
     .normalize("NFKC");
 }
+
+/**
+ * The characters a word is made of, for the whole-word comparison of a forbidden term (D25,
+ * docs/04 §6.3): letters, digits and combining marks (`\p{L}`, `\p{N}`, `\p{M}`); a mark belongs to
+ * the word of the letter it follows. Everything else separates words, the underscore included.
+ */
+const WORD_CHARACTER = /[\p{L}\p{N}\p{M}]/u;
+const WORD_CHARACTER_CLASS = "[\\p{L}\\p{N}\\p{M}]";
+/** The syntax characters of a regular expression, which an escape may precede in `u` mode. */
+const SYNTAX_CHARACTER = /[\\^$.*+?()[\]{}|/]/g;
+
+/** The flags every pattern of `card.forbiddenPatterns` is compiled with (D25, docs/04 §6.3). */
+export const FORBIDDEN_PATTERN_FLAGS = "iu";
+
+/**
+ * The regular expression that finds a term of `card.forbiddenTerms` in a folded text (D25,
+ * docs/04 §6.3), or `null` for a term that folds to nothing. The term is folded (`caselessText`)
+ * and trimmed, then matched as a whole word or a sequence of whole words: at an end of the term
+ * that is a word character, the character beyond the match, if any, is not one; at an end that is
+ * not (`.co`, `c++`), nothing is required beyond it, so no term is ever unmatchable.
+ */
+export function forbiddenTermRegExp(term: string): RegExp | null {
+  const folded = caselessText(term).trim();
+  if (folded === "") return null;
+  const chars = Array.from(folded);
+  const before = WORD_CHARACTER.test(chars[0] ?? "") ? `(?<!${WORD_CHARACTER_CLASS})` : "";
+  const after = WORD_CHARACTER.test(chars.at(-1) ?? "") ? `(?!${WORD_CHARACTER_CLASS})` : "";
+  return new RegExp(`${before}${folded.replace(SYNTAX_CHARACTER, "\\$&")}${after}`, "u");
+}
+
+/**
+ * A pattern of `card.forbiddenPatterns` compiled with `FORBIDDEN_PATTERN_FLAGS`, or `null` when it
+ * is not a valid regular expression (D25, docs/04 §1.3, §6.3). It is applied to folded texts.
+ */
+export function forbiddenPatternRegExp(pattern: string): RegExp | null {
+  try {
+    return new RegExp(pattern, FORBIDDEN_PATTERN_FLAGS);
+  } catch {
+    return null;
+  }
+}

@@ -47,4 +47,5 @@ projects:                                # order is preserved in index.md
       role: Lead backend engineer in a team of 4
       context: "Freelance mission, 2024-2025"
       restrictions: ["Name no company, brand or domain of the client"]   # the owner's limit (section 6.3)
-      forbiddenTerms: ["Client X", client-x.example]                      # the card must not hold these
+      forbiddenTerms: ["Client X", client-x.example]                      # words the card must not hold
+      forbiddenPatterns: ['\bclientx\w*']                                # regular expressions it must not match

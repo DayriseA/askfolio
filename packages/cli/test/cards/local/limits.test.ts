@@ -29,9 +29,14 @@ const OTHER_TERM = "Quuxwerk Labs";
 const RESTRICTION = "Name no foundry of the Plimbo consortium.";
 const RESTRICTION_MARKER = "Plimbo";
 
+/** An invented pattern, every word that begins with `vexil`, and a word it matches. */
+const PATTERN = "\\bvexil\\w*";
+const PATTERN_WORD = "Vexillum";
+
 const LIMITS: ConfigOptions = {
   publicRestrictions: [RESTRICTION],
   publicForbiddenTerms: [OTHER_TERM, TERM],
+  publicForbiddenPatterns: [PATTERN],
 };
 
 type Entry = {
@@ -237,7 +242,7 @@ describe("card check (D25)", () => {
     expect(result.code).toBe(6);
     expect(entry?.errors.map((error) => error.step)).toEqual(["url", "terms"]);
     expect(entry?.errors[0]?.message).toBe(
-      'URL "[not shown: it holds a term of card.forbiddenTerms]" appears in neither the README, a manifest nor card.links',
+      `URL "${TERM_PLACEHOLDER}" appears in neither the README, a manifest nor card.links`,
     );
     expect(holds(result.stdout + result.stderr, "zorblax")).toBe(false);
   });
@@ -367,8 +372,11 @@ describe("the terms and sentences are private (D25)", () => {
       expect(run.code, run.stderr).toBe(0);
       outputs.push(run.stdout, run.stderr);
     }
-    // A card that names a term, refused by both commands.
-    await writeCard(fx, PROJECT, cardNaming(TERM));
+    // A card that names a term and a word the pattern matches, refused by both commands.
+    await writeCard(fx, PROJECT, {
+      ...cardNaming(TERM),
+      roleAndContext: `Sole author, for the ${PATTERN_WORD} foundation.`,
+    });
     for (const argv of [
       ["--json", "card", "check", PROJECT],
       ["--verbose", "build", "--project", PROJECT],
@@ -377,11 +385,14 @@ describe("the terms and sentences are private (D25)", () => {
       expect(run.code).toBe(6);
       outputs.push(run.stdout, run.stderr);
     }
-    for (const needle of [TERM, OTHER_TERM, RESTRICTION_MARKER]) {
+    // "vexil": the pattern's own text, and the start of the word it matched.
+    for (const needle of [TERM, OTHER_TERM, RESTRICTION_MARKER, "vexil"]) {
       expect(outputs.filter((text) => holds(text, needle))).toEqual([]);
       // Only the owner's askfolio.yaml, the prepared input.json and the card the agent wrote.
       const expected = ["askfolio.yaml", ".askfolio/cards/demo-public/input.json"];
-      if (needle === TERM) expected.push(".askfolio/cards/demo-public/card.json");
+      if (needle === TERM || needle === "vexil") {
+        expected.push(".askfolio/cards/demo-public/card.json");
+      }
       expect(await filesHolding(fx.ws, needle)).toEqual(expected.sort());
     }
   });
@@ -416,10 +427,10 @@ describe("push is the gate (D25, task 53 review A)", () => {
     const push = await dryRun(fx);
     expect(push.code).toBe(10);
     const lines = push.stderr.split("\n");
-    const termLine = lines.findIndex((line) => line.includes("the snapshot holds a term"));
+    const termLine = lines.findIndex((line) => line.includes("the snapshot holds what its"));
     const configLine = lines.findIndex((line) => line.includes("askfolio.yaml changed"));
     expect(lines[termLine]).toContain(
-      `demo-public: the snapshot holds a term of its card.forbiddenTerms (card.forbiddenTerms[1] is in section "Highlights" of CARD.md, the project's line of index.md); run: askfolio card check demo-public and do what it reports, then askfolio build`,
+      `demo-public: the snapshot holds what its card.forbiddenTerms or card.forbiddenPatterns forbid (card.forbiddenTerms[1] is in section "Highlights" of CARD.md, the project's line of index.md); run: askfolio card check demo-public and do what it reports, then askfolio build`,
     );
     expect(termLine).toBeLessThan(configLine);
     expect(holds(push.stdout + push.stderr, TERM)).toBe(false);
@@ -440,7 +451,7 @@ describe("push is the gate (D25, task 53 review A)", () => {
     const push = await dryRun(fx);
     expect(push.code).toBe(10);
     expect(push.stderr).toContain(
-      `demo-public: the snapshot holds a term of its card.forbiddenTerms (card.forbiddenTerms[1] is in section "Highlights" of CARD.md); run: askfolio card check demo-public and do what it reports, then askfolio build`,
+      `demo-public: the snapshot holds what its card.forbiddenTerms or card.forbiddenPatterns forbid (card.forbiddenTerms[1] is in section "Highlights" of CARD.md); run: askfolio card check demo-public and do what it reports, then askfolio build`,
     );
     expect(push.stderr).not.toContain("askfolio.yaml changed");
     expect(holds(push.stdout + push.stderr, TERM)).toBe(false);
@@ -505,7 +516,7 @@ describe("masking every quoted card text (task 53 review E)", () => {
   test("a schema error that names an unknown key holding a term", async () => {
     const fx = await localWorkspace(LIMITS);
     await prepare(fx);
-    await writeCard(fx, PROJECT, { ...passingCard(PROJECT), zorblaxNotes: "x" } as CardJson);
+    await writeCard(fx, PROJECT, { ...passingCard(PROJECT), zorblax_notes: "x" } as CardJson);
     const { result, entry } = await check(fx);
     expect(result.code).toBe(6);
     expect(entry?.errors).toEqual([
@@ -517,7 +528,7 @@ describe("masking every quoted card text (task 53 review E)", () => {
 
 describe("text the writer cannot change (task 53 review F, G)", () => {
   test("a term in the project's id: generated text, the owner's to resolve, no rewrite asked", async () => {
-    const fx = await localWorkspace({ publicForbiddenTerms: ["demo-pub"] });
+    const fx = await localWorkspace({ publicForbiddenTerms: ["demo-public"] });
     await prepare(fx);
     await writeCard(fx, PROJECT, passingCard(PROJECT));
     const { result, entry } = await check(fx);
@@ -648,7 +659,7 @@ describe("the second review of task 53", () => {
     const push = await dryRun(fx);
     expect(push.code, push.stderr).toBe(10);
     expect(push.stderr).toContain(
-      `demo-public: the snapshot holds a term of its card.forbiddenTerms (card.forbiddenTerms[1] is in section "Highlights" of CARD.md); run: askfolio card check demo-public and do what it reports, then askfolio build`,
+      `demo-public: the snapshot holds what its card.forbiddenTerms or card.forbiddenPatterns forbid (card.forbiddenTerms[1] is in section "Highlights" of CARD.md); run: askfolio card check demo-public and do what it reports, then askfolio build`,
     );
     expect(push.stderr).toContain("askfolio.yaml changed after the last complete build");
   });
@@ -739,7 +750,7 @@ describe("the second review of task 53", () => {
     const push = await dryRun(fx);
     expect(push.code).toBe(10);
     expect(push.stderr).toContain(
-      "demo-public: index.md holds no line, or more than one, of the form the build writes for this project, so its card.forbiddenTerms cannot be checked there; run: askfolio build",
+      "demo-public: index.md holds no line, or more than one, of the form the build writes for this project, so its card.forbiddenTerms and card.forbiddenPatterns cannot be checked there; run: askfolio build",
     );
   });
 
@@ -782,5 +793,150 @@ describe("the second review of task 53", () => {
     const loaded = await fx.run(["card", "check", PROJECT]);
     expect(loaded.code).toBe(3);
     expect(loaded.stderr).toContain('profile file "askfolio.yaml" is askfolio.yaml');
+  });
+});
+
+describe("whole words and patterns (D25, the owner's decision of 2026-11-29)", () => {
+  async function dryRun(fx: Workspace) {
+    const target = await mkdtemp(join(tmpdir(), "askfolio-push-target-"));
+    return fx.run(["push", "--target", `local:${target}`, "--dry-run"]);
+  }
+
+  test("a term never refuses a card for a word that only contains it", async () => {
+    // "demo" is in "Demo" (the title) as a word, so take terms the clean card holds only inside words.
+    const fx = await localWorkspace({ publicForbiddenTerms: ["pars", "TML", "ependen"] });
+    await prepare(fx);
+    await writeCard(fx, PROJECT, passingCard(PROJECT));
+    const { result } = await check(fx);
+    expect(result.code, result.stdout).toBe(0);
+  });
+
+  test("card check: a pattern finds a compound, named by its key; the word stays unshown", async () => {
+    const fx = await localWorkspace(LIMITS);
+    await prepare(fx);
+    const card = passingCard(PROJECT);
+    await writeCard(fx, PROJECT, {
+      ...card,
+      highlights: [...card.highlights, `Built with the ${PATTERN_WORD}Kit toolkit.`],
+    });
+    const { result, entry } = await check(fx);
+    expect(result.code).toBe(6);
+    expect(entry?.errors).toEqual([
+      {
+        step: "terms",
+        field: "card.forbiddenPatterns[0]",
+        message: `card.forbiddenPatterns[0] is in section "Highlights" of CARD.md (card.json: highlights[3]); rewrite .askfolio/cards/${PROJECT}/card.json without it, then run: askfolio card check ${PROJECT}`,
+      },
+    ]);
+    expect(holds(result.stdout + result.stderr, "vexil")).toBe(false);
+  });
+
+  test("build refuses a card a pattern matches, and a pattern added after the build refuses a kept card and the push", async () => {
+    const fx = await localWorkspace({ publicForbiddenPatterns: [PATTERN] });
+    await prepare(fx);
+    await writeCard(fx, PROJECT, { ...passingCard(PROJECT), oneLiner: `A ${PATTERN_WORD} tool.` });
+    const refused = await fx.run(["build", "--project", PROJECT]);
+    expect(refused.code).toBe(6);
+    expect(refused.stderr).toContain(
+      "demo-public: card.forbiddenPatterns[0] is in the project's line of index.md (card.json: oneLiner)",
+    );
+    // The card built without the pattern, then the owner adds it.
+    const built = await builtWorkspace(
+      {},
+      { ...passingCard(PROJECT), oneLiner: `A ${PATTERN_WORD} tool.` },
+    );
+    await built.config({ publicForbiddenPatterns: [PATTERN] });
+    const targeted = await built.run(["build", "--project", "demo-private"]);
+    expect(targeted.code).toBe(6);
+    expect(targeted.stderr).toContain(
+      "demo-public (not selected, kept from the previous build): projects/demo-public/CARD.md is kept from the previous build: card.forbiddenPatterns[0] is in the project's line of index.md (card.json: oneLiner)",
+    );
+    const push = await dryRun(built);
+    expect(push.code).toBe(10);
+    expect(push.stderr).toContain(
+      "demo-public: the snapshot holds what its card.forbiddenTerms or card.forbiddenPatterns forbid (card.forbiddenPatterns[0] is in the project's line of index.md)",
+    );
+    for (const text of [refused.stderr, targeted.stderr, push.stderr]) {
+      expect(holds(text, "vexil")).toBe(false);
+    }
+  });
+
+  test("the masking covers a pattern: a quoted URL and a line of the card diff", async () => {
+    const fx = await localWorkspace({ publicForbiddenPatterns: ["vexil\\w*\\.example"] });
+    await prepare(fx);
+    const card = passingCard(PROJECT);
+    await writeCard(fx, PROJECT, {
+      ...card,
+      links: [...card.links, { label: "Site", url: "https://vexillum.example/home" }],
+    });
+    const { entry } = await check(fx);
+    expect(entry?.errors[0]?.message).toBe(
+      `URL "${TERM_PLACEHOLDER}" appears in neither the README, a manifest nor card.links`,
+    );
+    // A card built with the word, then the pattern added and a clean card built: the diff hides
+    // the removed line.
+    const built = await builtWorkspace(
+      {},
+      {
+        ...card,
+        highlights: [...card.highlights, `Made by ${PATTERN_WORD}.`],
+      },
+    );
+    await built.config({ publicForbiddenPatterns: [PATTERN] });
+    await prepare(built);
+    await writeCard(built, PROJECT, card);
+    const build = await built.run(["build", "--project", PROJECT]);
+    expect(build.code, build.stderr).toBe(0);
+    expect(build.stdout).toContain(`-${TERM_PLACEHOLDER}`);
+    expect(holds(build.stdout + build.stderr, "vexil")).toBe(false);
+  });
+
+  test("askfolio.yaml refuses an invalid pattern and one that matches the empty text, never repeating it", async () => {
+    for (const [pattern, message] of [
+      ["vexil(", "invalid pattern"],
+      ["(?:vexil)*", "empty-matching pattern"],
+    ] as const) {
+      const fx = await localWorkspace({ publicForbiddenPatterns: [pattern] });
+      const result = await fx.run(["card", "prepare", PROJECT]);
+      expect(result.code).toBe(3);
+      expect(result.stderr).toContain(`projects[0].card.forbiddenPatterns[0]: ${message}`);
+      expect(holds(result.stderr, "vexil")).toBe(false);
+    }
+  });
+});
+
+describe("patterns with anchors (D25)", () => {
+  test("an anchored pattern that matches an owner's fact is a finding by itself, in card check and build", async () => {
+    const fx = await localWorkspace({
+      publicFacts: ["Northwind"],
+      publicForbiddenPatterns: ["^northwind$"],
+    });
+    await prepare(fx);
+    await writeCard(fx, PROJECT, passingCard(PROJECT));
+    const message = `card.forbiddenPatterns[0] is in the card; the owner's own card.facts[0] of askfolio.yaml holds it; the card's writer cannot remove it: ask the owner to change card.facts[0] or card.forbiddenPatterns[0] in askfolio.yaml, then run: askfolio card prepare ${PROJECT}`;
+    const { result, entry } = await check(fx);
+    expect(result.code).toBe(6);
+    expect(entry?.errors).toEqual([{ step: "terms", field: "card.forbiddenPatterns[0]", message }]);
+    const build = await fx.run(["build", "--project", PROJECT]);
+    expect(build.code).toBe(6);
+    expect(build.stderr).toContain(`demo-public: ${message}`);
+    expect(holds(result.stdout + result.stderr + build.stdout + build.stderr, "northwind")).toBe(
+      false,
+    );
+  });
+
+  test("the card diff applies a pattern to a line's content, without the diff's marker", async () => {
+    const card = passingCard(PROJECT);
+    const built = await builtWorkspace(
+      {},
+      { ...card, architecture: `${PATTERN_WORD}Cloud handles imports.\n\n${card.architecture}` },
+    );
+    await built.config({ publicForbiddenPatterns: ["^vexil\\w*"] });
+    await prepare(built);
+    await writeCard(built, PROJECT, card);
+    const build = await built.run(["build", "--project", PROJECT]);
+    expect(build.code, build.stderr).toBe(0);
+    expect(build.stdout).toContain(`-${TERM_PLACEHOLDER}`);
+    expect(holds(build.stdout + build.stderr, "vexil")).toBe(false);
   });
 });

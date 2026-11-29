@@ -129,6 +129,8 @@ export type ConfigOptions = {
   /** `card.restrictions` and `card.forbiddenTerms` of demo-public (D25). */
   readonly publicRestrictions?: readonly string[];
   readonly publicForbiddenTerms?: readonly string[];
+  /** `card.forbiddenPatterns` of demo-public (D25). */
+  readonly publicForbiddenPatterns?: readonly string[];
   /** `title` of demo-private. */
   readonly privateTitle?: string;
   /** `card.forbiddenTerms` of demo-private (D25). */
@@ -211,6 +213,9 @@ export async function localWorkspace(options: ConfigOptions = {}): Promise<Works
         ...(o.publicForbiddenTerms === undefined
           ? []
           : [`      forbiddenTerms: ${JSON.stringify(o.publicForbiddenTerms)}`]),
+        ...(o.publicForbiddenPatterns === undefined
+          ? []
+          : [`      forbiddenPatterns: ${JSON.stringify(o.publicForbiddenPatterns)}`]),
         "  - id: demo-private",
         `    title: ${o.privateTitle ?? "Private demo"}`,
         `    source: ${JSON.stringify(o.privateSource ?? repos["demo-private"])}`,

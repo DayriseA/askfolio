@@ -248,7 +248,8 @@ describe("computeCardKey", () => {
   });
 
   it("adds the owner's limit to the key only when it holds an entry (D25)", () => {
-    // The same array with [restrictions], [forbiddenTerms] appended to the card overrides.
+    // The same array with [restrictions], [forbiddenTerms], [forbiddenPatterns] appended to the
+    // card overrides.
     const limited = fixtureProject(
       fixtureConfig("public", {
         card: {
@@ -257,11 +258,12 @@ describe("computeCardKey", () => {
           links: [{ label: "Live demo", url: "https://demo.example.dev" }],
           restrictions: ["No names"],
           forbiddenTerms: ["Zorblax"],
+          forbiddenPatterns: ["\\bsmic\\w*"],
         },
       }),
     );
     expect(computeCardKey({ ...base, project: limited })).toBe(
-      "b4ba1b0d4eb07303153cf488416fd165538a71d9e037f03cfe876468873db27d",
+      "bc967e6e662c87c2c6dda578ccd9b4732e07a508d7a8732b6c92b5df25d1b369",
     );
     const empty = fixtureProject(
       fixtureConfig("public", {
@@ -271,6 +273,7 @@ describe("computeCardKey", () => {
           links: [{ label: "Live demo", url: "https://demo.example.dev" }],
           restrictions: [],
           forbiddenTerms: [],
+          forbiddenPatterns: [],
         },
       }),
     );

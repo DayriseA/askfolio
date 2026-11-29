@@ -43,10 +43,11 @@ const PROMPT_HASHES: Readonly<Record<string, string>> = {
   "card-public@4": "440b902cc30118b36fcd1c1d00b5f1df2f08ece682d3e2e05a3f3716bfa691e1",
   "card-private@4": "8a3a8127e3682ee5bfc5563d2ed4f773fade9070549bceca1cf41288ed3d4c63",
   "card-summary-only@4": "88d68788b752d836ceb1377f4572e1f16e7a5f05203ef7218f41d11c5d5fd720",
-  // @5: the owner's limit (card.restrictions, card.forbiddenTerms) and the date rules (D25, S102).
-  "card-public@5": "29801d4736a62026afb8d3ab3914f6ab9471e46f62cb5df7e4f0a71ccd33baf0",
-  "card-private@5": "df774bdb9174c565353749e842027a7a03955e661ec5d41f63789d38774fadea",
-  "card-summary-only@5": "92eb3c6bad5a3f7d3d04220c88dff4be2b1f7e89f1254ff214e68c10dd614e9c",
+  // @5: the owner's limit (card.restrictions, card.forbiddenTerms, card.forbiddenPatterns) and the
+  // date rules (D25, S102).
+  "card-public@5": "3267a397064e5faf695a5843d46cb056082860a5c060950ab1e5497efa07f076",
+  "card-private@5": "bd0799b82d68b38af69998089be72825173a8bc41cd9423a6907bd45a652e3eb",
+  "card-summary-only@5": "4161d1c48ee87b55a22546a3f3473a33e92cfb8ccddfee8c3b5a8c81471bbe09",
 };
 
 /**
@@ -269,13 +270,13 @@ describe("card prompt files", () => {
     for (const tier of TIERS) {
       const body = (await loadCardPrompt(tier)).body;
       expect(body).toContain(
-        "the owner's `card` overrides (`role`, `context`, `facts`, `links`, and the owner's limits `restrictions` and `forbiddenTerms`, rule 11)",
+        "the owner's `card` overrides (`role`, `context`, `facts`, `links`, and the owner's limits `restrictions`, `forbiddenTerms` and `forbiddenPatterns`, rule 11)",
       );
       expect(body).toContain(
-        "In every field, `roleAndContext` included, follow every sentence of `restrictions` and write no entry of `forbiddenTerms`, in any letter case.",
+        "In every field, `roleAndContext` included, follow every sentence of `restrictions`, and write nothing that an entry of `forbiddenTerms` names (a whole word or words, in any letter case) or that a regular expression of `forbiddenPatterns` matches.",
       );
       expect(body).toContain("The limits prevail over what `owner-notes.md` or the files name");
-      expect(body).toContain("`owner-notes.md` may hold a forbidden term");
+      expect(body).toContain("`owner-notes.md` may hold what the limits forbid");
       // Three cases the writer cannot fix: the owner's own field, and text the CLI generates.
       expect(body).toContain(
         "or text the CLI generates (a heading or a label of the card, the project's id, a language name the CLI computed), you cannot fix it: stop and report it",
@@ -284,7 +285,7 @@ describe("card prompt files", () => {
         "Never say that something is withheld, omitted, anonymised or confidential",
       );
       expect(body).toContain(
-        "whose line in the index of projects, holds an entry of `forbiddenTerms`",
+        "whose line in the index of projects, holds a forbidden term or matches a forbidden pattern",
       );
     }
   });

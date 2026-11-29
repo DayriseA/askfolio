@@ -8,7 +8,12 @@
 // key, with the key as the last path element.
 import { z } from "zod";
 import { PROJECT_ID_PATTERN } from "./scope.js";
-import { caselessText, codePointLength, isWhiteSpaceOnly } from "./text.js";
+import {
+  codePointLength,
+  forbiddenPatternRegExp,
+  forbiddenTermRegExp,
+  isWhiteSpaceOnly,
+} from "./text.js";
 import { TierSchema } from "./tier.js";
 
 // Patterns and constants
@@ -228,7 +233,7 @@ const NotesPathSchema = z
  */
 export function isBlankTerm(term: string): boolean {
   // caselessText makes every White_Space run one space, so trim() removes what is left of them.
-  return caselessText(term).trim() === "";
+  return forbiddenTermRegExp(term) === null;
 }
 
 /**
@@ -237,6 +242,28 @@ export function isBlankTerm(term: string): boolean {
  */
 const RestrictionSchema = z.string().refine((sentence) => !isWhiteSpaceOnly(sentence), {
   message: "empty restriction: write the owner's sentence, or remove the entry",
+});
+
+/**
+ * A pattern of `card.forbiddenPatterns` (D25, docs/04 §1.3): refused when it is not a valid
+ * regular expression with the flags `i` and `u`, or when it matches the empty text (it would match
+ * every card). No other limit; the messages never repeat the entry.
+ */
+const ForbiddenPatternSchema = z.string().superRefine((pattern, ctx) => {
+  const compiled = forbiddenPatternRegExp(pattern);
+  if (compiled === null) {
+    ctx.addIssue({
+      code: "custom",
+      message:
+        "invalid pattern: not a regular expression in ECMAScript syntax with the flags i and u; fix it, or remove the entry",
+    });
+  } else if (compiled.test("")) {
+    ctx.addIssue({
+      code: "custom",
+      message:
+        "empty-matching pattern: it matches the empty text, so it would match every card; fix it, or remove the entry",
+    });
+  }
 });
 
 /** A term of `card.forbiddenTerms` (D25). */
@@ -264,9 +291,11 @@ export const ProjectConfigSchema = z.strictObject({
       links: z.array(LinkSchema).max(10).optional(),
       notes: NotesPathSchema.optional(),
       // The owner's limit on what the card names (D25): no count or length limit beyond a
-      // non-blank entry, since an empty term would match every card.
+      // non-blank entry, since an empty term would match every card, and a pattern that compiles
+      // and does not match the empty text.
       restrictions: z.array(RestrictionSchema).optional(),
       forbiddenTerms: z.array(ForbiddenTermSchema).optional(),
+      forbiddenPatterns: z.array(ForbiddenPatternSchema).optional(),
     })
     .optional(),
 });

@@ -30,6 +30,7 @@ const CONTEXT: CardValidationContext = {
   urlSources: ["See https://docs.example.dev/guide/."],
   ownerLinks: ["https://demo.example.dev"],
   forbiddenTerms: [],
+  forbiddenPatterns: [],
   inputText: '{"readme":"It handles 120 requests per second."}',
   facts: FIXTURE_FACTS,
 };

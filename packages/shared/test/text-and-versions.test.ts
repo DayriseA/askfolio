@@ -3,6 +3,8 @@ import {
   CARD_PROMPT_VERSIONS,
   caselessText,
   codePointLength,
+  forbiddenPatternRegExp,
+  forbiddenTermRegExp,
   JOB_OFFER_PROMPT_VERSION,
   normaliseOfferText,
   normaliseVisitorText,
@@ -44,6 +46,85 @@ describe("caselessText (docs/04 §6.3, D25)", () => {
 
   test("lone surrogates do not throw", () => {
     expect(caselessText("a\uD800b")).toBe("a\uFFFDb");
+  });
+});
+
+describe("forbiddenTermRegExp: whole words on the folded text (docs/04 §6.3, D25)", () => {
+  const finds = (term: string, text: string) => {
+    const regexp = forbiddenTermRegExp(term);
+    if (regexp === null) throw new Error("blank term");
+    return regexp.test(caselessText(text));
+  };
+
+  test.each([
+    ["hg", "HG"],
+    ["hg", "the HG project"],
+    ["haoge", "haoge.co"],
+    ["smic", "SMIC AI"],
+    ["smic", "smic-coin"],
+    ["smic", "smic_coin"],
+    ["smic", "smic"],
+    ["smic", "smic opens the text"],
+    ["smic", "the text ends with smic"],
+    ["smic", "café smic, naïve"],
+    ["smic", "東京 smic"],
+    ["quuxwerk labs", "Quuxwerk\nLabs"],
+    [".co", "haoge.co"],
+    [".co", "at haoge.co."],
+    ["c++", "written in C++"],
+    ["c++", "c++20"],
+  ])("%s is found in %s", (term, text) => {
+    expect(finds(term, text)).toBe(true);
+  });
+
+  test.each([
+    ["hg", "highlight"],
+    ["hg", "pushgate"],
+    ["smic", "cosmic"],
+    ["smic", "SmicCoin"],
+    ["smic", "smicai"],
+    ["smic", "smicé"],
+    ["smic", "ésmic"],
+    ["smic", "Αsmic"],
+    ["smic", "東京smic"],
+    // A combining mark belongs to the word of the letter it follows.
+    ["smic", "smic\u0308"],
+    ["quuxwerk labs", "quuxwerk labsx"],
+    [".co", "haoge.com"],
+    ["c++", "abc++"],
+  ])("%s is not found in %s", (term, text) => {
+    expect(finds(term, text)).toBe(false);
+  });
+
+  test("a term that folds to nothing has no expression", () => {
+    expect(forbiddenTermRegExp(" \u0085\u200B")).toBeNull();
+  });
+});
+
+describe("forbiddenPatternRegExp: flags i and u (docs/04 §6.3, D25)", () => {
+  const matches = (pattern: string, text: string) => {
+    const regexp = forbiddenPatternRegExp(pattern);
+    if (regexp === null) throw new Error("invalid pattern");
+    return regexp.test(caselessText(text));
+  };
+
+  test("a family of words, in any case", () => {
+    expect(matches("\\bsmic\\w*", "SmicCoin")).toBe(true);
+    expect(matches("\\bsmic\\w*", "the SMIC token")).toBe(true);
+    expect(matches("\\bsmic\\w*", "cosmic")).toBe(false);
+    expect(matches("SMIC", "smic")).toBe(true);
+  });
+
+  test("a lookbehind and a Unicode class", () => {
+    expect(matches("(?<=haoge\\.)co\\b", "haoge.co")).toBe(true);
+    expect(matches("(?<=haoge\\.)co\\b", "the co-op")).toBe(false);
+    expect(matches("\\p{Script=Greek}{4,}", "Αθήνα")).toBe(true);
+    expect(matches("\\p{Script=Greek}{4,}", "Athens")).toBe(false);
+  });
+
+  test("an invalid pattern has no expression; one that matches the empty text is recognisable", () => {
+    expect(forbiddenPatternRegExp("smic(")).toBeNull();
+    expect(forbiddenPatternRegExp("x*")?.test("")).toBe(true);
   });
 });
 

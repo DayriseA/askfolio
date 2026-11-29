@@ -272,7 +272,7 @@ export async function checkConfig(
     // whole into the snapshot.
     at(
       ["profile"],
-      `profile file ${quoted(config.profile)} is askfolio.yaml, which holds the owner's limits of every project (card.restrictions, card.forbiddenTerms) and would be published whole: keep the profile in a file of its own, for example profile/PROFILE.md`,
+      `profile file ${quoted(config.profile)} is askfolio.yaml, which holds the owner's limits of every project (card.restrictions, card.forbiddenTerms, card.forbiddenPatterns) and would be published whole: keep the profile in a file of its own, for example profile/PROFILE.md`,
     );
   } else if (options.checkProfile !== false) {
     if (!(await isFile(localSourcePath(root, config.profile)))) {

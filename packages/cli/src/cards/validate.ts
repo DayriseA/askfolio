@@ -26,7 +26,7 @@ import { applyAllowlist } from "../scan/allowlist.js";
 import { CARD_PATH, scanText } from "../scan/index.js";
 import type { CardFacts } from "./inputs.js";
 import { type CardJson, cardJsonSchemaFor } from "./schema.js";
-import { type FoldedTerm, foldedTerms, maskedText, shownPreview } from "./terms.js";
+import { type LimitMatcher, limitMatchers, maskedText, shownPreview } from "./terms.js";
 
 export const VALIDATION_STEPS = [
   "schema",
@@ -52,10 +52,11 @@ export type CardValidationContext = {
   /** `card.links[].url` of the project. */
   readonly ownerLinks: readonly string[];
   /**
-   * `card.forbiddenTerms` of the project (D25): an error never quotes a text that holds one
-   * (`card check` replaces it); the terms themselves are checked on the rendered card.
+   * `card.forbiddenTerms` and `card.forbiddenPatterns` of the project (D25): an error never quotes
+   * a text they forbid (`card check` replaces it); they are checked on the rendered card.
    */
   readonly forbiddenTerms: readonly string[];
+  readonly forbiddenPatterns: readonly string[];
   /** The texts numbers may come from: `input.json` and every filtered file (docs/04 §6.3). */
   readonly inputText: string;
   readonly facts: CardFacts;
@@ -138,7 +139,7 @@ function linesOf(text: string): string[] {
 function schemaErrors(
   card: unknown,
   tier: Tier,
-  terms: readonly FoldedTerm[],
+  terms: readonly LimitMatcher[],
 ): CardCheckError[] | CardJson {
   const result = cardJsonSchemaFor(tier).safeParse(card);
   if (result.success) return result.data;
@@ -328,7 +329,7 @@ function scanLeaves(
 ): { errors: CardCheckError[]; warnings: CardCheckWarning[] } {
   const errors: CardCheckError[] = [];
   const warnings: CardCheckWarning[] = [];
-  const terms = foldedTerms(context.forbiddenTerms);
+  const terms = limitMatchers(context);
   for (const leaf of leaves) {
     const scan = scanText(leaf.text, { path: CARD_PATH, ownerEmails: context.ownerEmails });
     // A preview is the start of the matched text: not shown when the field holds a term, or when
@@ -407,7 +408,7 @@ function stepsOf(card: CardJson, context: CardValidationContext): Steps {
  * steps need a card of the schema); otherwise every error of every step, in step order.
  */
 export function checkCard(value: unknown, context: CardValidationContext): CardCheck {
-  const card = schemaErrors(value, context.tier, foldedTerms(context.forbiddenTerms));
+  const card = schemaErrors(value, context.tier, limitMatchers(context));
   if (Array.isArray(card)) return { card: null, errors: card, warnings: [] };
   const checks = stepsOf(card, context);
   const errors = checks.steps.flatMap(([, run]) => run());

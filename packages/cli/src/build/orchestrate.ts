@@ -72,7 +72,7 @@ import { probeLocalCard, takeLocalCard } from "../cards/local/take.js";
 import { type OwnerNotes, readOwnerNotes } from "../cards/notes.js";
 import { cardSize } from "../cards/render.js";
 import type { CardJson } from "../cards/schema.js";
-import { foldedTerms, maskedDiffLine } from "../cards/terms.js";
+import { declaresLimit, limitMatchers, maskedDiffLine } from "../cards/terms.js";
 import type { CliContext } from "../environment.js";
 import { CLI_EXIT_CODES, CliError, type CliErrorCode } from "../errors.js";
 import { pinnedProject, UNBUILT_HASH, writeLockFile } from "../lock-file.js";
@@ -206,11 +206,6 @@ function keptCardTerms(
     "card_invalid",
     `projects/${project.id}/CARD.md is kept from the previous build: ${termFailure(project.id, findings)}`,
   );
-}
-
-/** `true` when the project declares terms its card must not hold (D25). */
-function declaresTerms(project: ProjectConfig): boolean {
-  return (project.card?.forbiddenTerms ?? []).length > 0;
 }
 
 /**
@@ -763,7 +758,7 @@ class Builder {
     }
     // Read only for a project that declares terms: a workspace without them reads what it read
     // before task 53.
-    if (!declaresTerms(project)) return null;
+    if (!declaresLimit(project)) return null;
     const { languages, card } = await indexInputs();
     return keptCardTerms(project, project, markdown, languages, card);
   }
@@ -846,7 +841,7 @@ class Builder {
       // The owner's limit as it is now, whether or not the card's key is current (D25): a term
       // added after the card was built leaves the project stale, and its card and line of
       // index.md, as the snapshot keeps them, are refused (the title and tier of its meta.json).
-      else if (declaresTerms(project) && !isPlaceholder(card)) {
+      else if (declaresLimit(project) && !isPlaceholder(card)) {
         const { languages, card: built } = await indexInputs();
         termError = keptCardTerms(project, meta.meta, card, languages, built);
       }
@@ -913,7 +908,7 @@ class Builder {
   ): Promise<ProjectOutcome> {
     const { paths, config, options, output } = this.#input;
     const { id, tier } = project;
-    const terms = foldedTerms(project.card?.forbiddenTerms);
+    const terms = limitMatchers(project.card);
     const dir = projectDir(paths, id);
     const notes = this.#notesOf(project);
     const notesPath = notes?.path ?? null;
@@ -1107,7 +1102,7 @@ class Builder {
       try {
         await this.scanNotes(id, notes, filesUsed);
       } catch (error) {
-        if ((cardDue(cardKey) && !noCards) || !declaresTerms(project)) throw error;
+        if ((cardDue(cardKey) && !noCards) || !declaresLimit(project)) throw error;
         notesError = asCliError(error);
       }
     }

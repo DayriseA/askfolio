@@ -1,15 +1,17 @@
 // The owner's limit on what a card names (D25, docs/04-snapshot-and-manifest.md §6.3): the terms
-// of `card.forbiddenTerms` that the rendered `CARD.md` and the project's line of `index.md` must
-// not hold, compared without case (`caselessText` of `@askfolio/shared`, as substrings). The
-// sentences of `card.restrictions` are followed by the writer and read by the reviewer; no program
-// checks them.
+// of `card.forbiddenTerms`, matched as whole words, and the patterns of `card.forbiddenPatterns`,
+// which the rendered `CARD.md` and the project's line of `index.md` must not hold, compared on
+// folded texts (`caselessText` of `@askfolio/shared`; the matchers are `terms.ts`'). The sentences
+// of `card.restrictions` are followed by the writer and read by the reviewer; no program checks
+// them.
 //
-// The terms are private (D25): what this module returns names a term by its key and position
-// (`card.forbiddenTerms[1]`, positions from 0 as in every message of `askfolio.yaml` and of
-// `card check`) and the place where it was found, never the term nor any text around it.
+// Terms and patterns are private (D25): what this module returns names an entry by its key and
+// position (`card.forbiddenTerms[1]`, `card.forbiddenPatterns[0]`, positions from 0 as in every
+// message of `askfolio.yaml` and of `card check`) and the place where it was found, never the
+// entry nor any text around it.
 //
-// Decisions (this module, recorded in docs/04 §6.3): a term is folded and trimmed; the published
-// texts are compared as folded, part by part (the title, the provenance line, each H2 section of
+// Decisions (this module, recorded in docs/04 §6.3): the published texts are compared as folded,
+// part by part (the title, the provenance line, each H2 section of
 // `CARD.md` with its heading, and the project's line of `index.md`), so a term split by a line
 // break inside a section is found; every string of `card.json` (`evidence` and the fields the tier
 // does not render included, since the build's card record under `.askfolio/reports/` keeps the
@@ -26,10 +28,10 @@ import { indexLine } from "../build/index-md.js";
 import type { CardFacts } from "./inputs.js";
 import { NOT_DOCUMENTED } from "./render.js";
 import type { CardJson } from "./schema.js";
-import { type FoldedTerm, foldedTerms } from "./terms.js";
+import { type LimitMatcher, limitMatchers, matchesFolded } from "./terms.js";
 import { stringLeaves } from "./validate.js";
 
-export { forbiddenTermKey, holdsForbiddenTerm } from "./terms.js";
+export { forbiddenPatternKey, forbiddenTermKey, holdsForbiddenTerm } from "./terms.js";
 
 /**
  * The line of `index.md` of a project (docs/04 §7) as the build writes it: the card's `oneLiner`
@@ -53,7 +55,7 @@ export function projectIndexLine(
 
 /** Where a term was found; the term itself is never part of it. */
 export type TermFinding = {
-  /** `card.forbiddenTerms[<n>]`. */
+  /** `card.forbiddenTerms[<n>]` or `card.forbiddenPatterns[<n>]`. */
   readonly key: string;
   /** The parts of the published texts that hold it, in order. */
   readonly places: readonly string[];
@@ -165,8 +167,8 @@ function ownerFieldTexts(project: Pick<ProjectConfig, "title" | "card">): [strin
 }
 
 /**
- * Every term of `card.forbiddenTerms` that the rendered card or the project's line of `index.md`
- * holds, with where it was found. `card` is the card JSON when there is one to name fields of;
+ * Every entry of `card.forbiddenTerms` and `card.forbiddenPatterns` that the rendered card or the
+ * project's line of `index.md` holds, with where it was found. `card` is the card JSON when there is one to name fields of;
  * `languages` are the language names the CLI computed (`meta.stack.languages`).
  */
 export function forbiddenTermFindings(input: {
@@ -176,7 +178,7 @@ export function forbiddenTermFindings(input: {
   readonly languages: readonly string[];
   readonly card: CardJson | null;
 }): TermFinding[] {
-  const terms: FoldedTerm[] = foldedTerms(input.project.card?.forbiddenTerms);
+  const terms: LimitMatcher[] = limitMatchers(input.project.card);
   if (terms.length === 0) return [];
   const index: Part = {
     place: "the project's line of index.md",
@@ -202,7 +204,7 @@ export function forbiddenTermFindings(input: {
   );
   const findings: TermFinding[] = [];
   for (const term of terms) {
-    const holds = (folded: string) => folded.includes(term.folded);
+    const holds = (folded: string) => matchesFolded(folded, term);
     const places = parts
       .filter((part) => holds(part.folded))
       .map((part) =>
@@ -211,9 +213,12 @@ export function forbiddenTermFindings(input: {
     const fields = [...new Set(leaves.filter((l) => holds(l.folded)).map((l) => l.field))];
     const ownerFields = [...new Set(owner.filter((o) => holds(o.folded)).map((o) => o.field))];
     const kinds = [...new Set(generated.filter((g) => holds(g.folded)).map((g) => g.kind))];
-    // A finding exists only when the rendered card, its line of index.md as written, or a string
-    // of card.json holds the term; the owner's fields and the catalogue name who can remove it.
-    if (places.length + fields.length === 0) continue;
+    // A finding exists when the rendered card, its line of index.md as written, a string of
+    // card.json, or an owner's field the card shows verbatim (the title, an entry of card.facts, a
+    // link's label or URL, each compared alone, so a pattern anchored with ^ and $ that matches the
+    // field is found though the rendered section around it no longer matches) holds the term or
+    // the pattern; the catalogue of generated texts only names who can remove it.
+    if (places.length + fields.length + ownerFields.length === 0) continue;
     findings.push({ key: term.key, places, fields, ownerFields, generated: kinds });
   }
   return findings;
@@ -249,7 +254,7 @@ export function describeTermFinding(finding: TermFinding): string {
 /**
  * What to do about a finding (`card check`, `build`): the writer rewrites the fields of
  * `card.json`; a term in the owner's own field, or in text the CLI generates, is the owner's to
- * resolve in `askfolio.yaml`, which makes the card stale (both lists are inputs of `cardKey`).
+ * resolve in `askfolio.yaml`, which makes the card stale (the lists are inputs of `cardKey`).
  */
 export function termFindingRemedy(id: string, finding: TermFinding): string {
   const remedies: string[] = [];

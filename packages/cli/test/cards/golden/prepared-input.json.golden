@@ -20,7 +20,8 @@
         }
       ],
       "restrictions": [],
-      "forbiddenTerms": []
+      "forbiddenTerms": [],
+      "forbiddenPatterns": []
     },
     "owner": {
       "name": "Jane Doe"

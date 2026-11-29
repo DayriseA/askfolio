@@ -46,7 +46,7 @@ import { refuseWhileBusy, type WorkspacePaths } from "../../workspace.js";
 import { cardTermFindings, termErrors } from "../limits.js";
 import { type OwnerNotes, readOwnerNotes } from "../notes.js";
 import { cardSize, cardSizeLine, cardTooLarge, renderCard } from "../render.js";
-import { foldedTerms, shownPreview } from "../terms.js";
+import { limitMatchers, shownPreview } from "../terms.js";
 import {
   allowFor,
   type CheckError,
@@ -278,7 +278,7 @@ class Checker {
     const { id } = project;
     // A preview is the start of the matched text: not shown when its line holds a term of
     // card.forbiddenTerms, or when it is part of one (D25).
-    const terms = foldedTerms(project.card?.forbiddenTerms);
+    const terms = limitMatchers(project.card);
     const lines = markdown.split("\n");
     const dir = await mkdtemp(join(tmpdir(), "askfolio-card-check-"));
     try {

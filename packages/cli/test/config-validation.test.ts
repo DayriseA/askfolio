@@ -286,6 +286,22 @@ const CASES: readonly Case[] = [
     needle: "askfolio.yaml",
   },
   {
+    rule: "An entry of `card.forbiddenPatterns` is not a valid regular expression",
+    // D25: the message never repeats the entry.
+    name: "an invalid forbidden pattern",
+    yaml: () => base({ project: '    card: { forbiddenPatterns: ["\\\\bok\\\\w*", "vexil("] }' }),
+    values: { field: "projects[0].card.forbiddenPatterns[1]" },
+    needle: '"vexil("',
+  },
+  {
+    rule: "An entry of `card.forbiddenPatterns` is not a valid regular expression",
+    name: "a forbidden pattern that matches the empty text",
+    yaml: () => base({ project: '    card: { forbiddenPatterns: ["(?:vexil)*"] }' }),
+    variant: 1,
+    values: { field: "projects[0].card.forbiddenPatterns[0]" },
+    needle: '"(?:vexil)*"',
+  },
+  {
     rule: "An entry of `card.restrictions` or `card.forbiddenTerms` is empty",
     // D25: an empty term would match every card; the message names the entry, never a term.
     name: "a blank restriction",

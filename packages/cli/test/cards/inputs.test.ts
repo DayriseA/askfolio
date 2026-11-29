@@ -15,6 +15,7 @@ describe("input.json project and facts", () => {
       "links",
       "restrictions",
       "forbiddenTerms",
+      "forbiddenPatterns",
     ]);
     expect(project.card.context).toBeNull();
     expect(project.owner.name).toBe(OWNER_NAME);
@@ -34,6 +35,7 @@ describe("input.json project and facts", () => {
       links: [],
       restrictions: [],
       forbiddenTerms: [],
+      forbiddenPatterns: [],
     });
   });
 
