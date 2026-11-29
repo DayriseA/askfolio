@@ -1,5 +1,5 @@
 # 51 — The CLI after tasks 47 to 50: the previous card kept by `card prepare`, and messages that name the wrong cause
-**Status:** todo
+**Status:** in-progress
 **Depends on:** 50
 **Human required:** no
 **Size:** M
