@@ -11,9 +11,11 @@ import {
   fingerprintOf,
   INDEX_TARGET,
   PROFILE_TARGET,
+  recheckScan,
   reportScan,
   type ScanInput,
   scanPassed,
+  scanRecordOf,
   scanReportPath,
   scanTarget,
 } from "../../src/scan/index.js";
@@ -358,5 +360,158 @@ describe("outputs", () => {
     expect(name("profile", "profile")).toBe("profile.secrets.json");
     expect(name("demo", "card")).toBe("demo.card.secrets.json");
     expect(name("index.md", "index")).toBe("index.md.secrets.json");
+  });
+});
+
+describe("scanRecordOf: the record of a scan in lock.json (task 52, docs/04 §2)", () => {
+  test("does not depend on the order in which the scanners returned the findings", () => {
+    const finding = (path: string, line: number, rule: string, value: string, entry: number) => ({
+      path,
+      line,
+      rule,
+      fingerprint: fingerprintOf(value),
+      preview: "…",
+      entry,
+    });
+    const allowed = [
+      finding("b.md", 1, "builtin:email", "one", 1),
+      finding("a.md", 10, "builtin:email", "one", 2),
+      finding("a.md", 2, "trufflehog:Slack", "two", 3),
+      finding("a.md", 2, "builtin:email", "two", 4),
+      finding("a.md", 2, "builtin:email", "three", 5),
+      finding("Z.md", 1, "builtin:email", "one", 6),
+    ];
+    const result = {
+      target: "demo",
+      kind: "project" as const,
+      findings: [],
+      warnings: [],
+      scanners: { gitleaks: "off" as const, trufflehog: "ran" as const },
+    };
+    const record = scanRecordOf({ ...result, allowed });
+    expect(scanRecordOf({ ...result, allowed: [...allowed].reverse() })).toEqual(record);
+    // path (byte order), line, rule, fingerprint.
+    const [three, two] = [fingerprintOf("three"), fingerprintOf("two")].sort();
+    expect(record.allowed.map((f) => `${f.path}:${f.line} ${f.rule} ${f.fingerprint}`)).toEqual([
+      `Z.md:1 builtin:email ${fingerprintOf("one")}`,
+      `a.md:2 builtin:email ${three}`,
+      `a.md:2 builtin:email ${two}`,
+      `a.md:2 trufflehog:Slack ${fingerprintOf("two")}`,
+      `a.md:10 builtin:email ${fingerprintOf("one")}`,
+      `b.md:1 builtin:email ${fingerprintOf("one")}`,
+    ]);
+  });
+});
+
+describe("recheckScan: the current scan.allow on a recorded scan (task 52, docs/04 §5.4)", () => {
+  const email = "someone@other-domain.dev";
+  const fp = fingerprintOf(email);
+  const allow = (path: string, rule = "builtin:email", fingerprint = fp): AllowEntry => ({
+    target: "demo",
+    path,
+    rule,
+    fingerprint,
+    reason: "Approved",
+  });
+  const files = {
+    "docs/contact.md": `Write to ${email}.\nThe system prompt is public.\n`,
+    "CARD.md": `Write to ${email}.\n`,
+  };
+
+  test("gives what a scan of the same files gives under the new allowlist, without the files", async () => {
+    const accepting = [
+      allow("docs/contact.md"),
+      allow("docs/contact.md", "builtin:injection-phrase", "*"),
+    ];
+    const first = await scan(
+      { target: "demo", root: "", kind: "project", files: ["docs/contact.md"] },
+      accepting,
+      files,
+    );
+    expect(scanPassed(first)).toBe(true);
+    const record = scanRecordOf(first);
+    expect(JSON.stringify(record)).not.toContain(email);
+    // Unchanged allowlist: passes, nothing reported.
+    const same = recheckScan(
+      record,
+      "demo",
+      "project",
+      scanConfig({ tools: off, allow: accepting }),
+    );
+    expect(same.findings).toEqual([]);
+    expect(same.warnings).toEqual([]);
+    // Both entries removed: the scan of the files and the re-check agree.
+    const rescanned = await scan(
+      { target: "demo", root: "", kind: "project", files: ["docs/contact.md"] },
+      [],
+      files,
+    );
+    const rechecked = recheckScan(record, "demo", "project", scanConfig({ tools: off, allow: [] }));
+    // The same findings and warnings, each with the preview `…`, since the record keeps none.
+    expect(rechecked.findings).toEqual(
+      rescanned.findings.map((finding) => ({ ...finding, preview: "…" })),
+    );
+    expect(rechecked.warnings).toEqual(
+      rescanned.warnings
+        .filter((warning) => warning.kind === "injection-phrase")
+        .map((warning) => ({ ...warning, preview: "…" })),
+    );
+    expect(rechecked.warnings).toHaveLength(1);
+  });
+
+  test("routes entries as the scan does: CARD.md entries for the card only", async () => {
+    const card = await scan(
+      { target: "demo", root: "", kind: "card", files: ["CARD.md"] },
+      [allow("CARD.md")],
+      files,
+    );
+    const record = scanRecordOf(card);
+    expect(record.allowed).toHaveLength(1);
+    // An entry for a repository file at another path never accepts the card's finding.
+    const config = scanConfig({ tools: off, allow: [allow("docs/contact.md")] });
+    expect(recheckScan(record, "demo", "card", config).findings).toHaveLength(1);
+    // A files record whose finding is at CARD.md (a repository file of that name) is not accepted
+    // by a card entry.
+    const asFiles = recheckScan(
+      record,
+      "demo",
+      "project",
+      scanConfig({ tools: off, allow: [allow("CARD.md")] }),
+    );
+    expect(asFiles.findings).toHaveLength(1);
+  });
+
+  test("an entry with fingerprint * accepts a recorded finding; a scanner now off releases nothing", () => {
+    const record = {
+      allowed: [
+        {
+          path: "src/a.ts",
+          line: 4,
+          rule: "gitleaks:generic-api-key",
+          fingerprint: fp,
+        },
+      ],
+      scanners: { gitleaks: "ran", trufflehog: "off" },
+    } as const;
+    const recheck = (allowList: AllowEntry[], gitleaks: "auto" | "off") =>
+      recheckScan(
+        { ...record, allowed: [...record.allowed] },
+        "demo",
+        "project",
+        scanConfig({ tools: { gitleaks, trufflehog: "off" }, allow: allowList }),
+      );
+    expect(recheck([allow("src/a.ts", "gitleaks:generic-api-key", "*")], "auto").findings).toEqual(
+      [],
+    );
+    const refused = recheck([], "auto");
+    expect(refused.findings.map((finding) => finding.rules)).toEqual([
+      ["gitleaks:generic-api-key"],
+    ]);
+    expect(refused.scanners.gitleaks).toBe("ran");
+    // Only scan.allow is applied anew: the finding still counts, and the scanner's status is the
+    // one recorded, until a scan of the files replaces the record.
+    const off = recheck([], "off");
+    expect(off.findings.map((finding) => finding.rules)).toEqual([["gitleaks:generic-api-key"]]);
+    expect(off.scanners.gitleaks).toBe("ran");
   });
 });

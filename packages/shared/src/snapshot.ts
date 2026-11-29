@@ -314,6 +314,41 @@ export const LockSourceSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("local"), path: NonEmptySchema, resolvedRef: NonEmptySchema }),
 ]);
 
+/** What became of an external scanner in one scan (docs/04 §5.2, §5.4). */
+export const SCANNER_STATUSES = ["ran", "not-installed", "off", "skipped"] as const;
+export const ScannerStatusSchema = z.enum(SCANNER_STATUSES);
+export type ScannerStatus = z.infer<typeof ScannerStatusSchema>;
+
+/**
+ * A finding a scan accepted through `scan.allow` (docs/04 §5.4), one per rule: never the matched
+ * text nor any part of it (no preview: a short match would be whole in it), only its fingerprint.
+ */
+export const AcceptedFindingSchema = z.strictObject({
+  path: NonEmptySchema,
+  line: z.number().int().nonnegative(),
+  rule: z.string().regex(ALLOW_RULE_PATTERN),
+  fingerprint: z.string().regex(/^[0-9a-f]{16}$/),
+});
+export type AcceptedFinding = z.infer<typeof AcceptedFindingSchema>;
+
+/** The record of one scan of a project directory in `lock.json` (docs/04 §2, §5.4). */
+export const ScanRecordSchema = z.strictObject({
+  allowed: z.array(AcceptedFindingSchema),
+  scanners: z.strictObject({ gitleaks: ScannerStatusSchema, trufflehog: ScannerStatusSchema }),
+});
+export type ScanRecord = z.infer<typeof ScanRecordSchema>;
+
+/**
+ * The scans of the directory a lock entry describes: its files, and its card (`null` for the
+ * placeholder of `build --no-cards`, which is not scanned). Absent from an entry written by a CLI
+ * before task 52, or never built.
+ */
+export const LockScansSchema = z.strictObject({
+  files: ScanRecordSchema,
+  card: ScanRecordSchema.nullable(),
+});
+export type LockScans = z.infer<typeof LockScansSchema>;
+
 export const LockProjectSchema = z.strictObject({
   ref: RefSchema,
   commit: CommitSchema,
@@ -329,6 +364,7 @@ export const LockProjectSchema = z.strictObject({
   cardPending: z.boolean(),
   dirHash: Sha256Schema.nullable(),
   builtAt: TimeSchema.nullable(),
+  scans: LockScansSchema.optional(),
 });
 export type LockProject = z.infer<typeof LockProjectSchema>;
 
@@ -337,6 +373,8 @@ export const LockFileSchema = z.strictObject({
   cliVersion: NonEmptySchema,
   configSha256: Sha256Schema,
   profileSha256: Sha256Schema.nullable(),
+  /** The scan of the profile the snapshot holds (`profileSha256`); absent before task 52. */
+  profileScan: ScanRecordSchema.optional(),
   projects: z.record(DeclaredProjectIdSchema, LockProjectSchema),
 });
 export type LockFile = z.infer<typeof LockFileSchema>;

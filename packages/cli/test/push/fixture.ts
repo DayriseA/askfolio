@@ -30,6 +30,12 @@ export type PushWorkspace = {
 const sha256 = (bytes: string | Uint8Array): string =>
   createHash("sha256").update(bytes).digest("hex");
 
+/** The record of a scan that found nothing, external scanners off. */
+export const NO_FINDINGS = {
+  allowed: [],
+  scanners: { gitleaks: "off", trufflehog: "off" },
+} as const satisfies NonNullable<LockProject["scans"]>["files"];
+
 /** A workspace holding a built snapshot of `projects` (default: public, private, summary-only). */
 export async function pushWorkspace(
   projects: readonly FixtureProject[] = fixtureProjects({ withPrivate: true }),
@@ -65,6 +71,8 @@ export async function pushWorkspace(
       cardPending: false,
       dirHash: project.dirHash,
       builtAt: project.builtAt,
+      // Scans that found nothing, as a build of this version records them (task 52).
+      scans: { files: NO_FINDINGS, card: NO_FINDINGS },
     };
   }
   const lock: LockFile = LockFileSchema.parse({
@@ -72,6 +80,7 @@ export async function pushWorkspace(
     cliVersion: cliVersion(),
     configSha256: sha256(await readFile(paths.config)),
     profileSha256: manifest.profile.sha256,
+    profileScan: NO_FINDINGS,
     projects: lockProjects,
   });
   await writeLock(paths, lock);

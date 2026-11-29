@@ -17,6 +17,7 @@ import {
   type AskfolioConfig,
   DeclaredProjectIdSchema,
   type EnvInput,
+  type ScanRecord,
   type ToolMode,
 } from "@askfolio/shared";
 import { byteOrder } from "../build/filter.js";
@@ -42,6 +43,7 @@ import {
   type ScanWarning,
   writeScanReport,
 } from "./report.js";
+import { BUILTIN_PREFIX } from "./rules.js";
 import { runTrufflehog } from "./trufflehog.js";
 
 export { type AllowedFinding, CARD_PATH, type ScanKind } from "./allowlist.js";
@@ -291,6 +293,74 @@ export async function scanTarget(input: ScanInput, context: ScanContext): Promis
     warnings,
     allowed: [...findings.allowed, ...phrases.allowed],
     scanners: { gitleaks: gitleaks.status, trufflehog: trufflehog.status },
+  };
+}
+
+/** The rule id of the warnings that never fail a scan (docs/04 §5.3). */
+const INJECTION_PHRASE_RULE = `${BUILTIN_PREFIX}injection-phrase`;
+
+/**
+ * The record of a scan in `lock.json` (docs/04 §2, §5.4): the findings and warnings an allow entry
+ * accepted, one per rule, without their preview (a match of four characters or fewer would be whole
+ * in it), and what became of the external scanners. A scan that passed found nothing else that
+ * fails, so the record holds every finding its target had. The findings are sorted (path, line,
+ * rule, fingerprint; strings in byte order), so the record does not depend on the order in which
+ * the scanners returned them and a build that changes nothing writes the same `lock.json`.
+ */
+export function scanRecordOf(result: ScanResult): ScanRecord {
+  return {
+    allowed: result.allowed
+      .map(({ path, line, rule, fingerprint }) => ({ path, line, rule, fingerprint }))
+      .sort(
+        (a, b) =>
+          byteOrder(a.path, b.path) ||
+          a.line - b.line ||
+          byteOrder(a.rule, b.rule) ||
+          byteOrder(a.fingerprint, b.fingerprint),
+      ),
+    scanners: { gitleaks: result.scanners.gitleaks, trufflehog: result.scanners.trufflehog },
+  };
+}
+
+/** The preview of a finding reported from a record, which keeps none (docs/04 §5.4). */
+export const RECORDED_PREVIEW = "…";
+
+/**
+ * The current `scan.allow` applied to the recorded findings of a project's files (kind `project`),
+ * its card (kind `card`) or the profile (kind `profile`), without the scanned text (docs/04 §5.4,
+ * task 52): the entries are routed as in a scan (`applyAllowlist`), findings are merged as in a
+ * scan, and the result is reported as a scan's, each finding with the preview `…`. Only
+ * `scan.allow` is applied anew: every recorded finding counts, whatever `scan.tools` says now,
+ * until a scan of the target replaces the record. Unused entries are not reported: only a scan
+ * reports them.
+ */
+export function recheckScan(
+  record: ScanRecord,
+  target: string,
+  kind: "project" | "card" | "profile",
+  config: AskfolioConfig,
+): ScanResult {
+  const recorded = record.allowed.map((finding) => ({ ...finding, preview: RECORDED_PREVIEW }));
+  const entries = config.scan.allow;
+  const findings = applyAllowlist(
+    recorded.filter((finding) => finding.rule !== INJECTION_PHRASE_RULE),
+    entries,
+    target,
+    kind,
+  );
+  const phrases = applyAllowlist(
+    recorded.filter((finding) => finding.rule === INJECTION_PHRASE_RULE),
+    entries,
+    target,
+    kind,
+  );
+  return {
+    target,
+    kind,
+    findings: deduplicate(target, findings.kept),
+    warnings: phrases.kept.map((match) => ({ kind: "injection-phrase", ...match })),
+    allowed: [...findings.allowed, ...phrases.allowed],
+    scanners: { gitleaks: record.scanners.gitleaks, trufflehog: record.scanners.trufflehog },
   };
 }
 

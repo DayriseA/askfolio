@@ -95,6 +95,8 @@ export function pinnedProject(previous: LockProject | undefined, pin: Pin): Lock
           cardPending: previous.cardPending,
           dirHash: previous.dirHash,
           builtAt: previous.builtAt,
+          // The scans of the directory the entry describes (docs/04 §2, task 52).
+          ...(previous.scans === undefined ? {} : { scans: previous.scans }),
         }
       : {
           filesKey: UNBUILT_HASH,
@@ -132,7 +134,16 @@ export async function writeLockFile(
     const entry = lock.projects[id];
     if (entry !== undefined && !(id in projects)) projects[id] = entry;
   }
-  const value: LockFile = { ...lock, cliVersion: cliVersion(), projects };
+  // The keys in the order of docs/04 §2, whatever order `lock` holds them in, so that a build that
+  // changes nothing writes the same bytes.
+  const value: LockFile = {
+    lockVersion: lock.lockVersion,
+    cliVersion: cliVersion(),
+    configSha256: lock.configSha256,
+    profileSha256: lock.profileSha256,
+    ...(lock.profileScan === undefined ? {} : { profileScan: lock.profileScan }),
+    projects,
+  };
   const result = LockFileSchema.safeParse(value);
   if (!result.success) {
     throw new CliError(

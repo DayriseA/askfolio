@@ -176,7 +176,23 @@ export function parseConfigText(
       })),
     };
   }
-  const result = AskfolioConfigSchema.safeParse(parsed.doc.toJS());
+  // Resolving aliases can throw (an alias to an anchor that is not defined): a file that cannot be
+  // read, reported like the other YAML errors, never an internal error (task 52 review).
+  let value: unknown;
+  try {
+    value = parsed.doc.toJS();
+  } catch (error) {
+    return {
+      ok: false,
+      issues: [
+        {
+          ...position(parsed, 0),
+          message: (String((error as Error)?.message ?? error).split("\n")[0] ?? "").trim(),
+        },
+      ],
+    };
+  }
+  const result = AskfolioConfigSchema.safeParse(value);
   if (!result.success) {
     return {
       ok: false,

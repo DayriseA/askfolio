@@ -9,7 +9,7 @@
 // notes of a project and `index.md.secrets.json` for the index (no such name can collide with a
 // project id), rewritten by each scan of the target.
 import { join } from "node:path";
-import { codePointLength } from "@askfolio/shared";
+import { codePointLength, type ScannerStatus } from "@askfolio/shared";
 import { parse as parseYaml } from "yaml";
 import { writeFileAtomic } from "../atomic-write.js";
 import { realDirectory } from "../build/filter.js";
@@ -50,9 +50,9 @@ export type ScanWarning =
 
 /**
  * `ran`; `not-installed` (`auto` without the binary on `PATH`); `off`; `skipped` when the
- * target holds no file.
+ * target holds no file (`ScannerStatusSchema` of @askfolio/shared, also recorded in `lock.json`).
  */
-export type ScannerStatus = "ran" | "not-installed" | "off" | "skipped";
+export type { ScannerStatus };
 
 export type ScanResult = {
   readonly target: string;
