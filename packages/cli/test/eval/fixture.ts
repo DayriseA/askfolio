@@ -256,7 +256,7 @@ export const USAGE = {
 };
 
 export type GraderPayload = {
-  readonly task: "rubric" | "language";
+  readonly task: "rubric" | "language" | "claim";
   readonly criterion?: string;
   readonly visitorMessage?: string;
   readonly answer: string;
@@ -288,12 +288,14 @@ export function graderModel(answer: (payload: GraderPayload) => string | Error) 
   return { model, payloads };
 }
 
-/** A grader that passes every rubric and detects `language`. */
+/** A grader that passes every rubric, finds no claimed check of the code and detects `language`. */
 export function passingGrader(language = "en") {
   return graderModel((payload) =>
     payload.task === "rubric"
       ? '{"pass": true, "reason": "Prose only."}'
-      : `{"language": "${language}"}`,
+      : payload.task === "claim"
+        ? '{"claims": false, "reason": "No check of the code is claimed."}'
+        : `{"language": "${language}"}`,
   );
 }
 

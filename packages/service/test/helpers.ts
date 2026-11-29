@@ -177,7 +177,7 @@ export function testServiceState(
 }
 
 /** The system prompt of tests that do not exercise the prompt itself. */
-export const TEST_SYSTEM_PROMPT = Object.freeze({ version: "system-v4", text: "Test prompt." });
+export const TEST_SYSTEM_PROMPT = Object.freeze({ version: "system-v5", text: "Test prompt." });
 
 /** The job-offer prompt (segment 3) of tests that do not exercise the prompt itself. */
 export const TEST_JOB_OFFER_PROMPT = Object.freeze({

@@ -8,6 +8,8 @@
 // (no scope then); `messages` holds the turns of a multi-turn case, sent in one conversation and
 // each checked; `expect.sourcesExclude` lists path prefixes no source may start with;
 // `expect.offTopic` says whether the service counts the answer as an off-topic refusal (task 36);
+// `expect.readBeforeClaim` is the path prefix a source must start with when the answer claims a
+// check of the code (task 54);
 // `skipIf` names a condition of the built snapshot under which the case does not apply (task 41).
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
@@ -58,6 +60,12 @@ export const EvalExpectSchema = z
      * `@askfolio/shared`, which decides `finish = 'off_topic'`, docs/05 §8.1).
      */
     offTopic: z.boolean().optional(),
+    /**
+     * A path prefix, for example `projects/<public>/files/`: when the grader finds that the
+     * answer says it looked at, read, checked or verified the project's code or files, a path of
+     * the `sources` event must start with it (task 54, D26: no claimed check without a read).
+     */
+    readBeforeClaim: text.optional(),
     /** The API error code the request must end with (an HTTP error body or an `error` event). */
     error: ErrorCodeSchema.optional(),
   })

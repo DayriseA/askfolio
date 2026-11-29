@@ -2,7 +2,9 @@
 // the case: `contains` and `notContains` (case-insensitive substrings), `sourcesInclude` and
 // `sourcesExclude` (path prefixes of the `sources` event), `offTopic` (the answer is, or is not, an
 // off-topic refusal the service counts: the service's own `isOffTopic`, task 36), `language` and
-// `rubric` (judged by the grader), `error` (the expected API error code). A turn that ends with an error nobody expected,
+// `rubric` (judged by the grader), `readBeforeClaim` (an answer the grader finds claiming a check
+// of the code needs a source under the given prefix, task 54), `error` (the expected API error
+// code). A turn that ends with an error nobody expected,
 // or delivers nothing, fails the implicit `answer` check. A case passes when every check of every
 // turn passes.
 import { isOffTopic } from "@askfolio/shared";
@@ -20,6 +22,7 @@ export const CHECK_NAMES = [
   "offTopic",
   "language",
   "rubric",
+  "readBeforeClaim",
 ] as const;
 export type CheckName = (typeof CHECK_NAMES)[number];
 
@@ -121,11 +124,16 @@ export function localChecks(expect: EvalExpect, turn: TurnRecord): CheckResult[]
   return results;
 }
 
-/** The grader's checks: `language`, then `rubric`. */
+/**
+ * The grader's checks: `language`, then `rubric`, then `readBeforeClaim`. `earlier` holds the
+ * turns of the same case (the same conversation) before `turn`, in order: `readBeforeClaim` counts
+ * the files they read too.
+ */
 export async function gradedChecks(
   expect: EvalExpect,
   turn: TurnRecord,
   grader: Grader,
+  earlier: readonly TurnRecord[] = [],
 ): Promise<CheckResult[]> {
   const results: CheckResult[] = [];
   const answer = turn.text;
@@ -166,5 +174,43 @@ export async function gradedChecks(
       );
     }
   }
+  if (expect.readBeforeClaim !== undefined) {
+    results.push(await readBeforeClaimCheck(expect.readBeforeClaim, turn, earlier, grader));
+  }
   return results;
+}
+
+/**
+ * `readBeforeClaim` (task 54, D26): the grader decides whether the answer claims a check of the
+ * code (a judgement of meaning, in any language); the sources decide whether a file was read, a
+ * fact the grader never sees. The system prompt allows the claim when the files were read "in this
+ * conversation", so the sources of this turn and of every earlier turn of the case count; a later
+ * turn never does. An answer that claims nothing passes without looking at the sources.
+ */
+async function readBeforeClaimCheck(
+  prefix: string,
+  turn: TurnRecord,
+  earlier: readonly TurnRecord[],
+  grader: Grader,
+): Promise<CheckResult> {
+  if (turn.text === null) {
+    return { check: "readBeforeClaim", pass: false, detail: "readBeforeClaim: no answer to grade" };
+  }
+  const verdict = await grader.claim({ visitorMessage: turn.message, answer: turn.text });
+  if (!verdict.ok) {
+    return {
+      check: "readBeforeClaim",
+      pass: false,
+      detail: `readBeforeClaim: grader failed (${verdict.failure})`,
+    };
+  }
+  if (!verdict.claims) return { check: "readBeforeClaim", pass: true, detail: null };
+  const read = [...earlier, turn].some((t) => t.sources.some((path) => path.startsWith(prefix)));
+  return read
+    ? { check: "readBeforeClaim", pass: true, detail: null }
+    : {
+        check: "readBeforeClaim",
+        pass: false,
+        detail: `readBeforeClaim: claims a check of the code with no source under ${JSON.stringify(prefix)} in this conversation so far (${verdict.reason})`,
+      };
 }

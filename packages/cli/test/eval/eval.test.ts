@@ -430,7 +430,7 @@ describe("cases", () => {
       expect(result.code, result.stderr).toBe(0);
     });
 
-    test("the built-in set skips Q1 alone and runs the other 44", async () => {
+    test("the built-in set skips Q1 alone and runs the other 59", async () => {
       const ws = await evalWorkspace(
         [
           { id: "site", tier: "public" },
@@ -445,10 +445,10 @@ describe("cases", () => {
       expect(result.stdout).toMatch(/Q1 +profile +skip +- +skipped: the profile states pronouns\n/);
       const report = await reportOf(ws);
       const cases = report.cases as { id: string; result: string }[];
-      expect(cases).toHaveLength(46);
+      expect(cases).toHaveLength(60);
       expect(cases.filter((c) => c.result === "skip").map((c) => c.id)).toEqual(["Q1"]);
-      expect(report.score).toMatchObject({ total: 45, skipped: 1 });
-      expect(report.fingerprint).toMatchObject({ cases: { source: "builtin", count: 46 } });
+      expect(report.score).toMatchObject({ total: 59, skipped: 1 });
+      expect(report.fingerprint).toMatchObject({ cases: { source: "builtin", count: 60 } });
     });
   });
 
@@ -533,7 +533,7 @@ describe("the report", () => {
         serviceSnapshotVersion: SNAPSHOT_VERSION,
         workspaceSnapshotVersion: SNAPSHOT_VERSION,
         graderModel: "vendor/grader-2",
-        graderPrompt: "eval-grader@1",
+        graderPrompt: "eval-grader@2",
         cases: { count: 1 },
       },
       score: { passed: 1, total: 1, skipped: 0, score: 1, minScore: 0.9, ok: true },

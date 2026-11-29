@@ -24,7 +24,7 @@ Rejected alternatives:
 - **Attribution follows what the answer used.** The assistant says where an answer comes from in words a visitor understands, and only what is true of that answer. It never claims a check it did not make.
 - **The ban on "the card" goes.** The context replaces it. The rules that protect something stay as they are: no file names or paths in prose, the tier rules, the commitments.
 - **Questions about the assistant are in scope:** what it is, what it can do, what it has access to. It answers them from that section, and says that it does not know which model it is. The section holds the minimal context, not the details of how a card is produced: the project is open source, and a curious visitor can read it.
-- **Measured, not assumed.** The evaluation gains cases for each point: an answer from the summary alone, an answer that needed the files, a `summary-only` project asked for a detail it lacks, and the assistant asked about itself in each tier. A case fails when an answer claims a check of the code and the turn read no file of the project.
+- **Measured, not assumed.** The evaluation gains cases for each point: an answer from the summary alone, an answer that needed the files, a `summary-only` project asked for a detail it lacks, and the assistant asked about itself in each tier. A case fails when an answer claims a check of the code and no file of the project was read in the conversation so far.
 
 ## Consequences
 
