@@ -1,7 +1,7 @@
 # 53 — Card prompts, version 5: what the owner does not want named, and the date of the last commit
-**Status:** todo
+**Status:** in-progress
 **Depends on:** 51
-**Human required:** yes (the owner approves the decision record and the names of the new keys before the code, and the production push at the end)
+**Human required:** yes (the owner approved D25 and the names of the two keys on 2026-11-29; the production push at the end needs their explicit approval)
 **Size:** L
 ## Goal
 Two things the sessions of task 50 could not tell a card writer properly, both of which need a new version of the card prompts, so they are done once:
@@ -25,7 +25,7 @@ A new prompt version makes every card stale once. This task also writes down, in
 - **`docs/12`: cards whose text does not change after a new prompt version** (S102 (g)): prepare, the kept card put back, check, independent review, and when that shortcut does not apply.
 - **The owner's workspace:** the limit of `social-media-coach` moved from its comment into the new keys, with the owner; the six cards prepared again and put back unchanged, checked and reviewed; build; a targeted eval (`AGENTS.md` step 6); the dry run; the owner's approval; the production push; the health check.
 ### Out (explicitly deferred to which task)
-- The system prompt: 54.
+- The system prompt: 54, done with this task. The evaluation of this task is then the full built-in set, run once for both, and the push ships both.
 - Rewriting any card's text beyond what version 5 requires.
 ## Deliverables
 - D25, the documents, code, prompts and tests; the owner's workspace under version 5; execution notes with the eval scorecard and its cost, the approval, the push output and the health result.
@@ -46,6 +46,6 @@ CONVEX_DEPLOY_KEY="$BACKLOG_CONVEX_PROD_DEPLOY_KEY" node packages/cli/dist/bin.j
 ## Notes for the implementer
 - **Frugality.** No model call writes a card. One targeted eval run; a failing case rerun alone, once.
 - **The terms an owner forbids are private.** They stay in the workspace and in the prepared directory; no message, report or snapshot file repeats one beyond what the owner needs to find it, and none enters this repository (tests use invented terms).
-- **May be done with task 54**: one evaluation and one production push for both.
+- **Done with task 54** (the owner, 2026-11-29): one evaluation and one production push for both.
 - **May be split:** the code, prompts and documents first (53), the owner's workspace and the push second (53a).
 ## Execution notes
