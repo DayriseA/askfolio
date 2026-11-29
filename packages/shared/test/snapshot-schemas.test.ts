@@ -302,6 +302,25 @@ describe("AskfolioConfigSchema (docs/04 §1)", () => {
     expect(ok({ maxNotesChars: 1.5 })).toBe(false);
   });
 
+  test("card.restrictions and card.forbiddenTerms are optional lists of non-blank entries (D25)", () => {
+    const ok = (card: Record<string, unknown>) =>
+      AskfolioConfigSchema.safeParse(project({ card })).success;
+    expect(ok({ restrictions: ["Name no client."], forbiddenTerms: ["Zorblax", "Z"] })).toBe(true);
+    expect(ok({ restrictions: [], forbiddenTerms: [] })).toBe(true);
+    for (const blank of ["", "  ", "\n\t", "\u200B", "\u00A0\uFEFF", "\u0085"]) {
+      expect(ok({ forbiddenTerms: ["Zorblax", blank] }), JSON.stringify(blank)).toBe(false);
+    }
+    for (const blank of ["", " \n ", "\u0085", " \u0085\u2028"]) {
+      expect(ok({ restrictions: [blank] }), JSON.stringify(blank)).toBe(false);
+    }
+    expect(ok({ forbiddenTerms: "Zorblax" })).toBe(false);
+    expect(ok({ forbiddenTerms: [3] })).toBe(false);
+    // The message never repeats an entry.
+    for (const message of messages(project({ card: { forbiddenTerms: ["Zorblax", " "] } }))) {
+      expect(message).not.toContain("Zorblax");
+    }
+  });
+
   test("card.notes is a path relative to the workspace, inside it (S101 (a))", () => {
     const ok = (notes: string) =>
       AskfolioConfigSchema.safeParse(project({ card: { notes } })).success;

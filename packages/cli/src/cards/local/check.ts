@@ -19,7 +19,10 @@
 // `invalid_config` (exit 3, whatever the other cards give), every other card still checked; that
 // card's `check.json` is rewritten and its older preview deleted; a card over
 // `limits.maxCardChars` is one `size` error, field `CARD.md`;
-// `chars` and `estimatedTokens` are those of the rendered card, `null` when it was not rendered.
+// `chars` and `estimatedTokens` are those of the rendered card, `null` when it was not rendered;
+// a term of `card.forbiddenTerms` in the rendered card or its line of `index.md` is one `terms`
+// error per term, field `card.forbiddenTerms[<n>]`, checked whenever the card passed the schema
+// (D25), its message naming where the term is and never the term.
 import { lstat, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -40,8 +43,10 @@ import type { Output } from "../../output.js";
 import { CARD_PATH, type ScanContext, scanTarget } from "../../scan/index.js";
 import { suggestedAllowEntry } from "../../scan/report.js";
 import { refuseWhileBusy, type WorkspacePaths } from "../../workspace.js";
+import { cardTermFindings, termErrors } from "../limits.js";
 import { type OwnerNotes, readOwnerNotes } from "../notes.js";
 import { cardSize, cardSizeLine, cardTooLarge, renderCard } from "../render.js";
+import { foldedTerms, shownPreview } from "../terms.js";
 import {
   allowFor,
   type CheckError,
@@ -186,7 +191,8 @@ class Checker {
       notes,
       preparedNotesSha256: await preparedNotesHash(prepared.dir),
       entry: lockEntry,
-      filesKey: lockEntry === undefined ? null : filesKeyOf(config, project, lockEntry.commit),
+      filesKey:
+        lockEntry === undefined ? null : filesKeyOf(config, project, lockEntry.commit, paths.root),
       filesTreeHash,
     });
     if (detail !== null) {
@@ -233,19 +239,28 @@ class Checker {
     const { errors, warnings } = checked;
     let markdown: string | null = null;
     let size: { chars: number; estimatedTokens: number } | null = null;
-    if (checked.card !== null && !errors.some((error) => error.step === "scan")) {
-      // The card's own text passed the scan: render it as the build would, scan the result and
-      // measure it against the guardrail.
+    if (checked.card !== null) {
       const rendered = renderCard({
         card: checked.card,
         project,
         facts: prepared.facts,
         cardPromptVersion,
       });
-      errors.push(...(await this.#scanRendered(id, rendered)));
-      size = cardSize(rendered);
-      const tooLarge = cardTooLarge(size, config.defaults.limits.maxCardChars);
-      if (tooLarge !== null) errors.push({ step: "size", field: CARD_PATH, message: tooLarge });
+      if (!errors.some((error) => error.step === "scan")) {
+        // The card's own text passed the scan: scan the rendered card as the build would and
+        // measure it against the guardrail.
+        errors.push(...(await this.#scanRendered(project, rendered)));
+        size = cardSize(rendered);
+        const tooLarge = cardTooLarge(size, config.defaults.limits.maxCardChars);
+        if (tooLarge !== null) errors.push({ step: "size", field: CARD_PATH, message: tooLarge });
+      }
+      // The owner's limit (D25): the rendered card and the project's line of index.md hold no
+      // term of card.forbiddenTerms; the message names the term's key, never the term.
+      errors.push(
+        ...termErrors(id, cardTermFindings(project, rendered, prepared.facts, checked.card)).map(
+          (error): CheckError => ({ step: "terms", field: error.key, message: error.message }),
+        ),
+      );
       if (errors.length === 0) markdown = rendered;
     }
     const status = errors.length === 0 ? "passed" : "failed";
@@ -259,7 +274,12 @@ class Checker {
   }
 
   /** Scans the rendered card as the build scans `CARD.md`, without writing a report. */
-  async #scanRendered(id: string, markdown: string): Promise<CheckError[]> {
+  async #scanRendered(project: ProjectConfig, markdown: string): Promise<CheckError[]> {
+    const { id } = project;
+    // A preview is the start of the matched text: not shown when its line holds a term of
+    // card.forbiddenTerms, or when it is part of one (D25).
+    const terms = foldedTerms(project.card?.forbiddenTerms);
+    const lines = markdown.split("\n");
     const dir = await mkdtemp(join(tmpdir(), "askfolio-card-check-"));
     try {
       await writeFile(join(dir, CARD_PATH), markdown);
@@ -272,10 +292,10 @@ class Checker {
           (rule): CheckError => ({
             step: "card-scan",
             field: CARD_PATH,
-            message: `line ${finding.line}: ${rule} ${finding.fingerprint} ${finding.preview}`,
+            message: `line ${finding.line}: ${rule} ${finding.fingerprint} ${shownPreview(finding.preview, lines[finding.line - 1] ?? "", terms)}`,
             rule,
             fingerprint: finding.fingerprint,
-            preview: finding.preview,
+            preview: shownPreview(finding.preview, lines[finding.line - 1] ?? "", terms),
             allow: allowFor(id, rule, finding.fingerprint),
           }),
         ),

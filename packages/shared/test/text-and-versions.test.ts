@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import {
   CARD_PROMPT_VERSIONS,
+  caselessText,
   codePointLength,
   JOB_OFFER_PROMPT_VERSION,
   normaliseOfferText,
@@ -10,6 +11,41 @@ import {
   SYSTEM_PROMPT_VERSION,
   TIERS,
 } from "../src/index.js";
+
+describe("caselessText (docs/04 §6.3, D25)", () => {
+  const same = (a: string, b: string) => expect(caselessText(a)).toBe(caselessText(b));
+
+  test("folds case, locale-independent, full case folding of ß and final sigma", () => {
+    same("Zorblax", "ZORBLAX");
+    same("zOrBlAx", "zorblax");
+    same("STRASSE", "straße");
+    same("STRASSE", "STRAẞE");
+    same("ΟΔΟΣ", "οδοσ");
+    same("οδος", "ΟΔΟΣ");
+    // Dotted capital I folds as Unicode says, whatever the machine's locale.
+    expect(caselessText("I")).toBe("i");
+    expect(caselessText("Zorblax")).toBe("zorblax");
+  });
+
+  test("NFKC: composed and decomposed, full-width and ligatures alike", () => {
+    same("Café", "Cafe\u0301");
+    same("ｚｏｒｂｌａｘ", "zorblax");
+    same("ﬁne", "fine");
+  });
+
+  test("white space runs are one space; invisible characters are removed", () => {
+    expect(caselessText("Quuxwerk\n  Labs")).toBe("quuxwerk labs");
+    expect(caselessText("Quux\u00A0werk")).toBe("quux werk");
+    same("Zor\u200Bbl\u00ADax", "zorblax");
+    // The full White_Space set: U+0085 (NEXT LINE), which \s and trim() leave out.
+    expect(caselessText("Quuxwerk\u0085Labs")).toBe("quuxwerk labs");
+    expect(caselessText("\u0085").trim()).toBe("");
+  });
+
+  test("lone surrogates do not throw", () => {
+    expect(caselessText("a\uD800b")).toBe("a\uFFFDb");
+  });
+});
 
 describe("normaliseVisitorText (docs/03 §1)", () => {
   test("NFC", () => {
@@ -55,8 +91,8 @@ test("versions", () => {
   expect(JOB_OFFER_PROMPT_VERSION).toBe("job-offer-v2");
   expect(Object.keys(CARD_PROMPT_VERSIONS)).toEqual([...TIERS]);
   expect(CARD_PROMPT_VERSIONS).toEqual({
-    public: "card-public@4",
-    private: "card-private@4",
-    "summary-only": "card-summary-only@4",
+    public: "card-public@5",
+    private: "card-private@5",
+    "summary-only": "card-summary-only@5",
   });
 });

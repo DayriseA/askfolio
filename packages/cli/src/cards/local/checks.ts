@@ -15,6 +15,7 @@ import { isManifest } from "../../build/filter-rules.js";
 import { CARD_PATH } from "../../scan/index.js";
 import { type CardFacts, readmePathOf } from "../inputs.js";
 import type { CardJson } from "../schema.js";
+import { type FoldedTerm, foldedTerms, holdsForbiddenTerm, TERM_PLACEHOLDER } from "../terms.js";
 import {
   type CardCheckError,
   type CardValidationContext,
@@ -87,6 +88,7 @@ export const CHECK_STEPS = [
   "scan",
   "card-scan",
   "size",
+  "terms",
 ] as const;
 export type CheckStep = (typeof CHECK_STEPS)[number];
 
@@ -137,15 +139,25 @@ export function allowFor(id: string, rule: string, fingerprint: string): AllowSu
 /**
  * A validator error as `card check` reports it. A text it quotes from a field that matched a scan
  * rule is not repeated (`matched`: the fields of the card's `scan` errors): only the scan error
- * shows that match, by rule, fingerprint and preview.
+ * shows that match, by rule, fingerprint and preview. Nor is a quoted text that holds a term of
+ * `card.forbiddenTerms` (D25: no message holds a term).
  */
-function reported(id: string, error: CardCheckError, matched: ReadonlySet<string>): CheckError {
+function reported(
+  id: string,
+  error: CardCheckError,
+  matched: ReadonlySet<string>,
+  terms: readonly FoldedTerm[],
+): CheckError {
   const step = STEP_OF[error.step];
   if (error.match === undefined) {
+    const quoted = error.quoted ?? "";
     const message =
-      error.quoted !== undefined && error.quoted !== "" && matched.has(error.field)
-        ? error.message.split(error.quoted).join("[not shown: the field matches a scan rule]")
-        : error.message;
+      // A number was not quoted before task 53: its scan masking stays as it was (none).
+      quoted !== "" && error.step !== "numbers" && matched.has(error.field)
+        ? error.message.split(quoted).join("[not shown: the field matches a scan rule]")
+        : quoted !== "" && holdsForbiddenTerm(quoted, terms)
+          ? error.message.split(quoted).join(TERM_PLACEHOLDER)
+          : error.message;
     return { step, field: error.field, message };
   }
   const { rule, fingerprint, preview } = error.match;
@@ -197,6 +209,7 @@ export async function localValidationContext(input: {
     paths,
     urlSources: await urlSourcesOf(paths, readmePathOf(paths), read),
     ownerLinks: (project.card?.links ?? []).map((link) => link.url),
+    forbiddenTerms: project.card?.forbiddenTerms ?? [],
     // Numbers may come from anything the agent received; no number token spans a newline.
     inputText: texts.join("\n"),
     facts: input.facts,
@@ -216,9 +229,10 @@ export function checkLocalCard(
   const matched = new Set(
     checked.errors.filter((error) => error.match !== undefined).map((error) => error.field),
   );
+  const terms = foldedTerms(context.forbiddenTerms);
   return {
     card: checked.card,
-    errors: checked.errors.map((error) => reported(id, error, matched)),
+    errors: checked.errors.map((error) => reported(id, error, matched, terms)),
     warnings: checked.warnings.map((warning) => ({
       step: "scan",
       field: warning.field,

@@ -1,6 +1,6 @@
 // `cardKey` (docs/04-snapshot-and-manifest.md §6.6): the hash of every input of a card:
-// `filesHash`, tier, title, `hints`, `card` overrides, the owner notes, `owner.name` and
-// `cardPromptVersion`. A card
+// `filesHash`, tier, title, `hints`, `card` overrides (the owner's limit of D25, `restrictions`
+// and `forbiddenTerms`, included), the owner notes, `owner.name` and `cardPromptVersion`. A card
 // is written again when the key recomputed for the project differs from `lock.json` (§6.6).
 //
 // The inputs are serialised as one JSON array in a fixed order and hashed with SHA-256, lowercase
@@ -16,6 +16,19 @@ import { ownerText } from "./inputs.js";
 
 type OwnerProject = Pick<ProjectConfig, "hints" | "card">;
 
+/**
+ * The owner's limit of D25 (`restrictions`, `forbiddenTerms`) as inputs of the key: both lists
+ * when either holds an entry, nothing otherwise, so the key and `ownerInputsSha256` of a project
+ * that declares neither (or only empty lists) are those of the CLI before task 53, and a card
+ * prepared by it is stale for its prompt version alone.
+ */
+function ownerLimit(project: OwnerProject): unknown[] {
+  const restrictions = project.card?.restrictions ?? [];
+  const forbiddenTerms = project.card?.forbiddenTerms ?? [];
+  if (restrictions.length === 0 && forbiddenTerms.length === 0) return [];
+  return [[...restrictions], [...forbiddenTerms]];
+}
+
 /** The owner's inputs of a card, normalised: `hints`, `card` overrides, the notes' SHA-256. */
 function ownerInputs(project: OwnerProject, notesSha256: string | null): unknown[] {
   return [
@@ -25,6 +38,7 @@ function ownerInputs(project: OwnerProject, notesSha256: string | null): unknown
       ownerText(project.card?.context),
       [...(project.card?.facts ?? [])],
       (project.card?.links ?? []).map((link) => [link.label, link.url]),
+      ...ownerLimit(project),
     ],
     notesSha256,
   ];

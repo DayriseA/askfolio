@@ -71,6 +71,7 @@ import { generatedByContent, generatedByName, LinguistAttributes } from "./gener
 import { checkCleanCache, isolatedGit, prepareCleanCache } from "./isolated-git.js";
 import { rewriteNotebook } from "./notebook.js";
 import { detectDependencies, detectLanguages, type SourceText, type Stack } from "./stack.js";
+import { workspaceManifestPath } from "./workspace-manifest.js";
 
 /** `.askfolio/reports/<id>.filter.json`. */
 export type FilterReport = {
@@ -113,9 +114,18 @@ export type FilesStageResult = {
 /** Number of directories `project_too_large` lists. */
 export const LARGEST_DIRECTORIES = 20;
 
-/** `filesKey` of a project as `askfolio.yaml` and its pin describe it (docs/04 §4.3). */
-export function filesKeyOf(config: AskfolioConfig, project: ProjectConfig, commit: string): string {
+/**
+ * `filesKey` of a project as `askfolio.yaml` and its pin describe it (docs/04 §4.3), in the
+ * workspace whose root is `workspaceRoot`.
+ */
+export function filesKeyOf(
+  config: AskfolioConfig,
+  project: ProjectConfig,
+  commit: string,
+  workspaceRoot: string,
+): string {
   return computeFilesKey({
+    workspaceManifest: workspaceManifestPath(workspaceRoot, project),
     commit,
     tier: project.tier,
     include: project.include,
@@ -238,7 +248,9 @@ export async function runFilesStage(input: FilesStageInput): Promise<FilesStageR
   const id = DeclaredProjectIdSchema.parse(project.id);
   const { commit } = lock;
   const limits = config.defaults.limits;
-  const filesKey = filesKeyOf(config, project, commit);
+  const filesKey = filesKeyOf(config, project, commit, paths.root);
+  // The workspace's askfolio.yaml, when this repository holds it: never a file of the snapshot.
+  const manifestPath = workspaceManifestPath(paths.root, project);
   const output = git.output;
 
   // Every directory the stage writes in is a real one; the work directory starts empty.
@@ -307,6 +319,7 @@ export async function runFilesStage(input: FilesStageInput): Promise<FilesStageR
     if (inDependencyDir(segments)) return "dependency-dir";
     const name = nameOf(path);
     if (isSensitive(name)) return "sensitive-name";
+    if (path === manifestPath) return "workspace-manifest";
     if (isBinaryByName(name) && !isLockfile(name) && entry.size >= LFS_POINTER_MAX_BYTES) {
       return "binary-extension";
     }

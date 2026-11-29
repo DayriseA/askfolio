@@ -126,6 +126,13 @@ export type ConfigOptions = {
   readonly maxFileBytes?: number;
   readonly maxCardChars?: number;
   readonly maxNotesChars?: number;
+  /** `card.restrictions` and `card.forbiddenTerms` of demo-public (D25). */
+  readonly publicRestrictions?: readonly string[];
+  readonly publicForbiddenTerms?: readonly string[];
+  /** `title` of demo-private. */
+  readonly privateTitle?: string;
+  /** `card.forbiddenTerms` of demo-private (D25). */
+  readonly privateForbiddenTerms?: readonly string[];
   /** `card.notes` of demo-public, a path relative to the workspace (D24). */
   readonly publicNotes?: string;
   /** `source` of demo-public, instead of its repository outside the workspace. */
@@ -198,14 +205,28 @@ export async function localWorkspace(options: ConfigOptions = {}): Promise<Works
         `      facts: ${JSON.stringify(o.publicFacts ?? ["Used by 3 teams"])}`,
         '      links: [{ label: Live demo, url: "https://demo.example.dev" }]',
         ...(o.publicNotes === undefined ? [] : [`      notes: ${JSON.stringify(o.publicNotes)}`]),
+        ...(o.publicRestrictions === undefined
+          ? []
+          : [`      restrictions: ${JSON.stringify(o.publicRestrictions)}`]),
+        ...(o.publicForbiddenTerms === undefined
+          ? []
+          : [`      forbiddenTerms: ${JSON.stringify(o.publicForbiddenTerms)}`]),
         "  - id: demo-private",
-        "    title: Private demo",
+        `    title: ${o.privateTitle ?? "Private demo"}`,
         `    source: ${JSON.stringify(o.privateSource ?? repos["demo-private"])}`,
         "    tier: private",
         '    exclude: ["private-notes/**"]',
-        ...(o.privateNotes === undefined
+        ...(o.privateNotes === undefined && o.privateForbiddenTerms === undefined
           ? []
-          : ["    card:", `      notes: ${JSON.stringify(o.privateNotes)}`]),
+          : [
+              "    card:",
+              ...(o.privateNotes === undefined
+                ? []
+                : [`      notes: ${JSON.stringify(o.privateNotes)}`]),
+              ...(o.privateForbiddenTerms === undefined
+                ? []
+                : [`      forbiddenTerms: ${JSON.stringify(o.privateForbiddenTerms)}`]),
+            ]),
         "  - id: demo-summary",
         "    title: Summary demo",
         `    source: ${JSON.stringify(repos["demo-summary"])}`,

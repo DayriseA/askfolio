@@ -47,3 +47,41 @@ export function codePointLength(text: string): number {
   for (const _ of text) length += 1;
   return length;
 }
+
+/** Soft hyphen, zero-width space, non-joiner, joiner, word joiner and byte order mark. */
+const INVISIBLE = /\u00AD|\u200B|\u200C|\u200D|\u2060|\uFEFF/g;
+/**
+ * Runs of characters with the Unicode `White_Space` property, line breaks and U+0085 (NEXT LINE)
+ * included; JavaScript's `\s` and `trim()` leave U+0085 out.
+ */
+const WHITE_SPACE_RUN = /\p{White_Space}+/gu;
+const WHITE_SPACE_ONLY = /^\p{White_Space}*$/u;
+
+/** `true` when `text` is empty or holds only characters with the Unicode `White_Space` property. */
+export function isWhiteSpaceOnly(text: string): boolean {
+  return WHITE_SPACE_ONLY.test(text);
+}
+
+const FINAL_SIGMA = /ς/g;
+
+/**
+ * A text folded for a comparison without case (docs/04-snapshot-and-manifest.md §6.3, D25), the
+ * same on every machine and in every locale: lone surrogates replaced with U+FFFD, Unicode NFKC,
+ * invisible characters (soft hyphen, zero-width characters, byte order mark) removed, every run of
+ * characters with the Unicode `White_Space` property (U+0085 included) made one space, then every
+ * character lowercased, uppercased and lowercased again with the locale-independent `toLowerCase`
+ * and `toUpperCase` (never their locale forms), final
+ * sigma read as sigma, and NFKC again. `Zorblax`, `ZORBLAX` and `ｚｏｒｂｌａｘ` fold to the same
+ * text, and so do `STRASSE` and `straße`.
+ */
+export function caselessText(text: string): string {
+  return toWellFormed(text)
+    .normalize("NFKC")
+    .replace(INVISIBLE, "")
+    .replace(WHITE_SPACE_RUN, " ")
+    .toLowerCase()
+    .toUpperCase()
+    .toLowerCase()
+    .replace(FINAL_SIGMA, "σ")
+    .normalize("NFKC");
+}

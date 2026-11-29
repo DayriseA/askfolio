@@ -1,6 +1,6 @@
 # Demo
 
-> Card written by a local agent following the public prompt `card-summary-only@4`. Tier: summary-only.
+> Card written by a local agent following the public prompt `card-summary-only@5`. Tier: summary-only.
 
 ## What it is
 

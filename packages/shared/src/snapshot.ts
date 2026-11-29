@@ -8,7 +8,7 @@
 // key, with the key as the last path element.
 import { z } from "zod";
 import { PROJECT_ID_PATTERN } from "./scope.js";
-import { codePointLength } from "./text.js";
+import { caselessText, codePointLength, isWhiteSpaceOnly } from "./text.js";
 import { TierSchema } from "./tier.js";
 
 // Patterns and constants
@@ -221,6 +221,29 @@ const NotesPathSchema = z
       `reserved notes path ${quoted(issue.input)}: it names the rendered card in scan.allow; choose another path, such as one under notes/`,
   });
 
+/**
+ * A term of `card.forbiddenTerms` (D25, docs/04 §1.3): refused when it folds to nothing
+ * (`caselessText`: empty, white space or invisible characters only), since an empty term would
+ * match every card. The message never repeats the entry.
+ */
+export function isBlankTerm(term: string): boolean {
+  // caselessText makes every White_Space run one space, so trim() removes what is left of them.
+  return caselessText(term).trim() === "";
+}
+
+/**
+ * A sentence of `card.restrictions` (D25): refused when empty or made only of characters with the
+ * Unicode `White_Space` property (U+0085 included, which `trim()` keeps).
+ */
+const RestrictionSchema = z.string().refine((sentence) => !isWhiteSpaceOnly(sentence), {
+  message: "empty restriction: write the owner's sentence, or remove the entry",
+});
+
+/** A term of `card.forbiddenTerms` (D25). */
+const ForbiddenTermSchema = z.string().refine((term) => !isBlankTerm(term), {
+  message: "empty term: it would match every card; write the term, or remove the entry",
+});
+
 export const ProjectConfigSchema = z.strictObject({
   id: DeclaredProjectIdSchema,
   title: chars(1, 80),
@@ -240,6 +263,10 @@ export const ProjectConfigSchema = z.strictObject({
       facts: z.array(NonEmptySchema).optional(),
       links: z.array(LinkSchema).max(10).optional(),
       notes: NotesPathSchema.optional(),
+      // The owner's limit on what the card names (D25): no count or length limit beyond a
+      // non-blank entry, since an empty term would match every card.
+      restrictions: z.array(RestrictionSchema).optional(),
+      forbiddenTerms: z.array(ForbiddenTermSchema).optional(),
     })
     .optional(),
 });

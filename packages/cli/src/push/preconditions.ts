@@ -13,21 +13,29 @@
 // 6. the current `scan.allow` still accepts every finding the scans of each built project accepted
 //    (`scans` of its lock entry, re-checked as the build does, docs/04 §5.4, task 52), and every
 //    built entry has that record, else `build_stale`;
+// 7. no built project's `CARD.md`, nor its line of `index.md`, as the snapshot holds them, holds a
+//    term of its current `card.forbiddenTerms` (D25, docs/04 §6.3, task 53), else `build_stale`,
+//    one line per project naming the term's key, never the term;
 //
 // all exit 10. Then the snapshot is validated against docs/04 §3.3 (exit 8, `snapshot_invalid`).
 // Every failed check of a kind is listed, one line each.
 import { createHash } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { lstat, readFile } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
 import {
   type AskfolioConfig,
+  INDEX_PATH,
   type LockFile,
   MANIFEST_PATH,
   PROFILE_PATH,
+  type ProjectMeta,
   type ResolvedManifest,
   ResolvedManifestSchema,
 } from "@askfolio/shared";
 import { treeHash, validateSnapshot } from "@askfolio/shared/node";
+import { oneLine } from "../build/index-md.js";
+import { CARD_FILE, readProjectMeta } from "../build/meta.js";
+import { describeTermFinding, forbiddenTermFindings } from "../cards/limits.js";
 import { parseConfigText } from "../config-file.js";
 import { CliError } from "../errors.js";
 import { readLockFile } from "../lock-file.js";
@@ -129,6 +137,93 @@ function allowlistLines(
   return lines;
 }
 
+/**
+ * The text of `path` when it is a regular file this check can read, else `null`: a file that is
+ * not one (a directory, a FIFO), or that cannot be read, is the snapshot validation's to report,
+ * never this check's (task 53 review).
+ */
+async function regularText(path: string): Promise<string | null> {
+  try {
+    if (!(await lstat(path)).isFile()) return null;
+    return await readFile(path, "utf8");
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The line of `index.md` the build wrote for a project (docs/04 §7, `index-md.ts`): the one that
+ * starts with its title, scope and tier and ends with the path of its card, as `indexLine` writes
+ * them, so a title or a description that quotes another project's scope is never taken for that
+ * project's line; `null` unless exactly one line has that form (the validation reports the rest).
+ */
+function projectLine(
+  lines: readonly string[],
+  project: { readonly id: string; readonly title: string; readonly tier: string },
+): string | null {
+  const start = `- **${oneLine(project.title)}** (\`project:${project.id}\`, ${project.tier}). `;
+  const end = ` Card: \`projects/${project.id}/CARD.md\``;
+  const found = lines.filter((line) => line.startsWith(start) && line.endsWith(end));
+  return found.length === 1 ? (found[0] ?? null) : null;
+}
+
+/**
+ * Check 7: one line per built project whose `CARD.md` or line of `index.md`, as the snapshot holds
+ * them, holds a term of the project's `card.forbiddenTerms` in `config` (the file as it is now).
+ * Whatever sequence of edits and targeted builds led there, such a snapshot is never pushed. The
+ * placeholder of `--no-cards` is exempt (check 4 refuses it). Never the term, never a card text.
+ * Nothing is read unless a built project declares terms, so a workspace without them is checked
+ * as before task 53; a file this check cannot read as a regular file is left to the validation.
+ * It fails closed on the line of `index.md`: a regular `index.md` without exactly one line of the
+ * form the build writes for such a project (a stale index that still carries another title, for
+ * example) is a `build_stale` line, since the validation checks the digest of `index.md`, not its
+ * lines.
+ */
+async function forbiddenTermLines(paths: WorkspacePaths, lock: LockFile, config: AskfolioConfig) {
+  const lines: string[] = [];
+  let indexLines: string[] | null | undefined;
+  for (const project of config.projects) {
+    const entry = lock.projects[project.id];
+    if (entry === undefined || entry.dirHash === null) continue;
+    if ((project.card?.forbiddenTerms ?? []).length === 0) continue;
+    const dir = join(paths.snapshotDir, "projects", project.id);
+    const card = await regularText(join(dir, CARD_FILE));
+    if (card === null || card.split("\n", 3)[2]?.startsWith("> Card pending:")) continue;
+    let meta: ProjectMeta | null = null;
+    try {
+      meta = await readProjectMeta(dir);
+    } catch {
+      meta = null;
+    }
+    const shown = {
+      id: project.id,
+      title: meta?.title ?? project.title,
+      tier: meta?.tier ?? project.tier,
+    };
+    if (indexLines === undefined) {
+      indexLines = (await regularText(join(paths.snapshotDir, INDEX_PATH)))?.split("\n") ?? null;
+    }
+    const line = indexLines === null ? null : projectLine(indexLines, shown);
+    if (indexLines !== null && line === null) {
+      lines.push(
+        `${project.id}: ${INDEX_PATH} holds no line, or more than one, of the form the build writes for this project, so its card.forbiddenTerms cannot be checked there; run: askfolio build`,
+      );
+    }
+    const findings = forbiddenTermFindings({
+      project: { ...shown, card: project.card },
+      markdown: card,
+      indexLine: line ?? "",
+      languages: meta?.stack.languages.map((language) => language.name) ?? [],
+      card: null,
+    });
+    if (findings.length === 0) continue;
+    lines.push(
+      `${project.id}: the snapshot holds a term of its card.forbiddenTerms (${findings.map(describeTermFinding).join("; ")}); run: askfolio card check ${project.id} and do what it reports, then askfolio build`,
+    );
+  }
+  return lines;
+}
+
 /** Checks the preconditions, then validates the snapshot; returns what the push ships. */
 export async function checkSnapshot(paths: WorkspacePaths): Promise<CheckedSnapshot> {
   const lock = await readLockFile(paths);
@@ -154,6 +249,7 @@ export async function checkSnapshot(paths: WorkspacePaths): Promise<CheckedSnaps
       "build_stale",
       [
         ...(current === null ? [] : allowlistLines(paths, lock, current, false)),
+        ...(current === null ? [] : await forbiddenTermLines(paths, lock, current)),
         `${CONFIG_FILE} changed after the last complete build: run askfolio build`,
       ].join("\n"),
     );
@@ -214,6 +310,7 @@ export async function checkSnapshot(paths: WorkspacePaths): Promise<CheckedSnaps
     );
   } else {
     stale.push(...allowlistLines(paths, lock, current, true));
+    stale.push(...(await forbiddenTermLines(paths, lock, current)));
   }
   if (stale.length > 0) throw new CliError("build_stale", stale.join("\n"));
   if (pending.length > 0) throw new CliError("card_pending", pending.join("\n"));

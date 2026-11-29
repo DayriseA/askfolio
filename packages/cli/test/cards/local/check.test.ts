@@ -215,7 +215,7 @@ describe("card check: missing and stale cards (docs/04 §6.7)", () => {
         const prepare = await readJson<Record<string, unknown>>(path);
         await writeFile(path, JSON.stringify({ ...prepare, cardPromptVersion: "card-public@1" }));
       },
-      detail: "card prompt card-public@1 → card-public@4",
+      detail: "card prompt card-public@1 → card-public@5",
     },
     {
       name: "a modified file under files/",
@@ -363,7 +363,7 @@ describe("card check: the build's checks, every error reported (docs/04 §6.3)",
 
     const human = await fx.run(["card", "check", PROJECT]);
     expect(human.code).toBe(6);
-    expect(human.stdout).toContain("✖ demo-public   card.json failed 5 checks (card-public@4)");
+    expect(human.stdout).toContain("✖ demo-public   card.json failed 5 checks (card-public@5)");
     expect(human.stdout).toContain("    code      architecture: contains an inline code span");
     expect(human.stdout).toContain(
       `    scan      roleAndContext: builtin:email  ${fingerprint}  some…\n`,
@@ -550,7 +550,7 @@ describe("card check: a passing card (docs/07 §2.10)", () => {
     const human = await fx.run(["card", "check", PROJECT]);
     const size = document.cards[0];
     expect(human.stdout).toBe(
-      `✔ demo-public   passed (card-public@4); review .askfolio/cards/demo-public/CARD.preview.md\n    card: ${size?.chars} characters (about ${size?.estimatedTokens} tokens)\n`,
+      `✔ demo-public   passed (card-public@5); review .askfolio/cards/demo-public/CARD.preview.md\n    card: ${size?.chars} characters (about ${size?.estimatedTokens} tokens)\n`,
     );
     // A card that fails again loses its preview.
     await writeCard(fx, PROJECT, "{}");

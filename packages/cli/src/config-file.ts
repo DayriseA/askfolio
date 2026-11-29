@@ -33,6 +33,7 @@ import {
   type YAMLMap,
   type YAMLSeq,
 } from "yaml";
+import { profileIsManifest } from "./build/workspace-manifest.js";
 import { notesOverlaps } from "./cards/notes.js";
 import { CliError } from "./errors.js";
 import { isGitWorkTree } from "./git.js";
@@ -266,7 +267,14 @@ export async function checkConfig(
     globs(["projects", index, "exclude"], "exclude", project.exclude);
   }
 
-  if (options.checkProfile !== false) {
+  if (profileIsManifest(root, config.profile)) {
+    // Task 53: the manifest holds every project's owner's limit (D25), and the profile is copied
+    // whole into the snapshot.
+    at(
+      ["profile"],
+      `profile file ${quoted(config.profile)} is askfolio.yaml, which holds the owner's limits of every project (card.restrictions, card.forbiddenTerms) and would be published whole: keep the profile in a file of its own, for example profile/PROFILE.md`,
+    );
+  } else if (options.checkProfile !== false) {
     if (!(await isFile(localSourcePath(root, config.profile)))) {
       at(["profile"], `profile file ${quoted(config.profile)} not found`);
     }

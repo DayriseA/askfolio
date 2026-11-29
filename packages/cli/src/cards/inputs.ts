@@ -1,7 +1,8 @@
 // The inputs of a card (docs/04-snapshot-and-manifest.md §6.1): `project` and `facts` of a prepared
 // `input.json`, built deterministically from the project's configuration and the computed facts,
 // and the README lookup. Keys are always written in the order below; the owner's lists (`hints`,
-// `card.facts`, `card.links`) keep the order of `askfolio.yaml`. Absent owner fields are written
+// `card.facts`, `card.links`, `card.restrictions`, `card.forbiddenTerms`) keep the order of
+// `askfolio.yaml`. Absent owner fields are written
 // as `null` or `[]`, so the agent sees the same shape for every project. The same inputs give the
 // same bytes.
 import type { ProjectConfig, ProjectMeta } from "@askfolio/shared";
@@ -32,6 +33,9 @@ export type InputProject = {
     readonly context: string | null;
     readonly facts: readonly string[];
     readonly links: readonly { readonly label: string; readonly url: string }[];
+    /** The owner's limit on what the card names (D25). */
+    readonly restrictions: readonly string[];
+    readonly forbiddenTerms: readonly string[];
   };
   readonly owner: { readonly name: string };
 };
@@ -69,6 +73,8 @@ export function inputProject(project: ProjectConfig, ownerName: string): InputPr
       context: ownerText(project.card?.context),
       facts: [...(project.card?.facts ?? [])],
       links: (project.card?.links ?? []).map((link) => ({ label: link.label, url: link.url })),
+      restrictions: [...(project.card?.restrictions ?? [])],
+      forbiddenTerms: [...(project.card?.forbiddenTerms ?? [])],
     },
     owner: { name: ownerName },
   };

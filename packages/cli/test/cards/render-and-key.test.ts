@@ -60,7 +60,7 @@ describe("renderCard", () => {
     expect(lines[0]).toBe("# Demo");
     expect(lines[1]).toBe("");
     expect(lines[2]).toBe(
-      "> Card written by a local agent following the public prompt `card-private@4`. Tier: private.",
+      "> Card written by a local agent following the public prompt `card-private@5`. Tier: private.",
     );
     expect(lines[2]).not.toMatch(/review/i);
     expect(lines.filter((line) => line.startsWith("## "))).toEqual(SECTIONS);
@@ -203,7 +203,7 @@ describe("computeCardKey", () => {
     project: fixtureProject(fixtureConfig("public")),
     ownerName: OWNER_NAME,
     notesSha256: null,
-    cardPromptVersion: "card-public@4",
+    cardPromptVersion: "card-public@5",
   };
 
   it("is a stable lowercase SHA-256", () => {
@@ -214,12 +214,24 @@ describe("computeCardKey", () => {
   it.each([
     ["filesHash", { filesHash: "b".repeat(64) }],
     ["owner name", { ownerName: "John Doe" }],
-    ["prompt version", { cardPromptVersion: "card-public@5" }],
+    ["prompt version", { cardPromptVersion: "card-public@6" }],
     ["owner notes", { notesSha256: "c".repeat(64) }],
     ["tier", { project: fixtureProject(fixtureConfig("private")) }],
     ["title", { project: fixtureProject(fixtureConfig("public", { title: "Other" })) }],
     ["hints", { project: fixtureProject(fixtureConfig("public", { hints: { stack: ["Go"] } })) }],
     ["card", { project: fixtureProject(fixtureConfig("public", { card: { role: "Lead" } })) }],
+    [
+      "restrictions (D25)",
+      {
+        project: fixtureProject(fixtureConfig("public", { card: { restrictions: ["No names"] } })),
+      },
+    ],
+    [
+      "forbidden terms (D25)",
+      {
+        project: fixtureProject(fixtureConfig("public", { card: { forbiddenTerms: ["Zorblax"] } })),
+      },
+    ],
   ] as [string, Partial<CardKeyInput>][])("changes with the %s", (_, change) => {
     expect(computeCardKey({ ...base, ...change })).not.toBe(computeCardKey(base));
   });
@@ -227,12 +239,42 @@ describe("computeCardKey", () => {
   it("pins the digest of a fixed fixture: the inputs of §6.6 in order, and no writer (S100 (c))", () => {
     // SHA-256 of the canonical JSON array ["askfolio-card-key", filesHash, tier, title,
     // [[languages], [stack]], [role, context, [facts], [[label, url]]], notes SHA-256 (null),
-    // owner name, prompt version], computed outside the code. The same array without the notes
-    // element gives 4c931c01…, so a key that ignored the notes fails this test, and so does any
-    // extra input (a writer, as "local" was before D23).
+    // owner name, prompt version], computed outside the code: the array of the CLI before task 53,
+    // since a project without the owner's limit adds nothing to it (task 53, review C). Any extra
+    // input (a writer, as "local" was before D23) fails this test.
     expect(computeCardKey(base)).toBe(
-      "5c8e9887b65c76bc2ffd6ff0296cfc671e2c77365fed1d28a87e37a7de02358b",
+      "d9ec3b359ddc02a673dcd4c92e05d4419ccbb93a16162c6c65b1fabade8a076f",
     );
+  });
+
+  it("adds the owner's limit to the key only when it holds an entry (D25)", () => {
+    // The same array with [restrictions], [forbiddenTerms] appended to the card overrides.
+    const limited = fixtureProject(
+      fixtureConfig("public", {
+        card: {
+          role: "Sole author",
+          facts: ["Used by 3 teams"],
+          links: [{ label: "Live demo", url: "https://demo.example.dev" }],
+          restrictions: ["No names"],
+          forbiddenTerms: ["Zorblax"],
+        },
+      }),
+    );
+    expect(computeCardKey({ ...base, project: limited })).toBe(
+      "b4ba1b0d4eb07303153cf488416fd165538a71d9e037f03cfe876468873db27d",
+    );
+    const empty = fixtureProject(
+      fixtureConfig("public", {
+        card: {
+          role: "Sole author",
+          facts: ["Used by 3 teams"],
+          links: [{ label: "Live demo", url: "https://demo.example.dev" }],
+          restrictions: [],
+          forbiddenTerms: [],
+        },
+      }),
+    );
+    expect(computeCardKey({ ...base, project: empty })).toBe(computeCardKey(base));
   });
 
   it("treats absent and empty owner fields alike", () => {

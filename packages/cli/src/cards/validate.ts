@@ -26,6 +26,7 @@ import { applyAllowlist } from "../scan/allowlist.js";
 import { CARD_PATH, scanText } from "../scan/index.js";
 import type { CardFacts } from "./inputs.js";
 import { type CardJson, cardJsonSchemaFor } from "./schema.js";
+import { type FoldedTerm, foldedTerms, maskedText, shownPreview } from "./terms.js";
 
 export const VALIDATION_STEPS = [
   "schema",
@@ -50,6 +51,11 @@ export type CardValidationContext = {
   readonly urlSources: readonly string[];
   /** `card.links[].url` of the project. */
   readonly ownerLinks: readonly string[];
+  /**
+   * `card.forbiddenTerms` of the project (D25): an error never quotes a text that holds one
+   * (`card check` replaces it); the terms themselves are checked on the rendered card.
+   */
+  readonly forbiddenTerms: readonly string[];
   /** The texts numbers may come from: `input.json` and every filtered file (docs/04 §6.3). */
   readonly inputText: string;
   readonly facts: CardFacts;
@@ -69,7 +75,7 @@ export type CardCheckError = {
   readonly message: string;
   /** The match of a `scan` error. */
   readonly match?: CardScanMatch;
-  /** The card text the message quotes (a URL as `urlForMessage` shows it, an evidence path). */
+  /** The card text the message quotes (a URL as `urlForMessage` shows it, an evidence path, a number). */
   readonly quoted?: string;
 };
 
@@ -106,10 +112,10 @@ const THOUSANDS = /^\d{1,3}(?:,\d{3})+(?:\.\d+)?$/;
 /** `1,5`: a decimal comma. */
 const DECIMAL_COMMA = /^\d+,\d+$/;
 
-type Leaf = { readonly pointer: string; readonly text: string; readonly code: boolean };
+export type Leaf = { readonly pointer: string; readonly text: string; readonly code: boolean };
 
 /** Every string of `value` with its field path; `code` is `false` for URLs and paths. */
-function stringLeaves(value: unknown, pointer = "", code = true): Leaf[] {
+export function stringLeaves(value: unknown, pointer = "", code = true): Leaf[] {
   if (typeof value === "string") return [{ pointer, text: value, code }];
   if (Array.isArray(value)) {
     return value.flatMap((item, index) => stringLeaves(item, `${pointer}[${index}]`, code));
@@ -129,7 +135,11 @@ function linesOf(text: string): string[] {
   return text.split("\n").map((line) => (line.endsWith("\r") ? line.slice(0, -1) : line));
 }
 
-function schemaErrors(card: unknown, tier: Tier): CardCheckError[] | CardJson {
+function schemaErrors(
+  card: unknown,
+  tier: Tier,
+  terms: readonly FoldedTerm[],
+): CardCheckError[] | CardJson {
   const result = cardJsonSchemaFor(tier).safeParse(card);
   if (result.success) return result.data;
   return result.error.issues.map((issue) => {
@@ -140,7 +150,13 @@ function schemaErrors(card: unknown, tier: Tier): CardCheckError[] | CardJson {
       .join("");
     const field = path === "" ? "card" : path;
     if (issue.code === "unrecognized_keys") {
-      const keys = issue.keys.map((key) => `"${key}"`).join(", ");
+      // A key is card text: one that holds a forbidden term is not shown (D25).
+      const keys = issue.keys
+        .map((key) => {
+          const shown = maskedText(key, terms);
+          return shown === key ? `"${key}"` : shown;
+        })
+        .join(", ");
       return { step: "schema", field, message: `unknown key ${keys}` };
     }
     return { step: "schema", field, message: issue.message };
@@ -298,6 +314,7 @@ function numberErrors(card: CardJson, context: CardValidationContext): CardCheck
           step: "numbers",
           field: `metricsAndFacts[${i}].${field}`,
           message: `number "${token}" is neither a computed fact nor in the inputs`,
+          quoted: token,
         });
       }
     }
@@ -311,16 +328,24 @@ function scanLeaves(
 ): { errors: CardCheckError[]; warnings: CardCheckWarning[] } {
   const errors: CardCheckError[] = [];
   const warnings: CardCheckWarning[] = [];
+  const terms = foldedTerms(context.forbiddenTerms);
   for (const leaf of leaves) {
     const scan = scanText(leaf.text, { path: CARD_PATH, ownerEmails: context.ownerEmails });
+    // A preview is the start of the matched text: not shown when the field holds a term, or when
+    // it is part of one (D25).
+    const preview = (shown: string) => shownPreview(shown, leaf.text, terms);
     const findings = scan.findings.map((match) => ({ path: CARD_PATH, ...match }));
     const { kept } = applyAllowlist(findings, context.allow, context.projectId, "card");
     for (const finding of kept) {
       errors.push({
         step: "scan",
         field: leaf.pointer,
-        message: `matches the scan rule ${finding.rule} (${finding.preview}, fingerprint ${finding.fingerprint})`,
-        match: { rule: finding.rule, fingerprint: finding.fingerprint, preview: finding.preview },
+        message: `matches the scan rule ${finding.rule} (${preview(finding.preview)}, fingerprint ${finding.fingerprint})`,
+        match: {
+          rule: finding.rule,
+          fingerprint: finding.fingerprint,
+          preview: preview(finding.preview),
+        },
       });
     }
     const phrases = scan.warnings.map((match) => ({ path: CARD_PATH, ...match }));
@@ -329,7 +354,7 @@ function scanLeaves(
         field: leaf.pointer,
         rule: phrase.rule,
         fingerprint: phrase.fingerprint,
-        preview: phrase.preview,
+        preview: preview(phrase.preview),
       });
     }
   }
@@ -382,7 +407,7 @@ function stepsOf(card: CardJson, context: CardValidationContext): Steps {
  * steps need a card of the schema); otherwise every error of every step, in step order.
  */
 export function checkCard(value: unknown, context: CardValidationContext): CardCheck {
-  const card = schemaErrors(value, context.tier);
+  const card = schemaErrors(value, context.tier, foldedTerms(context.forbiddenTerms));
   if (Array.isArray(card)) return { card: null, errors: card, warnings: [] };
   const checks = stepsOf(card, context);
   const errors = checks.steps.flatMap(([, run]) => run());
