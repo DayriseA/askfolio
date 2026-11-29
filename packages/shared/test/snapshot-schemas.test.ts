@@ -588,6 +588,40 @@ describe("lock.json (docs/04 §2)", () => {
     );
   });
 
+  test("scans is optional: an entry without it (a CLI before task 52) passes; a record is strict and holds no matched text (§2, §5.4)", () => {
+    expect(section(doc04, "## 2.")).toContain("scans?:");
+    const finding = {
+      path: "docs/contact.md",
+      line: 3,
+      rule: "builtin:email",
+      fingerprint: "0123456789abcdef",
+    };
+    const record = { allowed: [finding], scanners: { gitleaks: "ran", trufflehog: "off" } };
+    expect(LockProjectSchema.safeParse(lockProject).success).toBe(true);
+    const scans = { files: record, card: null };
+    expect(LockProjectSchema.parse({ ...lockProject, scans }).scans).toEqual(scans);
+    expect(
+      LockProjectSchema.safeParse({ ...lockProject, scans: { files: record, card: record } })
+        .success,
+    ).toBe(true);
+    for (const bad of [
+      { files: record },
+      { files: { ...record, allowed: [{ ...finding, match: "x" }] }, card: null },
+      // No preview: a short match would be whole in it.
+      { files: { ...record, allowed: [{ ...finding, preview: "Zq9x…" }] }, card: null },
+      { files: { ...record, allowed: [{ ...finding, fingerprint: "*" }] }, card: null },
+      { files: { ...record, scanners: { gitleaks: "maybe", trufflehog: "off" } }, card: null },
+    ]) {
+      expect(LockProjectSchema.safeParse({ ...lockProject, scans: bad }).success).toBe(false);
+    }
+    // The record of the profile scan, optional too.
+    expect(section(doc04, "## 2.")).toContain("profileScan?:");
+    expect(LockFileSchema.safeParse({ ...lock, profileScan: record }).success).toBe(true);
+    expect(
+      LockFileSchema.safeParse({ ...lock, profileScan: { ...record, extra: 1 } }).success,
+    ).toBe(false);
+  });
+
   test("project keys follow the declared-id rules; abbreviated commits fail", () => {
     expect(LockFileSchema.safeParse({ ...lock, projects: { profile: lockProject } }).success).toBe(
       false,
