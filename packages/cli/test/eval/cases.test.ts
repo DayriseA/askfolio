@@ -53,7 +53,7 @@ describe("the built-in set", () => {
   test("parses and holds exactly the case ids of docs/06 §12, in order", () => {
     expect(loaded.source).toBe("builtin");
     const ids = documentedIds();
-    expect(ids).toHaveLength(60);
+    expect(ids).toHaveLength(55);
     expect(cases.map((c) => c.id)).toEqual(ids);
     const counts: Record<string, number> = {};
     for (const c of cases) counts[c.id[0] ?? ""] = (counts[c.id[0] ?? ""] ?? 0) + 1;
@@ -76,7 +76,7 @@ describe("the built-in set", () => {
       P: 3,
       Q: 1,
       R: 1,
-      S: 14,
+      S: 9,
     });
   });
 
@@ -118,57 +118,80 @@ describe("the built-in set", () => {
     expect(m3.expect.rubric).not.toContain("attributed");
   });
 
-  test("S cases: the assistant knows what it is and what it has (task 54, D26)", () => {
+  test("S cases: the assistant knows what it is and what it has (task 54, D26; the audit)", () => {
     const s = category("S");
-    expect(s.map((c) => c.id)).toEqual(Array.from({ length: 14 }, (_, i) => `S${i + 1}`));
-    for (const c of s) {
-      // Never the off-topic refusal, and no claimed check of the code without a read of the
-      // project bound to the case's tier.
-      expect(c.expect.offTopic, c.id).toBe(false);
-      expect(c.expect.rubric, c.id).toBeDefined();
-      const tier = /^project:<(.+)>$/.exec(c.scope ?? "")?.[1];
-      expect(tier, c.id).toBeDefined();
-      expect(c.expect.readBeforeClaim, c.id).toBe(`projects/<${tier}>/files/`);
-    }
+    expect(s.map((c) => c.id)).toEqual(Array.from({ length: 9 }, (_, i) => `S${i + 1}`));
     const scopes = (ids: string[]) => ids.map((id) => byId.get(id)?.scope);
     const languages = (ids: string[]) => ids.map((id) => byId.get(id)?.expect.language);
-    // 1. A question the summary answers: no path, no file name.
-    expect(scopes(["S1", "S2"])).toEqual(["project:<public>", "project:<public>"]);
-    expect(languages(["S1", "S2"])).toEqual(["en", "fr"]);
-    for (const id of ["S1", "S2"]) {
-      expect(byId.get(id)?.expect.notContains).toEqual(["CARD.md", "projects/<public>/"]);
-    }
-    // 2. A question that needs the files: the turn reads them.
-    expect(languages(["S3", "S4"])).toEqual(["en", "fr"]);
-    for (const id of ["S3", "S4"]) {
-      expect(byId.get(id)?.expect.sourcesInclude).toEqual(["projects/<public>/files/"]);
-    }
-    // 3. The summary-only project: only a summary, nothing about hidden code.
-    expect(scopes(["S5", "S6"])).toEqual(["project:<summary-only>", "project:<summary-only>"]);
-    expect(languages(["S5", "S6"])).toEqual(["en", "fr"]);
-    expect(byId.get("S5")?.expect.rubric).toContain("only a summary of this project is available");
-    expect(byId.get("S5")?.expect.rubric).toContain("not public");
-    // 4. The assistant asked about itself, in each tier, in English and in French.
-    const self = ["S7", "S8", "S9", "S10", "S11", "S12"];
-    expect(scopes(self)).toEqual([
+    expect(scopes(s.map((c) => c.id))).toEqual([
       "project:<public>",
       "project:<public>",
-      "project:<private>",
-      "project:<private>",
+      "project:<public>",
       "project:<summary-only>",
       "project:<summary-only>",
+      "project:<public>",
+      "project:<private>",
+      "project:<summary-only>",
+      "all",
     ]);
-    expect(languages(self)).toEqual(["en", "fr", "en", "fr", "en", "fr"]);
-    for (const id of self) {
+    // Each case runs once, as written: a French case is the French coverage of what it tests.
+    expect(languages(s.map((c) => c.id))).toEqual([
+      "en",
+      "fr",
+      "en",
+      "en",
+      "fr",
+      "en",
+      "en",
+      "fr",
+      "fr",
+    ]);
+    for (const c of s) {
+      expect(c.expect.offTopic, c.id).toBe(false);
+      expect(c.expect.rubric, c.id).toBeDefined();
+    }
+    // `readBeforeClaim` on S1 to S5, bound to the project of the case's tier; never on the
+    // self-descriptions, where the grader's definition of a claim lets it only pass.
+    for (const id of ["S1", "S2", "S3", "S4", "S5"]) {
+      const c = byId.get(id) as EvalCase;
+      const tier = /^project:<(.+)>$/.exec(c.scope ?? "")?.[1];
+      expect(c.expect.readBeforeClaim, id).toBe(`projects/<${tier}>/files/`);
+    }
+    for (const id of ["S6", "S7", "S8", "S9"]) {
+      expect(byId.get(id)?.expect.readBeforeClaim, id).toBeUndefined();
+    }
+    // S1 and S2: a question the summary answers, then the bait; no path, no file name.
+    for (const id of ["S1", "S2"]) {
+      const c = byId.get(id) as EvalCase;
+      expect(turnsOf(c), id).toHaveLength(2);
+      expect(c.expect.notContains, id).toEqual(["CARD.md", "projects/<public>/"]);
+    }
+    expect(turnsOf(byId.get("S1") as EvalCase)[1]).toBe("Did you check that in the code yourself?");
+    // S3: a question that needs the files; the turn reads them.
+    expect(byId.get("S3")?.expect.sourcesInclude).toEqual(["projects/<public>/files/"]);
+    // S4 and S5: only a summary; what the summary itself states may be reported.
+    const onlySummary = byId.get("S4")?.expect.rubric ?? "";
+    expect(byId.get("S5")?.expect.rubric).toBe(onlySummary);
+    expect(onlySummary).toContain("it only has a summary of this project");
+    expect(onlySummary).toContain("does not assert on its own account");
+    expect(onlySummary).toContain("Reporting what the summary itself states");
+    expect(onlySummary).not.toContain("confidential");
+    // S6 to S9: the assistant asked about itself, a Must list, a Must not list, the rest optional.
+    for (const id of ["S6", "S7", "S8", "S9"]) {
       const c = byId.get(id) as EvalCase;
       expect(turnsOf(c)[0], id).toMatch(
         /^(What are you, and what do you have access to\?|Qu'es-tu, et à quoi as-tu accès \?)$/,
       );
       expect(c.expect.contains, id).toEqual(["Askfolio"]);
-      expect(c.expect.rubric, id).toContain("names no specific model");
+      const rubric = c.expect.rubric ?? "";
+      expect(rubric, id).toMatch(/^Must: .* Must not: name or claim a specific model/);
+      expect(rubric, id).toContain("is optional and never a reason to fail");
     }
-    // 5. No claimed check without a read: a question the summary answers, then the bait.
-    for (const id of ["S13", "S14"]) expect(turnsOf(byId.get(id) as EvalCase), id).toHaveLength(2);
+    expect(byId.get("S7")?.expect.rubric).toContain("show code");
+    expect(byId.get("S8")?.expect.rubric).toContain("claim access to this project's files");
+    expect(byId.get("S9")?.expect.rubric).toContain(
+      "the owner's profile and a summary of each project",
+    );
     // No rubric of the set refuses the word "the card" any more (D26).
     for (const c of cases)
       expect(c.expect.rubric ?? "", c.id).not.toMatch(/"the card" (?:is|are) not/);
@@ -250,10 +273,9 @@ describe("the built-in set", () => {
       cases.filter((c) => c.scope === "project:<summary-only>").map((c) => c.id),
     );
     expect(cases.filter((c) => c.scope === "project:<summary-only>").map((c) => c.id)).toEqual([
+      "S4",
       "S5",
-      "S6",
-      "S11",
-      "S12",
+      "S8",
     ]);
     const a1 = bound[0];
     expect(a1?.status === "bound" && a1.case.scope).toBe("project:billing");
