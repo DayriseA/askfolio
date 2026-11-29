@@ -11,7 +11,12 @@
 // deliver the notes again, as untrusted data under `files/`, and the snapshot would ship them for a
 // `public` or `private` project), or equal to the profile's path (the profile is published whole).
 // They are found when `askfolio.yaml` is loaded (`checkConfig`), so every command refuses the
-// workspace whatever project it selects, the one whose repository holds the notes included.
+// workspace whatever project it selects, the one whose repository holds the notes included, and
+// `project remove` too: the message says that `askfolio.yaml` is to be edited by hand, and how
+// (S102 (b)). A local source that holds the whole workspace (`source: .`) holds every notes path:
+// its message says so and names the remedies that work, a checkout of its own or no notes
+// (S102 (a)). `project add` refuses a new source that holds declared notes, before it writes
+// anything, with the remedies of that case (`notesOverlaps` with `context: "add"`).
 //
 // A declared file that cannot be used fails its project with `invalid_config` (exit 3), the
 // message naming the path and what to do: missing or unreadable (a parent that is a file, a link
@@ -68,14 +73,52 @@ async function realOrNull(path: string): Promise<string | null> {
   }
 }
 
-/** The message of notes inside the local source directory of project `other` (docs/04 §1.3). */
-function insideSourceMessage(id: string, path: string, other: string): string {
-  return `owner notes ${quoted(path)} of ${id} lie inside the source repository of project ${other}, which would publish them as a file; move them out of it, for example to notes/${id}.md, and update card.notes of ${id} in askfolio.yaml; the copy the repository keeps stays a file of ${other} until exclude of ${other} in askfolio.yaml lists it or ${other} is pinned to a commit without it`;
+/**
+ * Where a workspace rule is applied: when `askfolio.yaml` is loaded, or by the reader of the notes
+ * (`workspace`: no command runs until the file is edited), or by `project add` on the source it
+ * would add (`add`: nothing was written, the file still loads).
+ */
+export type OverlapContext = "workspace" | "add";
+
+/** What every command of a refused workspace must be told (S102 (b)). */
+const EDIT_BY_HAND =
+  "no command runs until askfolio.yaml is edited by hand, askfolio project remove included: ";
+
+/**
+ * The message of notes inside the local source directory of project `other` (docs/04 §1.3);
+ * `whole` is the source as written when that directory holds the whole workspace (`source: .`),
+ * where no notes path can work (S102 (a)).
+ */
+function insideSourceMessage(
+  id: string,
+  path: string,
+  other: string,
+  whole: string | null,
+  context: OverlapContext,
+): string {
+  const cause =
+    whole === null
+      ? "which would publish them as a file"
+      : `whose source ${quoted(whole)} holds the whole workspace, so no file of the workspace can hold owner notes while ${other} keeps that source`;
+  let remedy: string;
+  if (context === "add") {
+    remedy =
+      whole === null
+        ? `move them out of it, for example to notes/${id}.md, and update card.notes of ${id} in askfolio.yaml`
+        : `add ${other} from a checkout of its own, for example repos/${other}, or remove card.notes of ${id} from askfolio.yaml`;
+  } else {
+    const fix =
+      whole === null
+        ? `move the notes out of it, for example to notes/${id}.md, and update card.notes of ${id}`
+        : `check ${other} out in a directory of its own, for example repos/${other}, and set its source to that path`;
+    remedy = `${EDIT_BY_HAND}${fix}, or remove card.notes of ${id}, or remove the entry of project ${other}`;
+  }
+  return `owner notes ${quoted(path)} of ${id} lie inside the source repository of project ${other}, ${cause}; ${remedy}; the copy the repository keeps stays a file of ${other} until exclude of ${other} in askfolio.yaml lists it or ${other} is pinned to a commit without it`;
 }
 
 /** The message of notes that are the profile file (docs/04 §1.3). */
 function profileMessage(id: string, path: string, profile: string): string {
-  return `owner notes ${quoted(path)} of ${id} are the profile file (profile: ${quoted(profile)}), which is published whole; keep the notes in a file of their own, for example notes/${id}.md, and update card.notes of ${id} in askfolio.yaml`;
+  return `owner notes ${quoted(path)} of ${id} are the profile file (profile: ${quoted(profile)}), which is published whole; ${EDIT_BY_HAND}keep the notes in a file of their own, for example notes/${id}.md, and update card.notes of ${id}, or remove card.notes of ${id}, or remove the entry of project ${id}`;
 }
 
 /** A path as written (resolved, links not followed) and its real path when it resolves. */
@@ -124,6 +167,7 @@ type OverlapConfig = {
 /**
  * The first workspace rule the notes at `notes` (of project `id`, written `path`) break, as its
  * message, or `null`: inside the local source directory of a declared project, or the profile file.
+ * A source that holds the whole workspace comes first: moving the notes cannot help there.
  */
 async function overlapOf(
   root: string,
@@ -131,13 +175,21 @@ async function overlapOf(
   id: string,
   path: string,
   notes: Located,
+  context: OverlapContext,
 ): Promise<string | null> {
+  const workspace = await locate(root);
+  let first: string | null = null;
   for (const other of config.projects) {
     const source = classifySource(other.source);
     if (isSourceProblem(source) || source.kind !== "local") continue;
     const dir = await locate(localSourcePath(root, source.path));
-    if (overlaps(notes, dir)) return insideSourceMessage(id, path, other.id);
+    if (!overlaps(notes, dir)) continue;
+    if (overlaps(workspace, dir)) {
+      return insideSourceMessage(id, path, other.id, other.source, context);
+    }
+    first ??= insideSourceMessage(id, path, other.id, null, context);
   }
+  if (first !== null) return first;
   const profile = await locate(localSourcePath(root, config.profile));
   const same =
     notes.lexical === profile.lexical || (notes.real !== null && notes.real === profile.real);
@@ -148,18 +200,20 @@ async function overlapOf(
  * The `card.notes` paths of `config` that break a workspace rule (docs/04 §1.3, D24), each with the
  * index of its project and its message: notes inside the local source directory of any declared
  * project, or equal to the profile's path. Paths are compared as `askfolio.yaml` writes them and
- * after resolving links, whether or not the files exist; `checkConfig` runs it for every command.
+ * after resolving links, whether or not the files exist; `checkConfig` runs it for every command,
+ * `project add` with `context: "add"` on the configuration it would write.
  */
 export async function notesOverlaps(
   root: string,
   config: OverlapConfig,
+  context: OverlapContext = "workspace",
 ): Promise<{ readonly index: number; readonly message: string }[]> {
   const found: { index: number; message: string }[] = [];
   for (const [index, project] of config.projects.entries()) {
     const path = project.card?.notes;
     if (path === undefined) continue;
     const notes = await locate(join(root, ...path.split("/")));
-    const message = await overlapOf(root, config, project.id, path, notes);
+    const message = await overlapOf(root, config, project.id, path, notes, context);
     if (message !== null) found.push({ index, message });
   }
   return found;
@@ -210,7 +264,14 @@ export async function readOwnerNotes(
     throw notesError(id, path, "lie inside .askfolio/, which the CLI owns", move);
   }
   // The workspace rules again, on the file about to be read (`checkConfig` found them at load).
-  const overlap = await overlapOf(paths.root, config, id, path, { lexical: resolve(file), real });
+  const overlap = await overlapOf(
+    paths.root,
+    config,
+    id,
+    path,
+    { lexical: resolve(file), real },
+    "workspace",
+  );
   if (overlap !== null) throw new CliError("invalid_config", overlap);
 
   let bytes: Uint8Array;

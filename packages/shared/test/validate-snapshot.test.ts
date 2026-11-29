@@ -596,6 +596,44 @@ describe("the provenance line of CARD.md (docs/04 §6.4, §3.3 rule 5)", () => {
     ]);
   });
 
+  test("the placeholder says how a card is made now; the local agent's line is unchanged (task 51, S102 (c))", () => {
+    expect(
+      cardProvenanceLine({
+        cardSource: "none",
+        cardPromptVersion: "card-public@4",
+        tier: "public",
+      }),
+    ).toBe("> Card pending: write this project's card, then run askfolio build. Tier: public.");
+    expect(
+      cardProvenanceLine({
+        cardSource: "local",
+        cardPromptVersion: "card-public@4",
+        tier: "public",
+      }),
+    ).toBe(
+      "> Card written by a local agent following the public prompt `card-public@4`. Tier: public.",
+    );
+  });
+
+  test("a pending card that holds the placeholder of an earlier CLI is refused, naming the line of this one", async () => {
+    const dir = await fixture();
+    const earlier = "> Card pending: run askfolio build to generate it. Tier: private.";
+    await rewriteProvenance(dir, "demo-private", { cardSource: "none" }, () => earlier);
+    const result = await validateSnapshot(dir);
+    const expected = cardProvenanceLine({
+      cardSource: "none",
+      cardPromptVersion: CARD_PROMPT_VERSIONS.private,
+      tier: "private",
+    });
+    expect(result.ok ? [] : result.violations).toEqual([
+      {
+        rule: 5,
+        path: "projects/demo-private/CARD.md",
+        message: `line 3 is not the provenance line of meta.json: expected ${JSON.stringify(expected)}, found ${JSON.stringify(earlier)}`,
+      },
+    ]);
+  });
+
   test("a card recorded as written through an API (cardSource api) is refused (D23)", async () => {
     const dir = await fixture();
     const version = CARD_PROMPT_VERSIONS.public;

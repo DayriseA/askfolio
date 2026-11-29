@@ -606,6 +606,40 @@ describe("stdout", () => {
     expect(calls).toHaveLength(1);
   });
 
+  test("the exporter owns the errors of its stdout, and only it: guide after log export, log export --help (task 51)", async () => {
+    const stdout = failingStdout("ENOSPC");
+    const { caller } = threePages();
+    const exported = await runWith(stdout, caller);
+    expect(exported.code).toBe(1);
+    expect(exported.stderr).toContain("ENOSPC");
+    // From here the stream reports the error inside `write`, so the error the listener of the run
+    // throws (an uncaught one in a process) reaches the command.
+    stdout.write = (chunk: string): boolean => {
+      stdout.chunks.push(chunk);
+      stdout.emit("error", Object.assign(new Error("write ENOSPC"), { code: "ENOSPC" }));
+      return false;
+    };
+    const later = async (argv: string[]) => {
+      let stderr = "";
+      const code = await run(argv, {
+        env: {},
+        cwd: await tempDir(),
+        stdout,
+        stderr: { write: (chunk: string) => (stderr += chunk) },
+        now: () => new Date(),
+      });
+      return { code, stderr };
+    };
+    // The listener log export left on the stream does not decide for guide.
+    const guided = await later(["guide"]);
+    expect(guided.code).toBe(1);
+    expect(guided.stderr).toBe("unexpected error: write ENOSPC\n✖ internal_error\n");
+    // Nor for a log export that never starts its exporter.
+    const help = await later(["log", "export", "--help"]);
+    expect(help.code).toBe(1);
+    expect(help.stderr).toBe("unexpected error: write ENOSPC\n✖ internal_error\n");
+  });
+
   test("waits for `drain` when the stream asks the writer to wait", async () => {
     const t = makeConvex();
     await seed(

@@ -99,10 +99,11 @@ export async function projectAdd(
     }
     // Owner notes of a declared project inside the new source: its repository would publish them
     // (docs/04 §1.3), and every later command would refuse the workspace.
-    const overlaps = await notesOverlaps(paths.root, {
-      profile: config.profile,
-      projects: [...config.projects, project],
-    });
+    const overlaps = await notesOverlaps(
+      paths.root,
+      { profile: config.profile, projects: [...config.projects, project] },
+      "add",
+    );
     if (overlaps.length > 0) {
       throw new CliError("invalid_config", overlaps.map((overlap) => overlap.message).join("\n"));
     }

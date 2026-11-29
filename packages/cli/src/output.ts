@@ -2,10 +2,52 @@
 // is set: then exactly one JSON document is written to stdout when the run ends, and nothing else.
 // Logs (warnings, `--verbose` debug lines, human-mode errors) always go to stderr. Every line is
 // passed through `redactCredentials` first, so no URL carrying credentials is ever printed, even
-// when it comes from a git error message.
+// when it comes from a git error message. A reader that closes the pipe (`askfolio build | head`)
+// ends the output quietly, and the command keeps its own exit code; any other stream error is
+// thrown, uncaught, as it is on a stream without a listener (`guardStream`, task 51).
 
 /** Where a run writes: `process.stdout` and `process.stderr`, or buffers in tests. */
 export type TextSink = { write(chunk: string): unknown };
+
+/** The error events of a stream sink (`process.stdout`); test buffers have none. */
+type ErrorEvents = { on(event: "error", listener: (error: unknown) => void): unknown };
+
+/**
+ * The streams that have the listener of `guardStream`, one each for the life of the process.
+ * `owned`: a command handles the other errors of the stream itself (the exporter of `log export`).
+ */
+const guarded = new WeakMap<object, { owned: boolean }>();
+
+/**
+ * Makes a reader that closes the pipe early (`askfolio build | head -1`, `EPIPE`) end the output
+ * of `sink` quietly, so the command runs to its end with its own exit code. Any other error is
+ * thrown from the listener, as an unhandled stream error is. The listener is installed once per
+ * stream; a later call (the next run of the same process, in tests) only takes the stream back
+ * from a command that owned its errors. A sink without events (a test buffer) is left as it is.
+ */
+export function guardStream(sink: TextSink): void {
+  if (typeof (sink as Partial<ErrorEvents>).on !== "function") return;
+  const state = guarded.get(sink);
+  if (state !== undefined) {
+    state.owned = false;
+    return;
+  }
+  const created = { owned: false };
+  guarded.set(sink, created);
+  (sink as TextSink & ErrorEvents).on("error", (error) => {
+    if ((error as { code?: unknown } | null)?.code === "EPIPE" || created.owned) return;
+    throw error;
+  });
+}
+
+/**
+ * Leaves the errors of `sink` other than `EPIPE` to the command that calls this, which has its own
+ * listener on the stream (the exporter of `log export`), until the next `guardStream` of the sink.
+ */
+export function ownStreamErrors(sink: TextSink): void {
+  const state = guarded.get(sink);
+  if (state !== undefined) state.owned = true;
+}
 
 const USERINFO_WITH_PASSWORD = /\b([a-z][a-z0-9+.-]*:\/\/)[^\s/@:]*:[^\s/@]*@/gi;
 const HTTP_USERINFO = /\b(https?:\/\/)[^\s/@]+@/gi;

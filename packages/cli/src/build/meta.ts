@@ -70,18 +70,35 @@ export function metaText(meta: ProjectMeta): string {
   return `${JSON.stringify(meta, null, 2)}\n`;
 }
 
-/** The `meta.json` of a project directory, or `null` when it is missing or invalid. */
-export async function readProjectMeta(dir: string): Promise<ProjectMeta | null> {
+/**
+ * The `meta.json` of a project directory: `missing` when it cannot be read from the file system
+ * (absent, or any read error), `unreadable` when it does not parse or does not pass the current
+ * schema (written by another version of the CLI, or damaged: the two cannot be told apart,
+ * task 51), else the parsed document.
+ */
+export async function readProjectMetaState(
+  dir: string,
+): Promise<
+  | { readonly kind: "missing" }
+  | { readonly kind: "unreadable" }
+  | { readonly kind: "meta"; readonly meta: ProjectMeta }
+> {
   let text: string;
   try {
     text = await readFile(join(dir, META_FILE), "utf8");
   } catch {
-    return null;
+    return { kind: "missing" };
   }
   try {
     const result = ProjectMetaSchema.safeParse(JSON.parse(text));
-    return result.success ? result.data : null;
+    return result.success ? { kind: "meta", meta: result.data } : { kind: "unreadable" };
   } catch {
-    return null;
+    return { kind: "unreadable" };
   }
+}
+
+/** The `meta.json` of a project directory, or `null` when it is missing or invalid. */
+export async function readProjectMeta(dir: string): Promise<ProjectMeta | null> {
+  const state = await readProjectMetaState(dir);
+  return state.kind === "meta" ? state.meta : null;
 }

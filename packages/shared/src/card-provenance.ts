@@ -20,6 +20,6 @@ export function cardProvenanceLine(provenance: CardProvenance): string {
     case "local":
       return `> Card written by a local agent following the public prompt \`${cardPromptVersion}\`. Tier: ${tier}.`;
     case "none":
-      return `> Card pending: run askfolio build to generate it. Tier: ${tier}.`;
+      return `> Card pending: write this project's card, then run askfolio build. Tier: ${tier}.`;
   }
 }
