@@ -1,5 +1,5 @@
 # 50 — The owner's training-project cards with their context, evaluation and production push
-**Status:** in-progress
+**Status:** done
 **Depends on:** 49
 **Human required:** yes (the owner gives the context of each project in conversation, approves the notes, the names and the cards, and the production push)
 **Size:** L
@@ -140,3 +140,9 @@ No name of a person in any notes file or card. In the four projects the owner le
 - `push --target fly:<app> --dry-run`: exit 0, six `changed`, base image `askfolio:0.1.0` revision `cc92b0f…`, `snapshot.tar` 9.1 MiB, outgoing `20261129T104303Z-beffc076`; nothing deployed. Production still serves `20261124T194858Z`.
 
 Waiting for the owner's explicit approval of the production push.
+
+**Approval and production push** (2026-11-29). The owner approved the push in chat ("oui, vas-y"). `push --target fly:<app>` from the clean tree, with the CLI and the base image of `cc92b0f`: exit 0, owner image `registry.fly.io/redacted-fly-app:20261129T111233Z-4ec0d43e`, deployed at 11:13 UTC, `✔ health: snapshot 20261129T104044Z, state ok`. One request to production afterwards: `GET /v1/health` answers version `0.1.0`, snapshot `20261129T104044Z`, `budget: ok`, `state: ok`. `push-state.json` records the snapshot, the image and the base image revision. To go back: redeploy the image of the previous push, `20261125T040453Z-4737dbfc`.
+
+**Acceptance criteria.** 1: the four training cards state the goal of the project and what it exercises in the owner's section, from notes the owner approved; the owner chose "exercises" over an official list of validated skills. 2: every name was approved, listed above per project. 3: six cards pass `card check` and had their independent review; `build` exits 0; rule 8 holds. 4: the targeted eval reached 0.92 and the full set 1.00; the residual risk on attribution was accepted by the owner. 5: the push followed the owner's explicit approval; health reports the new snapshot and `state: ok`.
+
+**Left for later.** The chat turn against production, when the portfolio is published with the assistant (task 48's follow-up). The wording of the site's prewritten question ("valide-t-il"), which the owner will probably change. The follow-ups listed above. The local stack runs the new snapshot on `askfolio:local` (previous image kept as `askfolio:local-before-task50`); the backup `askfolio-owner.backup-task50/` holds production's previous state.
