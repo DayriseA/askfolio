@@ -1,8 +1,9 @@
 // The card of a build (`askfolio build`, docs/04-snapshot-and-manifest.md §6.6, §6.7,
 // docs/07-maintainer-cli.md §2.5): a card the build must write is taken from the prepared
 // `.askfolio/cards/<id>/card.json`, and refused when it is missing (`card_missing`), not current
-// (`card_stale`) or fails a check (`card_invalid`). No model writes a card (D23).
-// The rules are those of `card check`, reused, not re-implemented: `readPrepared`,
+// (`card_stale`) or fails a check (`card_invalid`), the guardrail `limits.maxCardChars` on the
+// rendered card included (D24). No model writes a card (D23).
+// The rules are those of `card check`, reused, not re-implemented: `readPreparedDir`,
 // `preparedStaleness` with the build's own `filesKey` and `filesHash`, `parseCardJson`, and
 // `checkLocalCard` (`input.json` and every filtered file for the number check), but on the build's own filtered set in `work/`, never the
 // prepared copy (the matching `filesHash` shows they are equal). Nothing here writes a file.
@@ -23,19 +24,24 @@ import { CliError } from "../../errors.js";
 import type { WorkspacePaths } from "../../workspace.js";
 import { computeCardKey } from "../card-key.js";
 import type { CardFacts } from "../inputs.js";
-import { renderCard } from "../render.js";
+import type { OwnerNotes } from "../notes.js";
+import { cardSize, cardTooLarge, renderCard } from "../render.js";
 import { type CardJson, cardJsonSchemaFor } from "../schema.js";
 import { checkLocalCard, localValidationContext } from "./checks.js";
 import {
+  incompatibleMessage,
   inputJsonText,
   noCardMessage,
   notPreparedMessage,
+  PREPARED_FILES,
   type Prepared,
   parseCardJson,
   preparedFilesHash,
+  preparedLabel,
+  preparedNotesHash,
   preparedStaleness,
   readCardText,
-  readPrepared,
+  readPreparedDir,
   staleMessage,
 } from "./prepared.js";
 
@@ -49,11 +55,14 @@ export type LocalCardInput = {
   /** The `filesKey` and `filesHash` of the build's files (its files stage, or the reused ones). */
   readonly filesKey: string;
   readonly filesHash: string;
+  /** The owner notes of the project, read by the build (`readOwnerNotes`). */
+  readonly notes: OwnerNotes | null;
 };
 
 type Current =
   | { readonly kind: "current"; readonly prepared: Prepared }
   | { readonly kind: "unprepared" }
+  | { readonly kind: "incompatible" }
   | { readonly kind: "stale"; readonly prepared: Prepared; readonly detail: string };
 
 /** Whether `prepared` is current for the build (docs/04 §6.7); hashes its `files/`. */
@@ -62,6 +71,8 @@ async function staleness(input: LocalCardInput, prepared: Prepared): Promise<Cur
     prepare: prepared.prepare,
     project: input.project,
     config: input.config,
+    notes: input.notes,
+    preparedNotesSha256: await preparedNotesHash(prepared.dir),
     entry: input.entry,
     filesKey: input.filesKey,
     filesTreeHash: await preparedFilesHash(prepared.dir),
@@ -72,8 +83,10 @@ async function staleness(input: LocalCardInput, prepared: Prepared): Promise<Cur
 
 /** The prepared directory of the project when it is current for the build (docs/04 §6.7). */
 async function currentPrepared(input: LocalCardInput): Promise<Current> {
-  const prepared = await readPrepared(input.paths, input.project.id);
-  return prepared === null ? { kind: "unprepared" } : staleness(input, prepared);
+  const read = await readPreparedDir(input.paths, input.project.id);
+  if (read.kind === "missing") return { kind: "unprepared" };
+  if (read.kind === "incompatible") return { kind: "incompatible" };
+  return staleness(input, read.prepared);
 }
 
 /** JSON with every object's keys sorted: two equal cards give the same text. */
@@ -110,10 +123,18 @@ export async function probeLocalCard(
 ): Promise<LocalProbe> {
   // card.json first: a directory without one is neither taken nor noted, and its files/ are not
   // hashed, so a build does not hash every prepared directory.
-  const prepared = await readPrepared(input.paths, input.project.id);
-  if (prepared === null) return { kind: "none" };
-  const text = await readCardText(prepared.dir);
+  const read = await readPreparedDir(input.paths, input.project.id);
+  if (read.kind === "missing") return { kind: "none" };
+  const dir = read.kind === "incompatible" ? read.dir : read.prepared.dir;
+  const text = await readCardText(dir);
   if (text === null) return { kind: "none" };
+  if (read.kind === "incompatible") {
+    return {
+      kind: "note",
+      note: `· ${input.project.id}: ${preparedLabel(input.project.id, PREPARED_FILES.prepare)} cannot be read by this version of the CLI (prepared by another version, or damaged); the current card is kept`,
+    };
+  }
+  const { prepared } = read;
   const current = await staleness(input, prepared);
   if (current.kind === "stale") {
     return {
@@ -156,6 +177,7 @@ export async function takeLocalCard(
   const { id, tier } = project;
   const current = await currentPrepared(input);
   if (current.kind === "unprepared") throw new CliError("card_missing", notPreparedMessage(id));
+  if (current.kind === "incompatible") throw new CliError("card_stale", incompatibleMessage(id));
   if (current.kind === "stale") {
     throw new CliError("card_stale", staleMessage(id, current.detail));
   }
@@ -176,7 +198,14 @@ export async function takeLocalCard(
       config,
       filesDir: input.filesDir,
       paths: input.kept,
-      inputText: inputJsonText(project, config.owner.name, input.facts, input.kept),
+      inputText: inputJsonText(
+        project,
+        config.owner.name,
+        input.facts,
+        input.kept,
+        input.notes !== null,
+      ),
+      notesText: input.notes?.text ?? null,
       facts: input.facts,
     }),
   );
@@ -199,6 +228,10 @@ export async function takeLocalCard(
     facts: input.facts,
     cardPromptVersion,
   });
+  const tooLarge = cardTooLarge(cardSize(markdown), config.defaults.limits.maxCardChars);
+  if (tooLarge !== null) {
+    throw new CliError("card_invalid", `${tooLarge}, then run: askfolio card check ${id}`);
+  }
   return {
     card: checked.card,
     markdown,
@@ -206,6 +239,7 @@ export async function takeLocalCard(
       filesHash: input.filesHash,
       project,
       ownerName: config.owner.name,
+      notesSha256: input.notes?.sha256 ?? null,
       cardPromptVersion,
     }),
     cardPromptVersion,

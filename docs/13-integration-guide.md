@@ -57,7 +57,7 @@ If you did not start the stack yourself, it is someone else's: ask before you st
 
 ### 1.2 Starting one
 
-- **Content.** With no snapshot in `<checkout>/snapshot/` yet, follow the owner path of `docs/12-operator-guide.md` (`askfolio guide`), sections 1 to 6, up to `askfolio push --target local:<checkout>/snapshot --workspace <workspace>`. That path has its own stop points (the profile, each project's tier, scan findings, the review of the cards): they stay the owner's. This integration needs no `askfolio eval` and no production step, so stop after the local push.
+- **Content.** With no snapshot in `<checkout>/snapshot/` yet, follow the owner path of `docs/12-operator-guide.md` (`askfolio guide`), sections 1 to 6, up to `askfolio push --target local:<checkout>/snapshot --workspace <workspace>`. That path has its own stop points (the profile, each project's tier, the owner's notes and the names they hold, scan findings, the review of the cards): they stay the owner's. This integration needs no `askfolio eval` and no production step, so stop after the local push.
 - **Environment.** `deploy/docker-compose.yml` reads every variable from one file, `<checkout>/.env` (`env_file`); it interpolates none. If the file is missing, create it with `cp <checkout>/deploy/.env.example <checkout>/.env`. These lines matter:
 
   | Variable | Value | Note |

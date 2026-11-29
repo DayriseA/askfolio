@@ -226,6 +226,46 @@ const CASES: readonly Case[] = [
     values: { n: "1", detail: "reason must be 1 to 200 characters" },
     needle: "''",
   },
+  {
+    rule: "`card.notes` is not",
+    name: "owner notes outside the workspace",
+    yaml: () => base({ project: "    card: { notes: ../notes/app.md }" }),
+    values: { path: "../notes/app.md" },
+    needle: "../notes/app.md",
+  },
+  {
+    rule: "`card.notes` is `CARD.md`",
+    name: "owner notes at the path of the rendered card",
+    yaml: () => base({ project: "    card: { notes: CARD.md }" }),
+    values: { path: "CARD.md" },
+    needle: "CARD.md",
+  },
+  {
+    rule: "`card.notes` lies inside the local source directory",
+    // Compared as written: the second project's source, a path of the workspace, need not exist
+    // (its own issue, on a later line, follows this one).
+    name: "owner notes inside the local source directory of another project",
+    yaml: () =>
+      base({
+        project: [
+          "    card: { notes: repos/lib/NOTES.md }",
+          "  - id: lib",
+          "    title: Lib",
+          "    source: repos/lib",
+          "    tier: public",
+        ].join("\n"),
+      }),
+    values: { path: "repos/lib/NOTES.md", id: "app", other: "lib" },
+    needle: "repos/lib/NOTES.md",
+  },
+  {
+    rule: "`card.notes` names the `profile` file",
+    name: "owner notes that are the profile file",
+    yaml: () => base({ project: "    card: { notes: profile/PROFILE.md }" }),
+    values: { path: "profile/PROFILE.md", id: "app", profile: "profile/PROFILE.md" },
+    needle: "profile/PROFILE.md",
+    occurrence: 2,
+  },
 ];
 
 async function check(yaml: string) {

@@ -319,6 +319,19 @@ export const HTTP_CONNECTIONS_CHECK_INTERVAL_MS = 1000;
 
 /** Errors listed for one card in the `card check` report (docs/07 §2.10, S68). */
 export const CARD_MAX_LISTED_ERRORS = 50;
+/**
+ * Characters per estimated token in the size line of `card check` (docs/07 §2.10, D24, S101 (h)):
+ * an estimate, not a tokenizer's count; the guardrail itself counts characters.
+ */
+export const CARD_CHARS_PER_ESTIMATED_TOKEN = 4;
+
+/**
+ * The token estimate of a card of `chars` characters (code points): `chars / 4`, rounded to the
+ * hundred, as `card check` prints it and writes it to `estimatedTokens` (S101 (h)).
+ */
+export function estimatedCardTokens(chars: number): number {
+  return Math.round(chars / CARD_CHARS_PER_ESTIMATED_TOKEN / 100) * 100;
+}
 
 // `askfolio push` (docs/07-maintainer-cli.md §2.6): fixed by the CLI, without a variable.
 

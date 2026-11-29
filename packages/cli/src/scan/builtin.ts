@@ -34,6 +34,11 @@ export type TextScanOptions = {
   readonly path: string;
   /** `owner.emails` of `askfolio.yaml`. */
   readonly ownerEmails: readonly string[];
+  /**
+   * The path whose rules apply, when they are not those of `path`: the owner notes take the rules
+   * of `PROFILE.md` whatever their name (D24: scanned like the profile).
+   */
+  readonly rulesOf?: string;
 };
 
 /** The context of the `accept` checks. */
@@ -53,7 +58,7 @@ export function textLines(text: string): string[] {
  */
 export function scanText(text: string, options: TextScanOptions): TextScan {
   const context = ruleContext(options.ownerEmails);
-  const rules = BUILTIN_RULES.filter((rule) => rule.appliesTo(options.path));
+  const rules = BUILTIN_RULES.filter((rule) => rule.appliesTo(options.rulesOf ?? options.path));
   const findings: RuleMatch[] = [];
   const warnings: RuleMatch[] = [];
   textLines(text).forEach((content, index) => {

@@ -5,7 +5,8 @@
 // The file is parsed with the `yaml` Document API and a line counter, so every schema issue of
 // `AskfolioConfigSchema` (@askfolio/shared) maps back to a line and column. The rules a schema
 // cannot express (source kinds and credentials, local work trees, glob compilation, the profile
-// file) run afterwards, only on a file that passed the schema, and before any network access.
+// file, owner notes inside a project's repository or equal to the profile) run afterwards, only on
+// a file that passed the schema, and before any network access.
 //
 // Edits are text splices computed from the node ranges of the parsed document: everything outside
 // the edited entry stays byte-for-byte as the owner wrote it, comments and alignment included. Each
@@ -32,6 +33,7 @@ import {
   type YAMLMap,
   type YAMLSeq,
 } from "yaml";
+import { notesOverlaps } from "./cards/notes.js";
 import { CliError } from "./errors.js";
 import { isGitWorkTree } from "./git.js";
 import { isValidGlob } from "./globs.js";
@@ -68,7 +70,7 @@ type Path = readonly PropertyKey[];
 
 /** Messages of the docs/04 §1.3 table, which the shared schema already words as documented. */
 const TABLE_MESSAGE =
-  /^(?:unknown key |unsupported config version |invalid project id |reserved project id |duplicate project id |ambiguous ref |invalid tier |invalid limit |invalid link URL |invalid allow entry #)/;
+  /^(?:unknown key |unsupported config version |invalid project id |reserved project id |duplicate project id |ambiguous ref |invalid tier |invalid limit |invalid link URL |invalid notes path |reserved notes path |invalid allow entry #)/;
 
 const quoted = (value: string) => JSON.stringify(value);
 
@@ -208,7 +210,9 @@ export type CheckOptions = {
 
 /**
  * The §1.3 rules beyond the schema: source forms and credentials, local sources that are not git
- * work trees, globs that do not compile, a missing profile file.
+ * work trees, globs that do not compile, a missing profile file, and owner notes that a project's
+ * repository or the profile would publish as a file (`notesOverlaps`, D24): a fault of the
+ * workspace, reported whatever project the command selects.
  */
 export async function checkConfig(
   loaded: LoadedConfig,
@@ -250,6 +254,9 @@ export async function checkConfig(
     if (!(await isFile(localSourcePath(root, config.profile)))) {
       at(["profile"], `profile file ${quoted(config.profile)} not found`);
     }
+  }
+  for (const overlap of await notesOverlaps(root, config)) {
+    at(["projects", overlap.index, "card", "notes"], overlap.message);
   }
   return issues;
 }

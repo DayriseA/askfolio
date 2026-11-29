@@ -5,8 +5,9 @@
 // Decisions (S67): every column of a finding line is padded to the widest value; a deduplicated
 // finding lists its rules joined with `,`; one suggested `scan.allow` entry is printed per finding
 // and rule. The JSON file of a target is `<target>.secrets.json` for a project's files and for the
-// profile, `<id>.card.secrets.json` for a generated card and `index.md.secrets.json` for the index
-// (neither name can collide with a project id), rewritten by each scan of the target.
+// profile, `<id>.card.secrets.json` for a generated card, `<id>.notes.secrets.json` for the owner
+// notes of a project and `index.md.secrets.json` for the index (no such name can collide with a
+// project id), rewritten by each scan of the target.
 import { join } from "node:path";
 import { codePointLength } from "@askfolio/shared";
 import { parse as parseYaml } from "yaml";
@@ -145,7 +146,7 @@ export function warningMessage(target: string, warning: ScanWarning): string {
 
 /** The report file of a target (see the decisions above). */
 export function scanReportPath(paths: WorkspacePaths, target: string, kind: ScanKind): string {
-  const name = kind === "card" ? `${target}.card` : target;
+  const name = kind === "card" || kind === "notes" ? `${target}.${kind}` : target;
   return join(paths.reportsDir, `${name}.secrets.json`);
 }
 

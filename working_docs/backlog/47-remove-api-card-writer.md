@@ -133,3 +133,4 @@ The third pass left no finding in the code or the tests. The supervisor read the
 - The placeholder card of `build --no-cards` still says "Card pending: run askfolio build to generate it." Its text is fixed by `docs/04` §6.4 and the snapshot validator, and no visitor sees it (`push` refuses a pending card). Rewording it is the owner's call.
 - A project directory whose `meta.json` fails the current schema is reported as "modified by hand", with `build --force` as the remedy. The remedy is right; the cause named is not, for a directory written by an older CLI. No compatibility code was wanted (S100 (f)); task 48 says what to do for the owner's workspace.
 - Task 48.
+- 2026-11-29: the two wording follow-ups above are items (b) and (f) of task 51.

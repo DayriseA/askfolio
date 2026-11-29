@@ -124,6 +124,18 @@ export type ConfigOptions = {
   readonly publicHints?: readonly string[];
   readonly publicFacts?: readonly string[];
   readonly maxFileBytes?: number;
+  readonly maxCardChars?: number;
+  readonly maxNotesChars?: number;
+  /** `card.notes` of demo-public, a path relative to the workspace (D24). */
+  readonly publicNotes?: string;
+  /** `source` of demo-public, instead of its repository outside the workspace. */
+  readonly publicSource?: string;
+  /** `source` of demo-private, instead of its repository outside the workspace. */
+  readonly privateSource?: string;
+  /** `card.notes` of demo-private. */
+  readonly privateNotes?: string;
+  /** `profile`, instead of the default `profile/PROFILE.md`. */
+  readonly profile?: string;
   /** Extra `scan.allow` lines, already indented under `allow:`. */
   readonly allow?: readonly string[];
 };
@@ -140,6 +152,14 @@ export type Workspace = {
   prepared(id: Id, ...segments: string[]): string;
 };
 
+/** `defaults.limits` of `askfolio.yaml`, with the limits the options set, or nothing. */
+function limitLines(o: ConfigOptions): string[] {
+  const limits = (["maxFileBytes", "maxCardChars", "maxNotesChars"] as const).flatMap((name) =>
+    o[name] === undefined ? [] : [`    ${name}: ${o[name]}`],
+  );
+  return limits.length === 0 ? [] : ["defaults:", "  limits:", ...limits];
+}
+
 export async function localWorkspace(options: ConfigOptions = {}): Promise<Workspace> {
   const ws = await tempDir("askfolio-local-card-ws-");
   const repos = {
@@ -155,19 +175,18 @@ export async function localWorkspace(options: ConfigOptions = {}): Promise<Works
       join(ws, "askfolio.yaml"),
       [
         "version: 1",
+        ...(o.profile === undefined ? [] : [`profile: ${JSON.stringify(o.profile)}`]),
         "owner:",
         `  name: ${o.ownerName ?? "Jane Doe"}`,
         '  emails: ["jane@janedoe.dev"]',
-        ...(o.maxFileBytes === undefined
-          ? []
-          : ["defaults:", "  limits:", `    maxFileBytes: ${o.maxFileBytes}`]),
+        ...limitLines(o),
         "scan:",
         "  tools: { gitleaks: off, trufflehog: off }",
         ...(allow.length === 0 ? [] : ["  allow:", ...allow]),
         "projects:",
         "  - id: demo-public",
         `    title: ${o.publicTitle ?? "Public demo"}`,
-        `    source: ${JSON.stringify(repos["demo-public"])}`,
+        `    source: ${JSON.stringify(o.publicSource ?? repos["demo-public"])}`,
         `    tier: ${o.publicTier ?? "public"}`,
         ...(o.publicRef === undefined ? [] : [`    ref: ${o.publicRef}`]),
         `    exclude: ${JSON.stringify(o.publicExclude ?? ["private-notes/**"])}`,
@@ -178,11 +197,15 @@ export async function localWorkspace(options: ConfigOptions = {}): Promise<Works
         "      role: Sole author",
         `      facts: ${JSON.stringify(o.publicFacts ?? ["Used by 3 teams"])}`,
         '      links: [{ label: Live demo, url: "https://demo.example.dev" }]',
+        ...(o.publicNotes === undefined ? [] : [`      notes: ${JSON.stringify(o.publicNotes)}`]),
         "  - id: demo-private",
         "    title: Private demo",
-        `    source: ${JSON.stringify(repos["demo-private"])}`,
+        `    source: ${JSON.stringify(o.privateSource ?? repos["demo-private"])}`,
         "    tier: private",
         '    exclude: ["private-notes/**"]',
+        ...(o.privateNotes === undefined
+          ? []
+          : ["    card:", `      notes: ${JSON.stringify(o.privateNotes)}`]),
         "  - id: demo-summary",
         "    title: Summary demo",
         `    source: ${JSON.stringify(repos["demo-summary"])}`,

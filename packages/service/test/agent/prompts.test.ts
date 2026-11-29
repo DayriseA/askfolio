@@ -1,5 +1,6 @@
 // Segment 1 (docs/05 §1.1; task 18 acceptance criterion 1; S41): the body of prompts/system.md
 // after loading equals the block of docs/05 §1.1 byte for byte, and its version is the shared one.
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { SYSTEM_PROMPT_VERSION } from "@askfolio/shared";
 import { describe, expect, it } from "vitest";
@@ -25,7 +26,30 @@ async function documentedPrompt(): Promise<string> {
   return body.slice(0, end);
 }
 
+/**
+ * SHA-256 of `prompts/system.md`, front matter included, per version (task 49, in the style of the
+ * card prompts' test of `packages/cli`). A changed file needs a new version and a new line here; a
+ * line is never edited. Versions 1 to 3 are the last committed file of each, from the git history
+ * (`system-v3` was edited once before this test existed, in commit 7b9bf3c).
+ */
+const SYSTEM_PROMPT_HASHES: Readonly<Record<string, string>> = {
+  "system-v1": "4cbe0de99ea93f2de0111f3a4a9b1b068785e6719b7498789b6dda8159f4abee",
+  "system-v2": "c855d86b97bd794f45d08372d3d4632469b524cc8021d0b1c3e410e84d980e13",
+  "system-v3": "839347d5a70999be9a199387a85d834f68f0a317195c7d8c42693a7d1e29d415",
+  // @v4: the Grounding line on the owner's section (D24, task 49).
+  "system-v4": "bdb7a118bc6e275c5074c73e0ad98d6cdd1c16b2f2a83afd2d53298c07bded81",
+};
+
 describe("prompts/system.md", () => {
+  it("matches the digest recorded for its version: no change without a version bump", async () => {
+    const bytes = await readFile(new URL("../../prompts/system.md", import.meta.url));
+    const { version } = await loadSystemPrompt();
+    const digest = createHash("sha256").update(bytes).digest("hex");
+    expect(SYSTEM_PROMPT_HASHES[version], `${version} has no recorded digest: add ${digest}`).toBe(
+      digest,
+    );
+  });
+
   it("equals the block of docs/05 §1.1 byte for byte once loaded", async () => {
     const prompt = await loadSystemPrompt();
     const documented = await documentedPrompt();
@@ -40,7 +64,19 @@ describe("prompts/system.md", () => {
 
   it("has the front matter version the shared constant mirrors (S41)", async () => {
     expect((await loadSystemPrompt()).version).toBe(SYSTEM_PROMPT_VERSION);
-    expect(SYSTEM_PROMPT_VERSION).toBe("system-v3");
+    expect(SYSTEM_PROMPT_VERSION).toBe("system-v4");
+  });
+
+  it("attributes the owner's section to the owner, next to the attribution rule (system-v4, task 49)", async () => {
+    const { text } = await loadSystemPrompt();
+    const grounding = text.slice(text.indexOf("## Grounding\n"), text.indexOf("## Commitments\n"));
+    const line =
+      "- Attribute to the owner, by name, what you take from the part of a project's documentation that the owner states (its heading says so), when that reads naturally.";
+    expect(grounding).toContain(
+      `Name a file or a path only when the visitor asks about a file, or when the path is itself the answer.\n${line}\n`,
+    );
+    // The prompt's own vocabulary: "the project's documentation", never "the card".
+    expect(line).not.toContain("card");
   });
 
   it("has the Grounding line on the owner's pronoun (system-v2, task 28a)", async () => {

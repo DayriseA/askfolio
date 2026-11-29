@@ -126,12 +126,12 @@ describe("build: cards written by a local agent (docs/04 §6.7)", () => {
     expect((await fx.run(["card", "check", "--all"])).code).toBe(0);
     const result = await run(fx, ["build"]);
     expect(result.code, result.stderr).toBe(0);
-    expect(result.stdout).toMatch(/^demo-public {4}files ✔ .* {3}card ✔ local \(card-public@3\)$/m);
+    expect(result.stdout).toMatch(/^demo-public {4}files ✔ .* {3}card ✔ local \(card-public@4\)$/m);
     expect(result.stdout).toMatch(
-      /^demo-private {3}files ✔ .* {3}card ✔ local \(card-private@3\)$/m,
+      /^demo-private {3}files ✔ .* {3}card ✔ local \(card-private@4\)$/m,
     );
     expect(result.stdout).toMatch(
-      /^demo-summary {3}files ✔ \(dropped, summary-only\) {3}card ✔ local \(card-summary-only@3\)$/m,
+      /^demo-summary {3}files ✔ \(dropped, summary-only\) {3}card ✔ local \(card-summary-only@4\)$/m,
     );
     expect(result.stdout).toContain(
       "3 cards changed. Review them, then run: askfolio push --target <target>",
@@ -235,7 +235,7 @@ describe("build: cards written by a local agent (docs/04 §6.7)", () => {
     const result = await run(fx, ["build"]);
     expect(result.code, result.stderr).toBe(0);
     expect(result.stdout).toMatch(
-      /^demo-public {4}files · unchanged {3}card ✔ local \(card-public@3\)$/m,
+      /^demo-public {4}files · unchanged {3}card ✔ local \(card-public@4\)$/m,
     );
     expect(result.stdout).toMatch(/^demo-private +reused$/m);
     expect(result.stdout).toMatch(/^demo-summary +reused$/m);
@@ -335,7 +335,7 @@ describe("build: missing, stale and invalid cards (docs/04 §6.7)", () => {
         const prepare = await readJson<Record<string, unknown>>(path);
         await writeFile(path, JSON.stringify({ ...prepare, cardPromptVersion: "card-public@1" }));
       },
-      detail: "card prompt card-public@1 → card-public@3",
+      detail: "card prompt card-public@1 → card-public@4",
     },
     {
       name: "a modified file under files/",

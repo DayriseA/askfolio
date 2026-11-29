@@ -3,8 +3,10 @@
 // workspace lock the command holds: the pin step of `build` (a pin that moves is recorded in
 // `lock.json`, no other lock field changes), the fetch, the files stage and its scan, exactly as the
 // build runs them (`pinStep`, `runFilesStage`, `scanOrFail`), in `.askfolio/work/<id>/`; then that
-// work directory, completed with `instructions.md`, `card.schema.json`, `input.json` and
-// `prepare.json`, replaces `.askfolio/cards/<id>/` atomically, an existing `card.json` moved to
+// work directory, completed with `instructions.md`, `card.schema.json`, `input.json`, the owner
+// notes as `owner-notes.md` when the project declares them (read first, then scanned after the
+// files, D24), and `prepare.json`, replaces `.askfolio/cards/<id>/` atomically, an existing
+// `card.json` moved to
 // `previous-card.json`. No model call; nothing under `.askfolio/snapshot/` is read or written, so
 // the filtered copy of a `summary-only` project stays under `.askfolio/cards/` (AGENTS.md rule 8).
 // A project that fails keeps its previous prepared directory and the others still prepare.
@@ -36,6 +38,8 @@ import {
   pinNoteLine,
   pinStep,
   scanOrFail,
+  scanOwnerNotes,
+  usedEntries,
 } from "../../build/orchestrate.js";
 import type { CliContext } from "../../environment.js";
 import { CliError, type CliErrorCode } from "../../errors.js";
@@ -45,6 +49,7 @@ import type { ScanContext } from "../../scan/index.js";
 import { cliVersion } from "../../version.js";
 import type { WorkspacePaths } from "../../workspace.js";
 import { computeCardKey, ownerInputsSha256 } from "../card-key.js";
+import { readOwnerNotes } from "../notes.js";
 import { CARD_PROMPT_FILES, PROMPTS_DIR, parseCardPrompt } from "../prompts.js";
 import { cardJsonSchemaDocument } from "../schema.js";
 import {
@@ -79,6 +84,8 @@ export type PreparedProjectResult = {
   readonly fileCount: number | null;
   readonly bytes: number | null;
   readonly previousCard: boolean;
+  /** The `card.notes` path whose content was copied as `owner-notes.md`, or `null`. */
+  readonly ownerNotes: string | null;
   readonly error?: { readonly code: CliErrorCode; readonly message: string };
 };
 
@@ -163,6 +170,7 @@ class Preparer {
           fileCount: null,
           bytes: null,
           previousCard: false,
+          ownerNotes: null,
           error: { code: failure.code, message: failure.message },
         },
         line: failure.code,
@@ -177,6 +185,9 @@ class Preparer {
     const { paths, config, context, output } = this.#input;
     const { id, tier } = project;
     const original = this.lock.projects[id];
+    // The owner notes first: a declared file that cannot be used fails before any fetch.
+    const notes = await readOwnerNotes(paths, config, project);
+    const notesPath = notes?.path ?? null;
 
     // Step 1 of the build, then its files stage and scan, all before anything is written here.
     const { entry: pinned, note } = await pinStep(this.#input, project, original);
@@ -190,11 +201,15 @@ class Preparer {
       git: { env: context.env, output },
     });
     printFilterCounts(stage.report, output);
-    await scanOrFail(
+    const scanned = await scanOrFail(
       paths,
-      { target: id, root: stage.filesDir, files: stage.report.kept, kind: "project" },
+      { target: id, root: stage.filesDir, files: stage.report.kept, kind: "project", notesPath },
       this.#scan,
     );
+    // The notes as read above, the bytes copied below: scanned, never the file opened again.
+    if (notes !== null) {
+      await scanOwnerNotes(paths, id, notes, this.#scan, usedEntries(scanned));
+    }
 
     // work/<id>/ holds files/; it becomes the prepared directory.
     const work = dirname(stage.filesDir);
@@ -220,9 +235,11 @@ class Preparer {
         filesHash: stage.filesHash,
         project,
         ownerName: config.owner.name,
+        notesSha256: notes?.sha256 ?? null,
         cardPromptVersion: prompt.cardPromptVersion,
       }),
-      ownerInputsSha256: ownerInputsSha256(project, config.owner.name),
+      ownerInputsSha256: ownerInputsSha256(project, config.owner.name, notes?.sha256 ?? null),
+      ownerNotesSha256: notes?.sha256 ?? null,
       cliVersion: cliVersion(),
       preparedAt: this.#preparedAt,
     } satisfies PreparedCard);
@@ -235,8 +252,9 @@ class Preparer {
     );
     await write(
       PREPARED_FILES.input,
-      inputJsonText(project, config.owner.name, facts, stage.report.kept),
+      inputJsonText(project, config.owner.name, facts, stage.report.kept, notes !== null),
     );
+    if (notes !== null) await write(PREPARED_FILES.ownerNotes, notes.bytes);
 
     // The card.json the previous preparation holds becomes previous-card.json.
     await realDirectory(paths.cardsDir);
@@ -255,6 +273,7 @@ class Preparer {
       this.pinsMoved = true;
     }
     const files = `${stage.stats.fileCount} ${stage.stats.fileCount === 1 ? "file" : "files"}`;
+    const withNotes = notes === null ? "" : `, owner notes ${notes.path}`;
     const moved = previousCard ? "; card.json moved to previous-card.json" : "";
     return {
       result: {
@@ -266,8 +285,9 @@ class Preparer {
         fileCount: stage.stats.fileCount,
         bytes: stage.stats.bytes,
         previousCard,
+        ownerNotes: notesPath,
       },
-      line: `prepared ${preparedLabel(id)} (${prompt.cardPromptVersion}, ${files}, ${formatBytes(stage.stats.bytes)}${moved})`,
+      line: `prepared ${preparedLabel(id)} (${prompt.cardPromptVersion}, ${files}, ${formatBytes(stage.stats.bytes)}${withNotes}${moved})`,
     };
   }
 }

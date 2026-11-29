@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { CARD_PROMPT_VERSIONS, cardProvenanceLine } from "@askfolio/shared";
 import { describe, expect, it } from "vitest";
 import { type CardKeyInput, computeCardKey } from "../../src/cards/card-key.js";
-import { NOT_DOCUMENTED, renderCard } from "../../src/cards/render.js";
+import { NOT_DOCUMENTED, OWNER_SECTION_TITLE, renderCard } from "../../src/cards/render.js";
 import type { CardJson } from "../../src/cards/schema.js";
 import {
   FIXTURE_FACTS,
@@ -18,7 +18,7 @@ const golden = (name: string) => readFile(new URL(`./golden/${name}`, import.met
 
 const SECTIONS = [
   "## What it is",
-  "## Role and context",
+  "## Role and context, as stated by the owner",
   "## Stack",
   "## Architecture",
   "## Highlights",
@@ -60,7 +60,7 @@ describe("renderCard", () => {
     expect(lines[0]).toBe("# Demo");
     expect(lines[1]).toBe("");
     expect(lines[2]).toBe(
-      "> Card written by a local agent following the public prompt `card-private@3`. Tier: private.",
+      "> Card written by a local agent following the public prompt `card-private@4`. Tier: private.",
     );
     expect(lines[2]).not.toMatch(/review/i);
     expect(lines.filter((line) => line.startsWith("## "))).toEqual(SECTIONS);
@@ -79,7 +79,7 @@ describe("renderCard", () => {
       metricsAndFacts: [],
     };
     const markdown = render(empty, "summary-only", { card: undefined });
-    for (const title of ["Role and context", "Challenges and decisions", "Links"]) {
+    for (const title of [OWNER_SECTION_TITLE, "Challenges and decisions", "Links"]) {
       expect(markdown).toContain(`## ${title}\n\n${NOT_DOCUMENTED}\n`);
     }
     expect(markdown).toContain(
@@ -171,12 +171,39 @@ describe("renderCard", () => {
   });
 });
 
+describe("the owner's section (docs/04 §6.4, D24, S101 (e))", () => {
+  it("holds the agent's text, then the owner's facts verbatim, under its title", () => {
+    const markdown = render(validCard(), "public", {
+      card: { role: "Student", facts: ["Validated 3 skills of the course", "Graded A"] },
+    });
+    expect(markdown).toContain(
+      "## Role and context, as stated by the owner\n\nSole author of the project.\n\n- Validated 3 skills of the course\n- Graded A\n\n## Stack",
+    );
+  });
+
+  it("puts no owner fact in Metrics and facts", () => {
+    const markdown = render(validCard());
+    const metrics = markdown.slice(markdown.indexOf("## Metrics and facts"));
+    expect(metrics).not.toContain("Used by 3 teams");
+    expect(markdown.indexOf("- Used by 3 teams")).toBeLessThan(markdown.indexOf("## Stack"));
+  });
+
+  it("shows the owner's facts alone when the agent's text is empty, and Not documented. when both are", () => {
+    const empty = { ...validCard(), roleAndContext: " " };
+    expect(render(empty)).toContain(`## ${OWNER_SECTION_TITLE}\n\n- Used by 3 teams\n\n## Stack`);
+    expect(render(empty, "public", { card: undefined })).toContain(
+      `## ${OWNER_SECTION_TITLE}\n\n${NOT_DOCUMENTED}\n\n## Stack`,
+    );
+  });
+});
+
 describe("computeCardKey", () => {
   const base: CardKeyInput = {
     filesHash: "a".repeat(64),
     project: fixtureProject(fixtureConfig("public")),
     ownerName: OWNER_NAME,
-    cardPromptVersion: "card-public@3",
+    notesSha256: null,
+    cardPromptVersion: "card-public@4",
   };
 
   it("is a stable lowercase SHA-256", () => {
@@ -187,7 +214,8 @@ describe("computeCardKey", () => {
   it.each([
     ["filesHash", { filesHash: "b".repeat(64) }],
     ["owner name", { ownerName: "John Doe" }],
-    ["prompt version", { cardPromptVersion: "card-public@4" }],
+    ["prompt version", { cardPromptVersion: "card-public@5" }],
+    ["owner notes", { notesSha256: "c".repeat(64) }],
     ["tier", { project: fixtureProject(fixtureConfig("private")) }],
     ["title", { project: fixtureProject(fixtureConfig("public", { title: "Other" })) }],
     ["hints", { project: fixtureProject(fixtureConfig("public", { hints: { stack: ["Go"] } })) }],
@@ -198,11 +226,12 @@ describe("computeCardKey", () => {
 
   it("pins the digest of a fixed fixture: the inputs of §6.6 in order, and no writer (S100 (c))", () => {
     // SHA-256 of the canonical JSON array ["askfolio-card-key", filesHash, tier, title,
-    // [[languages], [stack]], [role, context, [facts], [[label, url]]], owner name, prompt version],
-    // computed outside the code. A writer appended to the array (as "local" was before D23) gives
-    // 55e37c87…, so any extra input fails this test.
+    // [[languages], [stack]], [role, context, [facts], [[label, url]]], notes SHA-256 (null),
+    // owner name, prompt version], computed outside the code. The same array without the notes
+    // element gives 4c931c01…, so a key that ignored the notes fails this test, and so does any
+    // extra input (a writer, as "local" was before D23).
     expect(computeCardKey(base)).toBe(
-      "a9f7bdfa7992bef815f6092e8f72d6757fbcf60f6749a7f08de0f785065c4227",
+      "5c8e9887b65c76bc2ffd6ff0296cfc671e2c77365fed1d28a87e37a7de02358b",
     );
   });
 

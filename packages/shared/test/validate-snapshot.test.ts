@@ -172,7 +172,7 @@ describe("writeFixtureSnapshot and validateSnapshot", () => {
   test("CARD.md follows the structure of docs/04 §6.4", async () => {
     const dir = await fixture();
     const headings = section(readDoc("04-snapshot-and-manifest.md"), "### 6.4")
-      .match(/`[A-Z][a-z]+(?: [a-z]+)*`/g)
+      .match(/`[A-Z][a-z]+(?:,? [a-z]+)*`/g)
       ?.map((h) => h.slice(1, -1))
       .filter((h) => h !== "Modules");
     for (const id of ["demo-public", "demo-private", "demo-summary"]) {
@@ -550,8 +550,8 @@ describe("the provenance line of CARD.md (docs/04 §6.4, §3.3 rule 5)", () => {
 
   test("the shared renderer writes the two documented lines, without any review claim", () => {
     const cases: CardProvenance[] = [
-      { cardSource: "local", cardPromptVersion: "card-private@3", tier: "private" },
-      { cardSource: "none", cardPromptVersion: "card-summary-only@3", tier: "summary-only" },
+      { cardSource: "local", cardPromptVersion: "card-private@4", tier: "private" },
+      { cardSource: "none", cardPromptVersion: "card-summary-only@4", tier: "summary-only" },
     ];
     for (const provenance of cases) {
       const line = cardProvenanceLine(provenance);

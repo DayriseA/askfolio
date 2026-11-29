@@ -151,7 +151,7 @@ describe("askfolio project add (docs/07 §2.2)", () => {
       filesKey: UNBUILT_HASH,
       filesHash: null,
       cardKey: UNBUILT_HASH,
-      cardPromptVersion: "card-private@3",
+      cardPromptVersion: "card-private@4",
       cardSource: "none",
       cardPending: false,
       dirHash: null,
