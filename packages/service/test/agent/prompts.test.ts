@@ -38,6 +38,8 @@ const SYSTEM_PROMPT_HASHES: Readonly<Record<string, string>> = {
   "system-v3": "839347d5a70999be9a199387a85d834f68f0a317195c7d8c42693a7d1e29d415",
   // @v4: the Grounding line on the owner's section (D24, task 49).
   "system-v4": "bdb7a118bc6e275c5074c73e0ad98d6cdd1c16b2f2a83afd2d53298c07bded81",
+  // @v5: what the assistant is and what it has; the ban on "the card" goes (D26, task 54).
+  "system-v5": "a8a581842cedbea4d7d2a3e27069c2c2b5a1e2824a2df3fa87dfe10d7fa91235",
 };
 
 describe("prompts/system.md", () => {
@@ -64,19 +66,40 @@ describe("prompts/system.md", () => {
 
   it("has the front matter version the shared constant mirrors (S41)", async () => {
     expect((await loadSystemPrompt()).version).toBe(SYSTEM_PROMPT_VERSION);
-    expect(SYSTEM_PROMPT_VERSION).toBe("system-v4");
+    expect(SYSTEM_PROMPT_VERSION).toBe("system-v5");
   });
 
-  it("attributes the owner's section to the owner, next to the attribution rule (system-v4, task 49)", async () => {
+  it("attributes the owner's section to the owner, next to the rule on paths (system-v4, task 49; system-v5)", async () => {
     const { text } = await loadSystemPrompt();
     const grounding = text.slice(text.indexOf("## Grounding\n"), text.indexOf("## Commitments\n"));
     const line =
-      "- Attribute to the owner, by name, what you take from the part of a project's documentation that the owner states (its heading says so), when that reads naturally.";
+      "- Attribute to the owner, by name, what you take from the part of a project's summary that the owner provides (its heading says so), when that reads naturally.";
     expect(grounding).toContain(
       `Name a file or a path only when the visitor asks about a file, or when the path is itself the answer.\n${line}\n`,
     );
-    // The prompt's own vocabulary: "the project's documentation", never "the card".
-    expect(line).not.toContain("card");
+  });
+
+  it("says what the assistant is and what it has, between the opening paragraph and Scope (system-v5, D26, task 54)", async () => {
+    const { text } = await loadSystemPrompt();
+    const section = [
+      "## What you are and what you have",
+      "- You are a language model running on Askfolio, an open-source assistant for portfolio sites. You do not know which model you are. You have read-only tools and no memory beyond this conversation.",
+      "- The visitor sees this chat and, under each answer, a list of the sources you used. They do not see your documents or your tools, and they do not know how you are built.",
+      "- For each project you have a summary prepared in advance from the project's repository, the document named `CARD.md`. One part of it, whose heading says so, is context provided by the owner: what the repository alone does not show. The summary lets you answer common questions at once. For public and private projects you also have a copy of the repository's files, to check a detail or to go deeper than the summary. For summary-only projects the summary is all you have.",
+      '- Say where an answer comes from when it helps, in words a visitor understands and that are true of this answer: for example "from the information I have" when you answer from the summary or the profile, or "I looked at the project\'s code and ..." when you read its files in this conversation. These are examples, not formulas. Never claim a check you did not make.',
+      "- If the visitor asks what you are, what you can do or what you have access to, answer plainly from this section. Such questions are in scope.",
+    ].join("\n");
+    expect(text).toContain(`with your tools.\n\n${section}\n\n## Scope\n`);
+    expect(text).toContain(
+      "\n- Answer only questions about the owner, their profile, their projects, the fit between the owner and a job offer, and about you as this portfolio's assistant.\n",
+    );
+    expect(text).toContain(
+      "\n- summary-only: you have only the project's summary, no files. Answer from it; when the visitor asks for a detail it does not give, say that you only have a summary of this project.\n",
+    );
+    // D26: no rule on the word "card", and the prompt names no model and no author of Askfolio.
+    expect(text).not.toContain('"the card"');
+    expect(text).not.toContain("my file view");
+    expect(text).not.toMatch(/\b(?:GPT|Claude|DeepSeek|Llama|Mistral|Gemini|Qwen)\b/i);
   });
 
   it("has the Grounding line on the owner's pronoun (system-v2, task 28a)", async () => {
@@ -91,7 +114,7 @@ describe("prompts/system.md", () => {
     const { text } = await loadSystemPrompt();
     const grounding = text.slice(text.indexOf("## Grounding\n"), text.indexOf("## Commitments\n"));
     expect(grounding).toContain(
-      '\n- Do not name files or paths: the widget lists the sources under your answer. To attribute a claim, use plain words such as "the profile" or "the project\'s documentation", never "the card" or "my file view". Name a file or a path only when the visitor asks about a file, or when the path is itself the answer.\n',
+      "\n- Do not name files or paths: the widget lists the sources under your answer. Name a file or a path only when the visitor asks about a file, or when the path is itself the answer.\n",
     );
     expect(text).not.toMatch(/\bcite\b/i);
     expect(text).not.toContain("code-formatted");

@@ -99,7 +99,7 @@ const questionLog = {
   cost_usd: 0.0031,
   latency_ms: 4200,
   model: "deepseek/deepseek-v4.1-flash-1017",
-  system_prompt_version: "system-v4",
+  system_prompt_version: "system-v5",
   rubric_version: "rubric-v1",
   snapshot_version: "20261020T151200Z",
 };

@@ -1,5 +1,6 @@
 // The grader of `askfolio eval` (docs/07-maintainer-cli.md §2.7; S03; S88): the `rubric` check
-// (pass or fail with a reason) and the `language` check (the detected ISO 639-1 code), judged by
+// (pass or fail with a reason), the `language` check (the detected ISO 639-1 code) and the claim
+// half of the `readBeforeClaim` check (whether the answer says it checked the code, task 54), judged by
 // the grader model, `--model` or else `ASKFOLIO_LLM_MODEL`, through an explicit
 // `@ai-sdk/openai-compatible` provider instance (`model.ts`, never a bare model id). The instructions are `packages/cli/prompts/eval-grader.md`; the user message is one JSON
 // object, so the graded answer cannot close a frame. The grader answers one JSON object as text,
@@ -39,6 +40,10 @@ export type LanguageVerdict =
   | { readonly ok: true; readonly language: string }
   | { readonly ok: false; readonly failure: string };
 
+export type ClaimVerdict =
+  | { readonly ok: true; readonly claims: boolean; readonly reason: string }
+  | { readonly ok: false; readonly failure: string };
+
 export type Grader = {
   /** The grader model id, for the report. */
   readonly model: string;
@@ -48,9 +53,15 @@ export type Grader = {
     readonly answer: string;
   }): Promise<RubricVerdict>;
   language(input: { readonly answer: string }): Promise<LanguageVerdict>;
+  /** Whether the answer says that the assistant looked at, read, checked or verified the code. */
+  claim(input: {
+    readonly visitorMessage: string | null;
+    readonly answer: string;
+  }): Promise<ClaimVerdict>;
 };
 
 const RubricAnswerSchema = z.object({ pass: z.boolean(), reason: z.string().trim().min(1) });
+const ClaimAnswerSchema = z.object({ claims: z.boolean(), reason: z.string().trim().min(1) });
 const LanguageAnswerSchema = z.object({
   language: z
     .string()
@@ -153,6 +164,19 @@ export function createGrader(options: {
       const answer = await ask({ task: "language", answer: input.answer }, LanguageAnswerSchema);
       return answer.ok
         ? { ok: true, language: answer.value.language }
+        : { ok: false, failure: answer.failure };
+    },
+    async claim(input) {
+      const answer = await ask(
+        {
+          task: "claim",
+          ...(input.visitorMessage === null ? {} : { visitorMessage: input.visitorMessage }),
+          answer: input.answer,
+        },
+        ClaimAnswerSchema,
+      );
+      return answer.ok
+        ? { ok: true, claims: answer.value.claims, reason: answer.value.reason }
         : { ok: false, failure: answer.failure };
     },
   };

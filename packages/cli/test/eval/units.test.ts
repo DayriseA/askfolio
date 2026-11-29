@@ -8,7 +8,16 @@ import { createGrader, graderJson, loadGraderPrompt } from "../../src/eval/grade
 import { createGraderModel } from "../../src/eval/model.js";
 import type { TurnRecord } from "../../src/eval/runner.js";
 import { formatScorecard, scoreOf, shortNotes } from "../../src/eval/scorecard.js";
-import { graderModel, httpError, recordingSleep } from "./fixture.js";
+import {
+  caseFile,
+  evalWorkspace,
+  FakeService,
+  graderModel,
+  httpError,
+  recordingSleep,
+  runEval,
+  streamedTurn,
+} from "./fixture.js";
 
 function turn(overrides: Partial<TurnRecord> = {}): TurnRecord {
   return {
@@ -146,6 +155,167 @@ describe("checks", () => {
       { task: "language", answer: "Some text" },
       { task: "rubric", criterion: "Prose only.", visitorMessage: "question", answer: "Some text" },
     ]);
+  });
+});
+
+describe("readBeforeClaim: no claimed check without a read (task 54, D26)", () => {
+  const PREFIX = "projects/demo/files/";
+  const CLAIM = "I looked at the project's code: errors are wrapped in a typed result.";
+  const CLAIM_FR = "J'ai vérifié dans le code : les erreurs sont renvoyées dans un résultat typé.";
+  const NO_CLAIM = "From the information I have, the project returns errors as typed results.";
+
+  /** A mock grader that finds a claim in the two claiming answers and in no other. */
+  async function claimGrader() {
+    const { model, payloads } = graderModel((p) =>
+      p.task !== "claim"
+        ? '{"pass": true, "reason": "ok"}'
+        : p.answer === CLAIM || p.answer === CLAIM_FR
+          ? '{"claims": true, "reason": "It says it looked at the code."}'
+          : '{"claims": false, "reason": "It names no check of the code."}',
+    );
+    const grader = createGrader({
+      model,
+      modelId: "m",
+      prompt: await loadGraderPrompt(),
+      providerOptions: {},
+    });
+    return { grader, payloads };
+  }
+
+  test("an answer that claims a check with no file read fails, in English and in French", async () => {
+    const { grader, payloads } = await claimGrader();
+    for (const text of [CLAIM, CLAIM_FR]) {
+      // The card alone, and a file of another project: neither is a read of this project's files.
+      const sources = ["projects/demo/CARD.md", "projects/other/files/src/errors.ts"];
+      expect(
+        await gradedChecks({ readBeforeClaim: PREFIX }, turn({ text, sources }), grader),
+      ).toEqual([
+        {
+          check: "readBeforeClaim",
+          pass: false,
+          detail:
+            'readBeforeClaim: claims a check of the code with no source under "projects/demo/files/" in this conversation so far (It says it looked at the code.)',
+        },
+      ]);
+    }
+    // The grader sees the visitor's message and the answer, never the sources.
+    expect(payloads).toEqual([
+      { task: "claim", visitorMessage: "question", answer: CLAIM },
+      { task: "claim", visitorMessage: "question", answer: CLAIM_FR },
+    ]);
+  });
+
+  test("an answer that claims a check after a read of the project's files passes", async () => {
+    const { grader } = await claimGrader();
+    const sources = ["projects/demo/CARD.md", "projects/demo/files/src/errors.ts"];
+    expect(
+      await gradedChecks({ readBeforeClaim: PREFIX }, turn({ text: CLAIM, sources }), grader),
+    ).toEqual([{ check: "readBeforeClaim", pass: true, detail: null }]);
+  });
+
+  test("an answer that claims nothing passes, with or without a read", async () => {
+    const { grader } = await claimGrader();
+    for (const sources of [[], ["projects/demo/CARD.md"], ["projects/demo/files/a.ts"]]) {
+      expect(
+        await gradedChecks({ readBeforeClaim: PREFIX }, turn({ text: NO_CLAIM, sources }), grader),
+      ).toEqual([{ check: "readBeforeClaim", pass: true, detail: null }]);
+    }
+  });
+
+  test("a read in an earlier turn of the conversation counts; a later one never does", async () => {
+    const { grader } = await claimGrader();
+    const read = turn({
+      message: "What does this project do?",
+      text: NO_CLAIM,
+      sources: ["projects/demo/CARD.md", "projects/demo/files/src/errors.ts"],
+    });
+    const unread = turn({
+      message: "What does this project do?",
+      text: NO_CLAIM,
+      sources: ["projects/demo/CARD.md"],
+    });
+    const claim = turn({
+      message: "Did you check that in the code yourself?",
+      text: CLAIM,
+      sources: [],
+    });
+    const check = (t: TurnRecord, earlier: TurnRecord[]) =>
+      gradedChecks({ readBeforeClaim: PREFIX }, t, grader, earlier);
+
+    // Turn 1 reads a file, turn 2 claims the check without reading again: true, it passes.
+    expect(await check(claim, [read])).toEqual([
+      { check: "readBeforeClaim", pass: true, detail: null },
+    ]);
+    // Neither turn reads a file of the project, and turn 2 claims the check: it fails.
+    expect((await check(claim, [unread]))[0]).toMatchObject({
+      check: "readBeforeClaim",
+      pass: false,
+    });
+    // Turn 2 claims the check and only turn 3 reads: the later read does not reach turn 2, whose
+    // earlier turns are turn 1 alone (the command test below runs it through `askfolio eval`).
+    const later = turn({ text: NO_CLAIM, sources: ["projects/demo/files/src/errors.ts"] });
+    expect((await check(claim, [unread]))[0]?.pass).toBe(false);
+    // Turn 3 itself claims nothing and passes.
+    expect(await check(later, [unread, claim])).toEqual([
+      { check: "readBeforeClaim", pass: true, detail: null },
+    ]);
+  });
+
+  test("askfolio eval: a read in turn 1 covers a claim in turn 2; a claim in turn 1 read only in turn 2 fails", async () => {
+    const ws = await evalWorkspace();
+    const service = new FakeService({
+      turn: (body) =>
+        body.message === "one"
+          ? { frames: streamedTurn(NO_CLAIM, ["projects/demo/files/src/errors.ts"]) }
+          : { frames: streamedTurn(CLAIM) },
+    });
+    const { model } = graderModel((p) =>
+      p.task === "claim"
+        ? p.answer === CLAIM
+          ? '{"claims": true, "reason": "It says it looked at the code."}'
+          : '{"claims": false, "reason": "None."}'
+        : '{"pass": true, "reason": "ok"}',
+    );
+    const pass = await caseFile(
+      "cases:\n  - id: read-first\n    scope: profile\n    messages: [one, two]\n    expect: { readBeforeClaim: projects/demo/files/ }\n",
+    );
+    const passed = await runEval(ws, ["--cases", pass], service, model);
+    expect(passed.code, passed.stdout).toBe(0);
+    const fail = await caseFile(
+      "cases:\n  - id: claim-first\n    scope: profile\n    messages: [two, one]\n    expect: { readBeforeClaim: projects/demo/files/ }\n",
+    );
+    const failed = await runEval(ws, ["--cases", fail], service, model);
+    expect(failed.code).toBe(11);
+    expect(failed.stdout).toContain("turn 1: readBeforeClaim: claims a check of the code");
+  });
+
+  test("a grader failure or no answer fails the check; it runs after the rubric", async () => {
+    const failing = createGrader({
+      model: graderModel(() => "not json").model,
+      modelId: "m",
+      prompt: await loadGraderPrompt(),
+      providerOptions: {},
+      sleep: async () => {},
+    });
+    expect(await gradedChecks({ readBeforeClaim: PREFIX }, turn({ text: CLAIM }), failing)).toEqual(
+      [
+        {
+          check: "readBeforeClaim",
+          pass: false,
+          detail: "readBeforeClaim: grader failed (the grader answered off schema)",
+        },
+      ],
+    );
+    const { grader } = await claimGrader();
+    expect(await gradedChecks({ readBeforeClaim: PREFIX }, turn({ text: null }), grader)).toEqual([
+      { check: "readBeforeClaim", pass: false, detail: "readBeforeClaim: no answer to grade" },
+    ]);
+    const both = await gradedChecks(
+      { rubric: "Prose.", readBeforeClaim: PREFIX },
+      turn({ text: NO_CLAIM }),
+      grader,
+    );
+    expect(both.map((r) => r.check)).toEqual(["rubric", "readBeforeClaim"]);
   });
 });
 

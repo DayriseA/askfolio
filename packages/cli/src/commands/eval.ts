@@ -136,11 +136,12 @@ export function caseNotes(turns: readonly TurnReport[]): string {
 async function checkTurn(
   evalCase: EvalCase,
   turn: TurnRecord,
+  earlier: readonly TurnRecord[],
   grader: Grader,
 ): Promise<TurnReport> {
   const checks: CheckResult[] = [
     ...localChecks(evalCase.expect, turn),
-    ...(await gradedChecks(evalCase.expect, turn, grader)),
+    ...(await gradedChecks(evalCase.expect, turn, grader, earlier)),
   ];
   return { ...turn, checks };
 }
@@ -218,7 +219,10 @@ async function runCase(
   }
   const timeMs = now().getTime() - started;
   const turns: TurnReport[] = [];
-  for (const record of records) turns.push(await checkTurn(bc, record, grader));
+  for (const [index, record] of records.entries()) {
+    // The turns before it in the same conversation: `readBeforeClaim` counts their reads too.
+    turns.push(await checkTurn(bc, record, records.slice(0, index), grader));
+  }
   const pass = turns.length > 0 && turns.every((turn) => turn.checks.every((check) => check.pass));
   return {
     report: {

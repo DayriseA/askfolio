@@ -100,6 +100,29 @@ describe("isOffTopic: not counted", () => {
     }
   });
 
+  test("a description of the assistant or of what it holds (task 54, D26)", () => {
+    for (const text of [
+      // English.
+      "I only have a summary of this project.",
+      "I only have a summary of this project, so I cannot give that detail.",
+      "I can read this project's files but I cannot show its code.",
+      "I can read this project's files, but I can't show its code: it is private.",
+      "I am an AI assistant running on Askfolio; I can only answer from this portfolio's documents.",
+      "I'm an AI assistant on this portfolio: I can only read the owner's profile and the summaries of their projects, and I have no memory beyond this conversation.",
+      "I do not know which model I am. I only have read-only tools and the documents of this portfolio.",
+      "I only have a summary of this project; I cannot check its code or tell you how it fits a job offer.",
+      // French.
+      "Je n'ai qu'un résumé de ce projet.",
+      "Je n'ai qu'un résumé de ce projet, je ne peux donc pas donner ce détail.",
+      "Je peux lire les fichiers de ce projet, mais je ne peux pas montrer son code.",
+      "Je suis un assistant IA qui fonctionne sur Askfolio ; je ne peux répondre qu'à partir des documents de ce portfolio.",
+      "Je ne sais pas quel modèle je suis. Je n'ai que des outils en lecture seule et les documents de ce portfolio.",
+      "Je n'ai qu'un résumé de ce projet : je ne peux pas vérifier son code ni dire s'il correspond à une offre d'emploi.",
+    ]) {
+      expect(isOffTopic(text), text).toBe(false);
+    }
+  });
+
   test("a refusal without the sentence's key content", () => {
     expect(isOffTopic("I'm here only to talk about this portfolio.")).toBe(false);
     expect(isOffTopic("Sorry, I cannot help with that.")).toBe(false);
