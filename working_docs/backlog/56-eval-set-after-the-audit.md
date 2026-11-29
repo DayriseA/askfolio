@@ -1,5 +1,5 @@
 # 56 — The built-in evaluation set after its audit
-**Status:** todo
+**Status:** in-progress
 **Depends on:** 54
 **Human required:** yes (the owner decides the two changes of the `askfolio eval` contract below, before the code; the validation run is paid)
 **Size:** M
