@@ -24,6 +24,13 @@ import {
 /** `fetch` as the client calls it; injected by tests, the global `fetch` otherwise. */
 export type EvalFetch = (url: string, init: RequestInit) => Promise<Response>;
 
+/**
+ * A tool call the stream announced (`progress`, stage `exploring`, docs/03 §8.2): the tool, and the
+ * virtual path it names, `null` when the event carries none (no `path` argument, the root, or a
+ * path outside the view). A name, never content (task 56).
+ */
+export type ToolCallRecord = { readonly tool: string; readonly path: string | null };
+
 /** An API error: from an HTTP error body or an `error` event. */
 export type TurnError = { readonly code: string; readonly message: string };
 
@@ -47,6 +54,8 @@ export type TurnRecord = {
   /** Rewrites seen as repeated `verifying` progress events (one per round); `null` when unjudged. */
   readonly rewrites: number | null;
   readonly sources: readonly string[];
+  /** The tool calls of the turn, in the order their `progress` events arrived (task 56). */
+  readonly toolCalls: readonly ToolCallRecord[];
   readonly report: JobOfferReport | null;
   readonly doneStatus: string | null;
   readonly conversationId: string | null;
@@ -237,6 +246,7 @@ class TurnBuilder {
   validation: string | null = null;
   verifying = 0;
   sources: string[] = [];
+  toolCalls: ToolCallRecord[] = [];
   report: JobOfferReport | null = null;
   doneStatus: string | null = null;
   conversationId: string | null = null;
@@ -250,6 +260,9 @@ class TurnBuilder {
     switch (event.event) {
       case "progress":
         if (event.data.stage === "verifying") this.verifying += 1;
+        if (event.data.stage === "exploring" && event.data.tool !== undefined) {
+          this.toolCalls.push({ tool: event.data.tool, path: event.data.path ?? null });
+        }
         break;
       case "delta":
         this.deltas.push(event.data.text);
@@ -294,6 +307,7 @@ class TurnBuilder {
       validation: this.validation,
       rewrites: this.verifying > 0 ? this.verifying - 1 : null,
       sources: this.sources,
+      toolCalls: this.toolCalls,
       report: this.report,
       doneStatus: this.doneStatus,
       conversationId: this.conversationId,

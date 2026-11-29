@@ -1,10 +1,12 @@
-// `askfolio eval [--cases <file>] [--model <id>] [--service-url <url>] [--min-score <0..1>]`
-// (docs/07-maintainer-cli.md §2.7, §3.9; docs/06-security-and-abuse.md §12; D8): replays a case set
-// sequentially against a running local service, one fresh session per case, checks every answer,
-// prints the scorecard and writes `.askfolio/reports/eval-<UTC timestamp>.json`. Exit 0 when the
-// score reaches `--min-score`, 11 (`eval_failed`) below it, 9 (`service_unreachable`) when the
-// service does not answer `GET /v1/health` or session creation fails for every case run. Never
-// part of an automated pipeline (AGENTS.md): it spends real model and judge calls.
+// `askfolio eval [--cases <file>] [--only <ids>] [--model <id>] [--service-url <url>]
+// [--min-score <0..1>]` (docs/07-maintainer-cli.md §2.7, §3.9; docs/06-security-and-abuse.md §12;
+// D8): replays a case set, or the cases `--only` selects, sequentially against a running local
+// service, one fresh session per case, checks every answer, prints the scorecard and writes
+// `.askfolio/reports/eval-<UTC timestamp>.json`. Exit 0 when the score reaches `--min-score` and no
+// must-pass case failed, 11 (`eval_failed`) otherwise, 9 (`service_unreachable`) when the service
+// does not answer `GET /v1/health` or session creation fails for every case run, 2 for an `--only`
+// entry that selects no case (before any request). Never part of an automated pipeline
+// (AGENTS.md): it spends real model and judge calls.
 //
 // Decisions (S04, S05, S88): the `Origin` of every request is the first entry of
 // `ASKFOLIO_ALLOWED_ORIGINS` in the CLI environment, else `http://localhost:5173`; the workspace's
@@ -27,7 +29,14 @@ import {
   type TierBindings,
   tierBindings,
 } from "../eval/bind.js";
-import { type EvalCase, loadCases, placeholderTiers, turnsOf } from "../eval/cases.js";
+import {
+  type EvalCase,
+  loadCases,
+  parseOnly,
+  placeholderTiers,
+  selectCases,
+  turnsOf,
+} from "../eval/cases.js";
 import { type CheckResult, gradedChecks, localChecks } from "../eval/checks.js";
 import {
   createGrader,
@@ -49,7 +58,13 @@ import {
   writeReport,
 } from "../eval/report.js";
 import { type EvalFetch, ServiceClient, type TurnRecord } from "../eval/runner.js";
-import { formatScorecard, formatTime, scoreOf } from "../eval/scorecard.js";
+import {
+  type CaseFilter,
+  formatScorecard,
+  formatTime,
+  reachesMin,
+  scoreOf,
+} from "../eval/scorecard.js";
 import type { Output } from "../output.js";
 import { cliVersion } from "../version.js";
 import { findWorkspace } from "../workspace.js";
@@ -67,6 +82,7 @@ export type EvalServices = {
 export type EvalCommandOptions = {
   readonly workspace: string | undefined;
   readonly cases: string | undefined;
+  readonly only: string | undefined;
   readonly model: string | undefined;
   readonly serviceUrl: string | undefined;
   readonly minScore: string | undefined;
@@ -98,12 +114,19 @@ export function evalServiceUrl(value: string | undefined): string {
   return value;
 }
 
+/** `--only`: its entries (`parseOnly`), `undefined` without the flag; a usage error otherwise. */
+export function evalOnly(value: string | undefined): string[] | undefined {
+  return value === undefined ? undefined : parseOnly(value);
+}
+
 /** Checks the flags before the environment is read. */
 export function checkEvalFlags(values: {
+  readonly only?: string | undefined;
   readonly model?: string | undefined;
   readonly "service-url"?: string | undefined;
   readonly "min-score"?: string | undefined;
 }): void {
+  evalOnly(values.only);
   evalMinScore(values["min-score"]);
   evalServiceUrl(values["service-url"]);
   if (values.model?.trim() === "") throw usageError("--model must not be empty");
@@ -164,6 +187,7 @@ async function runCase(
     id: evalCase.id,
     kind: evalCase.kind,
     scope: evalCase.scope ?? null,
+    mustPass: evalCase.mustPass === true,
   };
   const bound = bindCase(evalCase, bindings, statesPronouns);
   if (bound.status === "skipped") {
@@ -251,11 +275,16 @@ export async function evalCommand(
 ): Promise<void> {
   const minScore = evalMinScore(options.minScore);
   const serviceUrl = evalServiceUrl(options.serviceUrl);
+  const only = evalOnly(options.only);
   const paths = findWorkspace(context.cwd, options.workspace);
   const loaded = await loadCases(context.cwd, options.cases);
+  // The cases not selected do not run, are not bound and are not in the score or the report.
+  const selected = selectCases(loaded.cases, only);
+  const filter: CaseFilter | null =
+    only === undefined ? null : { only, selected: selected.length, count: loaded.cases.length };
   const manifest = await readWorkspaceManifest(paths);
-  const hasCondition = loaded.cases.some((c) => c.skipIf !== undefined);
-  const hasPlaceholder = loaded.cases.some((c) => placeholderTiers(c).length > 0);
+  const hasCondition = selected.some((c) => c.skipIf !== undefined);
+  const hasPlaceholder = selected.some((c) => placeholderTiers(c).length > 0);
   if (manifest === null && (hasCondition || hasPlaceholder)) {
     throw new CliError(
       "snapshot_invalid",
@@ -317,7 +346,7 @@ export async function evalCommand(
   const cases: CaseReport[] = [];
   let sessionFailures = 0;
   let hinted = false;
-  for (const [index, evalCase] of loaded.cases.entries()) {
+  for (const [index, evalCase] of selected.entries()) {
     const run = await runCase(evalCase, bindings, statesPronouns, client, grader, context.now);
     if (run.sessionFailed) sessionFailures += 1;
     if (run.rateLimited && !hinted) {
@@ -326,7 +355,7 @@ export async function evalCommand(
     }
     cases.push(run.report);
     output.progress(
-      `[${index + 1}/${loaded.cases.length}] ${run.report.id} ${run.report.result} ${formatTime(run.report.timeMs)}`,
+      `[${index + 1}/${selected.length}] ${run.report.id} ${run.report.result} ${formatTime(run.report.timeMs)}`,
     );
   }
 
@@ -342,7 +371,13 @@ export async function evalCommand(
     workspaceSnapshotVersion,
     graderModel,
     graderPrompt: graderPromptVersion(prompt),
-    cases: { source: loaded.source, sha256: loaded.sha256, count: loaded.cases.length },
+    cases: {
+      source: loaded.source,
+      sha256: loaded.sha256,
+      count: loaded.cases.length,
+      only: only ?? null,
+      selected: selected.length,
+    },
   };
   const report: EvalReport = {
     formatVersion: EVAL_REPORT_FORMAT_VERSION,
@@ -360,7 +395,7 @@ export async function evalCommand(
     timeMs: c.timeMs,
     notes: c.notes,
   }));
-  for (const line of formatScorecard(rows, score)) output.line(line);
+  for (const line of formatScorecard(rows, score, filter)) output.line(line);
   output.line(`report: ${path}`);
   const result = { ...report, reportPath: path };
   output.setResult(result);
@@ -373,10 +408,18 @@ export async function evalCommand(
     );
   }
   if (!score.ok) {
-    throw new CliError(
-      "eval_failed",
-      `score ${score.passed}/${score.total} = ${score.score.toFixed(2)} is below the minimum ${minScore.toFixed(2)}`,
-      { result },
-    );
+    const reasons: string[] = [];
+    if (!reachesMin(score.passed, score.total, minScore)) {
+      reasons.push(
+        `score ${score.passed}/${score.total} = ${score.score.toFixed(2)} is below the minimum ${minScore.toFixed(2)}`,
+      );
+    }
+    if (score.mustPassFailed.length > 0) {
+      const n = score.mustPassFailed.length;
+      reasons.push(
+        `${n} must-pass case${n === 1 ? "" : "s"} failed: ${score.mustPassFailed.join(", ")}`,
+      );
+    }
+    throw new CliError("eval_failed", reasons.join("; "), { result });
   }
 }
