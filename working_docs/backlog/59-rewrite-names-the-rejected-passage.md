@@ -1,4 +1,4 @@
-# 59 — The rewrite instruction names the passage the judge rejected
+# 59 — The rewrite instruction names the passage the judge rejected, and the rubric lets a list of names through
 **Status:** in-progress
 **Depends on:** 58
 **Human required:** yes (the owner's decision of 2026-11-30; the evaluation runs are paid; no production push, see task 43)
@@ -13,13 +13,14 @@ Since task 58 the validation layer knows which judged text was rejected. The own
 - Tasks 57 (the measure) and 58 (the development log, which makes this one measurable)
 ## Scope
 ### In
-- After a **judge** rejection in which at least one paragraph judged on its own reached the threshold, the rewrite instruction gains one sentence that names the passage, or the passages when the calls that returned before the rejection stopped the others show several (at most three), and asks the model to rewrite those in prose, and any other passage like them, and to keep the rest of the answer where it holds no code.
+- After a **judge** rejection in which at least one paragraph judged on its own reached the threshold, the rewrite instruction gains two short sentences: the first names the passage, or the passages when the calls that returned before the rejection stopped the others show several (at most three); the second asks the model to rewrite those in prose, and any other passage like them, and to keep the rest of the answer where it holds no code.
 - A passage is named by its position among the paragraphs and by its first words, cut short, on one line. The rejected candidate is already in the model's context; the instruction quotes nothing of it but those first words.
 - Nothing is added when only the whole candidate reached the threshold, after a hard flag of the pre-check, or over the paragraph cap: the instruction is then what it is today.
 - Everything else is unchanged: what is judged, the threshold, the number of rewrites, the fixed refusal, fail closed, what is logged with the development option off. The visitor never sees the instruction.
 - `docs/05` section 5.5 (the instruction and when the sentence is added, as a Decision (this document)); `docs/06` section 6 if a risk is to be recorded.
+- **Added on 2026-11-30, on a measure made during the task: `rubric-v3`.** With the development log on, the question on configuration was run three times on `rubric-v2`: in two runs the judge rejected, at 0.84 and 0.75, a bulleted list of environment variable names, each with what it controls and no value, which `rubric-v2` means to let through (D27, ruling 1: names and what they control pass; a list of values is code). Item 7 and the matching FALSE line say it for a list too. The supervisor told the owner before making the change, as the application of that ruling.
 ### Out (explicitly deferred to which task)
-- Changing the rubric's line on lists of configuration values: the owner's to decide on what the development log shows.
+- Letting a list of configuration **values** through: ruling 1 of D27 keeps it as code; the owner's to revisit on what the development log shows.
 - Making the judge finish every paragraph after a first rejection, to name all of them.
 - The production push: carried by task 43, as for task 57.
 ## Deliverables

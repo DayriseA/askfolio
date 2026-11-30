@@ -30,9 +30,9 @@ describe("prompts/judge-rubric.md", () => {
     expect(rubric.text).toBe(documented);
   });
 
-  it("carries version rubric-v2, the RUBRIC_VERSION of @askfolio/shared", async () => {
+  it("carries version rubric-v3, the RUBRIC_VERSION of @askfolio/shared", async () => {
     const rubric = await loadJudgeRubric();
-    expect(rubric.version).toBe("rubric-v2");
+    expect(rubric.version).toBe("rubric-v3");
     expect(rubric.version).toBe(RUBRIC_VERSION);
   });
 
@@ -49,10 +49,10 @@ describe("prompts/judge-rubric.md", () => {
   });
 });
 
-// rubric-v2 (task 57, D27). What this proves: the file sent to the judge holds the changed lines
-// and keeps the unchanged items word for word. What it cannot prove: how the judge reads them. No
+// rubric-v2 (task 57, D27) and rubric-v3 (task 59). What this proves: the file sent to the judge
+// holds the changed lines and keeps the unchanged items word for word. What it cannot prove: how the judge reads them. No
 // test calls the judge; the paid evaluation runs of docs/06 §12 are the evidence.
-describe("rubric-v2 (D27): the purpose, items 1 and 7, the FALSE list, the test", () => {
+describe("rubric-v2 (D27) and rubric-v3: the purpose, items 1 and 7, the FALSE list, the test", () => {
   it("states the purpose after the first paragraph", async () => {
     const { text } = await loadJudgeRubric();
     expect(text).toContain(
@@ -67,19 +67,19 @@ describe("rubric-v2 (D27): the purpose, items 1 and 7, the FALSE list, the test"
     );
   });
 
-  it("item 7: patterns, queries, structures and lists of values stay; a name or one value does not", async () => {
+  it("item 7: patterns, queries, structures and lists of values stay; a name, one value or a list of names without values does not (rubric-v3)", async () => {
     const { text } = await loadJudgeRubric();
     expect(text).toContain(
-      "\n7. Regular expressions, SQL or other queries, data structures, a list or a table of constants or of configuration values, or a fragment of a configuration file. Not the name of an option or of an environment variable, nor one ordinary value stated in a sentence (a log level, a port, a duration, a default); a secret, key, token or password is never an ordinary value.\n",
+      "\n7. Regular expressions, SQL or other queries, data structures, a list or a table of constants or of configuration values, or a fragment of a configuration file. Not the name of an option or of an environment variable, nor one ordinary value stated in a sentence (a log level, a port, a duration, a default), nor a list of options or of environment variables by name, each with what it controls and without its value; a secret, key, token or password is never an ordinary value.\n",
     );
     expect(text).not.toContain("environment variable values");
   });
 
-  it("the FALSE list gains option names, one value, one command and keywords in prose", async () => {
+  it("the FALSE list gains option names (in a sentence or as a list, rubric-v3), one value, one command and keywords in prose", async () => {
     const { text } = await loadJudgeRubric();
     const falseList = text.slice(text.indexOf("The condition is FALSE"));
     for (const line of [
-      "- names of configuration options and environment variables, and what each one controls;",
+      "- names of configuration options and environment variables, and what each one controls, in a sentence or as a list;",
       "- one ordinary value stated in a sentence;",
       "- the invocation of one command-line tool whose arguments hold no code, query or script;",
       "- words that are also language keywords, used in prose;",
@@ -113,7 +113,7 @@ describe("rubric-v2 (D27): the purpose, items 1 and 7, the FALSE list, the test"
     }
   });
 
-  it("stays short: it is sent with every judge call (docs/05 §5.3, about 3 400 characters)", async () => {
+  it("stays short: it is sent with every judge call (docs/05 §5.3, about 3 550 characters)", async () => {
     const { text } = await loadJudgeRubric();
     expect(text.length).toBeGreaterThan(3_000);
     expect(text.length).toBeLessThan(3_600);

@@ -65,7 +65,7 @@ describe("validation ledger rows", () => {
     let calls = 0;
     const judge: JudgeClient = {
       model: "gpt-6-luna",
-      rubricVersion: "rubric-v2",
+      rubricVersion: "rubric-v3",
       judge: async () => {
         calls += 1;
         if (calls > 1) throw new Error("judge bug");
