@@ -40,3 +40,25 @@ node packages/cli/dist/bin.js eval --service-url <test deployment> --workspace <
 - The judge stops at the first rejection, so the passages known are not all the passages at fault: the sentence must not say "only".
 - No real provider in tests.
 ## Execution notes
+**2026-11-30, supervised loop** (implementer Claude Opus 5.5, effort high, two passes; reviewer Codex `gpt-6.2-astra`, reasoning effort high, two passes; pass 1 scored incomplete: two look-alike characters survived the neutralisation of the quoted words).
+
+- Part 1: after a judge rejection in which a paragraph judged on its own reached the threshold, the instruction names it (position and first words, neutralised) and asks to rewrite it and any passage like it, and to keep the rest. Usually one paragraph is named: the first rejection cancels the other calls. The two limits are in `@askfolio/shared`.
+- Part 2: `rubric-v3`, two clauses (a list of names, each with what it controls and without its value, is not a list of values).
+- Validation (dev container, exit 0): shared 361, state 273, widget 416, cli 887, service 907.
+- Noted by the reviewer and left, older than this task: when a judge call fails in the same round as another call's rejection, the candidate is rewritten, where `docs/05` section 5.3 says a failed call fails the candidate. Nothing unjudged is delivered. To settle separately, in the code or in the document.
+
+**The measure on the question on configuration (P4)**, the development log on, the scratch workspace of task 57 with `epicevents-crm` declared `private`, three runs per stage (about 0.01 USD a run; 6.4085 to 6.5209 on the provider key for the six runs of stages B and C). Each first candidate named twelve environment variables.
+
+| Stage | Service | Run 1 | Run 2 | Run 3 | Variables named in what was delivered |
+|---|---|---|---|---|---|
+| A | `rubric-v2`, the instruction as before (`c888577`) | 1 rewrite | 2 rewrites | 2 rewrites | 0, 0, 0 |
+| B | `rubric-v2`, the instruction names the passage | 2 rewrites | **refused** | **refused** | 0, none, none |
+| C | `rubric-v3`, the instruction names the passage (`fed0329`) | passed at once (0.33) | 1 rewrite | 2 rewrites | 12, 0, 0 |
+
+What the log shows:
+- **The judge rejects descriptions of configuration well beyond what either rubric says.** Under `rubric-v2`: a list of variable names with what each controls and no value (0.84), the same list without code formatting (0.48), and plain prose saying that a settings file "has a section with defaults for host, port, database name and the two account names" (0.70, 0.74, 0.48). Under `rubric-v3`: the list of names again (0.67), and the whole answer (0.77, 0.54). Several of these sit just above the threshold of 0.4.
+- **Naming the passage did not help in these runs, and may hurt.** In stage B the model changed the named paragraph and kept the rest, as asked; the judge then rejected another paragraph, or the same one in prose, by a small margin, and two turns out of three ended in the fixed refusal. With the instruction as before, the model rewrote everything towards plain prose and no turn was refused in seven runs (stage A and task 57). The two rewrites delivered in stage C named no variable either.
+- **`rubric-v3` moved one answer in three**: delivered at once with its twelve names, at 0.33.
+- Three runs per stage separate little from noise. What is solid is the mechanism: a precise instruction makes a smaller change, and a smaller change passes a strict judge less often than a rewrite of everything.
+
+No full run was made: the plan is to be reconsidered with the owner first.
