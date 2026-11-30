@@ -61,6 +61,7 @@ describe("parseServiceConfig: development", () => {
     expect(config.judgeBaseUrl).toBe(CONFIG_DEFAULTS.ASKFOLIO_JUDGE_BASE_URL);
     expect(config.judgeModel).toBe(CONFIG_DEFAULTS.ASKFOLIO_JUDGE_MODEL);
     expect(config.judgeObservePublic).toBe(false);
+    expect(config.debugLogRejectedCandidates).toBe(false);
     expect(config.judgeApiKey).toBeNull();
     expect(config.snapshotDir).toBe("/snapshot");
     expect(config.allowedOrigins).toEqual([DEVELOPMENT_DEFAULTS.ASKFOLIO_ALLOWED_ORIGINS]);
@@ -154,6 +155,27 @@ describe("parseServiceConfig: development", () => {
     expect(config.llmProviderOptions).toEqual({});
   });
 
+  test("ASKFOLIO_DEBUG_LOG_REJECTED_CANDIDATES=true is one warning naming it and what it logs (task 58)", () => {
+    const result = parseServiceConfig({
+      ...DEVELOPMENT,
+      ASKFOLIO_DEBUG_LOG_REJECTED_CANDIDATES: "true",
+    });
+    expect(ok(result).debugLogRejectedCandidates).toBe(true);
+    const warnings = result.warnings.filter((w) => w.code === "debug_log_rejected_candidates");
+    expect(warnings).toEqual([
+      {
+        code: "debug_log_rejected_candidates",
+        variables: ["ASKFOLIO_DEBUG_LOG_REJECTED_CANDIDATES"],
+        message: expect.stringMatching(
+          /^ASKFOLIO_DEBUG_LOG_REJECTED_CANDIDATES is true: the rejected candidates .* written to the log, which may then hold private code$/,
+        ),
+      },
+    ]);
+    expect(parseServiceConfig(DEVELOPMENT).warnings.map((w) => w.code)).not.toContain(
+      "debug_log_rejected_candidates",
+    );
+  });
+
   test("default prices with another endpoint are a warning", () => {
     const result = parseServiceConfig({
       ...DEVELOPMENT,
@@ -206,6 +228,29 @@ describe("parseServiceConfig: production", () => {
         ASKFOLIO_TURNSTILE_SECRET: "2x0000000000000000000000000000000AA",
       }),
     ).toEqual(["ASKFOLIO_TURNSTILE_SECRET", "ASKFOLIO_TURNSTILE_SITE_KEY"]);
+  });
+
+  test("ASKFOLIO_DEBUG_LOG_REJECTED_CANDIDATES=true fails in production, naming it (task 58)", () => {
+    const result = parseServiceConfig({
+      ...PRODUCTION,
+      ASKFOLIO_DEBUG_LOG_REJECTED_CANDIDATES: "true",
+    });
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.errors.map(formatConfigError)).toEqual([
+      "ASKFOLIO_DEBUG_LOG_REJECTED_CANDIDATES: must not be true in production: it writes rejected candidates, which may hold private code, to the log",
+    ]);
+    // Production is the default environment: the rule applies without ASKFOLIO_ENV too.
+    const { ASKFOLIO_ENV: _env, ...withoutEnv } = PRODUCTION;
+    expect(
+      errorVariables({ ...withoutEnv, ASKFOLIO_DEBUG_LOG_REJECTED_CANDIDATES: "true" }),
+    ).toEqual(["ASKFOLIO_DEBUG_LOG_REJECTED_CANDIDATES"]);
+    const off = parseServiceConfig({
+      ...PRODUCTION,
+      ASKFOLIO_DEBUG_LOG_REJECTED_CANDIDATES: "false",
+    });
+    expect(ok(off).debugLogRejectedCandidates).toBe(false);
+    expect(off.warnings).toEqual([]);
   });
 
   test("a 31-character session secret fails in every environment", () => {
@@ -261,6 +306,8 @@ describe("value rules", () => {
     ["ASKFOLIO_JOB_OFFER_MAX_REQUIREMENTS", "16"],
     ["ASKFOLIO_JUDGE_OBSERVE_PUBLIC", "TRUE"],
     ["ASKFOLIO_JUDGE_OBSERVE_PUBLIC", "1"],
+    ["ASKFOLIO_DEBUG_LOG_REJECTED_CANDIDATES", "TRUE"],
+    ["ASKFOLIO_DEBUG_LOG_REJECTED_CANDIDATES", "yes"],
     ["ASKFOLIO_ENV", "Production"],
     ["ASKFOLIO_LOG_LEVEL", "INFO"],
     ["ASKFOLIO_LLM_CACHE_CONTROL", "on"],

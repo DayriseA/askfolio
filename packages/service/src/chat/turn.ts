@@ -225,6 +225,12 @@ export async function runChatTurn(
               await writer.send("progress", { stage: "verifying" });
             },
             onCall: (call) => validationCalls.push(call),
+            // The development option of task 58 names the turn in each rejected candidate's line.
+            rejectedCandidateLog: {
+              requestId: input.requestId,
+              turnId,
+              conversationId: input.conversationId,
+            },
           });
           outcome = validated;
           if (validated.aborted || stop.aborted) {

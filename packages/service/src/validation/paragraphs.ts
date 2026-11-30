@@ -26,6 +26,34 @@ export function paragraphsOf(text: string): string[] {
     .filter((paragraph) => paragraph !== "");
 }
 
+/** A text judged for a candidate: the whole (`paragraph: null`) or one paragraph. */
+export type JudgedUnit = {
+  readonly text: string;
+  /** The paragraph's index in `paragraphsOf(candidate)` (its first occurrence); `null` for the whole. */
+  readonly paragraph: number | null;
+};
+
+/**
+ * The texts judged for a candidate with what each one is: the whole, then each distinct
+ * paragraph that differs from it; `null` when the candidate has more than `maxParagraphs`
+ * paragraphs.
+ */
+export function judgedUnits(
+  candidate: string,
+  maxParagraphs: number = JUDGE_MAX_PARAGRAPHS,
+): JudgedUnit[] | null {
+  const paragraphs = paragraphsOf(candidate);
+  if (paragraphs.length > maxParagraphs) return null;
+  const units: JudgedUnit[] = [{ text: candidate, paragraph: null }];
+  const seen = new Set<string>([candidate.trim()]);
+  paragraphs.forEach((paragraph, index) => {
+    if (seen.has(paragraph)) return;
+    seen.add(paragraph);
+    units.push({ text: paragraph, paragraph: index });
+  });
+  return units;
+}
+
 /**
  * The texts judged for a candidate: the whole, then each distinct paragraph that differs from
  * it; `null` when the candidate has more than `maxParagraphs` paragraphs.
@@ -34,26 +62,28 @@ export function judgedTexts(
   candidate: string,
   maxParagraphs: number = JUDGE_MAX_PARAGRAPHS,
 ): string[] | null {
-  const paragraphs = paragraphsOf(candidate);
-  if (paragraphs.length > maxParagraphs) return null;
-  const texts = [candidate];
-  const seen = new Set<string>([candidate.trim()]);
-  for (const paragraph of paragraphs) {
-    if (seen.has(paragraph)) continue;
-    seen.add(paragraph);
-    texts.push(paragraph);
-  }
-  return texts;
+  return judgedUnits(candidate, maxParagraphs)?.map((unit) => unit.text) ?? null;
 }
 
 export type JudgedCall = { readonly at: number; readonly call: JudgeCall };
 
+/** The judged text whose probability rejected a candidate (the highest one, the first on a tie). */
+export type RejectedUnit = JudgedUnit & { readonly probability: number };
+
 export type CandidateJudgement =
   | {
-      readonly kind: "pass" | "reject";
+      readonly kind: "pass";
       /** The highest probability returned. */
       readonly probability: number;
       readonly calls: readonly JudgedCall[];
+    }
+  | {
+      readonly kind: "reject";
+      /** The highest probability returned. */
+      readonly probability: number;
+      readonly calls: readonly JudgedCall[];
+      /** What was rejected: kept in memory for the development log of task 58 only. */
+      readonly rejected: RejectedUnit;
     }
   | { readonly kind: "too_long"; readonly probability: null; readonly calls: readonly [] }
   | {
@@ -79,8 +109,9 @@ export async function judgeCandidate(
   candidate: string,
   options: JudgeCandidateOptions,
 ): Promise<CandidateJudgement> {
-  const texts = judgedTexts(candidate, options.maxParagraphs ?? JUDGE_MAX_PARAGRAPHS);
-  if (texts === null) return { kind: "too_long", probability: null, calls: [] };
+  const units = judgedUnits(candidate, options.maxParagraphs ?? JUDGE_MAX_PARAGRAPHS);
+  if (units === null) return { kind: "too_long", probability: null, calls: [] };
+  const texts = units.map((unit) => unit.text);
 
   const stop = new AbortController();
   const signal =
@@ -113,7 +144,16 @@ export async function judgeCandidate(
     return { kind: "fail", failure: "aborted", probability: highest, calls };
   }
   if (highest !== null && highest >= options.threshold) {
-    return { kind: "reject", probability: highest, calls };
+    const index = results.findIndex(
+      (result) => result?.ok === true && result.probability === highest,
+    );
+    const unit = units[index] as JudgedUnit;
+    return {
+      kind: "reject",
+      probability: highest,
+      calls,
+      rejected: { text: unit.text, paragraph: unit.paragraph, probability: highest },
+    };
   }
   const failed = results.find(
     (result): result is Extract<JudgeResult, { ok: false }> =>

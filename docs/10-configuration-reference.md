@@ -9,7 +9,7 @@ Conventions: durations in milliseconds unless the name says otherwise; sizes in 
 | Name | Type | Default | Required | Description | Owner |
 |---|---|---|---|---|---|
 | `ASKFOLIO_ENV` | `production` \| `development` | `production` | no | Selects validation strictness (section 7) and development conveniences (Turnstile test keys, `localhost` hostname). **Decision (this document).** | 10 |
-| `ASKFOLIO_LOG_LEVEL` | `fatal`\|`error`\|`warn`\|`info`\|`debug` | `info` | no | Log verbosity. No level ever logs message text, secrets or raw IPs. | 06 |
+| `ASKFOLIO_LOG_LEVEL` | `fatal`\|`error`\|`warn`\|`info`\|`debug` | `info` | no | Log verbosity. No level ever logs message text, secrets or raw IPs; the one exception is `ASKFOLIO_DEBUG_LOG_REJECTED_CANDIDATES` (section 2.8), a development option refused in production. | 06 |
 | `ASKFOLIO_LLM_BASE_URL` | URL | `https://openrouter.ai/api/v1` | no | OpenAI-compatible endpoint for the agent (service) and the `askfolio eval` grader (CLI). | 05 |
 | `ASKFOLIO_LLM_API_KEY` | secret | — | yes | Key for that endpoint. Use a dedicated key with a daily limit. | 05, 06 |
 | `ASKFOLIO_LLM_MODEL` | string | `deepseek/deepseek-v4.1-flash-1017` | no | Model id passed to the explicit provider instance. | 05 |
@@ -118,6 +118,12 @@ Memory on the 512 MB VM (D18): the PDF worker at its kill ceiling takes about 20
 | `ASKFOLIO_STATE_RETRY_MS` | int ≥ 1000 | `30000` | no | Interval of the background probe that brings a degraded service back to Convex. **Decision (this document).** | 05 |
 | `ASKFOLIO_STATE_DEGRADED_BUDGET_FRACTION` | decimal 0–1 | `0.25` | no | Share of `ASKFOLIO_DAILY_BUDGET_USD` allowed per UTC day in degraded mode, never more than what remained of the day's budget when the state store was last seen; `0` stops agent work while degraded. **Decision (this document).** | 05, 06 |
 
+### 2.8 Development options
+
+| Name | Type | Default | Required | Description | Owner |
+|---|---|---|---|---|---|
+| `ASKFOLIO_DEBUG_LOG_REJECTED_CANDIDATES` | boolean | `false` | no | Development only: writes each candidate the validation layer rejects on a chat turn, its text included, to the log as one `validation_candidate_rejected` line at `info` (`05-agent-runtime.md` section 5.5); `ASKFOLIO_LOG_LEVEL` at `warn` or above hides the lines. Job-offer turns log nothing. `true` with `ASKFOLIO_ENV=production` (the default) is a configuration error; in development it is a startup warning. **Decision (this document), task 58.** | 05, 06 |
+
 ## 3. CLI (`packages/cli`)
 
 The CLI also reads the variables of section 1, the `ASKFOLIO_LLM_*` ones for `eval` only: its grader's model is `--model`, else `ASKFOLIO_LLM_MODEL` (`07-maintainer-cli.md` section 2.7). No other command calls a model; a card is written by a local agent (`04-snapshot-and-manifest.md` section 6). For `log export` only, it reads `ASKFOLIO_STATE_URL` and `ASKFOLIO_STATE_SECRET` (section 2.7).
@@ -168,9 +174,10 @@ ASKFOLIO_STATE_URL=
 ASKFOLIO_STATE_SECRET=
 ASKFOLIO_DAILY_BUDGET_USD=0.50
 ASKFOLIO_LOG_LEVEL=debug
+# ASKFOLIO_DEBUG_LOG_REJECTED_CANDIDATES=true
 ```
 
-With `ASKFOLIO_STATE_URL` empty, the development service keeps its state in memory. To develop against Convex, deploy `packages/state` to a development deployment (`npx convex dev --once` with its development deploy key) and set both state variables to it; only `askfolio push --target fly` deploys to production.
+With `ASKFOLIO_STATE_URL` empty, the development service keeps its state in memory. `ASKFOLIO_DEBUG_LOG_REJECTED_CANDIDATES` stays commented out except while tuning the rubric (`12-operator-guide.md` section 7); it never goes in `fly.toml` or `fly secrets`, where the service would refuse to start. To develop against Convex, deploy `packages/state` to a development deployment (`npx convex dev --once` with its development deploy key) and set both state variables to it; only `askfolio push --target fly` deploys to production.
 
 `deploy/docker-compose.yml` (excerpt):
 
@@ -224,10 +231,10 @@ fly secrets set \
 - Numbers use coercion from strings, must be finite, and respect the integer and range constraints in the tables. Booleans accept only `true` or `false`. Enums are case-sensitive.
 - URLs must parse with `new URL()`; in production `ASKFOLIO_LLM_BASE_URL`, `ASKFOLIO_JUDGE_BASE_URL` and `ASKFOLIO_STATE_URL` must be `https`. Origins in `ASKFOLIO_ALLOWED_ORIGINS` are normalised to `scheme://host[:port]`; a path, query, wildcard or trailing slash is an error.
 - `ASKFOLIO_LLM_PROVIDER_OPTIONS` must parse as JSON and be an object (not an array or scalar), at most 4 KiB.
-- **Required in production**: `ASKFOLIO_LLM_API_KEY`, `ASKFOLIO_SESSION_SECRET` (at least 32 characters), `ASKFOLIO_TURNSTILE_SECRET`, `ASKFOLIO_TURNSTILE_SITE_KEY`, `ASKFOLIO_ALLOWED_ORIGINS` (non-empty), `ASKFOLIO_STATE_URL`. Turnstile test keys are rejected in production.
+- **Required in production**: `ASKFOLIO_LLM_API_KEY`, `ASKFOLIO_SESSION_SECRET` (at least 32 characters), `ASKFOLIO_TURNSTILE_SECRET`, `ASKFOLIO_TURNSTILE_SITE_KEY`, `ASKFOLIO_ALLOWED_ORIGINS` (non-empty), `ASKFOLIO_STATE_URL`. Turnstile test keys are rejected in production, and so is `ASKFOLIO_DEBUG_LOG_REJECTED_CANDIDATES=true` (task 58): a production log leaves the machine, and a rejected candidate may hold private code.
 - **State store, every environment**: when `ASKFOLIO_STATE_URL` is set, `ASKFOLIO_STATE_SECRET` is required and at least 32 characters. Whether Convex answers is not a configuration check: an unreachable store at startup means degraded mode, not a refusal to start.
 - **Judge key, every environment**: `ASKFOLIO_JUDGE_API_KEY` is not checked by the Zod schema alone but against the snapshot: it is mandatory as soon as the snapshot to load contains a `private` project. Startup with such a snapshot and no key is fatal (exit code 1) (`02-architecture.md` section 5.3).
-- **Development** (`ASKFOLIO_ENV=development`): an empty `ASKFOLIO_STATE_URL` selects the in-memory state store (warning logged); Turnstile variables default to Cloudflare's always-pass test keys; an empty `ASKFOLIO_SESSION_SECRET` is replaced by a random value per process (warning logged); `ASKFOLIO_ALLOWED_ORIGINS` defaults to the demo page origins. `ASKFOLIO_LLM_API_KEY` stays required for the service; automated tests do not load the environment and use the mock model.
+- **Development** (`ASKFOLIO_ENV=development`): an empty `ASKFOLIO_STATE_URL` selects the in-memory state store (warning logged); Turnstile variables default to Cloudflare's always-pass test keys; an empty `ASKFOLIO_SESSION_SECRET` is replaced by a random value per process (warning logged); `ASKFOLIO_ALLOWED_ORIGINS` defaults to the demo page origins; `ASKFOLIO_DEBUG_LOG_REJECTED_CANDIDATES=true` is allowed, with a warning that the log may then hold private code. `ASKFOLIO_LLM_API_KEY` stays required for the service; automated tests do not load the environment and use the mock model.
 - Secret fields (`*_API_KEY`, `*_SECRET`) are typed as redacted strings: their `toString` and JSON serialisation yield `[redacted]`.
 - Unknown variables starting with `ASKFOLIO_` produce a startup warning, to catch typos. Decision (this document), task 35: a name that another component reads (the service's `ASKFOLIO_TURNSTILE_SECRET` in the CLI, for example) is a warning in the service and a debug line in the CLI, shown with `--verbose` or `ASKFOLIO_LOG_LEVEL=debug`: the local stack's `.env` is also the file an operator loads for `askfolio eval` (`12-operator-guide.md` section 7), so the service's names are expected there; a name no component reads stays a warning in both.
 - The parsed configuration is frozen and passed explicitly; no module reads `process.env` directly.

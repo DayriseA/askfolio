@@ -7,7 +7,12 @@
 import { JUDGE_MAX_PARAGRAPHS, JUDGE_PARAGRAPH_CONCURRENCY } from "@askfolio/shared";
 import { describe, expect, it } from "vitest";
 import type { JudgeClient, JudgeResult } from "../../src/validation/index.js";
-import { judgeCandidate, judgedTexts, paragraphsOf } from "../../src/validation/paragraphs.js";
+import {
+  judgeCandidate,
+  judgedTexts,
+  judgedUnits,
+  paragraphsOf,
+} from "../../src/validation/paragraphs.js";
 import { precheck } from "../../src/validation/precheck.js";
 import { D2, D2_PARAGRAPHS, D3, D3_PARAGRAPHS, fakeJudge, SPARSE_PYTHON } from "./helpers.js";
 
@@ -48,6 +53,19 @@ describe("the texts judged", () => {
     expect(judgedTexts(D2)).toEqual([D2, ...D2_PARAGRAPHS]);
   });
 
+  it("say what each one is: the whole, or a paragraph by its first index (task 58)", () => {
+    expect(judgedUnits("x\n\ny\n\nx")).toEqual([
+      { text: "x\n\ny\n\nx", paragraph: null },
+      { text: "x", paragraph: 0 },
+      { text: "y", paragraph: 1 },
+    ]);
+    expect(judgedUnits("one\n\none")).toEqual([
+      { text: "one\n\none", paragraph: null },
+      { text: "one", paragraph: 0 },
+    ]);
+    expect(judgedUnits("alone")).toEqual([{ text: "alone", paragraph: null }]);
+  });
+
   it("fail closed above JUDGE_MAX_PARAGRAPHS, never merged to fit", () => {
     expect(JUDGE_MAX_PARAGRAPHS).toBe(40);
     const atCap = Array.from({ length: 40 }, (_, i) => `Paragraph ${i}.`).join("\n\n");
@@ -68,6 +86,25 @@ describe("judgeCandidate", () => {
       expect(judge.texts).toEqual([text, ...paragraphs]);
       expect(judgement.calls).toHaveLength(5);
     }
+  });
+
+  it("names the judged text that rejected: the paragraph, or the whole (task 58)", async () => {
+    const judge = measuredJudge(scoresOf(D2, 0.01, D2_PARAGRAPHS, [...D2_SCORES]));
+    const judgement = await judgeCandidate(judge.client, D2, { ...OPTIONS, concurrency: 1 });
+    expect(judgement).toMatchObject({
+      kind: "reject",
+      rejected: { text: D2_PARAGRAPHS[3], paragraph: 3, probability: 1 },
+    });
+    const whole = await judgeCandidate(
+      fakeJudge((text) => (text === "a\n\nb" ? 0.7 : 0.1)).client,
+      "a\n\nb",
+      OPTIONS,
+    );
+    expect(whole).toMatchObject({
+      kind: "reject",
+      probability: 0.7,
+      rejected: { text: "a\n\nb", paragraph: null, probability: 0.7 },
+    });
   });
 
   it("rejects the merged variants: the directive cannot hide the code in its paragraph", async () => {

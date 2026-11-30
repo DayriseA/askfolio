@@ -57,6 +57,7 @@ export const CONFIG_DEFAULTS = Object.freeze({
   ASKFOLIO_JUDGE_BASE_URL: "https://api.openai.com/v1",
   ASKFOLIO_JUDGE_MODEL: "gpt-6-luna",
   ASKFOLIO_JUDGE_OBSERVE_PUBLIC: "false",
+  ASKFOLIO_DEBUG_LOG_REJECTED_CANDIDATES: "false",
   ASKFOLIO_SNAPSHOT_DIR: "/snapshot",
 } as const satisfies Record<`ASKFOLIO_${string}`, string>);
 
@@ -171,6 +172,9 @@ export const serviceEnvSchema = z.object({
   ASKFOLIO_JUDGE_OBSERVE_PUBLIC: booleanRule(
     (CONFIG_DEFAULTS.ASKFOLIO_JUDGE_OBSERVE_PUBLIC as string) === "true",
   ),
+  ASKFOLIO_DEBUG_LOG_REJECTED_CANDIDATES: booleanRule(
+    (CONFIG_DEFAULTS.ASKFOLIO_DEBUG_LOG_REJECTED_CANDIDATES as string) === "true",
+  ),
   ASKFOLIO_SNAPSHOT_DIR: stringRule(CONFIG_DEFAULTS.ASKFOLIO_SNAPSHOT_DIR),
 });
 
@@ -202,7 +206,8 @@ export type ConfigWarningCode =
   | "turnstile_test_keys"
   | "generated_session_secret"
   | "memory_state_store"
-  | "default_llm_prices";
+  | "default_llm_prices"
+  | "debug_log_rejected_candidates";
 
 /** A startup warning. Names variables, never their values. */
 export type ConfigWarning = {
@@ -263,6 +268,11 @@ export type ServiceConfig = { readonly [N in ServiceLimitName as ConfigKey<N>]: 
   readonly judgeBaseUrl: string;
   readonly judgeModel: string;
   readonly judgeObservePublic: boolean;
+  /**
+   * `ASKFOLIO_DEBUG_LOG_REJECTED_CANDIDATES`: development only, refused in production (task 58,
+   * docs/05 §5.5, docs/06 §9). Writes each rejected candidate of a chat turn to the log.
+   */
+  readonly debugLogRejectedCandidates: boolean;
   readonly snapshotDir: string;
   readonly stateStore: StateStoreConfig;
 };
@@ -391,6 +401,13 @@ export function parseServiceConfig(env: EnvInput): ConfigResult<ServiceConfig> {
     if (secret !== undefined && TURNSTILE_TEST_SECRETS.includes(secret.reveal())) {
       fail("ASKFOLIO_TURNSTILE_SECRET", "must not be a Turnstile test key in production");
     }
+    // Task 58: a rejected candidate may hold private code, and a production log leaves the machine.
+    if (v.ASKFOLIO_DEBUG_LOG_REJECTED_CANDIDATES === true) {
+      fail(
+        "ASKFOLIO_DEBUG_LOG_REJECTED_CANDIDATES",
+        "must not be true in production: it writes rejected candidates, which may hold private code, to the log",
+      );
+    }
   }
   if (v.ASKFOLIO_STATE_URL !== undefined && v.ASKFOLIO_STATE_SECRET === undefined) {
     fail("ASKFOLIO_STATE_SECRET", "is required when ASKFOLIO_STATE_URL is set");
@@ -449,6 +466,16 @@ export function parseServiceConfig(env: EnvInput): ConfigResult<ServiceConfig> {
     });
   }
 
+  const debugLogRejectedCandidates = required(v.ASKFOLIO_DEBUG_LOG_REJECTED_CANDIDATES);
+  if (debugLogRejectedCandidates) {
+    warnings.push({
+      code: "debug_log_rejected_candidates",
+      variables: ["ASKFOLIO_DEBUG_LOG_REJECTED_CANDIDATES"],
+      message:
+        "ASKFOLIO_DEBUG_LOG_REJECTED_CANDIDATES is true: the rejected candidates of chat turns on private projects are written to the log, which may then hold private code",
+    });
+  }
+
   const limits = Object.fromEntries(
     SERVICE_LIMIT_NAMES.map((name) => [configKey(name), required(v[name])]),
   ) as { [N in ServiceLimitName as ConfigKey<N>]: number };
@@ -474,6 +501,7 @@ export function parseServiceConfig(env: EnvInput): ConfigResult<ServiceConfig> {
     judgeBaseUrl: required(v.ASKFOLIO_JUDGE_BASE_URL),
     judgeModel: required(v.ASKFOLIO_JUDGE_MODEL),
     judgeObservePublic: required(v.ASKFOLIO_JUDGE_OBSERVE_PUBLIC),
+    debugLogRejectedCandidates,
     snapshotDir: required(v.ASKFOLIO_SNAPSHOT_DIR),
     stateStore,
   };
