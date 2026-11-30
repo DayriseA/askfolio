@@ -113,7 +113,7 @@ export async function chatEngineOf(
       ...(onProviderExhausted === undefined ? {} : { onProviderExhausted }),
     }),
     judge,
-    rubricVersion: "rubric-v1",
+    rubricVersion: "rubric-v2",
   };
 }
 

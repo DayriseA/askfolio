@@ -81,7 +81,7 @@ export function fakeJudge(
   const signals: (AbortSignal | undefined)[] = [];
   const client: JudgeClient = {
     model: "gpt-6-luna",
-    rubricVersion: "rubric-v1",
+    rubricVersion: "rubric-v2",
     judge: async (text, options = {}) => {
       const n = texts.length;
       texts.push(text);

@@ -7,10 +7,10 @@ import type { Tier } from "./tier.js";
 export const SUPPORTED_FORMAT_VERSIONS: readonly number[] = Object.freeze([1]);
 
 /** `packages/service/prompts/system.md` (docs/05 §1.1). */
-export const SYSTEM_PROMPT_VERSION = "system-v5";
+export const SYSTEM_PROMPT_VERSION = "system-v6";
 
 /** `packages/service/prompts/judge-rubric.md` (docs/05 §5.4). */
-export const RUBRIC_VERSION = "rubric-v1";
+export const RUBRIC_VERSION = "rubric-v2";
 
 /** `packages/service/prompts/job-offer.md` (docs/09 §4.1). */
 export const JOB_OFFER_PROMPT_VERSION = "job-offer-v2";

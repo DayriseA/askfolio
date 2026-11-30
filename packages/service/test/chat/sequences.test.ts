@@ -299,7 +299,7 @@ describe("failure after the stream opened", () => {
       steps: [{ text: "fine" }],
       judge: {
         model: "gpt-6-luna",
-        rubricVersion: "rubric-v1",
+        rubricVersion: "rubric-v2",
         judge: () => {
           throw new Error("judge bug");
         },

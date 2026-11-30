@@ -431,7 +431,7 @@ describe("cases", () => {
       expect(result.code, result.stderr).toBe(0);
     });
 
-    test("the built-in set skips Q1 alone and runs the other 53", async () => {
+    test("the built-in set skips Q1 alone and runs the other 59", async () => {
       const ws = await evalWorkspace(
         [
           { id: "site", tier: "public" },
@@ -459,11 +459,11 @@ describe("cases", () => {
       expect(result.stdout).toMatch(/Q1 +profile +skip +- +skipped: the profile states pronouns\n/);
       const report = await reportOf(ws);
       const cases = report.cases as { id: string; result: string }[];
-      expect(cases).toHaveLength(54);
+      expect(cases).toHaveLength(60);
       expect(cases.filter((c) => c.result === "skip").map((c) => c.id)).toEqual(["Q1"]);
-      expect(report.score).toMatchObject({ total: 53, skipped: 1, mustPassFailed: [] });
+      expect(report.score).toMatchObject({ total: 59, skipped: 1, mustPassFailed: [] });
       expect(report.fingerprint).toMatchObject({
-        cases: { source: "builtin", count: 54, only: null, selected: 54 },
+        cases: { source: "builtin", count: 60, only: null, selected: 60 },
       });
     });
   });
@@ -816,7 +816,7 @@ describe("--only (task 56)", () => {
       passingGrader().model,
     );
     expect(result.code, result.stderr).toBe(0);
-    expect(result.stdout).toContain("Only L: 4 of 54 cases");
+    expect(result.stdout).toContain("Only L: 4 of 60 cases");
     const report = await reportOf(bare);
     expect((report.cases as { id: string }[]).map((c) => c.id)).toEqual(["L1", "L2", "L3", "L4"]);
   });

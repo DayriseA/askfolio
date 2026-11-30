@@ -208,8 +208,8 @@ export function questionLogRow(
     cost_usd: 0.001,
     latency_ms: 2100,
     model: "test/model",
-    system_prompt_version: "system-v5",
-    rubric_version: "rubric-v1",
+    system_prompt_version: "system-v6",
+    rubric_version: "rubric-v2",
     snapshot_version: "20261020T151200Z",
     ...overrides,
   };

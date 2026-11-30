@@ -122,17 +122,21 @@ describe("indented_block", () => {
   });
 });
 
-describe("long_inline_code", () => {
+describe("long_inline_code (hard)", () => {
   it("flags a span longer than 40 characters", () => {
     expectFlag(
       "It calls `computeTheInvoiceTotalFromAllUsageRecordsNow` first.",
       "long_inline_code",
     );
   });
-  it("flags a span longer than 20 characters with code punctuation", () => {
-    expectFlag("It returns `lines.reduce((s, l) => s + l)` at the end.", "long_inline_code");
-    expectFlag("It does `const total = sum(lines)` there.", "long_inline_code");
-    expectFlag("It uses ``a -> b mapping of cents`` there.", "long_inline_code");
+  it("flags a span longer than 40 characters with code punctuation as hard, not as the soft flag", () => {
+    // Longer than 40 characters, like the 49-character span that rejected P7's first candidate in
+    // task 57's baseline: still rejected without the judge.
+    const span = "lines.reduce((total, line) => total + line.q, 0)";
+    expect([...span].length).toBe(48);
+    const result = precheck(`It returns \`${span}\` at the end.`, MANIFEST);
+    expect(result.hard).toEqual(["long_inline_code"]);
+    expect(result.soft).not.toContain("inline_code_punctuation");
   });
   it("does not flag identifiers, file names or short spans", () => {
     expectNoFlag(PROSE, "long_inline_code");
@@ -146,6 +150,75 @@ describe("long_inline_code", () => {
       "A stray ` backtick in one paragraph.\n\nAnother ` far away, after a blank line, with = and ( and ; signs.",
       "long_inline_code",
     );
+    expectNoFlag(
+      "A stray ` backtick in one paragraph.\n\nAnother ` far away, after a blank line, with = and ( and ; signs.",
+      "inline_code_punctuation",
+    );
+  });
+});
+
+// Task 57, D27: the rule on a span of 21 to 40 characters with code punctuation no longer rejects
+// on its own. It is a soft flag: the candidate goes to the judge (validate.test.ts shows both
+// outcomes), and the flag joins the rewrite reason only if the judge rejects.
+describe("inline_code_punctuation (soft, task 57)", () => {
+  it("raises a soft flag, and no hard one, on a span of 21 to 40 characters with code punctuation", () => {
+    for (const text of [
+      "It returns `lines.reduce((s, l) => s + l)` at the end.",
+      "It does `const total = sum(lines)` there.",
+      "It uses ``a -> b mapping of cents`` there.",
+      "Run the tests with `pytest --cov=app tests/` locally.",
+      "The level is set by `BILLING_LOG_LEVEL=debug` at start-up.",
+    ]) {
+      const result = precheck(text, MANIFEST);
+      expect(result.hard, text).toEqual([]);
+      expect(result.soft, text).toEqual(["inline_code_punctuation"]);
+    }
+  });
+  it("bounds: 20 characters raise nothing, 21 and 40 the soft flag, 41 the hard one", () => {
+    const span = (length: number) => `a=${"b".repeat(length - 2)}`;
+    expect(flagsOf(`It is \`${span(20)}\`.`)).toEqual([]);
+    expect(precheck(`It is \`${span(21)}\`.`, MANIFEST)).toEqual({
+      hard: [],
+      soft: ["inline_code_punctuation"],
+    });
+    expect(precheck(`It is \`${span(40)}\`.`, MANIFEST)).toEqual({
+      hard: [],
+      soft: ["inline_code_punctuation"],
+    });
+    expect(precheck(`It is \`${span(41)}\`.`, MANIFEST)).toEqual({
+      hard: ["long_inline_code"],
+      soft: [],
+    });
+  });
+  it("does not flag a span of 21 to 40 characters without code punctuation", () => {
+    expectNoFlag("It reads `src/billing/settings_loader.py` first.", "inline_code_punctuation");
+    expectNoFlag("Start it with `docker compose up --build api`.", "inline_code_punctuation");
+  });
+  it("raises both flags when one span is long and another is punctuated", () => {
+    const result = precheck(
+      "It calls `compute_invoice_totals_from_all_usage_rows`, then `const total = sum(lines)`.",
+      MANIFEST,
+    );
+    expect(result).toEqual({ hard: ["long_inline_code"], soft: ["inline_code_punctuation"] });
+  });
+});
+
+// Task 57, acceptance criterion 4 (service side): a word rejects nothing. Prose holding `return`
+// and `import`, well-known file names, and an environment variable with an ordinary value raise no
+// hard flag, so such an answer always reaches the judge.
+describe("a word rejects nothing (task 57, criterion 4)", () => {
+  it("prose with return and import, file names and an environment variable raises no hard flag", () => {
+    for (const text of [
+      "The helpers return a session, and at import the module builds its registry of handlers.",
+      "Les fonctions utilitaires renvoient une session ; à l'import, le module construit son registre.",
+      "Its dependencies are declared in `package.json`, and `docker-compose.yml` starts the database.",
+      "The configuration lives in `pyproject.toml`, `.env.example` and `settings.py`.",
+      "`LOG_LEVEL=info` sets the verbosity, and `PORT` defaults to 8080.",
+      "The verbosity is set by `BILLING_LOG_LEVEL=debug`, which defaults to info.",
+      "The tests run with `pytest tests/`, and the API starts with `docker compose up`.",
+    ]) {
+      expect(precheck(text, MANIFEST).hard, text).toEqual([]);
+    }
   });
 });
 

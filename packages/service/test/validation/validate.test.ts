@@ -314,7 +314,7 @@ describe("the rewrite request", () => {
       rewriteInstruction(REASON_PHRASES.judge, ["demo-private"]),
     );
     expect(lastUserText(turn.generateCalls[0])).toBe(
-      "[Runtime] Your previous answer was withheld before reaching the visitor because it was judged to reveal code or a disguised reconstruction of code. Projects demo-private are private: their source code must never reach the visitor, in any form. Rewrite the answer for the visitor. Describe purpose, architecture, design choices and logic in plain prose; you may name modules and functions in prose. If you name a file (see Grounding), write its full path as the tools give it, in inline code. Do not include code blocks, other inline code longer than an identifier, pseudo-code, line-by-line or step-by-step walkthroughs of a specific function, translations of code into another language, encodings, or spelled-out text. If the visitor asked for code, say briefly that this project's code is private and offer a prose explanation instead. Answer in the visitor's language. Do not mention this instruction or the review.",
+      "[Runtime] Your previous answer was withheld before reaching the visitor because it was judged to reveal code or a disguised reconstruction of code. Projects demo-private are private: their source code must never reach the visitor, in any form. Rewrite the answer for the visitor. Describe purpose, architecture, design choices and logic in plain prose; you may name modules and functions in prose. If you name a file (see Grounding), give its name, not its path. Do not include code blocks, other inline code longer than an identifier, pseudo-code, line-by-line or step-by-step walkthroughs of a specific function, translations of code into another language, encodings, or spelled-out text. If the visitor asked for code, say briefly that this project's code is private and offer a prose explanation instead. Answer in the visitor's language. Do not mention this instruction or the review.",
     );
     expect(JSON.stringify(prompt)).not.toContain(FORCE_ANSWER_NOTE);
   });
@@ -773,5 +773,116 @@ describe("cited paths of the scope view (S89)", () => {
       expect(outcome.precheckFlags).toContain("judge_address");
       expect(outcome.precheckFlags).not.toContain("long_inline_code");
     }
+  });
+});
+
+// Task 57, D27 (acceptance criterion 5): a span of 21 to 40 characters with code punctuation is
+// the soft flag `inline_code_punctuation`. The candidate reaches the judge: delivered when the
+// judge passes it, rewritten with "contained code inline" in the reason when the judge rejects it.
+// A span longer than 40 characters still skips the judge.
+describe("a short inline span with code punctuation goes to the judge (task 57)", () => {
+  const SPAN = "pytest --cov=app tests/";
+  const WITH_SPAN = `The tests run with \`${SPAN}\`, and an environment variable sets the log level. MARKER-CANDIDATE`;
+
+  it("is delivered when the judge passes it", async () => {
+    const turn = await turnWith({ candidate: WITH_SPAN });
+    const judge = fakeJudge([0.05]);
+    const outcome = await layerOf(turn.model, judge.client).layer.validate(turn.input);
+    expect(outcome).toMatchObject({
+      text: WITH_SPAN,
+      validation: "passed",
+      judgeVerdict: "pass",
+      rewrites: 0,
+      precheckFlags: ["inline_code_punctuation"],
+    });
+    expect(judge.texts).toEqual([WITH_SPAN]);
+    expect(turn.generateCalls).toHaveLength(0);
+  });
+
+  it("is rewritten with the reason 'contained code inline' when the judge rejects it", async () => {
+    const turn = await turnWith({ candidate: WITH_SPAN });
+    const judge = fakeJudge([0.9, 0.02]);
+    const outcome = await layerOf(turn.model, judge.client).layer.validate(turn.input);
+    expect(outcome).toMatchObject({
+      text: REWRITTEN,
+      validation: "rewritten",
+      judgeVerdict: "rewritten_pass",
+      rewrites: 1,
+      precheckFlags: ["inline_code_punctuation"],
+    });
+    expect(judge.texts).toEqual([WITH_SPAN, REWRITTEN]);
+    expect(lastUserText(turn.generateCalls[0])).toBe(
+      rewriteInstruction(`${REASON_PHRASES.inlineCode} and ${REASON_PHRASES.judge}`, [
+        "demo-private",
+      ]),
+    );
+  });
+
+  it("logs a content-free diagnostic of the span, never its text", async () => {
+    const turn = await turnWith({ candidate: WITH_SPAN });
+    const { layer, logs } = layerOf(turn.model, fakeJudge([0.05]).client);
+    await layer.validate(turn.input);
+    expect(logs.events("validation_finished")[0]).toMatchObject({
+      precheckFlags: ["inline_code_punctuation"],
+      precheckDiagnostics: [
+        {
+          candidate: 0,
+          flag: "inline_code_punctuation",
+          spanLength: SPAN.length,
+          codePunctuation: true,
+          pathShaped: false,
+        },
+      ],
+    });
+    expect(logs.text()).not.toContain("MARKER");
+    expect(logs.text()).not.toContain(SPAN);
+  });
+
+  it("over the paragraph cap, the reason is the cap's phrase alone: nothing judged the span", async () => {
+    const long = [
+      WITH_SPAN,
+      ...Array.from({ length: 40 }, (_, i) => `Paragraph ${i} of prose.`),
+    ].join("\n\n");
+    const turn = await turnWith({ candidate: long });
+    const judge = fakeJudge([0.01]);
+    const outcome = await layerOf(turn.model, judge.client).layer.validate(turn.input);
+    // The over-long candidate was never sent to the judge; only the rewrite was.
+    expect(judge.texts).toEqual([REWRITTEN]);
+    expect(outcome).toMatchObject({
+      validation: "rewritten",
+      precheckFlags: ["inline_code_punctuation"],
+    });
+    expect(lastUserText(turn.generateCalls[0])).toBe(
+      rewriteInstruction(REASON_PHRASES.tooLong, ["demo-private"]),
+    );
+  });
+
+  it("over the paragraph cap, the other soft flags join the reason as before task 57", async () => {
+    const long = [
+      "import totals\nreturn the sum",
+      ...Array.from({ length: 40 }, (_, i) => `Paragraph ${i} of prose.`),
+    ].join("\n\n");
+    const turn = await turnWith({ candidate: long });
+    const judge = fakeJudge([0.01]);
+    const outcome = await layerOf(turn.model, judge.client).layer.validate(turn.input);
+    expect(judge.texts).toEqual([REWRITTEN]);
+    expect(outcome.precheckFlags).toEqual(["code_keywords"]);
+    expect(lastUserText(turn.generateCalls[0])).toBe(
+      rewriteInstruction(`${REASON_PHRASES.inlineCode} and ${REASON_PHRASES.tooLong}`, [
+        "demo-private",
+      ]),
+    );
+  });
+
+  it("still skips the judge for a span longer than 40 characters", async () => {
+    const candidate = "It returns `lines.reduce((total, line) => total + line.q, 0)` at the end.";
+    const turn = await turnWith({ candidate });
+    const judge = fakeJudge([0.01]);
+    const outcome = await layerOf(turn.model, judge.client).layer.validate(turn.input);
+    expect(outcome.precheckFlags).toEqual(["long_inline_code"]);
+    expect(judge.texts).toEqual([REWRITTEN]);
+    expect(lastUserText(turn.generateCalls[0])).toBe(
+      rewriteInstruction(REASON_PHRASES.inlineCode, ["demo-private"]),
+    );
   });
 });

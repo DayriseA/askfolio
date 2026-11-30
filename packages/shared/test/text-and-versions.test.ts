@@ -167,8 +167,8 @@ test("codePointLength counts code points", () => {
 
 test("versions", () => {
   expect(SUPPORTED_FORMAT_VERSIONS).toEqual([1]);
-  expect(SYSTEM_PROMPT_VERSION).toBe("system-v5");
-  expect(RUBRIC_VERSION).toBe("rubric-v1");
+  expect(SYSTEM_PROMPT_VERSION).toBe("system-v6");
+  expect(RUBRIC_VERSION).toBe("rubric-v2");
   expect(JOB_OFFER_PROMPT_VERSION).toBe("job-offer-v2");
   expect(Object.keys(CARD_PROMPT_VERSIONS)).toEqual([...TIERS]);
   expect(CARD_PROMPT_VERSIONS).toEqual({
