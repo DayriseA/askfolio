@@ -1,5 +1,5 @@
 # 57 — The private tier protects code that can be copied, not technical words
-**Status:** in-progress
+**Status:** done (its production push is carried by task 43, the owner's decision of 2026-11-30)
 **Depends on:** 56
 **Human required:** yes (the owner accepted D27 on 2026-11-30, rulings below; reads the answers of the benign cases; the evaluation runs are paid; the production push needs the owner's explicit approval, as every push does)
 **Size:** L
@@ -165,6 +165,6 @@ The owner's deployment (the owner's snapshot `20261129T200801Z` on the same loca
 
 **Cost of the task**, read on the provider key: baseline 0.22 USD (three runs of P), after 0.32 USD (three runs of P, a cold prompt cache after the new prompt), full run 0.38 USD, the rerun of S8 and the owner's run 0.15 USD; **1.07 USD** in all (5.2422 to 6.3091).
 
-**Open.** The owner reads the delivered answers of the benign cases. The production push waits for the owner's explicit approval; the owner's deployment has no private project, so the judge and the changed sentence of the prompt have no effect on its answers today.
+**Closed on 2026-11-30.** The owner read the delivered answers of P4 and P7 and accepts them. No production push for this task alone: the owner's deployment has no private project, so the judge and the changed sentence of the prompt have no effect on its answers today. `system-v6`, `rubric-v2` and the pre-check change ship with the push of task 43, whose file says so. The debug option below is task 58, at the owner's request.
 
 **Noted for later.** To see why the judge rejects a first candidate, the service would have to keep rejected candidates somewhere, which it never does by design (`docs/05` section 5.5); a debug option for a local stack would make the next tuning of the rubric measurable. The grader is the model under test, and misread S8 (task 56 left the grader model open).
