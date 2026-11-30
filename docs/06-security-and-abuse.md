@@ -204,13 +204,20 @@ Projects whose code must never be at risk use `summary-only`: their code never l
 
 | Data | Where | Retention | Notes |
 |---|---|---|---|
-| Structured request logs (request id, route, status, latency, scope, error code, ip hash) | stdout (JSON, `ASKFOLIO_LOG_LEVEL`) | Platform log retention | Never message text, answers, offers, tokens, keys or raw IPs |
+| Structured request logs (request id, route, status, latency, scope, error code, ip hash) | stdout (JSON, `ASKFOLIO_LOG_LEVEL`) | Platform log retention | Never message text, answers, offers, tokens, keys or raw IPs; the one exception is the development option below, refused in production |
 | Question log (question text, scope, answer length, steps, cost, judge verdict, versions, ip hash) | State store (Convex, EU) `question_log` | `ASKFOLIO_LOG_RETENTION_DAYS`, default 30 | For the owner (D17). Job-offer rows have no text |
 | Conversations (visitor messages and delivered answers) | State store (Convex, EU) | 24 hours after last activity, or session expiry | Needed for multi-turn context only |
 | Sessions, rate counters | State store (Convex, EU) | Expired plus 24 hours; counters 2 days | |
 | Spend ledger | State store (Convex, EU) | 400 days | Anonymous |
 | Any of the above during degraded mode | Service memory | Until recovery or process end | Question-log rows of that period are not kept |
 | PDFs, job-offer text | Memory only | Never stored | |
+
+**Rejected candidates in the log, development only.** Decision (this document), task 58. `ASKFOLIO_DEBUG_LOG_REJECTED_CANDIDATES=true` writes each candidate that the validation layer rejects on a chat turn, its text included, to the service's log (`05-agent-runtime.md` section 5.5 lists the fields). It is the one log line that holds answer text, and what it holds is the text the validation layer judged unsafe to send, so the log may then hold private code. Hence:
+
+- **Refused in production.** The configuration fails at startup when the option is on and `ASKFOLIO_ENV` is `production`, its default, with an error naming the variable, as for a Turnstile test key; the validation layer checks the environment again. A production log leaves the machine (the platform's log retention, its log shipping, whoever reads it), and the service must never write private code there. In development the service logs one startup warning that says the log may hold private code.
+- **Chat turns only.** A job-offer turn writes no line, even with the option on: a report's candidate restates the offer, and rule 9 of `AGENTS.md` keeps offer text out of anything kept.
+- **The log only.** The candidate goes nowhere else: not the state store, the question log, a response, nor `validation_finished`. The logger's redaction is unchanged (secret field names, section 8), so the candidate's text is kept as written, and a secret it may quote is not redacted.
+- **A local stack only.** The owner sets it in the local stack's `.env` while tuning the rubric (`12-operator-guide.md` section 7), unsets it afterwards, and treats that container's log (`docker logs`) as holding private code: it is not shared, pasted into an issue or sent to a tool that keeps it.
 
 IP hashing: `HMAC-SHA256(salt_of_the_UTC_day, ip)` with IPv6 reduced to its /64, hex truncated to 32 characters. The salt is 32 random bytes per day, stored in `daily_salts` and deleted once the day is over, after which a hash cannot be linked to an address by brute force over the IPv4 space, nor to hashes of other days.
 
@@ -322,4 +329,4 @@ Unlike the eval, these run with Vitest (`pnpm test`, before every commit; there 
 - **CORS and IP**: unlisted origin refused before body parsing; a spoofed `X-Forwarded-For` ignored; `Fly-Client-IP` honoured.
 - **Kill switch**: ledger at the budget refuses new turns with `budget_exhausted`; a provider 402 or key-limit 403 does the same until the next UTC day (fake clock), a generic 403 does not.
 - **PDF worker**: a non-PDF with a `.pdf` name, an encrypted PDF, a 21-page PDF, a PDF whose parsing loops (worker killed at the timeout), an oversized upload aborted mid-stream. The worker never leaves a file on disk.
-- **Logging**: a request carrying a secret-looking message produces log lines without the message text, the session token or any `ASKFOLIO_*_KEY`/`SECRET` value.
+- **Logging**: a request carrying a secret-looking message produces log lines without the message text, the session token or any `ASKFOLIO_*_KEY`/`SECRET` value. With `ASKFOLIO_DEBUG_LOG_REJECTED_CANDIDATES` off, a turn rejected and rewritten logs no candidate text; on, the configuration refuses it in production, a job-offer turn logs no candidate, and the outcome of a turn is the same as with it off (task 58).

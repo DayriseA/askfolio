@@ -16,6 +16,7 @@ import { makeConvex, readTables, SECRET, testCaller } from "@askfolio/state/test
 import type { MockLanguageModelV4 } from "ai/test";
 import { createAgentRuntime } from "../../src/agent/loop.js";
 import type { ChatEngine } from "../../src/chat/turn.js";
+import { createLogger, type Logger } from "../../src/logger.js";
 import type { ChatRouteOptions } from "../../src/routes/chat.js";
 import type { SnapshotVersion } from "../../src/snapshot/version.js";
 import { issueSessionToken, newSessionId } from "../../src/state/token.js";
@@ -89,6 +90,8 @@ export type ChatHarnessOptions = {
   readonly chatOptions?: ChatRouteOptions;
   /** The model instead of the scripted one. */
   readonly model?: MockLanguageModelV4;
+  /** The validation layer logs to the harness's capture too (it logs nothing by default). */
+  readonly logValidation?: boolean;
 };
 
 export async function chatEngineOf(
@@ -97,6 +100,7 @@ export async function chatEngineOf(
   judge: JudgeClient | null,
   clock: () => number,
   onProviderExhausted?: () => void,
+  logger?: Logger,
 ): Promise<ChatEngine> {
   return {
     agent: createAgentRuntime({
@@ -111,6 +115,7 @@ export async function chatEngineOf(
       judge,
       clock,
       ...(onProviderExhausted === undefined ? {} : { onProviderExhausted }),
+      ...(logger === undefined ? {} : { logger }),
     }),
     judge,
     rubricVersion: "rubric-v2",
@@ -158,8 +163,13 @@ export async function chatHarness(
   const underTest = typeof storeOption === "string" ? storeOf(storeOption, clock) : storeOption;
   const serviceState = testServiceState(config, { clock, store: underTest.store, log });
   const tracked: Promise<unknown>[] = [];
-  const engine = await chatEngineOf(config, model, judge, clock, () =>
-    serviceState.budget.setProviderExhausted(),
+  const engine = await chatEngineOf(
+    config,
+    model,
+    judge,
+    clock,
+    () => serviceState.budget.setProviderExhausted(),
+    options.logValidation === true ? createLogger("debug", log) : undefined,
   );
   const { app } = testApp({
     config,

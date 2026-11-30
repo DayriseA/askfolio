@@ -86,6 +86,43 @@ describe("invalid configuration", () => {
   });
 });
 
+describe("ASKFOLIO_DEBUG_LOG_REJECTED_CANDIDATES (task 58)", () => {
+  it("refuses to start in production, naming the variable", async () => {
+    const { result, stderr } = await startTestService({
+      ASKFOLIO_LLM_API_KEY: "key",
+      ASKFOLIO_SESSION_SECRET: "s".repeat(40),
+      ASKFOLIO_TURNSTILE_SECRET: "0x4AAAAAAAinvented-secret",
+      ASKFOLIO_TURNSTILE_SITE_KEY: "0x4AAAAAAAinvented-site-key",
+      ASKFOLIO_ALLOWED_ORIGINS: "https://jane.dev",
+      ASKFOLIO_STATE_URL: "https://example-123.convex.cloud",
+      ASKFOLIO_STATE_SECRET: "t".repeat(40),
+      ASKFOLIO_DEBUG_LOG_REJECTED_CANDIDATES: "true",
+    });
+    expect(result).toEqual({ ok: false, exitCode: 1 });
+    expect(stderr.text.trimEnd().split("\n").slice(1)).toEqual([
+      expect.stringMatching(
+        /^ {2}ASKFOLIO_DEBUG_LOG_REJECTED_CANDIDATES: must not be true in production/,
+      ),
+    ]);
+  });
+
+  it("logs one startup warning in development", async () => {
+    const { log } = await startedService(
+      devEnv({ ASKFOLIO_DEBUG_LOG_REJECTED_CANDIDATES: "true" }),
+    );
+    const warnings = log
+      .events("config_warning")
+      .filter((record) => record.code === "debug_log_rejected_candidates");
+    expect(warnings).toEqual([
+      expect.objectContaining({
+        level: "warn",
+        variables: ["ASKFOLIO_DEBUG_LOG_REJECTED_CANDIDATES"],
+        msg: expect.stringContaining("may then hold private code"),
+      }),
+    ]);
+  });
+});
+
 describe("warnings", () => {
   it("logs each configuration warning, naming variables only", async () => {
     const { log } = await startedService(

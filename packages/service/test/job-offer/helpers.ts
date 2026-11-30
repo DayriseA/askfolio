@@ -21,6 +21,7 @@ import type { MockLanguageModelV4 } from "ai/test";
 import { vi } from "vitest";
 import { loadJobOfferPrompt } from "../../src/job-offer/phases.js";
 import type { JobOfferEngine } from "../../src/job-offer/run.js";
+import { createLogger } from "../../src/logger.js";
 import type { JobOfferRouteOptions } from "../../src/routes/job-offer.js";
 import type { SnapshotVersion } from "../../src/snapshot/version.js";
 import type { ServiceState } from "../../src/state/wiring.js";
@@ -269,6 +270,8 @@ export type JobOfferHarnessOptions = {
   readonly options?: JobOfferRouteOptions;
   /** The model instead of the scripted one. */
   readonly model?: MockLanguageModelV4;
+  /** The validation layer logs to the harness's capture too (it logs nothing by default). */
+  readonly logValidation?: boolean;
 };
 
 export type JobOfferHarness = {
@@ -307,8 +310,13 @@ export async function jobOfferHarness(
   const memory = new MemoryStateStore({ clock });
   const { store, calls } = spyingStore(memory);
   const serviceState = testServiceState(config, { clock, store, log });
-  const engine = await chatEngineOf(config, model, judge, clock, () =>
-    serviceState.budget.setProviderExhausted(),
+  const engine = await chatEngineOf(
+    config,
+    model,
+    judge,
+    clock,
+    () => serviceState.budget.setProviderExhausted(),
+    options.logValidation === true ? createLogger("debug", log) : undefined,
   );
   jobOfferPrompt ??= await loadJobOfferPrompt();
   const { app } = testApp({

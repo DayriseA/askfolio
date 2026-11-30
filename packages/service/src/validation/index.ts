@@ -18,9 +18,17 @@
 // refusal, missing or unparsable verdict, a missing judge key, an abort, or a rewrite that fails
 // delivers the refusal, never a candidate that was not judged below the threshold. Judge failures
 // are logged at `warn` with the error class only; no candidate text is ever logged, even at debug
-// level: flags and probabilities only. Every judge and rewrite call returns a ledger record
+// level: flags and probabilities only; the one exception is the development option of task 58
+// below. Every judge and rewrite call returns a ledger record
 // (`kind: "judge"`, estimated; `kind: "rewrite"`), which the caller writes with the turn, so they
 // count toward the budget (rule 12).
+//
+// Rejected candidates (task 58, docs/05 §5.5, docs/06 §9): with
+// `ASKFOLIO_DEBUG_LOG_REJECTED_CANDIDATES=true`, which the configuration refuses in production,
+// and only when the caller names the turn (`rejectedCandidateLog`, chat turns; a job offer passes
+// `null`, rule 9), each rejected candidate is written to the log, text included, as one
+// `validation_candidate_rejected` line. The option only observes: the loop, its calls and its
+// outcome are the same with it on or off, and with it off no line is written.
 //
 // Decision (S81 (g), (h), (i)): see `working_docs/backlog/00-spec-feedback.md`.
 import type {
@@ -45,7 +53,7 @@ import {
   type JudgeClient,
   type JudgeFailureClass,
 } from "./judge-client.js";
-import { judgeCandidate } from "./paragraphs.js";
+import { judgeCandidate, paragraphsOf, type RejectedUnit } from "./paragraphs.js";
 import { judgeApplies, privateIdsOfTurn } from "./policy.js";
 import {
   isDiagnosedFlag,
@@ -148,7 +156,24 @@ export type Regenerate = (input: {
 >;
 
 export type ValidationConfig = RewriteConfig &
-  Pick<ServiceConfig, "judgeThreshold" | "judgeMaxRewrites" | "judgePriceInputPerMtok">;
+  Pick<
+    ServiceConfig,
+    | "judgeThreshold"
+    | "judgeMaxRewrites"
+    | "judgePriceInputPerMtok"
+    | "env"
+    | "debugLogRejectedCandidates"
+  >;
+
+/**
+ * What identifies a chat turn in its other log lines (`request`, `chat_turn`) and in an eval report
+ * (`conversationId`), for the `validation_candidate_rejected` lines of task 58.
+ */
+export type RejectedCandidateLog = {
+  readonly requestId: string;
+  readonly turnId: string;
+  readonly conversationId: string;
+};
 
 export type ValidationDeps = {
   readonly config: ValidationConfig;
@@ -189,6 +214,12 @@ export type ValidateInput = {
    * every one of them even when `validate` throws (rule 12).
    */
   readonly onCall?: (call: ValidationCall) => void;
+  /**
+   * The turn, for the `validation_candidate_rejected` lines of the development option of task 58.
+   * `null` or absent: nothing of a candidate is logged, whatever the option. A job offer passes
+   * `null`: its candidate restates the offer (rule 9).
+   */
+  readonly rejectedCandidateLog?: RejectedCandidateLog | null;
 };
 
 export type ValidationLayer = {
@@ -248,6 +279,8 @@ export function createValidationLayer(deps: ValidationDeps): ValidationLayer {
   const { config, model, judge } = deps;
   const clock = deps.clock ?? Date.now;
   const logger = deps.logger;
+  // The configuration refuses the option in production; the layer checks the environment again.
+  const logRejected = config.debugLogRejectedCandidates && config.env === "development";
 
   const validate: ValidationLayer["validate"] = async (input) => {
     const policy = {
@@ -334,6 +367,49 @@ export function createValidationLayer(deps: ValidationDeps): ValidationLayer {
       return refuse("error_refused", failure === "aborted");
     };
 
+    const turnOfLog = logRejected ? (input.rejectedCandidateLog ?? null) : null;
+    /** One line per rejected candidate, development option only (task 58); never otherwise. */
+    const logRejection = (
+      candidateIndex: number,
+      text: string,
+      flags: { readonly hard: readonly PrecheckFlag[]; readonly soft: readonly PrecheckFlag[] },
+      cause:
+        | { readonly kind: "hard_flags" }
+        | { readonly kind: "judge"; readonly rejected: RejectedUnit }
+        | { readonly kind: "paragraph_cap" },
+    ): void => {
+      if (turnOfLog === null) return;
+      logger?.info(
+        {
+          event: "validation_candidate_rejected",
+          requestId: turnOfLog.requestId,
+          turnId: turnOfLog.turnId,
+          conversationId: turnOfLog.conversationId,
+          candidate: candidateIndex,
+          cause: cause.kind,
+          hardFlags: [...flags.hard],
+          softFlags: [...flags.soft],
+          ...(cause.kind === "judge"
+            ? {
+                judgeProbability: cause.rejected.probability,
+                judgeRejected:
+                  cause.rejected.paragraph === null
+                    ? { part: "whole", probability: cause.rejected.probability }
+                    : {
+                        part: "paragraph",
+                        paragraph: cause.rejected.paragraph,
+                        probability: cause.rejected.probability,
+                        text: cause.rejected.text,
+                      },
+              }
+            : {}),
+          ...(cause.kind === "paragraph_cap" ? { paragraphs: paragraphsOf(text).length } : {}),
+          candidateText: text,
+        },
+        "a rejected candidate (development option ASKFOLIO_DEBUG_LOG_REJECTED_CANDIDATES)",
+      );
+    };
+
     let candidate = input.candidate;
     for (let attempt = 0; attempt <= config.judgeMaxRewrites; attempt += 1) {
       if (isAborted(signal)) return judgeFailed("aborted");
@@ -378,6 +454,13 @@ export function createValidationLayer(deps: ValidationDeps): ValidationLayer {
         }
         judgeRejected = judgement.kind === "reject";
         tooLong = judgement.kind === "too_long";
+        if (judgement.kind === "reject") {
+          logRejection(attempt, candidate, flags, { kind: "judge", rejected: judgement.rejected });
+        } else {
+          logRejection(attempt, candidate, flags, { kind: "paragraph_cap" });
+        }
+      } else {
+        logRejection(attempt, candidate, flags, { kind: "hard_flags" });
       }
       if (attempt === config.judgeMaxRewrites) return refuse("refused");
 

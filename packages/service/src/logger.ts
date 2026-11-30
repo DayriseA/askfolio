@@ -1,7 +1,10 @@
 // Structured logging (docs/06-security-and-abuse.md §8, §9): JSON lines on stdout at
 // `ASKFOLIO_LOG_LEVEL`, UTC ISO timestamps. No level ever logs a request body, a message text, a
 // token, a key or a raw IP. Secret configuration values are `RedactedString`s, serialised as
-// `[redacted]`; the redaction paths below cover the fields that could still carry one.
+// `[redacted]`; the redaction paths below cover the fields that could still carry one. The one
+// exception to "no message text" is the development option `ASKFOLIO_DEBUG_LOG_REJECTED_CANDIDATES`
+// (task 58, refused in production): its `validation_candidate_rejected` lines hold the candidate in
+// `candidateText` and `judgeRejected.text`, which no redaction path names, so they are kept as is.
 import type { LogLevel } from "@askfolio/shared";
 import { type DestinationStream, type Logger, pino, stdSerializers } from "pino";
 

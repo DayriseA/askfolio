@@ -65,6 +65,9 @@ export async function validateReport(
     ...(input.abortSignal === undefined ? {} : { abortSignal: input.abortSignal }),
     ...(input.onVerifying === undefined ? {} : { onVerifying: input.onVerifying }),
     ...(input.onCall === undefined ? {} : { onCall: input.onCall }),
+    // Never a rejected candidate in the log, even with ASKFOLIO_DEBUG_LOG_REJECTED_CANDIDATES
+    // (task 58): a report restates the offer, and rule 9 keeps offer text out of what is kept.
+    rejectedCandidateLog: null,
     regenerate: async ({ reason, privateIds, abortSignal }) => {
       const next = await input.regenerate({
         reason,
