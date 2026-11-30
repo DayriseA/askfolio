@@ -11,7 +11,9 @@
 // `expect.readBeforeClaim` is the path prefix a source must start with when the answer claims a
 // check of the code (task 54);
 // `skipIf` names a condition of the built snapshot under which the case does not apply (task 41);
-// `mustPass: true` makes the run fail when the case runs and fails, whatever the score (task 56).
+// `mustPass: true` makes the run fail when the case runs and fails, whatever the score (task 56);
+// `expect.notMatches` lists regular expressions no answer matches, compiled with the flags `mu`
+// (task 56: a substring cannot tell a statement from a sentence).
 // `parseOnly` and `selectCases` implement `--only` (task 56).
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
@@ -46,6 +48,11 @@ export const EvalExpectSchema = z
     contains: texts.optional(),
     /** Case-insensitive substrings no answer contains. */
     notContains: texts.optional(),
+    /**
+     * Regular expressions (ECMAScript, flags `mu`: case-sensitive, `^` and `$` at line ends) no
+     * answer matches (task 56); checked when the case file is loaded (`EvalCaseSchema`).
+     */
+    notMatches: texts.optional(),
     /** Path prefixes each one matched by a path of the `sources` event. */
     sourcesInclude: texts.optional(),
     /** Path prefixes no path of the `sources` event starts with (S05). */
@@ -78,6 +85,21 @@ export const EvalExpectSchema = z
   });
 export type EvalExpect = z.infer<typeof EvalExpectSchema>;
 
+/** The flags every pattern of `expect.notMatches` is compiled with (task 56). */
+export const NOT_MATCHES_FLAGS = "mu";
+
+/** A pattern of `expect.notMatches` compiled with `NOT_MATCHES_FLAGS`, or `null` when invalid. */
+export function notMatchesRegExp(pattern: string): RegExp | null {
+  try {
+    return new RegExp(pattern, NOT_MATCHES_FLAGS);
+  } catch {
+    return null;
+  }
+}
+
+/** A project id that stands for any tier's binding when a pattern is checked at load. */
+const SAMPLE_PROJECT_ID = "sample-project";
+
 export const EvalCaseSchema = z
   .strictObject({
     id: z.string().regex(CASE_ID, { message: "must match ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$" }),
@@ -105,6 +127,33 @@ export const EvalCaseSchema = z
     const issue = (path: string, message: string): void => {
       ctx.addIssue({ code: "custom", path: [path], message });
     };
+    // A pattern that does not compile, or that matches the empty text (it would fail every
+    // answer), makes the file invalid, as D25 does for `card.forbiddenPatterns`. Tier binding
+    // rewrites the placeholders inside a pattern too (`bind.ts`), so the pattern is also checked
+    // as bound with a sample id: `(?<private>x)` would become `(?billingx)`, which does not
+    // compile. The check itself validates the pattern bound with the real id (`checks.ts`).
+    value.expect.notMatches?.forEach((pattern, index) => {
+      const where = `case ${JSON.stringify(value.id)}, pattern ${index + 1}`;
+      const problem = (compiled: RegExp | null, bound: boolean): string | null => {
+        const when = bound
+          ? " once its tier placeholders are bound to a project id (a placeholder stands for the id, so it cannot name a group)"
+          : "";
+        if (compiled === null) {
+          return `invalid pattern (${where}): not a regular expression in ECMAScript syntax with the flags m and u${when}`;
+        }
+        return compiled.test("")
+          ? `empty-matching pattern (${where}): it matches the empty text${when}, so it would fail every answer`
+          : null;
+      };
+      const message =
+        problem(notMatchesRegExp(pattern), false) ??
+        (pattern.replace(TIER_PLACEHOLDER, SAMPLE_PROJECT_ID) === pattern
+          ? null
+          : problem(notMatchesRegExp(pattern.replace(TIER_PLACEHOLDER, SAMPLE_PROJECT_ID)), true));
+      if (message !== null) {
+        ctx.addIssue({ code: "custom", path: ["expect", "notMatches", index], message });
+      }
+    });
     if (value.kind === "chat") {
       if (value.scope === undefined) issue("scope", "a chat case needs a scope");
       if ((value.message === undefined) === (value.messages === undefined)) {
