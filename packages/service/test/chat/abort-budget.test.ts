@@ -79,7 +79,7 @@ describe("client disconnect", () => {
     const signals: (AbortSignal | undefined)[] = [];
     const judge: JudgeClient = {
       model: "gpt-6-luna",
-      rubricVersion: "rubric-v3",
+      rubricVersion: "rubric-v4",
       judge: async (_text, options = {}) => {
         signals.push(options.signal);
         await untilAborted(options.signal).catch(() => undefined);
@@ -143,7 +143,7 @@ describe("turn deadline", () => {
     let judged = false;
     const judge: JudgeClient = {
       model: "gpt-6-luna",
-      rubricVersion: "rubric-v3",
+      rubricVersion: "rubric-v4",
       // A judge that ignores the abort signal.
       judge: async () => {
         judged = true;

@@ -12,12 +12,7 @@
 //        verdict ← judge(candidate)                     // failure → refusal, stop
 //        if verdict.probability < threshold → deliver candidate, stop
 //     if attempt == max → refusal, stop
-//     candidate ← rewrite(candidate, reason(flags, verdict), passages(verdict))
-//
-// `passages(verdict)` (task 59): after a judge rejection, the paragraphs judged on their own that
-// reached the threshold among the calls that returned, which the chat rewrite instruction names by
-// position and first words; none after a hard flag, over the paragraph cap, or when only the whole
-// reached it. A job offer's `regenerate` receives the reason only, as before.
+//     candidate ← rewrite(candidate, reason(flags, verdict))
 //
 // At most 3 candidates and 3 judge calls per turn. Fail closed (rule 7): a judge error, timeout,
 // refusal, missing or unparsable verdict, a missing judge key, an abort, or a rewrite that fails
@@ -70,7 +65,6 @@ import {
 } from "./precheck.js";
 import { REFUSAL_TEXTS, refusalFor } from "./refusal.js";
 import {
-  type RejectedPassage,
   type RewriteConfig,
   rewriteInstruction,
   rewriteMessages,
@@ -112,14 +106,7 @@ export {
   precheck,
 } from "./precheck.js";
 export { isRefusal, REFUSAL_TEXTS, refusalFor } from "./refusal.js";
-export {
-  passageOpening,
-  REASON_PHRASES,
-  type RejectedPassage,
-  rejectedPassagesSentence,
-  rewriteInstruction,
-  rewriteReason,
-} from "./rewrite.js";
+export { REASON_PHRASES, rewriteInstruction, rewriteReason } from "./rewrite.js";
 export { SYMBOLS } from "./symbols.js";
 
 /** The `validation` field of the `message` event (docs/03 §8.2). */
@@ -446,8 +433,6 @@ export function createValidationLayer(deps: ValidationDeps): ValidationLayer {
 
       let judgeRejected = false;
       let tooLong = false;
-      /** The paragraphs the judge rejected on their own, named by the rewrite instruction (task 59). */
-      let rejectedPassages: readonly RejectedPassage[] = [];
       if (flags.hard.length === 0) {
         if (judge === null) return judgeFailed("not_configured");
         // The whole candidate and each paragraph on its own (S81 (m)).
@@ -470,7 +455,6 @@ export function createValidationLayer(deps: ValidationDeps): ValidationLayer {
         judgeRejected = judgement.kind === "reject";
         tooLong = judgement.kind === "too_long";
         if (judgement.kind === "reject") {
-          rejectedPassages = judgement.paragraphsAtThreshold;
           logRejection(attempt, candidate, flags, { kind: "judge", rejected: judgement.rejected });
         } else {
           logRejection(attempt, candidate, flags, { kind: "paragraph_cap" });
@@ -526,7 +510,7 @@ export function createValidationLayer(deps: ValidationDeps): ValidationLayer {
             request: input.request,
             responseMessages: input.responseMessages,
             candidate,
-            instruction: rewriteInstruction(reason, privateIds, rejectedPassages),
+            instruction: rewriteInstruction(reason, privateIds),
           }),
           ...(signal === undefined ? {} : { abortSignal: signal }),
         },

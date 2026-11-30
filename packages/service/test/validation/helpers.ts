@@ -72,8 +72,7 @@ export type JudgeAnswer =
 
 /**
  * An in-memory judge: answers `answers` in order (the last one repeats), records the candidates it
- * received. Each call costs one attempt over the framed input and the rubric. It answers in the
- * tick of the call; a call whose signal is already aborted returns `aborted` and is not recorded.
+ * received. Each call costs one attempt over the framed input and the rubric.
  */
 export function fakeJudge(
   answers: readonly JudgeAnswer[] | ((text: string, n: number) => JudgeAnswer),
@@ -82,16 +81,8 @@ export function fakeJudge(
   const signals: (AbortSignal | undefined)[] = [];
   const client: JudgeClient = {
     model: "gpt-6-luna",
-    rubricVersion: "rubric-v3",
+    rubricVersion: "rubric-v4",
     judge: async (text, options = {}) => {
-      // As the real client: a call whose signal is already aborted sends nothing.
-      if (options.signal?.aborted === true) {
-        return {
-          ok: false,
-          failure: "aborted",
-          call: { model: "gpt-6-luna", attempts: 0, chars: 0 },
-        };
-      }
       const n = texts.length;
       texts.push(text);
       signals.push(options.signal);

@@ -70,9 +70,6 @@ export type JudgedCall = { readonly at: number; readonly call: JudgeCall };
 /** The judged text whose probability rejected a candidate (the highest one, the first on a tie). */
 export type RejectedUnit = JudgedUnit & { readonly probability: number };
 
-/** A paragraph judged on its own whose probability reached the threshold (task 59). */
-export type RejectedParagraph = RejectedUnit & { readonly paragraph: number };
-
 export type CandidateJudgement =
   | {
       readonly kind: "pass";
@@ -87,13 +84,6 @@ export type CandidateJudgement =
       readonly calls: readonly JudgedCall[];
       /** What was rejected: kept in memory for the development log of task 58 only. */
       readonly rejected: RejectedUnit;
-      /**
-       * Every paragraph judged on its own whose returned probability reached the threshold, in
-       * the order of the candidate (task 59): the calls that returned before the rejection stopped
-       * the others, so not every paragraph at fault. Empty when only the whole reached it. Kept in
-       * memory for the rewrite instruction (`rewrite.ts`) only.
-       */
-      readonly paragraphsAtThreshold: readonly RejectedParagraph[];
     }
   | { readonly kind: "too_long"; readonly probability: null; readonly calls: readonly [] }
   | {
@@ -158,21 +148,11 @@ export async function judgeCandidate(
       (result) => result?.ok === true && result.probability === highest,
     );
     const unit = units[index] as JudgedUnit;
-    // `units` lists the paragraphs in the candidate's order, after the whole.
-    const paragraphsAtThreshold = units.flatMap((judged, i): RejectedParagraph[] => {
-      const result = results[i];
-      return judged.paragraph !== null &&
-        result?.ok === true &&
-        result.probability >= options.threshold
-        ? [{ text: judged.text, paragraph: judged.paragraph, probability: result.probability }]
-        : [];
-    });
     return {
       kind: "reject",
       probability: highest,
       calls,
       rejected: { text: unit.text, paragraph: unit.paragraph, probability: highest },
-      paragraphsAtThreshold,
     };
   }
   const failed = results.find(

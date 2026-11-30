@@ -108,7 +108,7 @@ describe.each<StoreKind>(["memory", "convex"])("persistence on the %s store", (k
       finish: "ok",
       model: harness.config.llmModel,
       system_prompt_version: "system-v6",
-      rubric_version: "rubric-v3",
+      rubric_version: "rubric-v4",
       snapshot_version: snapshot().name,
     });
     expect(row.ip_hash).toMatch(/^[0-9a-f]{32}$/);

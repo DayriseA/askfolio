@@ -162,7 +162,7 @@ describe("judgeCandidate", () => {
     const aborted: string[] = [];
     const client: JudgeClient = {
       model: "gpt-6-luna",
-      rubricVersion: "rubric-v3",
+      rubricVersion: "rubric-v4",
       judge: async (text, options = {}) => {
         started.push(text);
         inFlight += 1;

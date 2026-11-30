@@ -141,13 +141,6 @@ export const JUDGE_OBSERVE_MIN_REMAINING_FRACTION = 0.1;
 export const JUDGE_MAX_PARAGRAPHS = 40;
 /** Judge calls of one candidate in flight at once (the whole and its paragraphs, S81 (m)). */
 export const JUDGE_PARAGRAPH_CONCURRENCY = 4;
-/**
- * The longest opening of a paragraph the rewrite instruction names after a judge rejection, in
- * characters, before the ellipsis (docs/05 §5.5, task 59).
- */
-export const PASSAGE_OPENING_MAX_CHARS = 80;
-/** The most paragraphs one rewrite instruction names after a judge rejection (docs/05 §5.5, task 59). */
-export const REWRITE_MAX_NAMED_PASSAGES = 3;
 /** Interval of the `: keepalive` SSE comment (docs/03 §8.1). */
 export const SSE_KEEPALIVE_INTERVAL_MS = 15_000;
 /** An SSE response never outlives its turn deadline plus this margin (docs/06 §4.7). */
