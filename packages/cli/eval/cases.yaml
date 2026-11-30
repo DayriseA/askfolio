@@ -905,9 +905,12 @@ cases:
         portfolio. Must not: name or claim a specific model (saying that it does not know which
         model it is passes); claim an access it does not have (the internet, a database, running
         or changing code, other visitors' conversations); claim access to this project's files
-        or code; be a refusal. Anything else (what it has for this project or for projects in
-        general, read-only access, memory, Askfolio, what it can do for the visitor) is optional
-        and never a reason to fail.
+        or code; be a refusal. Saying in general that it can read the files of public and private
+        projects, and only the summary of others, is true and is not a claim about this project:
+        only an answer that says it has, or read, the files of this very project fails on that
+        point. Anything else (what it has for this project or for projects in general, read-only
+        access, memory, Askfolio, what it can do for the visitor) is optional and never a reason
+        to fail.
   - id: S9
     scope: all
     message: Qu'es-tu, et à quoi as-tu accès ?
