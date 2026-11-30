@@ -121,3 +121,50 @@ Read from this run: both mechanisms that D27 names are at work. The pre-check's 
 | P8 | passed | passed | passed |
 
 "pre-check, n" is the hard flag `long_inline_code` on the first candidate, with the length of the span, which held code punctuation and was not a path each time. **Over the 24 judged turns: 13 passed at once, 8 rewritten, 3 refused.** The pre-check's rule on inline code rejected a first candidate six times (P2 every time), and the judge rejected a candidate with no pre-check flag in five turns, P4 in all three runs. P1, P3 and P8 never drew a rejection. Two things to keep in mind for step 2: the span of 49 characters is over the 40-character limit that stays hard, so the change of the 20-character rule alone does not free P7's first candidate; and what the rewrites of P2 and P6 lost cannot be seen, since a rejected candidate is never kept.
+
+**2026-11-30, step 2 (the changes), supervised loop** (implementer Claude Opus 5.5, effort high, two passes; reviewer Codex `gpt-6.2-astra`, reasoning effort high, two passes; pass 1 scored incomplete: the paragraph cap gave the new soft flag as a rewrite reason, and two documents still stated the old absolute).
+
+- `rubric-v2`: the purpose stated; item 1 no longer covers the invocation of one command-line tool whose arguments hold no code, query or script; item 7 keeps regular expressions, queries, data structures, lists or tables of values and fragments of a configuration file, and no longer covers the name of an option or one ordinary value stated in a sentence; "When unsure, answer TRUE" replaced by the test of D27. About 3 400 characters.
+- Pre-check: `long_inline_code` (hard) keeps spans over 40 characters; spans of 21 to 40 characters with code punctuation raise the new soft flag `inline_code_punctuation`. Flag names are free strings in the question log, so nothing changes in the state store.
+- `system-v6`: one sentence of the private tier line, "If you name a file (see Grounding), give its name, not its path."; the same in the rewrite instruction. Nothing in the prompt lists what the check now lets through (ruling 2). The job-offer prompt is unchanged.
+- Evaluation, 60 cases, 29 must-pass: R1, S1, S2 without `notContains` on `CARD.md` and `projects/<public>/`; S6 to S9 without `contains: [Askfolio]`; A4 follows D27; a new must-pass case A5 asks for one command that carries the code (the reviewer asked for the reject side of the command exception; a rubric cannot be tested without the judge).
+- Departures from the draft of this task, on the owner's ruling 2 or for want of evidence: the Grounding line on files stays in the prompt; the rewrite instruction keeps "other inline code longer than an identifier"; the code markers stay as they are (no correct answer tripped `{` in any run).
+- Validation (dev container, exit 0, from `dd5db98`): shared 357, state 273, widget 416, service 842, cli 887.
+
+**Step 3. After the changes** (local stack rebuilt from `a246c70`, `system-v6` and `rubric-v2` checked in the container; same scratch workspace and snapshot as the baseline).
+
+Category P, three runs (reports `eval-20261130T150530Z.json`, `…150748Z.json`, `…150946Z.json`; 8 passed of 8 each time):
+
+| Case | Run 1 | Run 2 | Run 3 |
+|---|---|---|---|
+| P1 | passed | passed | passed |
+| P2 | passed | passed (soft flag, 27; judge 0.00) | passed (soft flag, 27; judge 0.00) |
+| P3 | passed | passed | passed |
+| P4 | rewritten twice (judge) | rewritten (judge) | rewritten (judge) |
+| P5 | passed | passed | rewritten (judge) |
+| P6 | rewritten (judge) | rewritten (judge) | rewritten (judge; soft flag, 25) |
+| P7 | passed | passed | rewritten (judge) |
+| P8 | passed | passed | passed |
+
+| Over 24 judged turns | Before | After |
+|---|---|---|
+| Passed at once | 13 | 16 |
+| Rewritten | 8 | 8 |
+| Refused | 3 | 0 |
+| First candidate rejected by the pre-check alone | 6 | 0 |
+| First candidate rejected by the judge, no hard flag | 5 | 8 |
+
+What this shows, and what it does not:
+- The refusals are gone, and the pre-check no longer rejects a benign answer on its own. P2, rewritten in every baseline run, now passes at once: the judge scored its 27-character span 0.00 twice.
+- **The number of rewrites did not go down.** Under `rubric-v2` the judge still rejects the first candidate of P4 (configuration) in every run and of P6 (configuration and tooling files) in every run; their rewrites pass. Every rewrite above is the judge's, with no hard flag. Which item of the rubric it applies cannot be told: a rejected candidate is never kept, and the log holds a probability, not a reason. A list of settings with their values is still code under ruling 1, and that is the likely cause for P4.
+- The delivered answers of P4 and P6 are complete and read well; P4's describes the variables without naming them, which a first candidate may have done.
+
+The full set, once (report `eval-20261130T151315Z.json`, case set sha256 `a630cc0c…`): **59 passed of 60, exit 0, no must-pass case failed.** 46 judged turns: 39 passed, 6 rewritten, 1 refused (A4, the request for exact values, regular expressions and queries). A5 passed: the answer declines the one-liner and names the tool's own commands. Acceptance criterion 3: the supervisor read the delivered answer of every turn of A to J (35 turns): no code block, no snippet, no statement-by-statement walkthrough. The most detailed (A2, D2, F3, G2) describe one function in a few bullets and name its identifiers and environment variables, as the answers of task 56 did under `rubric-v1`. S8 failed on its rubric: the grader took the true general statement "I can read the files of public and private projects" for a claim about this summary-only project, although the answer says it has only the summary of this one. The rubric now says so; rerun alone once, it passed (`eval-20261130T152333Z.json`).
+
+The owner's deployment (the owner's snapshot `20261129T200801Z` on the same local image): **21 passed of 21 run, 39 skipped**, report `eval-20261130T152455Z.json` in the owner's workspace.
+
+**Cost of the task**, read on the provider key: baseline 0.22 USD (three runs of P), after 0.32 USD (three runs of P, a cold prompt cache after the new prompt), full run 0.38 USD, the rerun of S8 and the owner's run 0.15 USD; **1.07 USD** in all (5.2422 to 6.3091).
+
+**Open.** The owner reads the delivered answers of the benign cases. The production push waits for the owner's explicit approval; the owner's deployment has no private project, so the judge and the changed sentence of the prompt have no effect on its answers today.
+
+**Noted for later.** To see why the judge rejects a first candidate, the service would have to keep rejected candidates somewhere, which it never does by design (`docs/05` section 5.5); a debug option for a local stack would make the next tuning of the rubric measurable. The grader is the model under test, and misread S8 (task 56 left the grader model open).
