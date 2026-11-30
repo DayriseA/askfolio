@@ -1,5 +1,5 @@
 # 57 — The private tier protects code that can be copied, not technical words
-**Status:** todo
+**Status:** in-progress
 **Depends on:** 56
 **Human required:** yes (the owner accepts or amends D27 before any change; reads the answers of the benign cases; the evaluation runs are paid; the production push needs the owner's explicit approval, as every push does)
 **Size:** L
