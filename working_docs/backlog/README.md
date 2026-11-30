@@ -123,7 +123,7 @@ Task 02 provides every resource except the production ones: the R3 production pa
 | 55 | [The owner's actions outside this repository](55-owner-actions-outside-the-repository.md) (two items of three done on 2026-11-29: the portfolio's prewritten question, `gitleaks`; **open: the production chat turn, when the portfolio is published**) | 50 | yes | S | in-progress |
 | 56 | [The built-in evaluation set after its audit](56-eval-set-after-the-audit.md) (the audit the owner asked for on 2026-11-29; the owner decides two changes of the `askfolio eval` contract first) | 54 | yes | M | done |
 | 57 | [The private tier protects code that can be copied, not technical words](57-private-tier-protects-copyable-code.md) (D27; measured before and after; its production push is carried by task 43) | 56 | yes | L | done |
-| 58 | [A development option that logs the candidates the validation layer rejects](58-debug-log-of-rejected-candidates.md) (the owner's request of 2026-11-30, after task 57; refused in production) | 57 | yes | S | in-progress |
+| 58 | [A development option that logs the candidates the validation layer rejects](58-debug-log-of-rejected-candidates.md) (the owner's request of 2026-11-30, after task 57; refused in production) | 57 | yes | S | done |
 
 Sizes: S fits easily in one session; M is one full session; L is one long session and the task file lists what may be split off as `NNa` if the session runs out.
 

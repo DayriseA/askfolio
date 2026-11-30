@@ -1,5 +1,5 @@
 # 58 — A development option that logs the candidates the validation layer rejects
-**Status:** in-progress
+**Status:** done
 **Depends on:** 57
 **Human required:** yes (the owner asked for it on 2026-11-30 and reads what it shows; one small paid run)
 **Size:** S
@@ -38,3 +38,13 @@ node scripts/container.mjs -c 'pnpm lint && pnpm typecheck && pnpm test && pnpm 
 - The line is content: keep it out of anything but the log (no state store, no question log, no API response, no `validation_finished`).
 - No real provider in tests.
 ## Execution notes
+**2026-11-30, supervised loop** (implementer Claude Opus 5.5, effort high, one pass; reviewer Codex `gpt-6.2-astra`, reasoning effort high, one pass, two findings on the documents, fixed by the supervisor; about 25 minutes).
+
+- The variable is `ASKFOLIO_DEBUG_LOG_REJECTED_CANDIDATES`, off by default. On in production (the default environment), the configuration fails at startup; on in development, one startup warning. The validation layer logs only when the option is on, the environment is development and the caller names the turn; the job-offer flow passes none (rule 9).
+- The line: event `validation_candidate_rejected`, at `info` (a log level of `warn` or above hides it, documented), with `requestId`, `turnId`, `conversationId`, the candidate's index, the cause (`hard_flags`, `judge`, `paragraph_cap`), the flags, the candidate's text and, for a judge rejection, what was rejected (the whole, or a paragraph with its index, text and probability). `validation_finished` is unchanged and carries no turn id, so the two are matched by order.
+- The reviewer traced the judging and rewrite paths against the previous code: same judge inputs, order, cancellation and verdicts; no path from a rejected text to the stream, the state store, the question log or another log line; no way to turn the option on in production.
+- Validation (dev container, exit 0): shared 361, state 273, widget 416, cli 887, service 868.
+
+**The run** (local stack rebuilt from `c888577`, the option set by a compose override kept outside the repository, the scratch workspace of task 57 with `epicevents-crm` declared `private`; `--only P4,P6`; report `eval-20261130T174237Z.json` in the scratch workspace; cost under 0.01 USD). P6 passed at once this time. P4 (configuration) was rewritten once, and the log shows why for the first time: the judge rejected one paragraph of the first candidate at 0.88, the one that listed the five settings of the project's small settings file with their default values (a host, a port, a database name, two account names). The rest of the candidate, a list of environment variables each with what it controls and no value, was not what was rejected. This is what `rubric-v2` asks: a list of configuration values is code (D27, ruling 1), while names and what they control pass. The delivered rewrite describes the same settings without their values and without the variables' names.
+
+The local stack was put back afterwards: the option off, the owner's snapshot.
