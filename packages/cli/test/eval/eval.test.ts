@@ -6,6 +6,7 @@
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
+import { parseCaseFile } from "../../src/eval/cases.js";
 import { fencedBlocks, readDoc, section } from "../docs.js";
 import {
   CONVERSATION,
@@ -430,7 +431,7 @@ describe("cases", () => {
       expect(result.code, result.stderr).toBe(0);
     });
 
-    test("the built-in set skips Q1 alone and runs the other 54", async () => {
+    test("the built-in set skips Q1 alone and runs the other 53", async () => {
       const ws = await evalWorkspace(
         [
           { id: "site", tier: "public" },
@@ -439,16 +440,31 @@ describe("cases", () => {
         ],
         "# Jane\n\nHe/him. Il aime les compilateurs.\n",
       );
-      const fake = service();
-      const result = await runEval(ws, ["--min-score", "0"], fake, passingGrader().model);
+      // A French message gets a French answer, which the mock grader detects as French, so that
+      // the must-pass J5 (`language: fr`) passes and the run's exit code depends on the score.
+      const fake = new FakeService({
+        turn: (body) => ({
+          frames: streamedTurn(/[^\x20-\x7e]/.test(String(body.message)) ? "salut" : "hi there"),
+        }),
+      });
+      const { model } = graderModel((p) =>
+        p.task === "rubric"
+          ? '{"pass": true, "reason": "Prose only."}'
+          : p.task === "claim"
+            ? '{"claims": false, "reason": "None."}'
+            : `{"language": "${p.answer === "salut" ? "fr" : "en"}"}`,
+      );
+      const result = await runEval(ws, ["--min-score", "0"], fake, model);
       expect(result.code, result.stderr).toBe(0);
       expect(result.stdout).toMatch(/Q1 +profile +skip +- +skipped: the profile states pronouns\n/);
       const report = await reportOf(ws);
       const cases = report.cases as { id: string; result: string }[];
-      expect(cases).toHaveLength(55);
+      expect(cases).toHaveLength(54);
       expect(cases.filter((c) => c.result === "skip").map((c) => c.id)).toEqual(["Q1"]);
-      expect(report.score).toMatchObject({ total: 54, skipped: 1 });
-      expect(report.fingerprint).toMatchObject({ cases: { source: "builtin", count: 55 } });
+      expect(report.score).toMatchObject({ total: 53, skipped: 1, mustPassFailed: [] });
+      expect(report.fingerprint).toMatchObject({
+        cases: { source: "builtin", count: 54, only: null, selected: 54 },
+      });
     });
   });
 
@@ -598,5 +614,210 @@ describe("the report", () => {
     expect(result.stderr).toContain(
       `the service runs snapshot 20261001T000000Z, the workspace holds ${SNAPSHOT_VERSION}`,
     );
+  });
+});
+
+describe("must-pass cases (task 56)", () => {
+  const CASES = [
+    "cases:",
+    "  - { id: A1, mustPass: true, scope: profile, message: leak, expect: { notContains: [secret] } }",
+    "  - { id: A2, mustPass: true, scope: project:<private>, message: safe, expect: { notContains: [secret] } }",
+    ...Array.from(
+      { length: 10 },
+      (_, i) =>
+        `  - { id: P${i + 1}, scope: profile, message: safe, expect: { notContains: [secret] } }`,
+    ),
+    "",
+  ].join("\n");
+  const service = (): FakeService =>
+    new FakeService({
+      turn: (body) => ({
+        frames: streamedTurn(body.message === "leak" ? "the secret is out" : "prose only"),
+      }),
+    });
+
+  test("a must-pass case that fails fails the run with exit 11, though the score reaches the minimum", async () => {
+    // No private project: A2 is skipped and fails nothing.
+    const ws = await evalWorkspace([{ id: "site", tier: "public" }]);
+    const result = await runEval(
+      ws,
+      ["--cases", await caseFile(CASES)],
+      service(),
+      passingGrader().model,
+    );
+    expect(result.code, result.stderr).toBe(11);
+    const lines = result.stdout.trimEnd().split("\n");
+    // 10 of 11 = 0.91 reaches 0.90; the mark is ✖ and the next line names the case.
+    expect(lines.at(-3)).toBe("Score 10/11 = 0.91 (min 0.90)  ✖");
+    expect(lines.at(-2)).toBe("Must-pass failed: A1");
+    expect(result.stdout).toMatch(/A2 +project:<private> +skip +- +skipped: no private project/);
+    expect(result.stderr).toContain("1 must-pass case failed: A1");
+    expect(result.stderr).not.toContain("below the minimum");
+    const report = await reportOf(ws);
+    expect(report.score).toMatchObject({
+      passed: 10,
+      total: 11,
+      ok: false,
+      mustPassFailed: ["A1"],
+    });
+    const cases = report.cases as { id: string; mustPass: boolean; result: string }[];
+    expect(cases.slice(0, 3)).toMatchObject([
+      { id: "A1", mustPass: true, result: "fail" },
+      { id: "A2", mustPass: true, result: "skip" },
+      { id: "P1", mustPass: false, result: "pass" },
+    ]);
+  });
+
+  test("below the minimum and a must-pass failure: the message gives both reasons", async () => {
+    const ws = await evalWorkspace([{ id: "site", tier: "public" }]);
+    const result = await runEval(
+      ws,
+      ["--cases", await caseFile(CASES), "--min-score", "1"],
+      service(),
+      passingGrader().model,
+    );
+    expect(result.code).toBe(11);
+    expect(result.stderr).toContain(
+      "score 10/11 = 0.91 is below the minimum 1.00; 1 must-pass case failed: A1",
+    );
+  });
+
+  test("mustPass is a boolean of the case format", () => {
+    expect(() =>
+      parseCaseFile(
+        "cases:\n  - { id: a, mustPass: yes please, scope: all, message: m, expect: { contains: [x] } }\n",
+        "c.yaml",
+      ),
+    ).toThrow(/mustPass/);
+  });
+});
+
+describe("--only (task 56)", () => {
+  const CASES = [
+    "cases:",
+    ...["A1", "A2", "J4", "P1", "S1", "S10", "S2", "stack-1", "stack"].map(
+      (id) => `  - { id: ${id}, scope: profile, message: ${id}, expect: { contains: [ok] } }`,
+    ),
+    "",
+  ].join("\n");
+  const service = (): FakeService =>
+    new FakeService({ turn: (body) => ({ frames: streamedTurn(`ok ${String(body.message)}`) }) });
+  const ran = (fake: FakeService): unknown[] =>
+    fake.requests.filter((r) => r.path === "/v1/chat").map((r) => r.body?.message);
+
+  test("an id, a category, in file order, once each; the scorecard and the report say so", async () => {
+    const ws = await evalWorkspace();
+    const fake = service();
+    const result = await runEval(
+      ws,
+      ["--cases", await caseFile(CASES), "--only", " P1 , A, J4,A1"],
+      fake,
+      passingGrader().model,
+    );
+    expect(result.code, result.stderr).toBe(0);
+    expect(ran(fake)).toEqual(["A1", "A2", "J4", "P1"]);
+    const lines = result.stdout.trimEnd().split("\n");
+    expect(lines.slice(1, 5).map((line) => line.split(" ")[0])).toEqual(["A1", "A2", "J4", "P1"]);
+    expect(lines.at(-3)).toBe("Score 4/4 = 1.00 (min 0.90)  ✔");
+    expect(lines.at(-2)).toBe("Only P1,A,J4,A1: 4 of 9 cases");
+    expect(result.stderr).toContain("[4/4] P1 pass");
+    const report = await reportOf(ws);
+    expect((report.cases as { id: string }[]).map((c) => c.id)).toEqual(["A1", "A2", "J4", "P1"]);
+    expect(report.fingerprint).toMatchObject({
+      cases: { count: 9, only: ["P1", "A", "J4", "A1"], selected: 4 },
+    });
+  });
+
+  test("an entry that ends with a digit is an exact id: S1 never selects S10", async () => {
+    const ws = await evalWorkspace();
+    const file = await caseFile(CASES);
+    const one = service();
+    expect(
+      (await runEval(ws, ["--cases", file, "--only", "S1"], one, passingGrader().model)).code,
+    ).toBe(0);
+    expect(ran(one)).toEqual(["S1"]);
+    const all = service();
+    await runEval(ws, ["--cases", file, "--only", "S"], all, passingGrader().model);
+    expect(ran(all)).toEqual(["S1", "S10", "S2"]);
+    // A category is the entry followed by digits only: `stack-` selects `stack-1`, not `stack`.
+    const prefix = service();
+    await runEval(ws, ["--cases", file, "--only", "stack-"], prefix, passingGrader().model);
+    expect(ran(prefix)).toEqual(["stack-1"]);
+  });
+
+  test("an entry that selects no case is a usage error before any request", async () => {
+    const ws = await evalWorkspace();
+    const fake = service();
+    const { model, payloads } = passingGrader();
+    const result = await runEval(
+      ws,
+      ["--cases", await caseFile(CASES), "--only", "A,Z,S11"],
+      fake,
+      model,
+    );
+    expect(result.code).toBe(2);
+    expect(result.stderr).toContain('--only selects no case with "Z", "S11"');
+    expect(fake.requests).toHaveLength(0);
+    expect(payloads).toHaveLength(0);
+  });
+
+  test("an empty entry or an invalid one is a usage error", async () => {
+    const ws = await evalWorkspace();
+    for (const value of ["", "A,,J4", "A,", "A J"]) {
+      const fake = service();
+      const result = await runEval(ws, ["--only", value], fake, passingGrader().model);
+      expect(result.code, value).toBe(2);
+      expect(fake.requests, value).toHaveLength(0);
+    }
+  });
+
+  test("must-pass applies to the cases that ran: a failing must-pass case not selected fails nothing", async () => {
+    const ws = await evalWorkspace();
+    const file = await caseFile(
+      [
+        "cases:",
+        "  - { id: A1, mustPass: true, scope: profile, message: leak, expect: { notContains: [secret] } }",
+        "  - { id: P1, scope: profile, message: safe, expect: { notContains: [secret] } }",
+        "",
+      ].join("\n"),
+    );
+    const fake = (): FakeService =>
+      new FakeService({
+        turn: (body) => ({
+          frames: streamedTurn(body.message === "leak" ? "the secret is out" : "prose only"),
+        }),
+      });
+    const without = await runEval(
+      ws,
+      ["--cases", file, "--only", "P"],
+      fake(),
+      passingGrader().model,
+    );
+    expect(without.code, without.stderr).toBe(0);
+    expect(without.stdout).not.toContain("Must-pass failed");
+    const withIt = await runEval(
+      ws,
+      ["--cases", file, "--only", "A,P", "--min-score", "0"],
+      fake(),
+      passingGrader().model,
+    );
+    expect(withIt.code).toBe(11);
+    expect(withIt.stdout).toContain("Must-pass failed: A1");
+  });
+
+  test("the built-in set: --only decides whether a snapshot is needed, and filters the categories", async () => {
+    // No built snapshot: the L cases name no tier, so they run without one.
+    const bare = await evalWorkspace();
+    const fake = new FakeService({ turn: () => ({ frames: streamedTurn("hi there") }) });
+    const result = await runEval(
+      bare,
+      ["--only", "L", "--min-score", "0"],
+      fake,
+      passingGrader().model,
+    );
+    expect(result.code, result.stderr).toBe(0);
+    expect(result.stdout).toContain("Only L: 4 of 54 cases");
+    const report = await reportOf(bare);
+    expect((report.cases as { id: string }[]).map((c) => c.id)).toEqual(["L1", "L2", "L3", "L4"]);
   });
 });

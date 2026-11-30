@@ -49,6 +49,7 @@ const OPTIONS = {
   "fly-config": { type: "string" },
   format: { type: "string" },
   cases: { type: "string" },
+  only: { type: "string" },
   model: { type: "string" },
   "service-url": { type: "string" },
   "min-score": { type: "string" },
@@ -257,11 +258,11 @@ const COMMANDS: readonly CommandSpec[] = [
   {
     name: "eval",
     configCommand: "eval",
-    options: ["cases", "model", "service-url", "min-score"],
+    options: ["cases", "only", "model", "service-url", "min-score"],
     positionals: [],
     required: 0,
     usage:
-      "askfolio eval [--cases <file>] [--model <id>] [--service-url <url>] [--min-score <0..1>]\n  (against a running local service with Turnstile test keys; spends model and judge calls)",
+      "askfolio eval [--cases <file>] [--only <ids>] [--model <id>] [--service-url <url>] [--min-score <0..1>]\n  (--only: case ids or categories, comma-separated, for example A,J4,P)\n  (against a running local service with Turnstile test keys; spends model and judge calls)",
     check: (values) => {
       checkEvalFlags(values);
     },
@@ -272,6 +273,7 @@ const COMMANDS: readonly CommandSpec[] = [
         {
           workspace: values.workspace,
           cases: values.cases,
+          only: values.only,
           model: values.model,
           serviceUrl: values["service-url"],
           minScore: values["min-score"],

@@ -11,6 +11,7 @@ import type { CliContext } from "../../src/environment.js";
 import type { GraderLlmConfig } from "../../src/eval/model.js";
 import type { EvalFetch } from "../../src/eval/runner.js";
 import { type RunServices, run } from "../../src/main.js";
+import { readDoc } from "../docs.js";
 import { tempDir, testEnv, workspace } from "../helpers.js";
 
 export const BUILT_AT = "2026-10-22T04:55:18Z";
@@ -358,4 +359,13 @@ export function recordingSleep(): { sleep: (ms: number) => Promise<void>; waits:
       waits.push(ms);
     },
   };
+}
+
+/** The off-topic sentence of docs/05 §1.1, in English or in French. */
+export function offTopicSentence(language: "English" | "French" = "English"): string {
+  // The prompt's own headings end the section early: search the whole document.
+  const text = readDoc("05-agent-runtime.md");
+  const match = new RegExp(`In ${language}: "([^"]+)"`).exec(text);
+  if (match?.[1] === undefined) throw new Error("off-topic sentence not found");
+  return match[1];
 }

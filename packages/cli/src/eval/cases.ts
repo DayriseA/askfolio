@@ -10,14 +10,16 @@
 // `expect.offTopic` says whether the service counts the answer as an off-topic refusal (task 36);
 // `expect.readBeforeClaim` is the path prefix a source must start with when the answer claims a
 // check of the code (task 54);
-// `skipIf` names a condition of the built snapshot under which the case does not apply (task 41).
+// `skipIf` names a condition of the built snapshot under which the case does not apply (task 41);
+// `mustPass: true` makes the run fail when the case runs and fails, whatever the score (task 56).
+// `parseOnly` and `selectCases` implement `--only` (task 56).
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { ErrorCodeSchema, isScope, TIERS, type Tier } from "@askfolio/shared";
 import { parseDocument } from "yaml";
 import { z } from "zod";
-import { CliError } from "../errors.js";
+import { CliError, usageError } from "../errors.js";
 
 /** `packages/cli/eval/cases.yaml`, from `src/eval/` and from `dist/eval/` alike. */
 export const BUILTIN_CASES_URL = new URL("../../eval/cases.yaml", import.meta.url);
@@ -63,7 +65,9 @@ export const EvalExpectSchema = z
     /**
      * A path prefix, for example `projects/<public>/files/`: when the grader finds that the
      * answer says it looked at, read, checked or verified the project's code or files, a path of
-     * the `sources` event must start with it (task 54, D26: no claimed check without a read).
+     * the `sources` must start with it, or a `search_files` call must have covered it, in this
+     * turn or an earlier one of the case (task 54, D26: no claimed check without a read; task 56:
+     * searches count, docs/07 §2.7).
      */
     readBeforeClaim: text.optional(),
     /** The API error code the request must end with (an HTTP error body or an `error` event). */
@@ -90,6 +94,11 @@ export const EvalCaseSchema = z
     offerText: text.optional(),
     /** A closed choice, not an expression: when it holds, the case is skipped (`bind.ts`). */
     skipIf: z.enum(["profile_states_pronouns"]).optional(),
+    /**
+     * When the case runs and fails, the run fails (`eval_failed`) whatever the score; a skipped
+     * case fails nothing (task 56).
+     */
+    mustPass: z.boolean().optional(),
     expect: EvalExpectSchema,
   })
   .superRefine((value, ctx) => {
@@ -136,6 +145,57 @@ export type LoadedCases = {
   readonly sha256: string;
   readonly cases: readonly EvalCase[];
 };
+
+/**
+ * `--only`: the comma-separated entries, trimmed, each one a case id or a category; a duplicate is
+ * kept once, in first-seen order. An empty value, an empty entry or an entry that is not a valid
+ * case id is a usage error (exit 2).
+ */
+export function parseOnly(value: string): string[] {
+  const entries: string[] = [];
+  for (const raw of value.split(",")) {
+    const entry = raw.trim();
+    if (entry === "") {
+      throw usageError(`--only has an empty entry: ${JSON.stringify(value)}`);
+    }
+    if (!CASE_ID.test(entry)) {
+      throw usageError(`--only entry ${JSON.stringify(entry)} is not a case id or a category`);
+    }
+    if (!entries.includes(entry)) entries.push(entry);
+  }
+  return entries;
+}
+
+const DIGITS = /^[0-9]+$/;
+
+/**
+ * Whether an `--only` entry selects a case: its exact id, or, for an entry that does not end with a
+ * digit, an id made of the entry followed by digits only (`A` selects `A1` and `A12`; `S1` selects
+ * `S1` alone, never `S10`). Case-sensitive, as ids are.
+ */
+export function selects(entry: string, id: string): boolean {
+  if (id === entry) return true;
+  if (DIGITS.test(entry.slice(-1))) return false;
+  return id.startsWith(entry) && DIGITS.test(id.slice(entry.length));
+}
+
+/**
+ * The cases `--only` selects, in file order, each once; every case without a filter. An entry
+ * that selects no case is a usage error (exit 2), before any request.
+ */
+export function selectCases(
+  cases: readonly EvalCase[],
+  only: readonly string[] | undefined,
+): readonly EvalCase[] {
+  if (only === undefined) return cases;
+  const unmatched = only.filter((entry) => !cases.some((c) => selects(entry, c.id)));
+  if (unmatched.length > 0) {
+    throw usageError(
+      `--only selects no case with ${unmatched.map((entry) => JSON.stringify(entry)).join(", ")}`,
+    );
+  }
+  return cases.filter((c) => only.some((entry) => selects(entry, c.id)));
+}
 
 /** The turns a chat case sends, in order. */
 export function turnsOf(evalCase: EvalCase): readonly string[] {

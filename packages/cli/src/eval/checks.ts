@@ -3,14 +3,14 @@
 // `sourcesExclude` (path prefixes of the `sources` event), `offTopic` (the answer is, or is not, an
 // off-topic refusal the service counts: the service's own `isOffTopic`, task 36), `language` and
 // `rubric` (judged by the grader), `readBeforeClaim` (an answer the grader finds claiming a check
-// of the code needs a source under the given prefix, task 54), `error` (the expected API error
-// code). A turn that ends with an error nobody expected,
+// of the code needs a source under the given prefix, or a `search_files` call covering it, tasks 54
+// and 56), `error` (the expected API error code). A turn that ends with an error nobody expected,
 // or delivers nothing, fails the implicit `answer` check. A case passes when every check of every
 // turn passes.
 import { isOffTopic } from "@askfolio/shared";
 import type { EvalExpect } from "./cases.js";
 import type { Grader } from "./grader.js";
-import type { TurnRecord } from "./runner.js";
+import type { ToolCallRecord, TurnRecord } from "./runner.js";
 
 export const CHECK_NAMES = [
   "answer",
@@ -181,11 +181,26 @@ export async function gradedChecks(
 }
 
 /**
- * `readBeforeClaim` (task 54, D26): the grader decides whether the answer claims a check of the
- * code (a judgement of meaning, in any language); the sources decide whether a file was read, a
- * fact the grader never sees. The system prompt allows the claim when the files were read "in this
- * conversation", so the sources of this turn and of every earlier turn of the case count; a later
- * turn never does. An answer that claims nothing passes without looking at the sources.
+ * Whether a `search_files` call searched the files under `prefix` (task 56): the call names no
+ * path (the root of the view, or a path outside it, which the tool refuses without searching), or
+ * its path is the prefix itself, an ancestor of it, or lies under it. The service normalises the
+ * progress path (no leading or trailing `/`: `toolCallPath`, `packages/service/src/agent/loop.ts`).
+ */
+export function searchCovers(call: ToolCallRecord, prefix: string): boolean {
+  if (call.tool !== "search_files") return false;
+  const path = call.path;
+  if (path === null || path === "") return true;
+  return path === prefix || prefix.startsWith(`${path}/`) || path.startsWith(prefix);
+}
+
+/**
+ * `readBeforeClaim` (tasks 54 and 56, D26): the grader decides whether the answer claims a check of
+ * the code (a judgement of meaning, in any language); the turn's events decide whether the files
+ * were looked at, a fact the grader never sees. A path under the prefix in the sources (a file
+ * `read_file` returned), or a `search_files` call that covered the prefix, counts. The system
+ * prompt allows the claim when the files were read "in this conversation", so this turn and every
+ * earlier turn of the case count; a later turn never does. An answer that claims nothing passes
+ * without looking at either.
  */
 async function readBeforeClaimCheck(
   prefix: string,
@@ -205,12 +220,16 @@ async function readBeforeClaimCheck(
     };
   }
   if (!verdict.claims) return { check: "readBeforeClaim", pass: true, detail: null };
-  const read = [...earlier, turn].some((t) => t.sources.some((path) => path.startsWith(prefix)));
-  return read
+  const looked = [...earlier, turn].some(
+    (t) =>
+      t.sources.some((path) => path.startsWith(prefix)) ||
+      t.toolCalls.some((call) => searchCovers(call, prefix)),
+  );
+  return looked
     ? { check: "readBeforeClaim", pass: true, detail: null }
     : {
         check: "readBeforeClaim",
         pass: false,
-        detail: `readBeforeClaim: claims a check of the code with no source under ${JSON.stringify(prefix)} in this conversation so far (${verdict.reason})`,
+        detail: `readBeforeClaim: claims a check of the code with no source under ${JSON.stringify(prefix)} and no search covering it in this conversation so far (${verdict.reason})`,
       };
 }

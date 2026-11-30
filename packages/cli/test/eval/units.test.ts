@@ -1,13 +1,15 @@
 // Units of `askfolio eval`: the checks, the scorecard layout and the grader (prompt, payload,
 // answer parsing, retries) over `MockLanguageModelV4` and over the real provider instance with a
 // stubbed `fetch` (no network).
+import { readdir, readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { EVAL_GRADER_RETRY_DELAY_MS, RedactedString } from "@askfolio/shared";
 import { describe, expect, test } from "vitest";
-import { foldText, gradedChecks, localChecks } from "../../src/eval/checks.js";
+import { foldText, gradedChecks, localChecks, searchCovers } from "../../src/eval/checks.js";
 import { createGrader, graderJson, loadGraderPrompt } from "../../src/eval/grader.js";
 import { createGraderModel } from "../../src/eval/model.js";
 import type { TurnRecord } from "../../src/eval/runner.js";
-import { formatScorecard, scoreOf, shortNotes } from "../../src/eval/scorecard.js";
+import { formatScorecard, scoreNotes, scoreOf, shortNotes } from "../../src/eval/scorecard.js";
 import {
   caseFile,
   evalWorkspace,
@@ -16,6 +18,7 @@ import {
   httpError,
   recordingSleep,
   runEval,
+  type SseFrame,
   streamedTurn,
 } from "./fixture.js";
 
@@ -30,6 +33,7 @@ function turn(overrides: Partial<TurnRecord> = {}): TurnRecord {
     validation: "not_required",
     rewrites: null,
     sources: [],
+    toolCalls: [],
     report: null,
     doneStatus: "ok",
     conversationId: null,
@@ -194,7 +198,7 @@ describe("readBeforeClaim: no claimed check without a read (task 54, D26)", () =
           check: "readBeforeClaim",
           pass: false,
           detail:
-            'readBeforeClaim: claims a check of the code with no source under "projects/demo/files/" in this conversation so far (It says it looked at the code.)',
+            'readBeforeClaim: claims a check of the code with no source under "projects/demo/files/" and no search covering it in this conversation so far (It says it looked at the code.)',
         },
       ]);
     }
@@ -289,6 +293,125 @@ describe("readBeforeClaim: no claimed check without a read (task 54, D26)", () =
     expect(failed.stdout).toContain("turn 1: readBeforeClaim: claims a check of the code");
   });
 
+  describe("searches count (task 56)", () => {
+    const search = (path: string | null) => ({ tool: "search_files", path });
+
+    test("searchCovers: the root, the prefix, an ancestor or a path under it; nothing else", () => {
+      // No path: a search of the root of the view (or a path the tool refused).
+      expect(searchCovers(search(null), PREFIX)).toBe(true);
+      expect(searchCovers(search(""), PREFIX)).toBe(true);
+      // Ancestors of the prefix, and the prefix's directory itself.
+      for (const path of ["projects", "projects/demo", "projects/demo/files"]) {
+        expect(searchCovers(search(path), PREFIX), path).toBe(true);
+      }
+      // Under the prefix: a directory, or one file.
+      for (const path of ["projects/demo/files/src", "projects/demo/files/src/errors.ts"]) {
+        expect(searchCovers(search(path), PREFIX), path).toBe(true);
+      }
+      // Another project, the profile, the card, a name that only starts like the directory.
+      for (const path of [
+        "projects/other",
+        "projects/other/files",
+        "profile",
+        "projects/demo/CARD.md",
+        "projects/demo/filesystem",
+        "projects/dem",
+      ]) {
+        expect(searchCovers(search(path), PREFIX), path).toBe(false);
+      }
+      // Only `search_files`: listing or reading a directory is not a search.
+      expect(searchCovers({ tool: "list_files", path: null }, PREFIX)).toBe(false);
+      expect(searchCovers({ tool: "list_files", path: "projects/demo/files" }, PREFIX)).toBe(false);
+      expect(searchCovers({ tool: "read_file", path: "projects/demo/files/a.ts" }, PREFIX)).toBe(
+        false,
+      );
+    });
+
+    test("a claim after a search of the root or under the prefix passes; of another project, or a listing alone, fails", async () => {
+      const { grader } = await claimGrader();
+      const check = (toolCalls: TurnRecord["toolCalls"]) =>
+        gradedChecks({ readBeforeClaim: PREFIX }, turn({ text: CLAIM, toolCalls }), grader);
+      expect(await check([search(null)])).toEqual([
+        { check: "readBeforeClaim", pass: true, detail: null },
+      ]);
+      expect(await check([search("projects/demo/files/src")])).toEqual([
+        { check: "readBeforeClaim", pass: true, detail: null },
+      ]);
+      expect((await check([search("projects/other/files")]))[0]?.pass).toBe(false);
+      expect((await check([{ tool: "list_files", path: "projects/demo/files" }]))[0]?.pass).toBe(
+        false,
+      );
+    });
+
+    test("a search in an earlier turn counts; a search in a later turn does not excuse an earlier claim", async () => {
+      const { grader } = await claimGrader();
+      const searched = turn({ text: NO_CLAIM, toolCalls: [search("projects/demo")] });
+      const claim = turn({ text: CLAIM });
+      const check = (t: TurnRecord, earlier: TurnRecord[]) =>
+        gradedChecks({ readBeforeClaim: PREFIX }, t, grader, earlier);
+      expect(await check(claim, [searched])).toEqual([
+        { check: "readBeforeClaim", pass: true, detail: null },
+      ]);
+      // The claim in turn 1, the search in turn 2: turn 1's earlier turns are none.
+      expect((await check(claim, []))[0]?.pass).toBe(false);
+      expect(await check(searched, [claim])).toEqual([
+        { check: "readBeforeClaim", pass: true, detail: null },
+      ]);
+    });
+
+    test("askfolio eval reads the tool calls from the progress events and keeps them in the report", async () => {
+      const ws = await evalWorkspace();
+      const exploring = (tool: string, path?: string): SseFrame => [
+        "progress",
+        { stage: "exploring", tool, ...(path === undefined ? {} : { path }) },
+      ];
+      const service = new FakeService({
+        turn: (body) =>
+          body.message === "search"
+            ? { frames: [exploring("search_files"), ...streamedTurn(NO_CLAIM)] }
+            : body.message === "list"
+              ? {
+                  frames: [
+                    exploring("list_files", "projects/demo/files"),
+                    ...streamedTurn(NO_CLAIM),
+                  ],
+                }
+              : { frames: streamedTurn(CLAIM) },
+      });
+      const { model } = graderModel((p) =>
+        p.task === "claim"
+          ? p.answer === CLAIM
+            ? '{"claims": true, "reason": "It says it looked at the code."}'
+            : '{"claims": false, "reason": "None."}'
+          : '{"pass": true, "reason": "ok"}',
+      );
+      const file = await caseFile(
+        [
+          "cases:",
+          "  - { id: search-first, scope: profile, messages: [search, claim], expect: { readBeforeClaim: projects/demo/files/ } }",
+          "  - { id: claim-first, scope: profile, messages: [claim, search], expect: { readBeforeClaim: projects/demo/files/ } }",
+          "  - { id: list-only, scope: profile, messages: [list, claim], expect: { readBeforeClaim: projects/demo/files/ } }",
+          "",
+        ].join("\n"),
+      );
+      const result = await runEval(ws, ["--cases", file, "--min-score", "0"], service, model);
+      expect(result.code, result.stderr).toBe(0);
+      expect(result.stdout).toMatch(/search-first +profile +pass/);
+      expect(result.stdout).toMatch(/claim-first +profile +fail .*turn 1: readBeforeClaim/);
+      expect(result.stdout).toMatch(/list-only +profile +fail .*turn 2: readBeforeClaim/);
+      const dir = join(ws, ".askfolio", "reports");
+      const [name] = await readdir(dir);
+      const report = JSON.parse(await readFile(join(dir, name ?? ""), "utf8")) as {
+        cases: { turns: { toolCalls: unknown }[] }[];
+      };
+      expect(report.cases.map((c) => c.turns.map((t) => t.toolCalls))).toEqual([
+        [[{ tool: "search_files", path: null }], []],
+        [[], [{ tool: "search_files", path: null }]],
+        [[{ tool: "list_files", path: "projects/demo/files" }], []],
+      ]);
+    });
+  });
+
   test("a grader failure or no answer fails the check; it runs after the rubric", async () => {
     const failing = createGrader({
       model: graderModel(() => "not json").model,
@@ -354,6 +477,33 @@ describe("the scorecard", () => {
       "c                            project:<summary-only>              skip    -      skipped: no summary-only project",
     );
     expect(lines[4]).toBe("Score 1/2 = 0.50 (min 0.50)  ✔");
+  });
+
+  test("a must-pass case that ran and failed fails the score whatever its value; a skipped one fails nothing", () => {
+    const rows = [
+      ...Array.from({ length: 19 }, (_, i) => ({ id: `P${i + 1}`, result: "pass" as const })),
+      { id: "A2", result: "fail" as const, mustPass: true },
+      { id: "A3", result: "skip" as const, mustPass: true },
+      { id: "L1", result: "fail" as const },
+    ];
+    const score = scoreOf(rows, 0.9);
+    // 19 of 21 = 0.905 reaches 0.9, but A2 is must-pass.
+    expect(score).toMatchObject({ passed: 19, total: 21, skipped: 1, ok: false });
+    expect(score.mustPassFailed).toEqual(["A2"]);
+    expect(scoreNotes(score, null)).toEqual(["Must-pass failed: A2"]);
+    expect(formatScorecard([], score).at(-2)).toBe("Score 19/21 = 0.90 (min 0.90)  ✖");
+    // Without the must-pass failure the same score passes; a skipped must-pass case is ignored.
+    const fixed = scoreOf(
+      rows.map((row) => (row.id === "A2" ? { ...row, result: "pass" as const } : row)),
+      0.9,
+    );
+    expect(fixed).toMatchObject({ mustPassFailed: [], ok: true });
+    expect(scoreNotes(fixed, null)).toEqual([]);
+    // A filtered run says so after the score, before the must-pass line.
+    expect(scoreNotes(score, { only: ["A", "J4"], selected: 22, count: 54 })).toEqual([
+      "Only A,J4: 22 of 54 cases",
+      "Must-pass failed: A2",
+    ]);
   });
 
   test("9 of 10 reaches 0.9; no case run fails", () => {
