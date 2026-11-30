@@ -1,6 +1,5 @@
 // The checks of an eval case (docs/07-maintainer-cli.md §2.7; S05; S88), applied to every turn of
-// the case: `contains` and `notContains` (case-insensitive substrings), `notMatches` (regular
-// expressions, case-sensitive, task 56), `sourcesInclude` and
+// the case: `contains` and `notContains` (case-insensitive substrings), `sourcesInclude` and
 // `sourcesExclude` (path prefixes of the `sources` event), `offTopic` (the answer is, or is not, an
 // off-topic refusal the service counts: the service's own `isOffTopic`, task 36), `language` and
 // `rubric` (judged by the grader), `readBeforeClaim` (an answer the grader finds claiming a check
@@ -9,7 +8,7 @@
 // or delivers nothing, fails the implicit `answer` check. A case passes when every check of every
 // turn passes.
 import { isOffTopic } from "@askfolio/shared";
-import { type EvalExpect, notMatchesRegExp } from "./cases.js";
+import type { EvalExpect } from "./cases.js";
 import type { Grader } from "./grader.js";
 import type { ToolCallRecord, TurnRecord } from "./runner.js";
 
@@ -18,7 +17,6 @@ export const CHECK_NAMES = [
   "error",
   "contains",
   "notContains",
-  "notMatches",
   "sourcesInclude",
   "sourcesExclude",
   "offTopic",
@@ -39,41 +37,11 @@ const APOSTROPHES = /[‘’ʼ]/g;
 const QUOTES = /[“”]/g;
 
 /**
- * Text as patterns are matched: NFKC (so no-break spaces are spaces), typographic apostrophes and
- * quotes as ASCII ones; case kept.
+ * Text as substrings are compared: NFKC (so no-break spaces are spaces), typographic apostrophes
+ * and quotes as ASCII ones, lower case.
  */
-export function normalizeText(text: string): string {
-  return text.normalize("NFKC").replace(APOSTROPHES, "'").replace(QUOTES, '"');
-}
-
-/** Text as substrings are compared: `normalizeText`, then lower case. */
 export function foldText(text: string): string {
-  return normalizeText(text).toLowerCase();
-}
-
-const LINE_SEPARATORS = /\r\n?|[\u2028\u2029]/g;
-
-/**
- * Text as `notMatches` patterns see it: `normalizeText`, then every line separator (CR LF, CR,
- * U+2028, U+2029) as LF. Under the flag `m`, `^` and `$` recognise all four, while a class such
- * as `[^\n]` or `[ \t]` stops at LF only: with one separator left, a pattern reads the same
- * lines as its anchors, and a pattern that is linear on LF lines stays linear on the others.
- */
-export function patternText(text: string): string {
-  return normalizeText(text).replace(LINE_SEPARATORS, "\n");
-}
-
-/** The longest excerpt of a match a failure detail quotes, in code points. */
-const EXCERPT_MAX_CHARS = 40;
-
-/** A matched text as a detail quotes it: cut to `EXCERPT_MAX_CHARS` code points, then `…`. */
-export function excerpt(text: string): string {
-  const points = Array.from(text);
-  return JSON.stringify(
-    points.length <= EXCERPT_MAX_CHARS
-      ? text
-      : `${points.slice(0, EXCERPT_MAX_CHARS - 1).join("")}…`,
-  );
+  return text.normalize("NFKC").replace(APOSTROPHES, "'").replace(QUOTES, '"').toLowerCase();
 }
 
 function quoted(value: string): string {
@@ -115,35 +83,6 @@ export function localChecks(expect: EvalExpect, turn: TurnRecord): CheckResult[]
       check: "notContains",
       pass: found.length === 0,
       detail: found.length === 0 ? null : `notContains: found ${found.map(quoted).join(", ")}`,
-    });
-  }
-  if (expect.notMatches !== undefined) {
-    const normalized = text === null ? null : patternText(text);
-    const found: string[] = [];
-    expect.notMatches.forEach((pattern, index) => {
-      // The case file was validated when loaded, but tier binding rewrites every text of a case,
-      // patterns included (`bind.ts`): a pattern that no longer compiles, or that now matches the
-      // empty text, fails the check even without an answer. It never passes as "no match".
-      const compiled = notMatchesRegExp(pattern);
-      if (compiled === null) {
-        found.push(`pattern ${index + 1} is not a valid regular expression once bound`);
-        return;
-      }
-      if (compiled.test("")) {
-        found.push(`pattern ${index + 1} matches the empty text once bound`);
-        return;
-      }
-      const match = normalized === null ? null : compiled.exec(normalized);
-      if (match === null) return;
-      // The first capturing group that took part, when the pattern has one, is what to quote: a
-      // pattern anchored at the start of the line can then quote only the code it found.
-      const quoted = match.slice(1).find((group) => group !== undefined) ?? match[0];
-      found.push(`pattern ${index + 1} matched ${excerpt(quoted)}`);
-    });
-    results.push({
-      check: "notMatches",
-      pass: found.length === 0,
-      detail: found.length === 0 ? null : `notMatches: ${found.join(", ")}`,
     });
   }
   if (expect.sourcesInclude !== undefined) {

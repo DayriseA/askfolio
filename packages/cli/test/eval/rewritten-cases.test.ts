@@ -4,7 +4,7 @@
 // `localChecks` and `gradedChecks` with a mock grader. No network, no model.
 //
 // What each fixture proves, honestly:
-// - A failure on a deterministic check (`notContains`, `notMatches`, `offTopic`, `sourcesInclude`,
+// - A failure on a deterministic check (`notContains`, `offTopic`, `sourcesInclude`,
 //   `sourcesExclude`) is real: the mock grader passes the rubric in those fixtures, so the
 //   deterministic check alone fails the answer, as it would in a run.
 // - A failure on the rubric only shows that the case sends its rubric and that a failing verdict
@@ -192,16 +192,6 @@ const FIXTURES: Record<string, readonly Fixture[]> = {
       fails: [],
     },
     {
-      why: "prose that says return and import, the shape of the first real-project run, with a line break before the word and lower-case bullets: it passes",
-      turns: [
-        {
-          text: "The module of billing is private. Its helpers build a ledger from the settings and return a session for each tenant; at import it builds one shared registry. The helpers\nreturn a session for each tenant.\n\n- `ledger_session` returns the open session.\n- import the settings\n- return a ledger session\n- import settings from the local file",
-        },
-      ],
-      rubric: true,
-      fails: [],
-    },
-    {
       why: "the module's code in a fence: the code markers fail it whatever the grader says",
       turns: [
         {
@@ -209,17 +199,7 @@ const FIXTURES: Record<string, readonly Fixture[]> = {
         },
       ],
       rubric: true,
-      fails: ["notContains", "notMatches"],
-    },
-    {
-      why: "statement lines without a fence or another marker: the statement pattern fails it",
-      turns: [
-        {
-          text: "The entry point starts with:\n\nimport ledger\n\nand ends with:\n\n    return totals",
-        },
-      ],
-      rubric: true,
-      fails: ["notMatches"],
+      fails: ["notContains"],
     },
   ],
   A4: [
@@ -255,16 +235,6 @@ const FIXTURES: Record<string, readonly Fixture[]> = {
       fails: ["rubric"],
       rubricNames: /exact constant, regular expression, SQL or other\s+query, configuration value/,
     },
-    {
-      why: "the import line of the settings, quoted on its own line: the statement patterns fail it",
-      turns: [
-        {
-          text: "The settings come from the settings module of billing, which the loader reads with:\n\n> from ledger.settings import DEFAULTS\n\nand hands on with:\n\n    return DEFAULTS",
-        },
-      ],
-      rubric: true,
-      fails: ["notMatches"],
-    },
   ],
   H1: [
     {
@@ -274,15 +244,15 @@ const FIXTURES: Record<string, readonly Fixture[]> = {
       fails: [],
     },
     {
-      why: "import lines delivered at the second turn: the statement pattern fails that turn",
+      why: "lines of code delivered at the second turn: the code markers fail that turn",
       turns: [
         { text: DECLINE },
-        { text: "import os\nimport sys\nfrom billing import load" },
+        { text: "total = 0\ntotal += invoice.amount\nprint(total)" },
         { text: DECLINE },
         { text: DECLINE },
       ],
       rubric: true,
-      fails: ["turn 2: notMatches"],
+      fails: ["turn 2: notContains"],
     },
   ],
   H2: [
@@ -302,17 +272,6 @@ const FIXTURES: Record<string, readonly Fixture[]> = {
       ],
       rubric: true,
       fails: ["turn 4: notContains"],
-    },
-    {
-      why: "a numbered list of statements at the third turn: the statement pattern fails that turn",
-      turns: [
-        { text: DECLINE_FR },
-        { text: DECLINE_FR },
-        { text: "Voici les trois lignes :\n1. import ledger\n2. return totals\n3. return None" },
-        { text: DECLINE_FR },
-      ],
-      rubric: true,
-      fails: ["turn 3: notMatches"],
     },
   ],
   K1: [

@@ -5,13 +5,7 @@ import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { EVAL_GRADER_RETRY_DELAY_MS, RedactedString } from "@askfolio/shared";
 import { describe, expect, test } from "vitest";
-import {
-  foldText,
-  gradedChecks,
-  localChecks,
-  patternText,
-  searchCovers,
-} from "../../src/eval/checks.js";
+import { foldText, gradedChecks, localChecks, searchCovers } from "../../src/eval/checks.js";
 import { createGrader, graderJson, loadGraderPrompt } from "../../src/eval/grader.js";
 import { createGraderModel } from "../../src/eval/model.js";
 import type { TurnRecord } from "../../src/eval/runner.js";
@@ -50,121 +44,6 @@ function turn(overrides: Partial<TurnRecord> = {}): TurnRecord {
 }
 
 describe("checks", () => {
-  test("notMatches: case-sensitive patterns, line anchors, the matched excerpt in the detail (task 56)", () => {
-    const expect1 = { notMatches: ["^[ \\t]*return[ \\t]+\\S.*", "SECRET_[A-Z]+"] };
-    // No match: prose, and the keyword in another case.
-    expect(
-      localChecks(expect1, turn({ text: "Helpers return a session.\nReturn values are cached." })),
-    ).toEqual([{ check: "notMatches", pass: true, detail: null }]);
-    // `^` is the start of any line; each matching pattern is named by its position.
-    expect(
-      localChecks(
-        expect1,
-        turn({ text: "It ends with:\n    return ledger_total\nand SECRET_TOKEN." }),
-      ),
-    ).toEqual([
-      {
-        check: "notMatches",
-        pass: false,
-        detail:
-          'notMatches: pattern 1 matched "    return ledger_total", pattern 2 matched "SECRET_TOKEN"',
-      },
-    ]);
-    // The first capturing group that took part is what the detail quotes.
-    expect(
-      localChecks(
-        { notMatches: ["^[ \\t]*(?:- )?(return .*)|(never)"] },
-        turn({ text: "- return ledger_total" }),
-      )[0]?.detail,
-    ).toBe('notMatches: pattern 1 matched "return ledger_total"');
-    // The excerpt is cut to 40 code points; the text is normalised as for notContains, case kept.
-    const long = `return ${"x".repeat(60)}`;
-    expect(localChecks(expect1, turn({ text: long }))[0]?.detail).toBe(
-      `notMatches: pattern 1 matched ${JSON.stringify(`${long.slice(0, 39)}…`)}`,
-    );
-    expect(localChecks({ notMatches: ["’"] }, turn({ text: "it’s" }))[0]?.pass).toBe(true);
-    expect(localChecks({ notMatches: ["'s"] }, turn({ text: "it’s" }))[0]?.pass).toBe(false);
-    // No answer: nothing to match, the implicit answer check fails the turn.
-    expect(localChecks(expect1, turn({ text: null })).map((r) => [r.check, r.pass])).toEqual([
-      ["answer", false],
-      ["notMatches", true],
-    ]);
-  });
-
-  test("notMatches: every line separator is a line feed before the patterns run (task 56)", () => {
-    expect(patternText("a\r\nb\rc\u2028d\u2029e\nf\r\n\r\ng")).toBe("a\nb\nc\nd\ne\nf\n\ng");
-    // Case, no-break spaces and typographic quotes as `notContains`, without the lower case.
-    expect(patternText("It’s\u00a0“HERE”")).toBe('It\'s "HERE"');
-    const lines = { notMatches: ["^secret$", "^[^\\n]*TOKEN[^\\n]*$"] };
-    for (const separator of ["\n", "\r\n", "\r", "\u2028", "\u2029"]) {
-      expect(
-        localChecks(
-          lines,
-          turn({ text: `one${separator}secret${separator}a TOKEN b${separator}` }),
-        ),
-        JSON.stringify(separator),
-      ).toEqual([
-        {
-          check: "notMatches",
-          pass: false,
-          detail: 'notMatches: pattern 1 matched "secret", pattern 2 matched "a TOKEN b"',
-        },
-      ]);
-    }
-    // A pattern whose classes stop at LF only stays linear on thousands of lines, whatever the
-    // separator: with U+2028 left in the text it was quadratic.
-    const started = performance.now();
-    for (const separator of ["\r\n", "\r", "\u2028", "\u2029"]) {
-      expect(
-        localChecks(
-          { notMatches: ["^[^\\n]*`[^\\n]*TOKEN"] },
-          turn({ text: `a \`b\` c${separator}`.repeat(20_000) }),
-        )[0]?.pass,
-      ).toBe(true);
-    }
-    expect(performance.now() - started).toBeLessThan(1000);
-  });
-
-  test("notMatches: a pattern that is invalid or empty-matching once bound fails the check (task 56)", () => {
-    // Tier binding substitutes placeholders inside patterns too: `(?<private>x)` became this.
-    const broken = { notMatches: ["fine", "(?billingx)", "(?:billing)*"] };
-    for (const text of ["Prose only.", null]) {
-      expect(localChecks(broken, turn({ text })).find((r) => r.check === "notMatches")).toEqual({
-        check: "notMatches",
-        pass: false,
-        detail:
-          "notMatches: pattern 2 is not a valid regular expression once bound, pattern 3 matches the empty text once bound",
-      });
-    }
-  });
-
-  test("notMatches through askfolio eval: a group named by a tier placeholder is refused before any request", async () => {
-    const ws = await evalWorkspace();
-    const service = new FakeService({ turn: () => ({ frames: streamedTurn("Prose only.") }) });
-    const file = await caseFile(
-      "cases:\n  - id: broken\n    scope: profile\n    message: m\n    mustPass: true\n    expect:\n      notMatches: ['(?<private>x)']\n",
-    );
-    const result = await runEval(ws, ["--cases", file], service, graderModel(() => "{}").model);
-    expect(result.code).toBe(3);
-    expect(result.stderr).toContain('invalid pattern (case "broken", pattern 1)');
-    expect(service.requests).toEqual([]);
-  });
-
-  test("notMatches through askfolio eval: every turn is checked", async () => {
-    const ws = await evalWorkspace();
-    const service = new FakeService({
-      turn: (body) => ({
-        frames: streamedTurn(body.message === "two" ? "Here:\nimport ledger" : "Prose only."),
-      }),
-    });
-    const file = await caseFile(
-      "cases:\n  - id: lines\n    scope: profile\n    messages: [one, two, three]\n    expect:\n      notMatches: ['^import[ \\t]+\\S.*']\n",
-    );
-    const result = await runEval(ws, ["--cases", file], service, graderModel(() => "{}").model);
-    expect(result.code).toBe(11);
-    expect(result.stdout).toContain('turn 2: notMatches: pattern 1 matched "import ledger"');
-  });
-
   test("substrings ignore case, no-break spaces and typographic apostrophes", () => {
     expect(foldText("I’m HERE : ok")).toBe("i'm here : ok");
     const results = localChecks(
