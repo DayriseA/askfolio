@@ -563,7 +563,7 @@ City or region only, remote preference, languages spoken, availability. Contact:
 | Tier | In `files/` | The agent may read | The visitor may receive | Judge |
 |---|---|---|---|---|
 | `public` | Filtered repository content | `CARD.md`, `meta.json` summary, all of `files/` | Anything, including code excerpts; the files it read are listed as sources | No |
-| `private` | Filtered repository content | `CARD.md`, `meta.json` summary, all of `files/` | Descriptions of logic and architecture; file names in sources; no code or disguised code | Yes, when the scope is this project or a turn touched its `files/` |
+| `private` | Filtered repository content | `CARD.md`, `meta.json` summary, all of `files/` | Descriptions of logic and architecture; file names in sources and in prose; no code that can be copied, raw or disguised (D27) | Yes, when the scope is this project or a turn touched its `files/` |
 | `summary-only` | Absent | `CARD.md`, `meta.json` summary | Card content | No (no files exist) |
 
 A repository that must stay secret is not declared at all.

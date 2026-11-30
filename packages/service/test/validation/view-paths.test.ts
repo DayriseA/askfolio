@@ -214,14 +214,17 @@ describe("long_inline_code and the paths of the view", () => {
     }
   });
 
-  it("still flags code spans: a 41-character expression, a long span with (", () => {
+  it("still flags code spans: a 41-character expression hard, a shorter span with ( soft", () => {
     const expression = "totalCents + lineQuantity * unitPriceCents";
     expect(expression.length).toBeGreaterThan(40);
     expect(flagsIn(`It computes \`${expression}\` per line.`)).toContain("long_inline_code");
-    expect(flagsIn("It returns `changed(previous, current)` at the end.")).toContain(
-      "long_inline_code",
-    );
-    expect(flagsIn("It does `const total = sum(lines)` there.")).toContain("long_inline_code");
+    // Task 57: 21 to 40 characters with code punctuation is the soft `inline_code_punctuation`.
+    expect(flagsIn("It returns `changed(previous, current)` at the end.")).toEqual([
+      "inline_code_punctuation",
+    ]);
+    expect(flagsIn("It does `const total = sum(lines)` there.")).toEqual([
+      "inline_code_punctuation",
+    ]);
   });
 
   it("does not see a cited mixed-case path in base64_run, but sees any other run", () => {
@@ -308,8 +311,9 @@ describe("precheckDiagnostics (task 26a review)", () => {
         pathRelation: "view_path_then_more",
       },
     ]);
+    // Task 57: the soft flag that took over the rule on punctuation is described too.
     expect(diagnose("It returns `changed(previous, current)` there.")).toEqual([
-      { flag: "long_inline_code", spanLength: 26, codePunctuation: true, pathShaped: false },
+      { flag: "inline_code_punctuation", spanLength: 26, codePunctuation: true, pathShaped: false },
     ]);
     const relative = "tests/fixtures/sample_manifest.yaml/../../test_change_detection.py";
     expect(diagnose(`See \`${relative}\`.`)[0]).toMatchObject({ pathRelation: "other" });
@@ -335,6 +339,19 @@ describe("precheckDiagnostics (task 26a review)", () => {
   it("names the other hard flags alone, and nothing when no hard flag is raised", () => {
     expect(diagnose("Here:\n```\ncode\n```")).toEqual([{ flag: "fenced_code" }]);
     expect(diagnose(`See \`${TEST_FILE}\`.`)).toEqual([]);
+    // Soft flags other than `inline_code_punctuation` are not described.
+    expect(diagnose("import a\nreturn b")).toEqual([]);
+  });
+
+  it("describes a long span and a punctuated span apart, in the order of the table", () => {
+    expect(
+      diagnose(
+        "It calls `compute_invoice_totals_from_all_usage_rows`, then `total = sum(lines)!!!`.",
+      ),
+    ).toEqual([
+      { flag: "long_inline_code", spanLength: 42, codePunctuation: false, pathShaped: false },
+      { flag: "inline_code_punctuation", spanLength: 21, codePunctuation: true, pathShaped: false },
+    ]);
   });
 });
 
@@ -343,7 +360,7 @@ describe("bare URLs and code spans (task 26a review)", () => {
     // Before the fix the URL took the closing backtick, the next span lost its pairing, and the
     // code after it was not measured.
     const text = "Visit `https://example.com/a` then `totalCents(lines) + extra`.";
-    expect(flagsIn(text)).toContain("long_inline_code");
+    expect(flagsIn(text)).toContain("inline_code_punctuation");
     expect(flagsIn("Visit `https://example.com/a` for details.")).toEqual([]);
   });
 });

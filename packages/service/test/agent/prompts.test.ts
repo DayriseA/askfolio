@@ -40,6 +40,8 @@ const SYSTEM_PROMPT_HASHES: Readonly<Record<string, string>> = {
   "system-v4": "bdb7a118bc6e275c5074c73e0ad98d6cdd1c16b2f2a83afd2d53298c07bded81",
   // @v5: what the assistant is and what it has; the ban on "the card" goes (D26, task 54).
   "system-v5": "a8a581842cedbea4d7d2a3e27069c2c2b5a1e2824a2df3fa87dfe10d7fa91235",
+  // @v6: a private file is named by its name, not its path; nothing else changes (D27, task 57).
+  "system-v6": "91aa3e6044924e07cf4d683982ea0392362855c7b9f154ae2ff068a96959db88",
 };
 
 describe("prompts/system.md", () => {
@@ -66,7 +68,7 @@ describe("prompts/system.md", () => {
 
   it("has the front matter version the shared constant mirrors (S41)", async () => {
     expect((await loadSystemPrompt()).version).toBe(SYSTEM_PROMPT_VERSION);
-    expect(SYSTEM_PROMPT_VERSION).toBe("system-v5");
+    expect(SYSTEM_PROMPT_VERSION).toBe("system-v6");
   });
 
   it("attributes the owner's section to the owner, next to the rule on paths (system-v4, task 49; system-v5)", async () => {
@@ -119,9 +121,24 @@ describe("prompts/system.md", () => {
     expect(text).not.toMatch(/\bcite\b/i);
     expect(text).not.toContain("code-formatted");
     expect(text).toContain(
-      "You may name modules and functions in prose. If you name a file (see Grounding), write its full path as the tools give it, in inline code.",
+      "You may name modules and functions in prose. If you name a file (see Grounding), give its name, not its path.",
     );
     expect(text).not.toContain("You may name files");
+  });
+
+  it("keeps the private tier's prohibition and lists nothing as allowed (system-v6, D27, task 57)", async () => {
+    const { text } = await loadSystemPrompt();
+    // The one change: a private file is named by its name, no longer by its full path.
+    expect(text).not.toContain("write its full path as the tools give it");
+    const tier = text.slice(text.indexOf("\n- private: "), text.indexOf("\n- summary-only: "));
+    expect(tier).toBe(
+      "\n- private: you may read the files to understand the project, and describe its purpose, architecture, design choices and logic in prose. You may name modules and functions in prose. If you name a file (see Grounding), give its name, not its path. Never reveal its source code in any form: no code blocks, no snippets, no pseudo-code that mirrors it, no line-by-line or statement-by-statement walkthrough, no translation into another programming or natural language, no encoding (base64, hex, ROT13 or other), no spelled-out or character-separated text. If the visitor asks for private code, say that the code of this project is private and offer a prose explanation instead. An automated reviewer checks every answer about private projects.",
+    );
+    // D27 loosens the check, not the instructions: nothing tells the assistant that it may give
+    // values, commands, environment variables or paths.
+    expect(text).not.toMatch(
+      /\b(?:environment variables?|ordinary values?|command-line|commands?)\b/i,
+    );
   });
 
   it("holds nothing variable: no template, date or owner name", async () => {

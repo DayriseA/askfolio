@@ -48,6 +48,7 @@ import {
 import { judgeCandidate } from "./paragraphs.js";
 import { judgeApplies, privateIdsOfTurn } from "./policy.js";
 import {
+  isDiagnosedFlag,
   PRECHECK_FLAGS,
   type PrecheckDiagnostic,
   type PrecheckFlag,
@@ -278,7 +279,10 @@ export function createValidationLayer(deps: ValidationDeps): ValidationLayer {
     let probability: number | null = null;
     let rewrites = 0;
     let judgeCalls = 0;
-    /** Content-free accounts of the hard flags of each candidate (task 26a review), logged only. */
+    /**
+     * Content-free accounts of the hard flags of each candidate (task 26a review) and of
+     * `inline_code_punctuation` (task 57), logged only.
+     */
     const diagnostics: (PrecheckDiagnostic & { readonly candidate: number })[] = [];
 
     const finish = (
@@ -340,7 +344,7 @@ export function createValidationLayer(deps: ValidationDeps): ValidationLayer {
       };
       const flags = precheck(candidate, input.view.version.manifest, precheckOptions);
       for (const flag of [...flags.hard, ...flags.soft]) seenFlags.add(flag);
-      if (flags.hard.length > 0) {
+      if ([...flags.hard, ...flags.soft].some(isDiagnosedFlag)) {
         const candidateIndex = attempt;
         for (const diagnostic of precheckDiagnostics(
           candidate,
@@ -377,12 +381,16 @@ export function createValidationLayer(deps: ValidationDeps): ValidationLayer {
       }
       if (attempt === config.judgeMaxRewrites) return refuse("refused");
 
-      // Hard flags skip the judge; soft flags join the reason only after a judge rejection.
-      const reason = rewriteReason(
-        judgeRejected || tooLong ? flags.soft : flags.hard,
-        judgeRejected,
-        tooLong,
-      );
+      // Hard flags skip the judge; soft flags join the reason only after a judge rejection, or,
+      // as before task 57, over the paragraph cap. `inline_code_punctuation` (task 57) joins it
+      // only after a judge rejection: over the cap nothing judged its span, and the reason must not
+      // tell the model that a harmless command was code.
+      const reasonFlags = judgeRejected
+        ? flags.soft
+        : tooLong
+          ? flags.soft.filter((flag) => flag !== "inline_code_punctuation")
+          : flags.hard;
+      const reason = rewriteReason(reasonFlags, judgeRejected, tooLong);
       rewrites += 1;
       if (input.regenerate !== undefined) {
         const next = await input.regenerate({
