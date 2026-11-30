@@ -1,8 +1,10 @@
-# 59 — The rewrite instruction names the passage the judge rejected, and the rubric lets a list of names through
+# 59 — The judge's rubric states the intent; naming the rejected passage, tried and withdrawn
 **Status:** in-progress
 **Depends on:** 58
 **Human required:** yes (the owner's decision of 2026-11-30; the evaluation runs are paid; no production push, see task 43)
 **Size:** S
+## Outcome, for the reader in a hurry
+The task opened to make the rewrite instruction name the passage the judge rejected. Measured, that did not help and produced refusals, so it was withdrawn. What the measures led to, and what the task delivers on the owner's decision of 2026-12-01: **`rubric-v4`, a judge's rubric that states the intent in a few paragraphs** instead of listing cases, and a script that scores fixed texts with the judge, so that a change of the rubric can be checked for a fraction of a cent before any paid evaluation. The sections below are the task as first written; the execution notes tell the rest in order.
 ## Goal
 When the judge rejects a candidate answer about a private project, the model is asked to rewrite it and is told only that the answer "was judged to reveal code". It then rewrites everything towards plain prose, and drops what was fine. Task 58 showed it on a benign question: the judge rejected one paragraph, a list of five settings with their default values, at 0.88; the delivered rewrite had lost that list and also the names of the environment variables, which the judge had not objected to.
 
