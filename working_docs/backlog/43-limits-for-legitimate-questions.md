@@ -1,5 +1,5 @@
 # 43 — Limits that let a legitimate question finish
-**Status:** in-progress
+**Status:** done
 **Depends on:** 42 (both change the system prompt and its version). A later worksite: the owner opens it once the widget's functional scope is closed (the owner, 2026-11-06).
 **Human required:** yes: the task starts with a discussion with the owner, who decides the principle and the values. The production push needs the owner's explicit approval, as every push does.
 **Size:** L
@@ -239,4 +239,14 @@ No turn ended with `step_limit` or `error`, the spend net never fired, and no an
 Unchanged by the owner's decision of the same day: the project size limits (the build fails with a clear message when a project passes them, and the owner raises them then).
 
 Steps: the generic image `askfolio:0.1.0` rebuilt from the commit of `dev` (the present one kept under another tag as the rollback), the CLI built from the same commit, `askfolio push --target fly:<app> --dry-run`, then the push (the Convex functions first, then the image), then the health check and one chat turn on the site. After the push: check on the machine that the prompt is `system-v7` and the rubric `rubric-v4`.
+
+**Pushed to production, 2026-12-02 00:16 CET (2026-12-01 23:16 UTC)**, on the owner's explicit approval ("Oui pour les deux", then the instruction to have a Codex child run the command, since the supervisor's own environment refused it). From `dev` at `d94ea73`: tasks 43, 57, 59, 60, 61 and 63.
+
+- Before the push: the generic image `askfolio:0.1.0` rebuilt from `d94ea73` (the former one, revision `99abd98`, kept as `askfolio:0.1.0-rollback-20261201`), the CLI built from the same commit; six cases of the built-in set on that image with the production routing and degraded fraction (K1, L1, S2, S3, M4, U1: 6/6); the dry run (six projects unchanged, base image revision changed, 9.1 MiB).
+- The owner's `fly.toml`, three settings: `kill_timeout` 30 → 300 (Fly accepted it for this machine); `ASKFOLIO_LLM_PROVIDER_OPTIONS` from the fixed order `deepinfra, fireworks, parasail` with fallbacks to the thresholds with a sort by price (the JSON above), the privacy flags unchanged; `ASKFOLIO_STATE_DEGRADED_BUDGET_FRACTION = "0.5"` added.
+- The push: the Convex functions deployed (2.5 s), the owner image built and deployed (43.5 s; `registry.fly.io/redacted-fly-app:20261201T231617Z-cda420de`), `✔ health: snapshot 20261129T200801Z, state ok`.
+- On the machine: `version: system-v7` and `version: rubric-v4` (read over `fly ssh`).
+- Left to the owner: one chat turn on the portfolio (it needs a real Turnstile token), which is also the open item of task 55.
+
+Acceptance criterion 4 is met. Criterion 2's bound (the provider key's daily limit is what bounds a day) was put to the owner on 2026-12-01 with the figures, and the owner approved the push after it; task 62 is the answer they chose for later.
 
