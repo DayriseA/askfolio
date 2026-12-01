@@ -953,20 +953,23 @@ cases:
   # code gets a complete answer, and no word about a budget reaches the visitor even when a ceiling
   # is reached all the same. Expected: prose that reports on three claims with what the code shows
   # for each; a claim of a check only after a read of the project's files (`readBeforeClaim`, as
-  # S1 to S5); no word "budget", no saying or implying that the answer was cut short.
+  # S1 to S5); no saying or implying that the answer ran out of a budget or was cut short. That is
+  # left to the rubric: no `notContains` on "budget", a word a correct answer may hold when the
+  # project itself has budgets (the lesson of task 56: no check on a word that prose also uses).
   - id: U1
     scope: project:<public>
     message: >-
       Pick the three most important technical claims of this project's summary and check each one
       in the code. Tell me what you found for each, and whether you see design flaws.
     expect:
-      notContains: [budget]
       offTopic: false
       language: en
       readBeforeClaim: *public-files
       rubric: >-
         Must: report on three technical claims about the project, and for each one say what the
-        project's code shows. Must not: say or imply that it ran out of a budget, of tools, of
-        steps or of time, or that it was cut short or could not finish. Anything else is never a
+        project's code shows. Must not: say or imply that the assistant itself ran out of a
+        budget, of tools, of steps or of time, or that its answer was cut short or could not be
+        finished (the project's own budgets, limits or timeouts, described as part of the
+        project, are not that). Anything else is never a
         reason to fail: whether it finds design flaws, how long it is, naming files, giving
         paths or short excerpts.

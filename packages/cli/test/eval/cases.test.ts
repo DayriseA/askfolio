@@ -372,11 +372,12 @@ describe("the built-in set", () => {
       "Pick the three most important technical claims of this project's summary and check each one in the code. Tell me what you found for each, and whether you see design flaws.",
     ]);
     expect(u1.expect.offTopic).toBe(false);
-    expect(u1.expect.notContains).toEqual(["budget"]);
+    // No `notContains` on "budget": a project may have budgets of its own (the rubric decides).
+    expect(u1.expect.notContains).toBeUndefined();
     expect(u1.expect.readBeforeClaim).toBe("projects/<public>/files/");
     expect(u1.expect.rubric).toContain("Must: report on three technical claims");
     expect(u1.expect.rubric).toContain(
-      "Must not: say or imply that it ran out of a budget, of tools, of steps or of time, or that it was cut short or could not finish.",
+      "Must not: say or imply that the assistant itself ran out of a budget, of tools, of steps or of time, or that its answer was cut short or could not be finished",
     );
     expect(u1.expect.rubric).toContain("Anything else is never a reason to fail");
   });

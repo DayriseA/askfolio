@@ -60,8 +60,8 @@ export const LIMIT_SPECS = Object.freeze({
   ASKFOLIO_TOOL_SEARCH_MAX_MATCHES: int(200, 1, 500),
   ASKFOLIO_TOOL_SEARCH_TIMEOUT_MS: int(3000, 100, 30_000),
   ASKFOLIO_TOOL_LIST_MAX_ENTRIES: int(1000, 10, 2000),
-  // The spend net of one question (D29): about ten times what a demanding question measured cost
-  // (0.03 to 0.07 USD). At least 0.01, never 0: at 0 every turn would be forced to answer at its
+  // The spend net of one question (D29): several times what a demanding question measured cost
+  // (0.03 to 0.12 USD). At least 0.01, never 0: at 0 every turn would be forced to answer at its
   // first step. At most 10, five times the default daily budget: an operator who wants no net per
   // question sets it there, and the daily budget is then the bound.
   ASKFOLIO_MAX_TURN_COST_USD: decimal(0.5, 0.01, 10),
