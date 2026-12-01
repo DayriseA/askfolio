@@ -89,8 +89,14 @@ export const ListFilesInputSchema = z.object({
 });
 export type ListFilesInput = z.infer<typeof ListFilesInputSchema>;
 
-/** Characters a glob may use (docs/05 §3.3). */
-export const SEARCH_GLOB_PATTERN = /^[A-Za-z0-9_.*?{},/!\-[\]]+$/;
+/**
+ * Characters a glob may use (docs/05 §3.3). Its source is the `pattern` of the JSON Schema the
+ * model receives, so every class syntax character is escaped: a provider's schema validator refused
+ * `/^[A-Za-z0-9_.*?{},/!\-[\]]+$/`, which accepts the same strings, and ECMAScript's `v` flag
+ * refuses it too, for its unescaped `[` (task 61).
+ */
+// biome-ignore lint/complexity/noUselessEscapeInRegex: the escapes make the JSON Schema pattern portable (task 61).
+export const SEARCH_GLOB_PATTERN = /^[A-Za-z0-9_.*?\{\},\/!\-\[\]]+$/;
 
 /**
  * `true` when ripgrep's glob parser accepts the brackets of `glob` (S79): every `[` closes (a `]`

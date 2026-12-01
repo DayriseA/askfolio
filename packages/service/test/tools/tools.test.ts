@@ -92,6 +92,32 @@ describe("the tool set", () => {
     });
   });
 
+  it("sends only patterns that strict regular-expression dialects compile (task 61)", async () => {
+    const patterns: { tool: string; at: string; pattern: string }[] = [];
+    const walk = (node: unknown, tool: string, at: string): void => {
+      if (Array.isArray(node)) {
+        for (const [index, item] of node.entries()) walk(item, tool, `${at}/${index}`);
+      } else if (typeof node === "object" && node !== null) {
+        for (const [key, value] of Object.entries(node)) {
+          if (key === "pattern" && typeof value === "string")
+            patterns.push({ tool, at, pattern: value });
+          walk(value, tool, `${at}/${key}`);
+        }
+      }
+    };
+    for (const [name, tool] of Object.entries(AGENT_TOOLS)) {
+      walk(await asSchema(tool.inputSchema).jsonSchema, name, "");
+    }
+    expect(patterns.map(({ tool, at }) => `${tool}${at}`)).toContain(
+      "search_files/properties/glob",
+    );
+    for (const { tool, at, pattern } of patterns) {
+      for (const flags of ["u", "v"]) {
+        expect(() => new RegExp(pattern, flags), `${tool}${at} with ${flags}`).not.toThrow();
+      }
+    }
+  });
+
   it("names the virtual root and example paths in the descriptions", () => {
     for (const description of Object.values(TOOL_DESCRIPTIONS)) {
       expect(description).toMatch(/projects\/<id>\/(?:files\/|CARD\.md)/);
