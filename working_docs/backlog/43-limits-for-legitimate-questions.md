@@ -230,3 +230,13 @@ No turn ended with `step_limit` or `error`, the spend net never fired, and no an
 - The memory margin of the 512 MB machine with eight long turns at once is an estimate (about 10 MiB left), not a measurement.
 - Criterion 4 (production) is open: the push needs the owner's explicit approval, and ships tasks 57, 59, 60 and 61 with this one.
 
+**The production push, as decided with the owner on 2026-12-01** (not done yet: it needs the owner's explicit approval at that moment). It ships tasks 43, 57, 59, 60, 61 and 63, from `dev`. Three settings of the owner's `fly.toml` change with it, each the owner's decision of that day:
+
+- `kill_timeout = 300` (it is 30): a deploy no longer cuts a long answer. Whether Fly accepts 300 for this machine size is seen at the deploy.
+- `ASKFOLIO_STATE_DEGRADED_BUDGET_FRACTION = "0.5"` (the default, 0.25, applies today): the owner's choice for this deployment; the project's default is unchanged.
+- `ASKFOLIO_LLM_PROVIDER_OPTIONS`: the fixed order `deepinfra, fireworks, parasail` is replaced by performance thresholds with a sort by price, the privacy flags unchanged: `{"provider":{"data_collection":"deny","zdr":true,"require_parameters":true,"preferred_min_throughput":100,"preferred_max_latency":1,"sort":{"by":"price","partition":"none"}}}`. Measured on the local stack on the two demanding questions, two runs each: 34 to 44 s and 16 to 23 s, 0.019 to 0.022 USD for the two, against 55 s and 23 to 30 s, 0.031 to 0.034 USD with OpenRouter's default routing; the thresholds alone, with the default routing, gave 62 s and 38 s for 0.061 USD in one run. The thresholds are preferences (OpenRouter's documentation: providers below them are moved to the end of the list, never excluded), and with the sort every call of a question goes to the cheapest provider that meets them, which is what lets the provider's cache work. The fixed order of production was not measured.
+
+Unchanged by the owner's decision of the same day: the project size limits (the build fails with a clear message when a project passes them, and the owner raises them then).
+
+Steps: the generic image `askfolio:0.1.0` rebuilt from the commit of `dev` (the present one kept under another tag as the rollback), the CLI built from the same commit, `askfolio push --target fly:<app> --dry-run`, then the push (the Convex functions first, then the image), then the health check and one chat turn on the site. After the push: check on the machine that the prompt is `system-v7` and the rubric `rubric-v4`.
+
