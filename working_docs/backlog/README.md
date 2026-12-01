@@ -126,7 +126,7 @@ Task 02 provides every resource except the production ones: the R3 production pa
 | 58 | [A development option that logs the candidates the validation layer rejects](58-debug-log-of-rejected-candidates.md) (the owner's request of 2026-11-30, after task 57; refused in production) | 57 | yes | S | done |
 | 59 | [The judge's rubric states the intent; naming the rejected passage, tried and withdrawn](59-rewrite-names-the-rejected-passage.md) (the owner's decisions of 2026-11-30 and 2026-12-01, on the measures made with the option of task 58) | 58 | yes | M | done |
 | 60 | [A judge failure ends the turn with an error](60-judge-failure-is-an-error.md) (D28, the owner's decision of 2026-12-01; no paid run) | 59 | yes | S | done |
-| 61 | [A tool parameter pattern every provider accepts](61-tool-schema-pattern-every-provider-accepts.md) (found by the owner's model trial of 2026-12-01; one line and its tests) | 60 | no | S | in-progress |
+| 61 | [A tool parameter pattern every provider accepts](61-tool-schema-pattern-every-provider-accepts.md) (found by the owner's model trial of 2026-12-01; one line and its tests) | 60 | no | S | done |
 
 Sizes: S fits easily in one session; M is one full session; L is one long session and the task file lists what may be split off as `NNa` if the session runs out.
 

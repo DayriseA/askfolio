@@ -1,5 +1,5 @@
 # 61 — A tool parameter pattern every provider accepts
-**Status:** in-progress
+**Status:** done
 **Depends on:** 60
 **Human required:** no (the owner agreed to the task on 2026-12-01; one paid check of a fraction of a cent by the supervisor; no production push, see task 43)
 **Size:** S
@@ -39,6 +39,14 @@ node scripts/container.mjs -c 'pnpm lint && pnpm typecheck && pnpm test && pnpm 
 ```
 ## Notes for the implementer
 - The spelling the provider accepted is `^[A-Za-z0-9_.*?{},/!\[\]-]+$`: both brackets escaped, the hyphen last.
-- The tool schema is part of the request's prefix (rule 10): it changes once, with this task, which costs one cache miss per deployment and nothing else. Say in the execution notes whether any pinned hash or version of the tool definitions had to follow.
+- The tool schema is part of the request's prefix (rule 10): it changes once, with this task, and is stable from then on. Say in the execution notes whether any pinned hash or version of the tool definitions had to follow.
 - No real provider in tests.
 ## Execution notes
+- 2026-12-01. `SEARCH_GLOB_PATTERN` (`packages/shared/src/tools.ts`) is now `/^[A-Za-z0-9_.*?\{\},\/!\-\[\]]+$/`: every class syntax character escaped, the same accepted strings. The spelling the provider accepted (`^[A-Za-z0-9_.*?{},/!\[\]-]+$`) still fails ECMAScript's `v` flag (unescaped `{`, `}`, `/` and a bare `-` in the class), so criterion 1 needed the fuller escaping; strict and lenient dialects (RE2, PCRE, Python, ECMAScript with or without `u`) all accept an escaped punctuation character. Biome's `noUselessEscapeInRegex` fix reverts the escapes, so the literal carries a `biome-ignore` with the reason.
+- Tests: `packages/shared/test/tools.test.ts` compares the new and old spellings over every UTF-16 code unit and over every glob of the schema's own cases, accepted and refused, with a few more, pins that the old spelling fails with `v` and the new one compiles with `u` and `v`, and that docs/05 §3.3 quotes the new source. `packages/service/test/tools/tools.test.ts` walks the JSON Schema of every agent tool (`asSchema(tool.inputSchema).jsonSchema`, what the AI SDK hands the provider as `parameters`), finds `search_files/properties/glob` and compiles every `pattern` with `u` and `v`; both tests failed against the old spelling (`Invalid character in character class` with `v`). The walk finds no other pattern: `PROJECT_ID_PATTERN` (`[a-z0-9-]`, also refused by `v`) appears only in output schemas, which are not sent, so it is unchanged.
+- docs/05 §3.3: the class it quotes stays true; one sentence gives the escaped spelling the JSON Schema carries and why.
+- Rule 10: no test or constant pins the tool definitions' bytes (only `prompts/system.md` is pinned, by version hash, and is unchanged); `request.test.ts` and the tool-set test compare two renders, not a recorded value. The tool schema's bytes change once, with this task, and are the same on every request after it; the provider's caches of the old prefix no longer serve.
+- **Supervised loop, 2026-12-01** (implementer Claude Opus 5.5, effort high, one pass; reviewer Codex `gpt-6.2-astra`, reasoning effort high, one pass; about 15 minutes). The review found one gap in a test, which the supervisor closed: the comparison of the two spellings did not run over every glob of the schema's own cases (`[]`, `[a`, `*.{ts`, `{a,{b}}`, `a/../b`, `!/etc/*`, the 100-character boundary); the two lists are now shared by both tests. Two wordings followed the review: the document and the source comment no longer say which character the provider refused, since the provider named the whole expression, and the notes no longer count cache misses.
+- **The provider's answer (criterion 4).** The new spelling sent alone to each endpoint of `meta/muse-ember` on OpenRouter (Google, Meta): HTTP 200 and a tool call from both. Then the local stack, an image built from this branch, that model, the owner's snapshot: cases S2 and S3 of `askfolio eval` pass, S3 with 18 tool calls. About 0.01 USD.
+- **The spelling of the task's notes was not enough.** `^[A-Za-z0-9_.*?{},/!\[\]-]+$` is what the trial had sent and the provider had accepted, but ECMAScript's `v` flag refuses it too; criterion 1 asked for `v`, so the implementer escaped every class syntax character, and that spelling is the one checked above.
+- Not done here, noted in task 43: the calls that forbid tools (`tool_choice: "none"`) on a provider without that mode, the routing options and the choice of model.
