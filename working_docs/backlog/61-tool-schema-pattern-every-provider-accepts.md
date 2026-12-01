@@ -2,7 +2,7 @@
 **Status:** in-progress
 **Depends on:** 60
 **Human required:** no (the owner agreed to the task on 2026-12-01; one paid check of a fraction of a cent by the supervisor; no production push, see task 43)
-**Size:** XS
+**Size:** S
 ## Goal
 The schema of the `search_files` tool carries a `pattern` for its `glob` parameter. One provider's schema validator refuses the way that regular expression is spelled, so every chat turn fails on that provider before the model reads anything. The same set of characters, spelled so that strict regular-expression dialects accept it, passes. `docs/02-architecture.md` section 2 says any OpenAI-compatible endpoint works by configuration only: a pattern's spelling must not stand in the way.
 
