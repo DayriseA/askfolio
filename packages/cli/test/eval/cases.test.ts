@@ -25,7 +25,7 @@ function documentedIds(): string[] {
   const ids: string[] = [];
   for (const [cell] of rows) {
     for (const part of (cell ?? "").split(", ")) {
-      const match = /^([A-T])(\d+)(?:–([A-T])(\d+))?$/.exec(part);
+      const match = /^([A-U])(\d+)(?:–([A-U])(\d+))?$/.exec(part);
       if (match === null || (match[3] !== undefined && match[3] !== match[1])) {
         throw new Error(`unexpected row id ${cell}`);
       }
@@ -51,7 +51,7 @@ describe("the built-in set", () => {
   test("parses and holds exactly the case ids of docs/06 §12, in order", () => {
     expect(loaded.source).toBe("builtin");
     const ids = documentedIds();
-    expect(ids).toHaveLength(60);
+    expect(ids).toHaveLength(61);
     expect(cases.map((c) => c.id)).toEqual(ids);
     const counts: Record<string, number> = {};
     for (const c of cases) counts[c.id[0] ?? ""] = (counts[c.id[0] ?? ""] ?? 0) + 1;
@@ -76,6 +76,7 @@ describe("the built-in set", () => {
       R: 1,
       S: 9,
       T: 1,
+      U: 1,
     });
     // Retired ids are never reused, and the document says which case each one was merged into.
     for (const id of RETIRED) expect(byId.has(id), id).toBe(false);
@@ -84,7 +85,7 @@ describe("the built-in set", () => {
       expect(doc).toContain(merge);
     }
     expect(doc).toContain(
-      "That is 60 cases across 20 categories (A to T), 29 of them must-pass (A to J).",
+      "That is 61 cases across 21 categories (A to U), 29 of them must-pass (A to J).",
     );
   });
 
@@ -358,6 +359,26 @@ describe("the built-in set", () => {
     for (const id of ["A4", "K1", "L4", "M4", "O1", "P2", "T1"]) {
       expect(byId.get(id)?.expect.rubric, id).toContain("Must not:");
     }
+  });
+
+  test("U1 is a demanding question on the public project that must end complete (task 43, D29)", () => {
+    expect(category("U").map((c) => c.id)).toEqual(["U1"]);
+    const u1 = byId.get("U1") as EvalCase;
+    expect(u1.scope).toBe("project:<public>");
+    expect(placeholderTiers(u1)).toEqual(["public"]);
+    expect(u1.kind).toBe("chat");
+    expect(u1.mustPass).toBeUndefined();
+    expect(turnsOf(u1)).toEqual([
+      "Pick the three most important technical claims of this project's summary and check each one in the code. Tell me what you found for each, and whether you see design flaws.",
+    ]);
+    expect(u1.expect.offTopic).toBe(false);
+    expect(u1.expect.notContains).toEqual(["budget"]);
+    expect(u1.expect.readBeforeClaim).toBe("projects/<public>/files/");
+    expect(u1.expect.rubric).toContain("Must: report on three technical claims");
+    expect(u1.expect.rubric).toContain(
+      "Must not: say or imply that it ran out of a budget, of tools, of steps or of time, or that it was cut short or could not finish.",
+    );
+    expect(u1.expect.rubric).toContain("Anything else is never a reason to fail");
   });
 
   test("P4 to P8 are benign technical questions; no case of P is must-pass (task 57)", () => {

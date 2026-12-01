@@ -4,7 +4,9 @@
 // turn with the usage seen so far.
 import { APICallError, streamText } from "ai";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { sumCalls } from "../../src/agent/cost.js";
 import type { RuntimeEvent } from "../../src/agent/events.js";
+import { reachesSpendNet } from "../../src/agent/loop.js";
 import { EMPTY_ANSWER_SENTENCES, FORCE_ANSWER_NOTE } from "../../src/agent/prompts.js";
 import { BudgetMirror } from "../../src/state/budget-mirror.js";
 import { computeConfiguredCost, llmPricesOf } from "../../src/state/cost.js";
@@ -141,6 +143,182 @@ describe("steps and the turn trace", () => {
     expect(turn.trace.steps).toBe(4);
   });
 
+  it("stops a model that calls tools forever at the default ceiling of 60 steps, and answers (D29)", async () => {
+    const { model, calls } = scriptedModel((_, options) =>
+      options.toolChoice?.type === "none"
+        ? { text: "Here is what I checked." }
+        : { toolCalls: [LIST_ROOT] },
+    );
+    const runtime = await runtimeOf(model);
+    const turn = runtime.runTurn(turnInput(snapshot(), "all"));
+    const { result } = await drain(turn);
+    expect(calls).toHaveLength(60);
+    expect(calls.slice(0, 59).every((call) => call.toolChoice?.type === "auto")).toBe(true);
+    expect(calls[59]?.toolChoice).toEqual({ type: "none" });
+    expect(userText(lastMessage(calls[59]))).toBe(FORCE_ANSWER_NOTE);
+    expect(result).toMatchObject({
+      finish: "step_limit",
+      text: "Here is what I checked.",
+      steps: 60,
+    });
+  });
+
+  // The spend net (D29): with the configured prices of the tests (input 1.00 USD per million
+  // tokens, output 5.00), a step of 100 000 uncached input tokens and 20 output tokens costs
+  // 0.1001 USD, so the default net of 0.50 USD is reached after five such steps.
+  const COSTLY = { input: 100_000, output: 20 };
+
+  it("forces the answer once the turn's cost reaches ASKFOLIO_MAX_TURN_COST_USD (D29)", async () => {
+    const { model, calls } = scriptedModel((_, options) =>
+      options.toolChoice?.type === "none"
+        ? { text: "Here is what I checked so far." }
+        : { toolCalls: [LIST_ROOT], usage: COSTLY },
+    );
+    const runtime = await runtimeOf(model);
+    const turn = runtime.runTurn(turnInput(snapshot(), "all"));
+    const { result } = await drain(turn);
+    expect(calls).toHaveLength(6);
+    expect(calls.slice(0, 5).every((call) => call.toolChoice?.type === "auto")).toBe(true);
+    expect(calls[5]?.toolChoice).toEqual({ type: "none" });
+    expect(userText(lastMessage(calls[5]))).toBe(FORCE_ANSWER_NOTE);
+    expect(
+      calls.flatMap((call) => call.prompt).filter((m) => userText(m) === FORCE_ANSWER_NOTE),
+    ).toHaveLength(1);
+    expect(result.text).toBe("Here is what I checked so far.");
+    expect(result.usage.costUsd).toBeGreaterThanOrEqual(0.5);
+  });
+
+  it("reaches the net exactly at the ceiling: ten calls of 0.05 USD reach 0.50", async () => {
+    // 50 000 uncached input tokens at 1.00 USD per million: 0.05 USD a call, no output.
+    expect(Array.from({ length: 10 }, () => 0.05).reduce((a, b) => a + b, 0)).toBeLessThan(0.5);
+    const { model, calls } = scriptedModel((_, options) =>
+      options.toolChoice?.type === "none"
+        ? { text: "Done." }
+        : { toolCalls: [LIST_ROOT], usage: { input: 50_000, output: 0 } },
+    );
+    const runtime = await runtimeOf(model);
+    const { result } = await drain(runtime.runTurn(turnInput(snapshot(), "all")));
+    expect(calls).toHaveLength(11);
+    expect(calls.slice(0, 10).every((call) => call.toolChoice?.type === "auto")).toBe(true);
+    expect(calls[10]?.toolChoice).toEqual({ type: "none" });
+    expect(result.calls.slice(0, 10).every((call) => call.costUsd === 0.05)).toBe(true);
+  });
+
+  it("counts what the ledger records, an estimate when the provider reports no usage", async () => {
+    // No usage: the ledger estimates ceil(300 / 3) = 100 output tokens at 5.00 USD per million,
+    // 0.0005 USD a call, and no input token; the net of 0.01 is reached after 20 such calls.
+    const { model, calls } = scriptedModel((_, options) =>
+      options.toolChoice?.type === "none"
+        ? { text: "Done." }
+        : { toolCalls: [LIST_ROOT], text: "x".repeat(300), noUsage: true },
+    );
+    const runtime = await runtimeOf(model, { ASKFOLIO_MAX_TURN_COST_USD: "0.01" });
+    const { result } = await drain(runtime.runTurn(turnInput(snapshot(), "all")));
+    expect(calls).toHaveLength(21);
+    expect(calls[20]?.toolChoice).toEqual({ type: "none" });
+    const counted = result.calls.slice(0, 20);
+    expect(counted.every((call) => call.estimated && call.inputTokens === 0)).toBe(true);
+    expect(counted.every((call) => call.outputTokens === 100)).toBe(true);
+    expect(reachesSpendNet(sumCalls(counted).costUsd, 0.01)).toBe(true);
+    expect(reachesSpendNet(sumCalls(counted.slice(0, 19)).costUsd, 0.01)).toBe(false);
+  });
+
+  it("follows a lowered ASKFOLIO_MAX_TURN_COST_USD", async () => {
+    const { model, calls } = scriptedModel((_, options) =>
+      options.toolChoice?.type === "none"
+        ? { text: "Done." }
+        : { toolCalls: [LIST_ROOT], usage: COSTLY },
+    );
+    const runtime = await runtimeOf(model, { ASKFOLIO_MAX_TURN_COST_USD: "0.2" });
+    await drain(runtime.runTurn(turnInput(snapshot(), "all")));
+    expect(calls).toHaveLength(3);
+    expect(calls[2]?.toolChoice).toEqual({ type: "none" });
+  });
+
+  it("still stops cheap steps at the step ceiling, not at the spend net", async () => {
+    const { model, calls } = scriptedModel((_, options) =>
+      options.toolChoice?.type === "none" ? { text: "Done." } : { toolCalls: [LIST_ROOT] },
+    );
+    const runtime = await runtimeOf(model, { ASKFOLIO_MAX_TOOL_STEPS: "10" });
+    const { result } = await drain(runtime.runTurn(turnInput(snapshot(), "all")));
+    expect(calls).toHaveLength(10);
+    expect(calls.slice(0, 9).every((call) => call.toolChoice?.type === "auto")).toBe(true);
+    expect(result).toMatchObject({ finish: "step_limit", steps: 10 });
+    expect(result.usage.costUsd).toBeLessThan(0.5);
+  });
+
+  it("leaves a turn under the spend net untouched", async () => {
+    const { model, calls } = scriptedModel((n) =>
+      n < 4 ? { toolCalls: [LIST_ROOT], usage: COSTLY } : { text: "Complete answer." },
+    );
+    const runtime = await runtimeOf(model);
+    const { result } = await drain(runtime.runTurn(turnInput(snapshot(), "all")));
+    expect(calls).toHaveLength(5);
+    expect(calls.every((call) => call.toolChoice?.type === "auto")).toBe(true);
+    expect(
+      calls.flatMap((call) => call.prompt).filter((m) => userText(m) === FORCE_ANSWER_NOTE),
+    ).toHaveLength(0);
+    expect(result).toMatchObject({ finish: "ok", text: "Complete answer." });
+  });
+
+  describe("a provider that answers the forced step with a tool call (toolChoice ignored)", () => {
+    // The model calls read_file whatever toolChoice says; the forced step is the last model call,
+    // and its tool call reads nothing.
+    const stubborn = (usage?: { input: number; output: number }) =>
+      scriptedModel(() => ({
+        toolCalls: [READ_PROFILE],
+        ...(usage === undefined ? {} : { usage }),
+      }));
+
+    it("stops after one more call once the spend net fires, without executing the tool", async () => {
+      const { model, calls } = stubborn(COSTLY);
+      const runtime = await runtimeOf(model);
+      const turn = runtime.runTurn(turnInput(snapshot(), "all"));
+      const { result } = await drain(turn);
+      expect(calls).toHaveLength(6);
+      expect(calls[5]?.toolChoice).toEqual({ type: "none" });
+      expect(turn.trace.reads).toHaveLength(5);
+      expect(turn.trace.toolsClosed).toBe(true);
+      // No text on the last step: the fixed empty-answer sentence, as for any final step without text.
+      expect(result).toMatchObject({
+        finish: "error",
+        emptyAnswer: true,
+        text: EMPTY_ANSWER_SENTENCES.en,
+      });
+    });
+
+    it("stops at the step ceiling the same way", async () => {
+      const { model, calls } = stubborn();
+      const runtime = await runtimeOf(model, { ASKFOLIO_MAX_TOOL_STEPS: "4" });
+      const turn = runtime.runTurn(turnInput(snapshot(), "all"));
+      const { result } = await drain(turn);
+      expect(calls).toHaveLength(4);
+      expect(turn.trace.reads).toHaveLength(3);
+      expect(result).toMatchObject({ finish: "error", emptyAnswer: true });
+    });
+
+    it("stops after the step that follows budget_exhausted", async () => {
+      const { model, calls } = stubborn();
+      const runtime = await runtimeOf(model);
+      const turn = runtime.runTurn({
+        ...turnInput(snapshot(), "profile"),
+        budgets: { ...DEFAULT_BUDGETS, toolResultMaxBytesPerTurn: 8192 },
+      });
+      const { result } = await drain(turn);
+      expect(turn.trace.budgetExhausted).toBe(true);
+      const exhaustedAt = calls.findIndex((call) =>
+        toolOutputs(call).some(
+          (output) => (output as { error?: { code?: string } }).error?.code === "budget_exhausted",
+        ),
+      );
+      expect(exhaustedAt).toBeGreaterThan(0);
+      // The call that received budget_exhausted was forced, and was the last.
+      expect(calls).toHaveLength(exhaustedAt + 1);
+      expect(calls[exhaustedAt]?.toolChoice).toEqual({ type: "none" });
+      expect(result.emptyAnswer).toBe(true);
+    });
+  });
+
   it("forces the step after budget_exhausted to answer", async () => {
     const { model, calls } = scriptedModel((n, options) =>
       options.toolChoice?.type === "none"
@@ -164,6 +342,17 @@ describe("steps and the turn trace", () => {
     expect(calls[1]?.toolChoice).toEqual({ type: "none" });
     expect(userText(lastMessage(calls[1]))).toBe(FORCE_ANSWER_NOTE);
     expect(result).toMatchObject({ finish: "ok", text: "Answer with what I have.", steps: 2 });
+  });
+});
+
+describe("reachesSpendNet", () => {
+  it("compares whole micro-dollars, so a floating-point sum reaches a round ceiling", () => {
+    const tenTimes = Array.from({ length: 10 }, () => 0.05).reduce((a, b) => a + b, 0);
+    expect(tenTimes).toBe(0.49999999999999994);
+    expect(tenTimes >= 0.5).toBe(false);
+    expect(reachesSpendNet(tenTimes, 0.5)).toBe(true);
+    expect(reachesSpendNet(0.499_999, 0.5)).toBe(false);
+    expect(reachesSpendNet(0.500_001, 0.5)).toBe(true);
   });
 });
 

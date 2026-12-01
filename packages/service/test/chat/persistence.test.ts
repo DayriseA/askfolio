@@ -107,7 +107,7 @@ describe.each<StoreKind>(["memory", "convex"])("persistence on the %s store", (k
       precheck_flags: "fenced_code",
       finish: "ok",
       model: harness.config.llmModel,
-      system_prompt_version: "system-v6",
+      system_prompt_version: "system-v7",
       rubric_version: "rubric-v4",
       snapshot_version: snapshot().name,
     });

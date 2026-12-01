@@ -30,11 +30,12 @@ Rejected alternatives:
 ## Decision
 
 - **The ceilings of one question guard against a runaway loop; they do not ration a legitimate question.** Each is set well above what the most demanding legitimate question measured needed, and its reason is written next to it in the documents.
-- **The values.** 60 steps per question; 20 tool calls per step; 2 MiB of tool results per question; a read returns 2,000 lines by default, at most 256 KiB, lines cut at 2,000 characters; a search returns up to 50 matches per file and 200 in all; a listing 1,000 entries per page; 8,192 output tokens per step; 300 seconds per question. They are defaults in `@askfolio/shared`, each still a variable or a constant as before.
+- **The values.** 60 steps per question; 20 tool calls per step; 1 MiB of tool results per question, twice the most a measured answer read; a read returns 2,000 lines by default, at most 256 KiB, lines cut at 2,000 characters; a search returns up to 50 matches per file and 200 in all; a listing 1,000 entries per page; 8,192 output tokens per step; 300 seconds per question. They are defaults in `@askfolio/shared`, each still a variable or a constant as before.
+- **A spend net per question.** Steps and bytes bound the work, not its price: a turn that fills its context early and then loops sends that context again at every step. So a question also has a ceiling in USD, 0.50 by default, about ten times what a demanding question measured cost. A turn that reaches it answers at once with what it found, as at the other ceilings. This is what gives the worst turn a bound that can be written.
 - **The forced answer stays, as the last net.** It applies at the ceiling above, which a legitimate question is not expected to reach.
 - **No word about a budget reaches a visitor.** When a ceiling is reached all the same, the answer says what was checked and what was not, and offers to go on in the next message. The system prompt no longer tells the model that its tool budget is limited.
 - **The reasoning effort is a stated setting**, not only the provider's default: a variable of its own, unset by default.
-- **Cost is controlled above the question.** The daily budget, the provider key's limit and the quotas keep their values and their role (D7). The worst day costs what it did: the daily budget. A spend ceiling per visitor, which bounds one visitor without bounding a question, is the owner's intent and has its own task.
+- **Cost is controlled above the question.** The daily budget, the provider key's limit and the quotas keep their values and their role (D7). The daily budget stops new turns once it is reached; the turns in flight at that moment can still spend, more than before since one turn can cost more, and the provider key's limit is the ceiling above them. The judge is billed on its own key, under its own budget. A spend ceiling per visitor, which bounds one visitor without bounding a question, is the owner's intent and has its own task.
 
 ## Consequences
 
@@ -45,7 +46,7 @@ Rejected alternatives:
 
 ### Negative
 
-- The worst single turn costs more than before: a model that reads in circles for 60 steps is stopped later. The reservation a turn holds against the daily budget rises with it.
+- The worst single turn costs more than before: a model that reads in circles is stopped later, at the spend net rather than at 8 steps. The reservation a turn holds against the daily budget is unchanged (0.05 USD, the price of an ordinary turn): raising it would refuse every turn of a deployment with a small budget, and of any deployment in degraded mode with a few turns in flight. A turn can therefore cost more than it reserved, and the turns in flight when the daily budget cuts off can overshoot it; the provider key's limit is the ceiling above, as under D7.
 - A long investigation takes longer: 30 to 70 seconds measured, during which the visitor sees progress events and no text.
 - Until the spend ceiling per visitor exists, one determined visitor can still spend the daily budget, as under D7.
 

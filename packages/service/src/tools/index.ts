@@ -24,6 +24,7 @@ import {
   type ReadFileInput,
   ReadFileInputSchema,
   type ReadFileOutput,
+  SEARCH_MAX_COUNT_PER_FILE,
   type SearchFilesInput,
   SearchFilesInputSchema,
   type SearchFilesOutput,
@@ -96,8 +97,7 @@ const ToolContextSchema = z.custom<ToolContext>(
 export const TOOL_DESCRIPTIONS: Readonly<Record<AgentToolName, string>> = Object.freeze({
   list_files:
     'List the directories and files of your read-only file view. Paths are relative to its root: "" is the root, which holds profile/PROFILE.md and, depending on the scope, index.md and projects/<id>/ with each project\'s CARD.md and, when the project has files, its files under projects/<id>/files/. Directory paths end with "/"; files have a size in bytes. Results are paged: pass nextOffset as offset to continue.',
-  search_files:
-    'Search the text of the files of your view, for example in projects/<id>/files/ or profile/PROFILE.md. The query is literal unless regex is true. Returns matching lines with their path and line number, at most 5 per file; narrow the search with path (a directory or a file of your view) or glob (for example "*.ts"). truncated means the results are partial.',
+  search_files: `Search the text of the files of your view, for example in projects/<id>/files/ or profile/PROFILE.md. The query is literal unless regex is true. Returns matching lines with their path and line number, at most ${SEARCH_MAX_COUNT_PER_FILE} per file; narrow the search with path (a directory or a file of your view) or glob (for example "*.ts"). truncated means the results are partial.`,
   read_file:
     'Read a text file of your view, for example profile/PROFILE.md, projects/<id>/CARD.md or projects/<id>/files/README.md. Lines come numbered as "<n>| <text>"; offset is the first line (1-based) and limit the number of lines. Long lines are cut. When nextOffset is not null, pass it as offset to read on.',
 });

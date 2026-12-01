@@ -8,7 +8,9 @@
 // The service reads `--json` output line by line and keeps `match` messages. The process is
 // killed with `SIGKILL` at `ASKFOLIO_TOOL_SEARCH_MAX_MATCHES` matches, after
 // `ASKFOLIO_TOOL_SEARCH_TIMEOUT_MS`, past `SEARCH_MAX_OUTPUT_BYTES` of output, or when the turn is
-// aborted; the result is then partial (`truncated: true` and a `note`, S79). Every returned path
+// aborted; the result is then partial (`truncated: true` and a `note`, S79). A file that reached
+// ripgrep's `--max-count` (`SEARCH_MAX_COUNT_PER_FILE`) also makes the result partial, with its own
+// note: a file with exactly the cap is reported too (D29). Every returned path
 // is resolved again through the view (defence in depth). A pattern ripgrep cannot compile is
 // `invalid_pattern`; any other failure to search is `search_timeout` (S79).
 import { spawn } from "node:child_process";
@@ -184,6 +186,9 @@ function matchText(text: string): string {
   return cut.cut ? `${cut.text}…` : cut.text;
 }
 
+/** The note of a search none of whose stops fired, but where a file reached the per-file cap. */
+export const FILE_CAP_NOTE = `At most ${SEARCH_MAX_COUNT_PER_FILE} matches per file are returned, and a file reached that number: it may hold more. Narrow the query, or read the file.`;
+
 function noteFor(reason: StopReason, options: SearchOptions): string {
   switch (reason) {
     case "matches":
@@ -251,11 +256,19 @@ export async function searchFiles(
       touches.set(checked.project.id, checked.project);
     }
   }
+  // A file that reached `--max-count` may hold more matches than were returned (D29): reported as
+  // partial. Conservative: a file with exactly the cap is reported too, since ripgrep does not say
+  // whether it stopped.
+  const perFile = new Map<string, number>();
+  for (const match of matches) perFile.set(match.path, (perFile.get(match.path) ?? 0) + 1);
+  const fileCapped = [...perFile.values()].some((count) => count >= SEARCH_MAX_COUNT_PER_FILE);
+  const note =
+    run.stopped !== null ? noteFor(run.stopped, options) : fileCapped ? FILE_CAP_NOTE : undefined;
   return {
     output: {
       matches,
-      truncated: run.stopped !== null,
-      ...(run.stopped === null ? {} : { note: noteFor(run.stopped, options) }),
+      truncated: run.stopped !== null || fileCapped,
+      ...(note === undefined ? {} : { note }),
     },
     touches: [...touches.values()],
     matched: matches.map((match) => match.path),

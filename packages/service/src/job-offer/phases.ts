@@ -117,7 +117,7 @@ export const PHASE_A_NOTE =
 export const PHASE_B_NOTE =
   "[Runtime] Phase B: evidence. Look for evidence of each requirement with your tools, and write brief notes as you go.";
 export const PHASE_B_FORCE_NOTE =
-  "[Runtime] Tool budget reached. Stop searching and write your notes now, using only what you found.";
+  "[Runtime] Stop searching and write your notes now, using only what you found.";
 export const PHASE_C_NOTE =
   "[Runtime] Phase C: report. Answer with the JSON object of the report only, from the requirements and the evidence above.";
 /** The phase B text when its last step wrote nothing: the notes are optional. */
@@ -587,6 +587,7 @@ export type PhaseConfig = Pick<
   | "llmModel"
   | "llmProviderOptions"
   | "llmCacheControl"
+  | "llmReasoningEffort"
   | "llmTimeoutMs"
   | "llmMaxRetries"
   | "maxOutputTokens"

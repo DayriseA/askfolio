@@ -351,3 +351,27 @@ describe("issues as the log lists them", () => {
     expect(parseErrorOffset('{"a":1}', "at position 999")).toBe(7);
   });
 });
+
+describe("the reasoning effort (D29)", () => {
+  it("reaches every model call of an analysis: phases A and C, and phase B's tool loop", async () => {
+    const harness = await jobOfferHarness(snapshot(), {
+      generations: [phaseA(), phaseC()],
+      env: { ASKFOLIO_LLM_REASONING_EFFORT: "low" },
+    });
+    const response = await postText(harness);
+    expect(eventOf(response.events, "done").data.status).toBe("ok");
+    expect(harness.generateCalls).toHaveLength(2);
+    expect(harness.streamCalls.length).toBeGreaterThan(0);
+    for (const call of [...harness.generateCalls, ...harness.streamCalls]) {
+      expect(call.providerOptions?.askfolio).toMatchObject({ reasoningEffort: "low" });
+    }
+  });
+
+  it("sends none when ASKFOLIO_LLM_REASONING_EFFORT is unset", async () => {
+    const harness = await jobOfferHarness(snapshot(), { generations: [phaseA(), phaseC()] });
+    await postText(harness);
+    for (const call of [...harness.generateCalls, ...harness.streamCalls]) {
+      expect(call.providerOptions?.askfolio).not.toHaveProperty("reasoningEffort");
+    }
+  });
+});

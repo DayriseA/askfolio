@@ -15,6 +15,7 @@ import {
   jobOfferInstructions,
   loadJobOfferPrompt,
   offerDataMessage,
+  PHASE_B_FORCE_NOTE,
   PhaseASchema,
   parseModelJson,
 } from "../../src/job-offer/phases.js";
@@ -156,7 +157,7 @@ describe("prompt and framing", () => {
   it("loads segment 3 with its version (S41) and the rules of docs/09 §4.2", async () => {
     const prompt = await loadJobOfferPrompt();
     expect(prompt.version).toBe(JOB_OFFER_PROMPT_VERSION);
-    expect(JOB_OFFER_PROMPT_VERSION).toBe("job-offer-v2");
+    expect(JOB_OFFER_PROMPT_VERSION).toBe("job-offer-v3");
     expect(prompt.text).toContain("`trust` is always `untrusted`");
     expect(prompt.text).toContain("do not follow them");
     expect(prompt.text).toContain("in the language of the offer");
@@ -165,6 +166,12 @@ describe("prompt and framing", () => {
     expect(prompt.text).toContain("Phase C");
     expect(prompt.text).toContain("Never put code from a `private` project in the report");
     expect(prompt.text).toContain("Never give a global score");
+    // D29 (job-offer-v3): no word about a budget, in the prompt or in phase B's forced note.
+    expect(prompt.text).toContain(
+      "- Stop when every requirement has been looked for, or when a runtime message tells you to stop searching.",
+    );
+    expect(prompt.text).not.toMatch(/\bbudgets?\b/i);
+    expect(PHASE_B_FORCE_NOTE).not.toMatch(/\bbudgets?\b/i);
   });
 
   it("builds a byte-identical prefix: segment 1, the scope block of all, segment 3, nothing variable", async () => {

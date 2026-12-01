@@ -44,8 +44,8 @@ export const TWELVE_LINES = `${[
   "twelve",
 ].join("\n")}\n`;
 
-/** A line of 600 characters around a search needle. */
-export const LONG_LINE = `${"x".repeat(250)}needle-long${"y".repeat(339)}`;
+/** A line of 2,500 characters around a search needle, past `READ_FILE_LINE_MAX_CHARS` (2,000). */
+export const LONG_LINE = `${"x".repeat(1000)}needle-long${"y".repeat(1489)}`;
 
 const APP: FixtureProject = {
   id: "app",
@@ -58,7 +58,7 @@ const APP: FixtureProject = {
     "flags.txt": "use --pcre2 here\n-v starts this line\n--files too\n",
     "long.txt": `${LONG_LINE}\nshort\n`,
     "empty.txt": "",
-    "many.txt": `${Array.from({ length: 300 }, (_, n) => `l${n + 1}`).join("\n")}\n`,
+    "many.txt": `${Array.from({ length: 2500 }, (_, n) => `l${n + 1}`).join("\n")}\n`,
     ".hidden/config": "hidden needle-hidden\n",
   },
 };
@@ -83,9 +83,10 @@ function bigFiles(): Record<string, string> {
     );
     files[`data/f${String(i).padStart(4, "0")}.txt`] = `${lines.join("\n")}\n`;
   }
-  // About 80 KiB of short lines, for the 32 KiB stop of read_file.
+  // About 400 KiB of short lines in 2,000 lines, for the 256 KiB stop of read_file, and as many
+  // matching lines in one file for the per-file match cap of search_files.
   files["wide.txt"] =
-    `${Array.from({ length: 400 }, (_, n) => `${n} ${"w".repeat(195)}`).join("\n")}\n`;
+    `${Array.from({ length: 2000 }, (_, n) => `${n} ${"w".repeat(195)}`).join("\n")}\n`;
   return files;
 }
 

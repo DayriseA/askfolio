@@ -288,6 +288,20 @@ describe("the rewrite request", () => {
     expect(turn.generateCalls).toHaveLength(1);
   });
 
+  it("carries ASKFOLIO_LLM_REASONING_EFFORT in its provider options, and nothing when unset (D29)", async () => {
+    const turn = await turnWith({});
+    const set = layerOf(turn.model, fakeJudge([0.9, 0.1]).client, {
+      ASKFOLIO_LLM_REASONING_EFFORT: "high",
+    });
+    await set.layer.validate(turn.input);
+    expect(turn.generateCalls[0]?.providerOptions?.askfolio).toMatchObject({
+      reasoningEffort: "high",
+    });
+    const unset = layerOf(turn.model, fakeJudge([0.9, 0.1]).client);
+    await unset.layer.validate(turn.input);
+    expect(turn.generateCalls[1]?.providerOptions?.askfolio).not.toHaveProperty("reasoningEffort");
+  });
+
   it("sends the turn's messages with the tool results, the rejected candidate, then the instruction", async () => {
     const turn = await turnWith({ message: MESSAGE });
     const { layer } = layerOf(turn.model, fakeJudge([0.9, 0.1]).client);

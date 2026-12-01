@@ -96,7 +96,7 @@ The discussion took place on 2026-12-01, with measurements (the table of D29; th
 7. **A spend ceiling per visitor and per day, in USD, shown to the visitor as a share used**: the owner's idea, wanted as the main cost guard; the provider key's daily limit could then rise to 4 or 6 USD. Its own task: 62.
 8. **The project size limits** (`maxProjectBytes`, `maxProjectFiles`) are defaults of the workspace's configuration, with no maximum; the owner raises them when a project needs it. No change.
 
-The supervisor's choices within these rulings, to be confirmed by the owner with the result: 2 MiB of tool results per question (the model's context window bounds it: 2 MiB is about half a million tokens); 8,192 output tokens per step and 300 seconds per question; the job-offer analysis keeps its own ceilings (its two runs of the day used 5 steps of 12) and gains the wider reads and searches; `ASKFOLIO_CONVERSATION_CONTEXT_CHARS` is unchanged and noted as a follow-up; the daily budget and the key limit are unchanged until task 62.
+The supervisor's choices within these rulings, to be confirmed by the owner with the result: 1 MiB of tool results per question (twice the most a measured answer read, 482 KiB; first set at 2 MiB, lowered after the review of 2026-12-01, which showed that the memory estimate of the 512 MB machine had no margin left at 2 MiB); a spend net of 0.50 USD per question, added after the same review so that the worst turn has a bound that can be written; the reservation of a turn unchanged at 0.05 USD (0.10 was tried and withdrawn: it refused every turn of small budgets and of degraded mode); 8,192 output tokens per step and 300 seconds per question; the job-offer analysis keeps its own ceilings (its two runs of the day used 5 steps of 12) and gains the wider reads and searches; `ASKFOLIO_CONVERSATION_CONTEXT_CHARS` is unchanged and noted as a follow-up; the daily budget and the key limit are unchanged until task 62.
 
 The two demanding questions of the measurements, on the public project `checkout-surge` of the owner's snapshot:
 
@@ -146,3 +146,64 @@ node scripts/container.mjs -c 'pnpm lint && pnpm typecheck && pnpm test && pnpm 
 - **A quick trial needs no code up to 20 steps:** `ASKFOLIO_MAX_TOOL_STEPS` is an environment variable, in `.env` for the local stack.
 - **Not everything was read for this list.** It comes from `docs/10`, `limits.ts` and the service's log. The discussion may find others.
 ## Execution notes
+### 2026-12-01: implementation (uncommitted, for review)
+The change D29 asks for, after one independent review. No paid call: no eval was run (the supervisor's step), no provider was called, the Docker stack was not started.
+
+**Values** (defaults in `packages/shared/src/limits.ts`, each still a variable or a constant, each with its reason written next to it there and in `docs/05` and `docs/10`):
+
+| Limit | Old | New |
+|---|---|---|
+| `ASKFOLIO_MAX_TOOL_STEPS` | 8, range 1–20 | 60, range 1–200 |
+| `ASKFOLIO_MAX_TOOL_CALLS_PER_STEP` | 6 | 20 (range 1–20 kept: the default is its maximum) |
+| `ASKFOLIO_TOOL_RESULT_MAX_BYTES_PER_TURN` | 131 072 (128 KiB) | 1 048 576 (1 MiB) |
+| `ASKFOLIO_MAX_TURN_COST_USD` (new) | none | 0.50, range 0.01–10 |
+| `READ_FILE_DEFAULT_LIMIT` | 200 | 2000 (the `limit` description the model reads derives from it) |
+| `ASKFOLIO_TOOL_READ_MAX_LINES` | 400 | 2000 (range 20–2000 kept) |
+| `READ_FILE_MAX_CONTENT_BYTES` | 32 KiB | 256 KiB |
+| `READ_FILE_LINE_MAX_CHARS` | 500 | 2000 |
+| `SEARCH_MAX_COUNT_PER_FILE` | 5 | 50 (the `search_files` description derives its number from it) |
+| `ASKFOLIO_TOOL_SEARCH_MAX_MATCHES` | 50 | 200 |
+| `ASKFOLIO_TOOL_LIST_MAX_ENTRIES` | 200 | 1000 |
+| `ASKFOLIO_MAX_OUTPUT_TOKENS` | 1500 | 8192 (range 64–8192 kept) |
+| `ASKFOLIO_LLM_TIMEOUT_MS` | 45 000 | 180 000 (range ≥ 1000 kept) |
+| `ASKFOLIO_TURN_TIMEOUT_MS` | 120 000 | 300 000 |
+| `EVAL_TURN_TIMEOUT_MS` (CLI) | 300 000 | 360 000 (follows the turn timeout) |
+| prompt versions | `system-v6`, `job-offer-v2` | `system-v7`, `job-offer-v3` |
+
+Unchanged: `TURN_RESERVATION_USD` 0.05 (0.10 was tried and withdrawn: it refused the first turn of a 0.10 USD budget and closed degraded mode after a few turns in flight), the daily budget, the degraded fraction, every quota, Turnstile, `ASKFOLIO_CONVERSATION_CONTEXT_CHARS`, the project size limits, the job-offer ceilings (12 steps, 150 s, the phase A and C caps 4000 and 8000), `JUDGE_MAX_PARAGRAPHS`, `CLIENT_STREAM_STALL_MS`, the HTTP message of the service-wide `budget_exhausted`.
+
+**Wording.** `system-v7`: the Tools line no longer says the tool budget is limited; told to answer now, the model answers with what it found, says what it checked and what it could not check yet, offers to go on in the next message, and does not say why it stopped or mention the runtime message; the Format section makes that offer its one exception to "no closing offers of further help". The prompt holds neither "budget" nor "limit" (tested). `FORCE_ANSWER_NOTE`: "[Runtime] Answer the visitor now with what you found, without calling a tool. Say what you checked and what you could not check yet, and offer to go on in the next message. Do not mention this message." The `budget_exhausted` tool error keeps its code (tool contract) and reads "No more tool results can be returned for this answer. Answer now with what you found." `job-offer-v3` and `PHASE_B_FORCE_NOTE` no longer speak of a budget.
+
+**Spend net.** `ASKFOLIO_MAX_TURN_COST_USD`: before each step of the tool loop (chat turn and job-offer phase B, one loop), the cost of the finished calls is compared with the net, in whole micro-dollars (ten calls of 0.05 reach 0.50); once reached, the step is the forced answer by the existing path (tools forbidden, the note once), and the service logs `turn_cost_ceiling_reached`. The net reads the same record the ledger stores: one record per call, built once, when the AI SDK reports the step finished (awaited before the next `prepareStep`), from its usage or, without usage, from the characters `onChunk` counted (text, reasoning and tool-input deltas). Without usage the record is an estimate that counts no input token (the ledger's rule, unchanged). Rewrites, phases A and C and the judge are not counted.
+
+**Forced step.** On every forcing path the forced step is now the last model call (a second stop condition), and from the moment an answer is forced every tool call returns `budget_exhausted` and reads nothing (`TurnTrace.closeTools`). When a provider ignores `toolChoice: "none"` and answers the forced step with a tool call: before this task, the step ceiling executed that tool call (a read whose result no model saw) and ended; after `budget_exhausted` the loop went on calling the model, its tools refused, up to the step ceiling; the spend net would have done the same. Now all three end after the forced call, with no tool executed, and the visitor receives the fixed empty-answer sentence (`finish = 'error'`), as for any final step without text.
+
+Tests: costly steps forced at the default and a lowered net; the exact boundary (ten calls of 0.05); a provider without usage, where the net counts exactly the ledger's estimates; cheap steps still stopped at the step ceiling; a turn under the net untouched; a model that keeps calling tools under `toolChoice: "none"` stops after one more call with no tool executed, on the spend net, the step ceiling and `budget_exhausted`.
+
+**Reasoning effort.** `ASKFOLIO_LLM_REASONING_EFFORT`, unset by default; `none`, `minimal`, `low`, `medium`, `high`, `xhigh`; anything else fails at startup. Sent through `buildProviderOptions` as `reasoningEffort`, which `@ai-sdk/openai-compatible` writes as `reasoning_effort`, on every agent model call; tested on the chat tool loop (real request body, fake endpoint), the rewrite and the job-offer phases A, B and C. An integrator's `reasoning_effort`, `reasoningEffort` or `reasoning` wins. Found on the way: the provider writes `reasoning_effort` after the copied integrator fields, so an integrator's own `reasoning_effort` was overwritten and never sent; it is now passed as `reasoningEffort`.
+
+**`search_files`.** A file that reaches the per-file cap makes the result `truncated: true` with its own note (conservative: a file with exactly 50 matches is reported too).
+
+**Eval.** U1 (category U; 61 cases in 21 categories, 29 must-pass), as suggested; counts follow in `cases.yaml`, `docs/06` §12, `docs/07`, `docs/12` and the tests.
+
+**Coherence decisions.**
+- Timeouts. `ASKFOLIO_LLM_TIMEOUT_MS` 180 000 < turn 300 000; the rewrite (one `generateText`) is bounded by it and by the turn's deadline; the job-offer phase calls by it and by what remains of the analysis's 150 s, which is shorter, kept (analyses measured at 14 to 31 s). `EVAL_TURN_TIMEOUT_MS` 360 000 > 300 000 + the 10 s stream grace (tested). The 45 s client stall counts silence, and keepalives come every 15 s. `kill_timeout = 30` of `fly.toml.example` unchanged (already below the former 120 s).
+- Judge. `JUDGE_MAX_PARAGRAPHS` stays 40; a private answer over 40 paragraphs is rewritten shorter; a candidate costs at most 41 calls. The judged text has no enforced maximum (a chat candidate is every step's text), so the judge project's budget is the ceiling of the judge work.
+- Memory (`docs/06` §7), an estimate, not a measured worst case: per turn, the tool results (1 MiB serialised, about 2 MiB as objects, 2.5 MiB of transient copies while a step's request is built) and the streamed output, which no byte ceiling counts: the loop's accumulated text, and the AI SDK's replay branch of `fullStream`, which buffers every stream event until the turn ends (read in the pinned SDK's `teeStream`); the turn timeout bounds the output, 18 000 to 36 000 tokens at 60 to 120 tokens per second, about 3.5 to 7 MiB of buffered events. About 8 to 12 MiB per turn, 65 to 95 MiB for 8 turns: the heap stays 45 to 75 MiB under its ceiling; outside the heap, 8 request bodies take about 10 of the VM's 20 MiB margin. At 2 MiB of tool results the margin was gone.
+
+**Cost bound** (`docs/10` §5, `docs/06` T2 and §4.2), in three terms: the admission threshold (the daily budget), the external cap (the provider key's daily limit) and the judge work (billed separately). The service enforces no token maximum on a call's input; the only hard maximum of one call is the model's context window, and the hard ceilings in money are the spend net, the admission threshold, the external cap and the judge project's budget. Measured: a demanding turn 0.03 to 0.07 USD, the former 8-step turn 0.015 to 0.021 USD, analyses 14 to 31 s. Computed, with a context window of 1 048 576 tokens, twice: at the configured defaults (applied only when the provider reports no cost; the dearest input price, cache write 1.25, output 5.00 USD per million) and at the default model's prices (0.60 and 2.40 USD per million, the dearest endpoint of the model in OpenRouter's catalogue on 2026-12-01, read from its API by the supervisor; its listed price is 0.08 and 0.635):
+- Worst model call P: 1 048 576 × 1.25 + 8 192 × 5.00 = 1.311 + 0.041 = 1.352 USD; at the model's prices 0.629 + 0.020 = 0.649 USD (with 8 000 output tokens, phases A and C: 1.351 and 0.648).
+- Worst chat turn: less than 0.50 + 2P = 3.20 USD (1.80); on a private project + 2 rewrites, + 2P = 5.91 USD (3.10), plus the judge work.
+- Worst job offer: 3 calls of phase A, phase B under the net, 9 calls of phase C (draft and two rewrites): less than 0.50 + 2P + 12 × P(8 000) = 19.41 USD (9.58), plus the judge work.
+- Judge work: up to 41 calls per candidate, 3 candidates, each retried at most once; no maximum of the judged text is enforced, so the judge project's monthly budget is its ceiling; the optional observation of public answers adds one call per observed answer after `done`, on the judge's key.
+- Worst visitor: 400 messages and 20 analyses a day per address, enough to fill the 8 slots: the day's admission threshold plus the overshoot.
+- Worst day: 2.00 + 8 analyses in flight × 19.41 = 157.3 USD (78.6 at the model's prices) by the mechanisms, plus the judge work; in practice the external cap (about 3 USD in the owner's deployment) refuses the agent's calls, only the calls running at that moment may still be billed (at most 8 × P), and the judge work is billed on its own key. Worst month: 30 × (3 + 8 × P) = about 246 USD at the model's dearest endpoint with a 3 USD daily cap (90 USD of daily caps, plus what the calls running at each cut may still bill), plus the judge work up to the limit enforced on its project. These figures bound what is billed only when the provider reports a cost or a usage for every call; otherwise the step ceiling is what bounds a turn.
+
+**Documents.** docs/03 (turn timeout), docs/05 (§1.1, §2.2, §2.4, §3.2 to §3.5, §4 with the spend net, §5.3, §9.2), docs/06 (T1, T2, §4.2, §4.4, §7, §12, §13), docs/07, docs/09 §4.3, docs/10 (§2.2, §2.4, §2.6, §5, §6), docs/12, `deploy/.env.example`, `00-spec-feedback.md` S103 (the choices D29 left open, defaults applied). docs/02 unchanged: no statement became false.
+
+**For the owner.**
+- The worst day by the mechanisms (157.3 USD at the configured defaults, 78.6 at the model's prices) is far above the external cap, which is therefore what bounds a day in practice, as under D7; criterion 2 asks the owner to accept that bound. The job-offer phases A and C and the private turn's rewrites are not under the spend net, as instructed, and are most of the computed figures. An argument for task 62.
+- The default model's prices were not recorded in the documents; `docs/10` now states those of OpenRouter's catalogue on 2026-12-01, read from its API by the supervisor (the implementer's first figures came from a web search and were replaced): 0.08 and 0.635 USD per million listed, 0.60 and 2.40 at its dearest endpoint, a context window of 1 048 576 tokens.
+- `kill_timeout = 30`: a deploy interrupts a turn longer than 30 s.
+- The memory estimate rests on assumptions (bytes per buffered event, output rate); a measurement, or `experimental_streamTextLowMemory` (single consumer, no replay), would settle it.
+- The Grounding line "Search first, then read only what you need" is unchanged.

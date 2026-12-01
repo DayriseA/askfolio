@@ -43,6 +43,7 @@ export class TurnTrace {
   #callsInStep = 0;
   #resultBytes = 0;
   #budgetExhausted = false;
+  #toolsClosed = false;
 
   constructor(options: { readonly onTouch?: TouchListener } = {}) {
     this.#onTouch = options.onTouch;
@@ -108,6 +109,18 @@ export class TurnTrace {
 
   markBudgetExhausted(): void {
     this.#budgetExhausted = true;
+  }
+
+  /**
+   * Set when the loop forces an answer (docs/05 §4): every later call gets `budget_exhausted` and
+   * reads nothing, as after the byte ceiling, without being counted as that ceiling.
+   */
+  get toolsClosed(): boolean {
+    return this.#toolsClosed;
+  }
+
+  closeTools(): void {
+    this.#toolsClosed = true;
   }
 
   /** Adds a touched project; the first touch of a project awaits `onTouch`. */

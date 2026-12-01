@@ -487,7 +487,7 @@ Every limit has a default in `packages/shared` and an environment override. Sess
 | `ASKFOLIO_PDF_MAX_PAGES` | `20` | PDF pages | `422 document_unreadable` |
 | `ASKFOLIO_PDF_TIMEOUT_MS` | `10000` | extraction | `422 document_unreadable` |
 | `ASKFOLIO_PDF_MAX_MEMORY_MB` | `128` | extraction | `422 document_unreadable` |
-| `ASKFOLIO_TURN_TIMEOUT_MS` | `120000` | chat turn | SSE `error` `service_unavailable` |
+| `ASKFOLIO_TURN_TIMEOUT_MS` | `300000` | chat turn | SSE `error` `service_unavailable` |
 | `ASKFOLIO_JOB_OFFER_TIMEOUT_MS` | `150000` | job-offer turn | SSE `error` `service_unavailable` |
 
 `429` responses carry `Retry-After` with the seconds until the exhausted counter frees a slot (for a session quota, the seconds until the session expires). The daily budget is checked when a request is accepted; an accepted turn runs to completion within its per-turn bounds, so the overshoot of a day is bounded by the cost of the turns in flight.

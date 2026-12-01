@@ -1,7 +1,7 @@
 // Turn budgets and the turn trace (docs/05 §3.5, docs/06 §13; task 17 acceptance criteria 5 and
 // 6). The touched projects are the input of the validation policy (docs/02 §7, §8) and of the
 // streaming switch (docs/05 §6): these are its validation-policy tests at the tool level.
-import { TOOL_ERROR_MESSAGES } from "@askfolio/shared";
+import { LIMIT_DEFAULTS, TOOL_ERROR_MESSAGES } from "@askfolio/shared";
 import { beforeAll, describe, expect, it } from "vitest";
 import { serialisedBytes } from "../../src/tools/budgets.js";
 import { TurnTrace } from "../../src/tools/index.js";
@@ -12,11 +12,12 @@ const snapshot = useToolSnapshot();
 beforeAll(() => requireRipgrep());
 
 describe("calls per step", () => {
-  it("answers too_many_calls to the seventh call of a step, and resets on the next step", async () => {
+  it("answers too_many_calls to the 21st call of a step by default, and resets on the next step", async () => {
     const trace = new TurnTrace();
     const context = contextOf(snapshot(), "all", { trace });
+    expect(LIMIT_DEFAULTS.ASKFOLIO_MAX_TOOL_CALLS_PER_STEP).toBe(20);
     trace.startStep();
-    for (let i = 1; i <= 6; i += 1) {
+    for (let i = 1; i <= 20; i += 1) {
       expect(errorOf(await call("list_files", {}, context)), `call ${i}`).toBeNull();
     }
     expect(await call("read_file", { path: "index.md" }, context)).toEqual({
@@ -31,7 +32,7 @@ describe("calls per step", () => {
     expect(trace.reads).toEqual([]);
     trace.startStep();
     expect(errorOf(await call("read_file", { path: "index.md" }, context))).toBeNull();
-    expect(trace).toMatchObject({ toolCalls: 9, steps: 2, callsInStep: 1 });
+    expect(trace).toMatchObject({ toolCalls: 23, steps: 2, callsInStep: 1 });
   });
 
   it("counts calls made before the first startStep in step 1", async () => {
@@ -61,8 +62,10 @@ describe("tool-result bytes per turn", () => {
       error: { code: "budget_exhausted", message: TOOL_ERROR_MESSAGES.budget_exhausted },
     });
     expect(TOOL_ERROR_MESSAGES.budget_exhausted).toBe(
-      "Tool budget for this answer is exhausted. Answer now with what you have.",
+      "No more tool results can be returned for this answer. Answer now with what you found.",
     );
+    // D29: the message the model reads teaches it no word about a budget or a limit.
+    expect(TOOL_ERROR_MESSAGES.budget_exhausted).not.toMatch(/\b(?:budgets?|limits?)\b/i);
     expect(trace.budgetExhausted).toBe(true);
     expect(trace.resultBytes).toBe(serialisedBytes(small));
     // The refused read is not a read, and later calls of the turn are refused too.

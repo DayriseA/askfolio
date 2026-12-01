@@ -2,7 +2,7 @@
 
 Everything found while planning that the documentation does not answer, contradicts, or leaves to the implementer. Each item names the documents, the question, and the default the backlog applies if nobody answers. Items whose "Blocks autonomy" line says yes must be answered by the human in task 02. To answer, write after `Answer:`; an answer overrides the default, and the agent executing the affected task records which one it applied.
 
-Counts: 95 items; 51 answered, S55, S56, S57, S58, S59, S60, S61, S62, S63, S64, S65, S66, S67, S68, S69, S70, S71, S72, S73, S74, S75, S76, S77, S78, S79, S80, S81, S82, S83, S84, S85, S86, S87, S88, S89, S90, S91, S92, S93, S94, S95, S96, S97 and S98 open (their defaults apply until answered); 1 blocked autonomy until answered (S01, answered in task 02); 12 are contradictions between or within documents (S06, S07, S10, S11, S14, S17, S20, S21, S34, S43, S45, S49); the rest are gaps or unnamed choices. The ids are stable references cited by the task files, not a continuous sequence.
+Counts: 96 items; 51 answered, S55, S56, S57, S58, S59, S60, S61, S62, S63, S64, S65, S66, S67, S68, S69, S70, S71, S72, S73, S74, S75, S76, S77, S78, S79, S80, S81, S82, S83, S84, S85, S86, S87, S88, S89, S90, S91, S92, S93, S94, S95, S96, S97, S98 and S103 open (their defaults apply until answered); 1 blocked autonomy until answered (S01, answered in task 02); 12 are contradictions between or within documents (S06, S07, S10, S11, S14, S17, S20, S21, S34, S43, S45, S49); the rest are gaps or unnamed choices. The ids are stable references cited by the task files, not a continuous sequence.
 
 ## Execution environment and platform
 
@@ -724,6 +724,24 @@ Counts: 95 items; 51 answered, S55, S56, S57, S58, S59, S60, S61, S62, S63, S64,
   - (g) Does `docs/10` change? Default: no; no variable, default or limit changes, and the `ASKFOLIO_LLM_API_KEY` row already asks for a dedicated key with a daily limit.
 - Applied in task 27c (recorded in `docs/05` §2.4, §9.3 and `docs/06` §4.1, §13).
 - Blocks autonomy: no. Affects tasks: 27c, 28.
+- Answer:
+
+### S103 — What D29 leaves to the documents: the coherence of the wider ceilings
+- Docs: D29, D7, `docs/05` §1.1, §2.2, §2.4, §3, §4, §5.3, §9.2, `docs/06` T1, T2, §4, §7, §12, §13, `docs/09` §4.3, `docs/10` §2.2, §2.4, §5, §6, `AGENTS.md` rule 12, task 43.
+- Questions and defaults, each answerable on its own:
+  - (a) The accepted values of `ASKFOLIO_LLM_REASONING_EFFORT`. Default: `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, the levels both OpenAI's `reasoning_effort` and OpenRouter's shorthand accept; the AI SDK's `max` (an Anthropic level) and `provider-default` (the variable unset) are left out. Any other value fails at startup.
+  - (b) How the variable meets `ASKFOLIO_LLM_PROVIDER_OPTIONS`. Default: sent as the provider option `reasoningEffort`, which the OpenAI-compatible provider writes as the body field `reasoning_effort`; not sent when the integrator set `reasoning_effort`, `reasoningEffort` or `reasoning` (OpenRouter's object, which OpenRouter refuses next to a differing `reasoning_effort`). An integrator's `reasoning_effort` is passed as `reasoningEffort`: the provider writes `reasoning_effort` after the copied fields, so before task 43 an integrator's `reasoning_effort` never reached the provider.
+  - (c) The eval client's request deadline. Default: `EVAL_TURN_TIMEOUT_MS` rises from 300 000 to 360 000, above the service's turn timeout (300 000) plus its stream grace (10 000), so the service ends a turn first.
+  - (d) The job-offer output caps of phases A and C (4000, retried at 8000), now below the per-step cap of 8192. Default: kept, as the analysis keeps its own ceilings; their comments no longer say that the per-step cap is too small.
+  - (e) `JUDGE_MAX_PARAGRAPHS` (40) with longer answers. Default: kept; a longer private answer is rewritten shorter. An answer at one step's output cap costs at most 41 judge calls.
+  - (f) `kill_timeout = 30` of `deploy/fly.toml.example`, now well below a turn's 300 s. Default: unchanged (it was already below the former 120 s); a deploy still interrupts a long turn after 30 s.
+  - (g) The range of `ASKFOLIO_MAX_TURN_COST_USD` and the cost it compares. Default: a decimal from 0.01 to 10 (at 0 every turn would be forced to answer at its first step; 10 is five times the default daily budget, for an operator who wants no net); the cost is the ledger's, computed from the finished steps the AI SDK passes to `prepareStep`, the turn logged `turn_cost_ceiling_reached` when it reaches the net.
+  - (h) `ASKFOLIO_LLM_TIMEOUT_MS` at 180 000 and the job-offer phases. Default: the phase calls stay bounded by what remains of `ASKFOLIO_JOB_OFFER_TIMEOUT_MS` (150 000, kept), which is shorter, and the rewrite by the turn's deadline; nothing else moves.
+  - (i) `search_files` and the per-file cap. Default: a file with as many matches as `SEARCH_MAX_COUNT_PER_FILE` makes the result `truncated: true`, with its own note, conservatively (a file with exactly the cap is reported too, since ripgrep does not say whether it stopped).
+  - (j) A provider that answers a forced step with a tool call. Default: on every path (step ceiling, `budget_exhausted`, spend net) the forced step is the last model call of the loop (a stop condition) and every tool call from the moment an answer is forced returns `budget_exhausted` and reads nothing; a forced step without text ends with the empty-answer sentence.
+  - (k) The spend net's comparison and record. Default: the net reads the record the ledger stores (built once per call when the AI SDK reports the step finished), and compares in whole micro-dollars; a call without usage counts no input token, as the ledger's estimate does today (unchanged).
+- Applied in task 43 ((a) to (k) as stated; recorded in `docs/05` §2.2, §2.4, §3.3, §4, §5.3, `docs/09` §4.3, `docs/10` §2.2, §2.4, §5, `packages/shared/src/limits.ts` and `config.ts`, `packages/service/src/agent/provider-options.ts`, `agent/loop.ts`, `tools/trace.ts`, `tools/budgets.ts` and `tools/search-files.ts`).
+- Blocks autonomy: no. Affects tasks: 43, 62.
 - Answer:
 
 ## Deployment and local development

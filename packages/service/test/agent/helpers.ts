@@ -37,6 +37,8 @@ export type StepScript =
       readonly toolCalls: readonly { readonly toolName: string; readonly input: unknown }[];
       readonly text?: string;
       readonly usage?: Usage;
+      /** The provider returns no usage at all (the ledger then estimates the call). */
+      readonly noUsage?: true;
     }
   | { readonly error: unknown; readonly text?: string }
   | { readonly throws: unknown };
@@ -49,6 +51,17 @@ export type Usage = {
 };
 
 const DEFAULT_USAGE: Usage = { input: 100, output: 20 };
+
+/** A finish part's usage when the provider reported none. */
+const NO_USAGE = {
+  inputTokens: {
+    total: undefined,
+    noCache: undefined,
+    cacheRead: undefined,
+    cacheWrite: undefined,
+  },
+  outputTokens: { total: undefined, text: undefined, reasoning: undefined },
+};
 
 function usageOf(usage: Usage = DEFAULT_USAGE) {
   return {
@@ -95,7 +108,7 @@ function chunksOf(step: StepScript, index: number): any[] {
       {
         type: "finish",
         finishReason: { unified: "tool-calls", raw: "tool_calls" },
-        usage: usageOf(step.usage),
+        usage: step.noUsage === true ? NO_USAGE : usageOf(step.usage),
       },
     ];
   }

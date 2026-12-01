@@ -146,8 +146,8 @@ describe("a pasted offer", () => {
       touched_private: false,
       steps: 4,
       tool_calls: 1,
-      job_offer_prompt_version: "job-offer-v2",
-      system_prompt_version: "system-v6",
+      job_offer_prompt_version: "job-offer-v3",
+      system_prompt_version: "system-v7",
       ip_hash: expect.stringMatching(/^[0-9a-f]{32}$/),
     });
     expect(tables.question_log[0]?.answer_chars).toBeGreaterThan(0);
@@ -584,7 +584,7 @@ describe("PDF uploads", () => {
         finish: "error",
         steps: 0,
         cost_usd: 0,
-        job_offer_prompt_version: "job-offer-v2",
+        job_offer_prompt_version: "job-offer-v3",
       });
       expect(harness.generateCalls).toEqual([]);
       expect(harness.serviceState.slots.inFlight()).toBe(0);

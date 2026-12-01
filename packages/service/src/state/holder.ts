@@ -8,7 +8,7 @@
 // - every string of the arguments made well formed (`toWellFormed()`, docs/05 §8), so no visitor
 //   input can make a store validator reject a call;
 // - on a degraded memory admission, the degraded budget of the day as the budget argument
-//   (`degraded-budget.ts`); on every admission, a reservation of at least 0.05 USD per turn in
+//   (`degraded-budget.ts`); on every admission, a reservation of at least `TURN_RESERVATION_USD` per turn in
 //   flight on any side (docs/05 §9.2);
 // - the `BudgetState` the call returned, refusals included, fed to the remote budget mirror for
 //   the configured store or to the degraded budget for the memory store of degraded mode (health);
