@@ -125,6 +125,7 @@ Task 02 provides every resource except the production ones: the R3 production pa
 | 57 | [The private tier protects code that can be copied, not technical words](57-private-tier-protects-copyable-code.md) (D27; measured before and after; its production push is carried by task 43) | 56 | yes | L | done |
 | 58 | [A development option that logs the candidates the validation layer rejects](58-debug-log-of-rejected-candidates.md) (the owner's request of 2026-11-30, after task 57; refused in production) | 57 | yes | S | done |
 | 59 | [The judge's rubric states the intent; naming the rejected passage, tried and withdrawn](59-rewrite-names-the-rejected-passage.md) (the owner's decisions of 2026-11-30 and 2026-12-01, on the measures made with the option of task 58) | 58 | yes | M | done |
+| 60 | [A judge failure ends the turn with an error](60-judge-failure-is-an-error.md) (D28, the owner's decision of 2026-12-01; no paid run) | 59 | yes | S | in-progress |
 
 Sizes: S fits easily in one session; M is one full session; L is one long session and the task file lists what may be split off as `NNa` if the session runs out.
 
