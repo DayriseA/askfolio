@@ -1,6 +1,6 @@
 # D14 — Judge fixed on the Decisions API in V1, no fallback
 
-- **Status:** accepted
+- **Status:** accepted, amended by D28 (a judge failure ends the turn with an error, not with the fixed refusal)
 - **Date:** 2026-10-20
 
 ## Context

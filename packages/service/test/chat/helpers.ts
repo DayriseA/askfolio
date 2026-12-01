@@ -79,11 +79,12 @@ export function storeOf(kind: StoreKind, clock: () => number): StoreUnderTest {
 export type ChatHarnessOptions = {
   readonly steps: readonly StepScript[];
   readonly rewrites?: readonly RewriteScript[];
-  /** The judge fake's answers, or a judge client of the test's own. */
+  /** The judge fake's answers, a judge client of the test's own, or `null` for no judge. */
   readonly judge?:
     | readonly JudgeAnswer[]
     | ((text: string, n: number) => JudgeAnswer)
-    | JudgeClient;
+    | JudgeClient
+    | null;
   readonly env?: Record<string, string | undefined>;
   readonly store?: StoreKind | StoreUnderTest;
   readonly clock?: FakeClock;
@@ -158,7 +159,7 @@ export async function chatHarness(
       : fakeJudge(
           (own as readonly JudgeAnswer[] | ((text: string, n: number) => JudgeAnswer)) ?? [0.1],
         );
-  const judge = fake?.client ?? (own as JudgeClient);
+  const judge = fake?.client ?? (own as JudgeClient | null);
   const storeOption = options.store ?? "memory";
   const underTest = typeof storeOption === "string" ? storeOf(storeOption, clock) : storeOption;
   const serviceState = testServiceState(config, { clock, store: underTest.store, log });

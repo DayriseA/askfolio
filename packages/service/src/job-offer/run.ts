@@ -13,7 +13,9 @@
 // - A phase output that fails its schema twice ends the stream with `error internal_error`; one
 //   cut at its output cap twice (`runStructuredPhase`), a provider failure or the deadline
 //   (`ASKFOLIO_JOB_OFFER_TIMEOUT_MS`, from the opening of the stream) with
-//   `error service_unavailable`; then `done { status: "error" }`. A disconnect aborts
+//   `error service_unavailable`; then `done { status: "error" }`. So does a validation that
+//   cannot conclude (a judge failure, a missing judge, a repeated phase C that fails): no
+//   `result`, no `message`, no `sources` (D28). A disconnect aborts
 //   the model calls, a running search and the judge, and nothing more is written.
 // - `turns.finish` runs exactly once, `saved: false` (an analysis is never part of a
 //   conversation), with every ledger row of the analysis (`job_offer` for each model call,
@@ -441,6 +443,8 @@ export async function runJobOffer(
       });
       outcome = validated.outcome;
       if (validated.outcome.aborted || stop.aborted) throw stopped("aborted");
+      // The validation could not conclude (D28): the analysis fails like a failed model call.
+      if (validated.kind === "none") throw stopped("validation");
 
       phase = "delivery";
       const sources = (answer: boolean) =>
@@ -449,7 +453,7 @@ export async function runJobOffer(
           reads: trace.reads,
           delivered: answer ? "answer" : "private_code_refusal",
         });
-      if (validated.report !== null) {
+      if (validated.kind === "report") {
         const sent = await writer.send("result", { report: validated.report });
         if (sent && !writer.finished) {
           delivered = {
@@ -461,12 +465,12 @@ export async function runJobOffer(
         }
       } else {
         const sent = await writer.send("message", {
-          text: validated.outcome.text,
+          text: validated.text,
           mode: "buffered",
           validation: "refused",
         });
         if (sent && !writer.finished) {
-          delivered = { kind: "refusal", text: validated.outcome.text };
+          delivered = { kind: "refusal", text: validated.text };
           await writer.send("sources", sources(false));
         }
       }

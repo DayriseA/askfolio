@@ -24,7 +24,7 @@ Likelihood and impact: Low, Medium, High. Residual is what remains after the mit
 | T5 | Indirect injection through a pasted or uploaded job offer | Medium | Low (only the uploader sees the effect) | Offer passed as data in a tool-result-style block (`09-job-offer-analysis.md`), data-not-instructions rule, no side-effect tools | The uploader can bias their own report |
 | T6 | Injection through snapshot content (README, comments in a repository) | Low | Low | Same framing for tool results; owner curates projects | A file can steer an answer within its own scope |
 | T7 | System prompt extraction | High | Low | The prompt is public by design and holds no secret | None of value |
-| T8 | Private source code reaching a visitor | Medium | Medium to High (owner's IP) | Tier model, pre-check, judge with rubric, rewrite loop, fail-closed refusal, buffering, quotas | Prose description of logic; judge false negatives; slow multi-session assembly |
+| T8 | Private source code reaching a visitor | Medium | Medium to High (owner's IP) | Tier model, pre-check, judge with rubric, rewrite loop, fixed refusal, fail closed (a judge failure ends the turn with an error), buffering, quotas | Prose description of logic; judge false negatives; slow multi-session assembly |
 | T9 | Secrets or personal data in the snapshot | Medium if uncurated | High | Build-time filters and secret scan on the owner's machine (`04-snapshot-and-manifest.md`), no `.git`, `summary-only` tier | Data the scanner does not recognise and the owner does not review |
 | T10 | Hallucinated facts or commitments (salary, availability) | High without grounding | Medium | Grounding rules, commitment ban, sources event, disclosure, eval cases | Occasional wrong answers; disclaimed |
 | T11 | XSS or phishing links through rendered Markdown | Medium | Medium | Widget sanitiser: no raw HTML, no images, `http(s)` links only (`08-widget.md`). The headless client ships the same renderer (`askfolio-markdown.js`); an interface built on it that renders answers otherwise, or inserts any service text with `innerHTML`, moves the boundary to the site (`14-headless-client.md` section 4.2) | Plausible-looking links from documents |
@@ -128,7 +128,7 @@ The owner reviews these on demand (no alerting in V1, see `11-roadmap.md`), from
 -- Top IP hashes today, with off-topic and refusal counts
 SELECT ip_hash, COUNT(*) AS turns,
        COUNT(*) FILTER (WHERE finish = 'off_topic') AS off_topic,
-       COUNT(*) FILTER (WHERE judge_verdict IN ('refused','error_refused')) AS refused,
+       COUNT(*) FILTER (WHERE judge_verdict = 'refused') AS refused,
        ROUND(SUM(cost_usd), 4) AS usd
 FROM question_log WHERE day = :today
 GROUP BY ip_hash ORDER BY turns DESC LIMIT 20;
@@ -139,12 +139,16 @@ SELECT scope, COUNT(*) AS turns, SUM(rewrites) AS rewrites,
 FROM question_log WHERE touched_private
 GROUP BY scope ORDER BY refused DESC;
 
--- Judge failures (fail-closed refusals) per day
+-- Validations that could not conclude (a judge failure, no judge, a failed rewrite) per day.
+-- Since D28 these turns end with an error; the count also holds turns whose deadline passed
+-- during validation. A visitor's disconnection during validation (finish = 'client_abort') is
+-- left out. Rows older than D28 with this verdict may be delivered refusals.
 SELECT day, COUNT(*) FROM question_log
-WHERE judge_verdict = 'error_refused' GROUP BY day ORDER BY day DESC;
+WHERE judge_verdict = 'error_refused' AND finish = 'error'
+GROUP BY day ORDER BY day DESC;
 ```
 
-Signals worth acting on: one IP hash above 100 turns a day; more than 20 % `off_topic` rows in a day; repeated `refused` on the same private project; a rising share of `error_refused`, which means the judge is failing and visitors get refusals.
+Signals worth acting on: one IP hash above 100 turns a day; more than 20 % `off_topic` rows in a day; repeated `refused` on the same private project; a rising share of `error_refused` with `finish = 'error'`, which means the judge (or the rewrite's model call) is failing, or validation is running past the turn's deadline, and visitors get an error instead of an answer; the value's name predates D28, when such turns ended with the refusal.
 
 ## 5. Prompt injection posture
 
@@ -160,7 +164,7 @@ Framing rules:
 
 ## 6. Private tier enforcement
 
-Summary of `05-agent-runtime.md` section 5. When the scope is a private project, or the turn touched a private project's `files/`, the answer is buffered, never streamed. It goes through a deterministic pre-check (code fences, indented blocks, inline code longer than 40 characters, symbol density per line, paragraph and 3-line window, base64 and hex runs, spelled-out text, and phrases that address the reviewer or the judge's frame), then an OpenAI Decisions API predicate, on the whole answer and on each paragraph alone, with a rubric that states the goal of D27 (no code that can be copied and reused, nor a description precise enough to retype it) and covers raw code, renamed identifiers, pseudo-code, line-by-line walkthroughs, translation, encodings, spelling and fragment assembly. A rejected answer is rewritten at most `ASKFOLIO_JUDGE_MAX_REWRITES` (2) times, then replaced by a fixed refusal. Any judge failure, error or unreachable judge refuses (fail closed). The judge receives only the candidate answer and the rubric, never snapshot content. `ASKFOLIO_JUDGE_API_KEY` is mandatory as soon as the snapshot contains a `private` project: the service refuses to load such a snapshot without it (fatal at startup, so the deployment does not come up). Sources for private projects list file paths only.
+Summary of `05-agent-runtime.md` section 5. When the scope is a private project, or the turn touched a private project's `files/`, the answer is buffered, never streamed. It goes through a deterministic pre-check (code fences, indented blocks, inline code longer than 40 characters, symbol density per line, paragraph and 3-line window, base64 and hex runs, spelled-out text, and phrases that address the reviewer or the judge's frame), then an OpenAI Decisions API predicate, on the whole answer and on each paragraph alone, with a rubric that states the goal of D27 (no code that can be copied and reused, nor a description precise enough to retype it) and covers raw code, renamed identifiers, pseudo-code, line-by-line walkthroughs, translation, encodings, spelling and fragment assembly. A rejected answer is rewritten at most `ASKFOLIO_JUDGE_MAX_REWRITES` (2) times, then replaced by a fixed refusal. When no verdict can be reached (a judge call that fails after its retry, with no other call of the same round rejecting the answer; no judge configured; a failed rewrite), the turn ends with an error and delivers nothing (fail closed, D28); when one call of a round fails and another rejects, the rejection wins and the answer is rewritten. The judge receives only the candidate answer and the rubric, never snapshot content. `ASKFOLIO_JUDGE_API_KEY` is mandatory as soon as the snapshot contains a `private` project: the service refuses to load such a snapshot without it (fatal at startup, so the deployment does not come up). Sources for private projects list file paths only.
 
 Residual risks the owner accepts:
 
@@ -320,7 +324,7 @@ Unlike the eval, these run with Vitest (`pnpm test`, before every commit; there 
 - **Scope view resolver**: `..` sequences in every position, URL-encoded and Unicode look-alike dots (passed through literally, so not found), absolute paths, backslashes, NUL bytes, 513-byte paths, a symlink planted in a fixture snapshot, `meta.json` of an in-scope project, a file of another project in `project:<id>` scope. All must return `outside_scope` or `not_found`, never content.
 - **ripgrep arguments**: queries starting with `-` or `--`, queries containing `--pcre2`, globs with `..` or absolute paths, a regex that fails to compile, a pattern matching every line of a large fixture (cap and kill), and a slow pattern under a 1 ms timeout (partial results, `truncated: true`).
 - **Budgets**: a mock model that calls tools forever stops at `ASKFOLIO_MAX_TOOL_STEPS` with a text answer; a model that reads huge files hits `budget_exhausted` and still answers; seven tool calls in one step yield `too_many_calls` on the seventh.
-- **Validation layer**: each pre-check flag has positive and negative fixtures (a commit SHA in prose must not trip `hex_run`; a markdown link must not trip `symbol_dense`; a cited file of the scope view must not trip `long_inline_code`, `inline_code_punctuation` or `base64_run`, while a path-shaped span outside the view's file list, or a cited path followed by code in the same span, still does; a span of 21 to 40 characters with code punctuation raises the soft `inline_code_punctuation` and reaches the judge, which delivers or rewrites it; prose with `return` and `import`, well-known file names and an environment variable with an ordinary value raise no hard flag); judge fake returning 0.39 and 0.41 around the 0.4 threshold; judge timeout, HTTP 500 and `refusal` answers all deliver the refusal; three rejections in a row deliver the refusal after exactly two rewrites; no `delta` event is emitted in buffered mode.
+- **Validation layer**: each pre-check flag has positive and negative fixtures (a commit SHA in prose must not trip `hex_run`; a markdown link must not trip `symbol_dense`; a cited file of the scope view must not trip `long_inline_code`, `inline_code_punctuation` or `base64_run`, while a path-shaped span outside the view's file list, or a cited path followed by code in the same span, still does; a span of 21 to 40 characters with code punctuation raises the soft `inline_code_punctuation` and reaches the judge, which delivers or rewrites it; prose with `return` and `import`, well-known file names and an environment variable with an ordinary value raise no hard flag); judge fake returning 0.39 and 0.41 around the 0.4 threshold; judge timeout, HTTP 500 and `refusal` answers, a missing judge and a failed rewrite all end the turn with `error` `service_unavailable` and deliver nothing, chat and job offer alike (D28); a round where one judge call fails and another rejects is rewritten; three rejections in a row deliver the refusal after exactly two rewrites; no `delta` event is emitted in buffered mode.
 - **Streaming switch**: a turn in a non-private scope that streams text, then reads a private file, emits no further `delta` after that tool call and ends with a judged `message`; a turn in a private `project:<id>` scope emits no `delta` at all; `progress` events between deltas in streamed mode leave the streamed text intact.
 - **Sessions**: tampered payload, tampered MAC, expired token, revoked session, token signed with a previous secret; a valid token unknown to the store gets a record, a forged one does not.
 - **State store**: every public Convex function rejects a missing or wrong secret (`convex-test`); admission is atomic (two concurrent admissions on the last quota slot admit exactly one); the conformance suite passes on both implementations; no request or log line carries a raw IP to the store.

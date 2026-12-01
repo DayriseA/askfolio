@@ -196,7 +196,9 @@ describe("buffered turn (private project scope)", () => {
     expect(done.conversationId).toBeDefined();
   });
 
-  it("fails closed when the judge fails: the refusal, never the candidate (rule 7)", async () => {
+  // D28: a judge failure ends the turn with an error, where it sent the refusal before task 60;
+  // fail closed is unchanged: the candidate never reaches the stream.
+  it("fails closed when the judge fails: an error, never the candidate (rule 7, D28)", async () => {
     const harness = await chatHarness(snapshot(), {
       steps: [{ toolCalls: [readFile(PRIVATE_FILE)] }, { text: "A prose description." }],
       judge: [{ failure: "timeout" }],
@@ -209,13 +211,16 @@ describe("buffered turn (private project scope)", () => {
       "progress:exploring",
       "progress:writing",
       "progress:verifying",
-      "message",
-      "sources",
+      "error",
       "done",
     ]);
-    expect(eventOf(events, "message").data.validation).toBe("refused");
+    expect(eventOf(events, "error").data.code).toBe("service_unavailable");
     expect(raw).not.toContain("A prose description.");
-    expect(eventOf(events, "done").data.status).toBe("refused");
+    expect(raw).not.toContain(REFUSAL_TEXTS.en);
+    expect(eventOf(events, "done").data).toEqual({
+      turnId: expect.any(String),
+      status: "error",
+    });
   });
 });
 

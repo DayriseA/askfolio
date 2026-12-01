@@ -1,6 +1,6 @@
 # D6 — Validation layer before sending
 
-- **Status:** accepted
+- **Status:** accepted, amended by D27 (the goal: code that can be copied, not technical words) and by D28 (a judge failure ends the turn with an error; the fixed refusal is for rewrites exhausted)
 - **Date:** 2026-10-19
 
 ## Context

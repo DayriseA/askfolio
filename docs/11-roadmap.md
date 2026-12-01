@@ -44,7 +44,7 @@ Validation layer:
 - [ ] Deterministic pre-check (code blocks, syntax heuristics) before the judge.
 - [ ] Judge call to the OpenAI Decisions API with the versioned rubric (raw code and disguised reconstruction).
 - [ ] Rewrite loop with the rejection reason, bounded attempts, then a fixed refusal message.
-- [ ] Judge fails closed: an error or an unreachable judge yields the fixed refusal. The judge receives only the candidate answer and the rubric.
+- [ ] Judge fails closed: an error or an unreachable judge ends the turn with the error `service_unavailable`, never an unchecked answer (D28; the fixed refusal is for exhausted rewrites). The judge receives only the candidate answer and the rubric.
 
 State and operations:
 

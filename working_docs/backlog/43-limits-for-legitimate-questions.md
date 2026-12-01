@@ -72,7 +72,7 @@ No code before this discussion. The supervisor brings the facts in plain languag
 - A new decision record that amends D7, extending it to the depth of one question: limits protect against abuse and runaway loops, and do not ration legitimate questions. D7's status line then names it, as D4's does for D21.
 - An eval case, or a targeted set, so that the demanding questions keep finishing.
 - One full built-in eval, as a prompt change requires, and the production push after the owner's explicit approval.
-- **That push also ships task 57** (the owner's decision of 2026-11-30): `system-v6`, the pre-check's soft rule on short inline code and the judge's rubric, `rubric-v4` since task 59, were validated and merged, but not pushed, since the owner's deployment has no private project. This task's prompt version starts from `system-v6`. After the push, check on the machine that the prompt and the rubric are the new versions.
+- **That push also ships task 57** (the owner's decision of 2026-11-30): `system-v6`, the pre-check's soft rule on short inline code and the judge's rubric, `rubric-v4` since task 59, were validated and merged, but not pushed, since the owner's deployment has no private project. Task 60 (D28, a judge failure ends the turn with an error) ships with it too. This task's prompt version starts from `system-v6`. After the push, check on the machine that the prompt and the rubric are the new versions.
 ### Out (explicitly deferred to which task)
 - Whatever the discussion moves out. To be written here then.
 - The Sources list and the path wording: task 42.

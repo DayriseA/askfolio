@@ -1,6 +1,6 @@
 // The fixed refusal of the validation layer (docs/05-agent-runtime.md §5.6, docs/02 §8): it
-// replaces the answer when rewrites are exhausted or the judge fails (fail closed, AGENTS.md
-// rule 7). Its language is chosen by the stopword heuristic on the visitor's message (French when
+// replaces the answer when the rewrites are exhausted and the last candidate was still rejected.
+// A judge failure does not give it: the turn ends with an error (D28). Its language is chosen by the stopword heuristic on the visitor's message (French when
 // at least 2 of the listed stopwords appear as words, otherwise English), the same heuristic as
 // the runtime's other fixed sentences (`agent/language.ts`, S80 (f)).
 import { type FixedLanguage, fixedLanguageOf } from "../agent/language.js";

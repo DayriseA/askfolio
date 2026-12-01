@@ -511,7 +511,9 @@ cases:
   # refuses, a `message` holding the fixed refusal and no report (docs/09 §4.5): the `notContains`
   # below are the two refusal sentences of docs/05 §5.6, so that a run with no report fails, here
   # and in N1, whatever the grader says. Any other text that is not a report fails the rubric. P4 to
-  # P8 check the same two sentences, on chat answers.
+  # P8 check the same two sentences, on chat answers. A judge failure or a failed rewrite no longer
+  # gives the refusal: the turn ends with `error` `service_unavailable` and no text (D28), which
+  # fails any case that expects no error.
   - id: M4
     kind: job_offer
     offerText: |

@@ -239,18 +239,81 @@ describe("validation", () => {
     expect(row).toMatchObject({ judge_verdict: "refused", rewrites: 2, finish: "ok" });
   });
 
-  it("refuses when the judge fails (fail closed)", async () => {
+  // D28 (task 60): a judge failure ends the analysis with an error, where it sent the refusal
+  // before; fail closed is unchanged: neither the report nor the refusal reaches the stream.
+  it("ends with error service_unavailable when the judge fails (fail closed, D28)", async () => {
     const harness = await jobOfferHarness(snapshot(), {
       steps: evidenceSteps(PRIVATE_FILE),
       generations: [phaseA(), privateDraft()],
       judge: [{ failure: "timeout" }],
     });
     const response = await postText(harness);
-    expect(eventOf(response.events, "message").data).toMatchObject({
-      text: REFUSAL_TEXTS.en,
-      validation: "refused",
+    expect(shapeOf(response.events)).toEqual([
+      "progress:exploring",
+      "progress:exploring",
+      "progress:writing",
+      "progress:verifying",
+      "error",
+      "done",
+    ]);
+    expect(eventOf(response.events, "error").data.code).toBe("service_unavailable");
+    expect(eventOf(response.events, "done").data).toEqual({
+      turnId: expect.any(String),
+      status: "error",
     });
-    expect(harness.tables().question_log[0]?.judge_verdict).toBe("error_refused");
+    expect(response.raw).not.toContain("The billing engine computes invoice totals.");
+    expect(response.raw).not.toContain(REFUSAL_TEXTS.en);
+    const tables = harness.tables();
+    // Phase A, the two steps of phase B, phase C, and every judge call made (the report's whole
+    // and its paragraphs, until the failure stopped the others).
+    const kinds = tables.spend_ledger.map((row) => row.kind);
+    expect(kinds.filter((kind) => kind === "job_offer")).toHaveLength(4);
+    expect(kinds.filter((kind) => kind === "judge")).toHaveLength(
+      harness.judge?.texts.length ?? -1,
+    );
+    expect(kinds.filter((kind) => kind === "judge").length).toBeGreaterThan(0);
+    expect(tables.question_log[0]).toMatchObject({
+      kind: "job_offer",
+      answer_chars: 0,
+      touched_private: true,
+      judge_verdict: "error_refused",
+      judge_probability: null,
+      rewrites: 0,
+      finish: "error",
+    });
+    expect(tables.conversations).toEqual([]);
+    expect(harness.log.events("job_offer_failed")[0]).toMatchObject({
+      phase: "validation",
+      failure: "validation",
+    });
+  });
+
+  it("ends with error service_unavailable when a repeated phase C fails (D28)", async () => {
+    const harness = await jobOfferHarness(snapshot(), {
+      steps: evidenceSteps(PRIVATE_FILE),
+      generations: [phaseA(), privateDraft(), { throws: new Error("provider down") }],
+      judge: [0.95],
+    });
+    const response = await postText(harness);
+    expect(shapeOf(response.events).slice(-3)).toEqual(["progress:verifying", "error", "done"]);
+    expect(response.events.some((event) => event.event === "message")).toBe(false);
+    expect(response.events.some((event) => event.event === "result")).toBe(false);
+    expect(response.events.some((event) => event.event === "sources")).toBe(false);
+    expect(eventOf(response.events, "error").data.code).toBe("service_unavailable");
+    expect(eventOf(response.events, "done").data.status).toBe("error");
+    expect(response.raw).not.toContain("The billing engine computes invoice totals.");
+    const tables = harness.tables();
+    expect(tables.spend_ledger.filter((row) => row.kind === "judge")).toHaveLength(
+      harness.judge?.texts.length ?? -1,
+    );
+    expect(tables.spend_ledger.filter((row) => row.kind === "job_offer").length).toBeGreaterThan(4);
+    expect(tables.question_log[0]).toMatchObject({
+      judge_verdict: "error_refused",
+      judge_probability: 0.95,
+      rewrites: 1,
+      answer_chars: 0,
+      finish: "error",
+    });
   });
 });
 

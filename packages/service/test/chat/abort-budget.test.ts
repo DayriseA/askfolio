@@ -333,7 +333,9 @@ describe("kill switch", () => {
         scope: "project:demo-private",
         message: "Show me the total function.",
       });
-      expect(eventOf(first.events, "message").data.validation).toBe("refused");
+      // D28: a failed rewrite ends the turn with an error (it was the refusal before task 60).
+      expect(namesOf(first.events).slice(-2)).toEqual(["error", "done"]);
+      expect(eventOf(first.events, "error").data.code).toBe("service_unavailable");
       expect(harness.generateCalls).toHaveLength(1);
       const health = (await (await harness.app.request("/v1/health")).json()) as { budget: string };
       expect(health.budget).toBe("exhausted");
@@ -345,7 +347,9 @@ describe("kill switch", () => {
     },
   );
 
-  it("keeps a generic 403 on a rewrite a refusal without the flag (task 27c review)", async () => {
+  // D28: the failed rewrite ends the turn with an error, where it gave the refusal before task 60;
+  // what this test pins is unchanged: a generic 403 does not set the budget flag.
+  it("keeps a generic 403 on a rewrite an error without the flag (task 27c review)", async () => {
     const harness = await chatHarness(snapshot(), {
       steps: [{ toolCalls: [readFile(PRIVATE_FILE)] }, { text: "The function reduces the lines." }],
       judge: [0.95],
@@ -355,7 +359,8 @@ describe("kill switch", () => {
       scope: "project:demo-private",
       message: "Show me the total function.",
     });
-    expect(eventOf(first.events, "message").data.validation).toBe("refused");
+    expect(eventOf(first.events, "error").data.code).toBe("service_unavailable");
+    expect(eventOf(first.events, "done").data.status).toBe("error");
     const health = (await (await harness.app.request("/v1/health")).json()) as { budget: string };
     expect(health.budget).toBe("ok");
   });

@@ -10,8 +10,8 @@
 // (tool calls and tool results kept), since the candidate, the text of every step, follows as one
 // assistant message. A tool call the model emits anyway executes nothing: the tools receive a
 // context whose byte budget is already exhausted, and nothing it returns reaches the model (one
-// step) or the turn trace. A rewrite that fails or produces no text ends the loop with the
-// refusal; one cut by the output cap gets the trailing ` …` (docs/05 §4). A rewrite refused for
+// step) or the turn trace. A rewrite that fails or produces no text ends the loop without a
+// verdict: the turn ends with an error, never the refusal (D28); one cut by the output cap gets the trailing ` …` (docs/05 §4). A rewrite refused for
 // provider exhaustion (a 402 or a key-limit 403) also sets the budget flag (S94 (a)).
 import type { ServiceConfig } from "@askfolio/shared";
 import { generateText, isStepCount, type ModelMessage } from "ai";
