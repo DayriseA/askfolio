@@ -108,7 +108,7 @@ Task 02 provides every resource except the production ones: the R3 production pa
 | 40 | [Remove the widget's built-in suggestions](40-remove-widget-suggestions.md) | 35 | no | S | done |
 | 41 | [Skip eval case Q1 when the profile states pronouns](41-q1-when-profile-states-pronouns.md) | 28a | no | S | done |
 | 42 | [Answers without internal paths](42-answers-without-internal-paths.md) | 41 | yes | M | done |
-| 43 | [Limits that let a legitimate question finish](43-limits-for-legitimate-questions.md) (later worksite, after the widget's scope; the owner opens it, with a discussion) | 42 | yes | L | in-progress |
+| 43 | [Limits that let a legitimate question finish](43-limits-for-legitimate-questions.md) (D29, the owner's decisions of 2026-12-01; merged into `dev` on the owner's word; **open: the production push**, which also ships tasks 57, 59, 60 and 61) | 42 | yes | L | in-progress |
 | 44 | [Headless client](44-headless-client.md) (later worksite, after the widget's scope; the owner opens it) | none | yes | L | done |
 | 46 | [Headless guide: feedback from the first real integration](46-headless-guide-integration-feedback.md) (the owner's feedback of 2026-11-24) | 44 | yes | M | done |
 | 46a | [The widget's texts above the job-offer form](46a-widget-job-offer-form-texts.md) (left by task 46; the owner opens it) | 46 | yes | S | done |
