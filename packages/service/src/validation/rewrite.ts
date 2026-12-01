@@ -121,6 +121,7 @@ export type RewriteConfig = Pick<
   | "llmModel"
   | "llmProviderOptions"
   | "llmCacheControl"
+  | "llmReasoningEffort"
   | "llmTimeoutMs"
   | "llmMaxRetries"
   | "maxOutputTokens"

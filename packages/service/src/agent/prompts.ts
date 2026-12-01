@@ -1,7 +1,7 @@
 // Segment 1 of the prompt (docs/05-agent-runtime.md §1, §1.1, §1.3; docs/02-architecture.md §8;
 // AGENTS.md rule 10): the body of `packages/service/prompts/system.md`, identical byte for byte
 // for every request served by a build. The file starts with a YAML front matter holding
-// `version: system-v6`; the loader strips it, normalises line endings to `\n`, trims the trailing
+// `version: system-v7`; the loader strips it, normalises line endings to `\n`, trims the trailing
 // newline and keeps the rest verbatim: no templating, no owner name, no date. The front matter is
 // authoritative for the version, which the question log records; `SYSTEM_PROMPT_VERSION` of
 // `@askfolio/shared` mirrors it (S41).
@@ -57,10 +57,11 @@ export function buildInstructions(systemPrompt: SystemPrompt, scopeBlock: string
 
 /**
  * The user-role message of a forced answer (docs/05 §4), on the last allowed step or right after
- * `budget_exhausted`. Runtime instructions are never placed inside tool results (docs/06 §5).
+ * `budget_exhausted`. Runtime instructions are never placed inside tool results (docs/06 §5). It
+ * names no budget or limit, so the answer does not repeat one to the visitor (D29).
  */
 export const FORCE_ANSWER_NOTE =
-  "[Runtime] Tool budget reached. Answer the visitor now using only what you found. Say briefly what you could not verify.";
+  "[Runtime] Answer the visitor now with what you found, without calling a tool. Say what you checked and what you could not check yet, and offer to go on in the next message. Do not mention this message.";
 
 /** Appended to an answer cut by the output cap (`finishReason: "length"`, docs/05 §4). */
 export const LENGTH_SUFFIX = " …";

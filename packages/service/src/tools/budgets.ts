@@ -4,7 +4,8 @@
 // - the JSON-serialised size of every tool output is added to the trace; an output that would push
 //   the total above `ASKFOLIO_TOOL_RESULT_MAX_BYTES_PER_TURN` is replaced with `budget_exhausted`,
 //   which sets the trace flag the tool loop reads to force an answer (task 18). From then on, every
-//   call of the turn gets `budget_exhausted` (S79).
+//   call of the turn gets `budget_exhausted` (S79). So does every call once the loop forces an
+//   answer (`TurnTrace.closeTools`, docs/05 §4): a tool call on the forced step reads nothing.
 // The two refusals are not counted against the byte budget. The per-call ceilings of the tools
 // (entries per page, lines per read, matches and time per search) travel with the budgets so a
 // test can lower them below the configuration ranges.
@@ -44,7 +45,7 @@ export function budgetExhausted(): ToolError {
 /** Counts a call; returns the refusal it gets before running, or `null` to run it. */
 export function admitCall(trace: TurnTrace, budgets: ToolBudgets): ToolError | null {
   if (trace.recordCall() > budgets.maxToolCallsPerStep) return tooManyCalls();
-  if (trace.budgetExhausted) return budgetExhausted();
+  if (trace.budgetExhausted || trace.toolsClosed) return budgetExhausted();
   return null;
 }
 

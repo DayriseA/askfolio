@@ -1,5 +1,5 @@
 // `list_files` (docs/05 §3.2; task 17 acceptance criterion 3).
-import { ListFilesOutputSchema } from "@askfolio/shared";
+import { LIMIT_DEFAULTS, ListFilesOutputSchema } from "@askfolio/shared";
 import { describe, expect, it } from "vitest";
 import { call, contextOf, errorOf, useToolSnapshot } from "./helpers.js";
 
@@ -140,10 +140,17 @@ describe("list_files", () => {
   });
 
   it("caps a page at ASKFOLIO_TOOL_LIST_MAX_ENTRIES", async () => {
-    const { output } = await list("all", { path: "projects/big/files/data" });
+    const { output } = await list("all", { path: "projects/big/files/data" }, 200);
     expect(output.entries).toHaveLength(200);
     expect(output.total).toBe(400);
     expect(output.nextOffset).toBe(200);
+  });
+
+  it("lists 400 entries in one page at the default of 1000 (D29)", async () => {
+    expect(LIMIT_DEFAULTS.ASKFOLIO_TOOL_LIST_MAX_ENTRIES).toBe(1000);
+    const { output } = await list("all", { path: "projects/big/files/data" });
+    expect(output.entries).toHaveLength(400);
+    expect(output).toMatchObject({ total: 400, nextOffset: null });
   });
 
   it("answers not_a_directory for a file and not_found for a missing directory", async () => {

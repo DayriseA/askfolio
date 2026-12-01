@@ -55,7 +55,7 @@ describe("the provider instance", () => {
       model: "vendor/some-model",
       stream: true,
       stream_options: { include_usage: true },
-      max_tokens: 1500,
+      max_tokens: 8192,
       tool_choice: "auto",
     });
     expect(result).toMatchObject({ finish: "ok", text: "Hi." });
@@ -161,6 +161,62 @@ describe("provider options (docs/05 §1.4, §2.2)", () => {
   it("sends no session_id for a turn without a conversation id", async () => {
     const { request } = await oneTurn({ ASKFOLIO_LLM_BASE_URL: OPENROUTER }, null);
     expect(request?.body).not.toHaveProperty("session_id");
+  });
+});
+
+describe("reasoning effort (docs/05 §2.2, docs/10 §2.2, D29)", () => {
+  it("sends no reasoning field when ASKFOLIO_LLM_REASONING_EFFORT is unset", async () => {
+    const { request } = await oneTurn({ ASKFOLIO_LLM_BASE_URL: OPENROUTER });
+    for (const field of ["reasoning_effort", "reasoningEffort", "reasoning"]) {
+      expect(request?.body).not.toHaveProperty(field);
+    }
+    expect(devConfig().llmReasoningEffort).toBeNull();
+  });
+
+  it("sends reasoning_effort in the request body when it is set", async () => {
+    const { request } = await oneTurn({
+      ASKFOLIO_LLM_BASE_URL: OPENROUTER,
+      ASKFOLIO_LLM_REASONING_EFFORT: "high",
+    });
+    expect(request?.body.reasoning_effort).toBe("high");
+    expect(request?.body).not.toHaveProperty("reasoningEffort");
+    // The integrator's routing is still sent.
+    expect(request?.body.provider).toMatchObject({ zdr: true });
+  });
+
+  it("lets the integrator's reasoning_effort win, and delivers it to the provider", async () => {
+    const env = {
+      ASKFOLIO_LLM_BASE_URL: OTHER,
+      ASKFOLIO_LLM_PROVIDER_OPTIONS: '{"reasoning_effort":"low","route":"x"}',
+    };
+    const alone = await oneTurn(env);
+    expect(alone.request?.body).toMatchObject({ reasoning_effort: "low", route: "x" });
+    const both = await oneTurn({ ...env, ASKFOLIO_LLM_REASONING_EFFORT: "high" });
+    expect(both.request?.body).toMatchObject({ reasoning_effort: "low", route: "x" });
+  });
+
+  it("lets the integrator's reasoningEffort or reasoning object win over the variable", async () => {
+    const camel = await oneTurn({
+      ASKFOLIO_LLM_BASE_URL: OTHER,
+      ASKFOLIO_LLM_PROVIDER_OPTIONS: '{"reasoningEffort":"minimal"}',
+      ASKFOLIO_LLM_REASONING_EFFORT: "high",
+    });
+    expect(camel.request?.body.reasoning_effort).toBe("minimal");
+    const object = await oneTurn({
+      ASKFOLIO_LLM_BASE_URL: OPENROUTER,
+      ASKFOLIO_LLM_PROVIDER_OPTIONS: '{"reasoning":{"effort":"low"}}',
+      ASKFOLIO_LLM_REASONING_EFFORT: "high",
+    });
+    expect(object.request?.body.reasoning).toEqual({ effort: "low" });
+    expect(object.request?.body).not.toHaveProperty("reasoning_effort");
+  });
+
+  it("is part of the provider options of every model call", () => {
+    const options = buildProviderOptions(
+      devConfig({ ASKFOLIO_LLM_BASE_URL: OTHER, ASKFOLIO_LLM_REASONING_EFFORT: "medium" }),
+      null,
+    );
+    expect(options).toEqual({ askfolio: { reasoningEffort: "medium" } });
   });
 });
 

@@ -1,7 +1,7 @@
 // Graceful shutdown (docs/03-api-contract.md §11, docs/06-security-and-abuse.md §7). On SIGTERM
 // the service stops accepting POSTs (`503 service_unavailable`, `Connection: close`), stops
 // listening, closes idle connections and lets open requests and streams finish; the platform's
-// kill timeout (30 s on Fly) bounds the wait. Nothing local needs closing: the service writes
+// kill timeout (300 s in `deploy/fly.toml.example`, the turn timeout) bounds the wait. Nothing local needs closing: the service writes
 // nothing to disk.
 import type { Server } from "node:http";
 import type { Logger } from "./logger.js";

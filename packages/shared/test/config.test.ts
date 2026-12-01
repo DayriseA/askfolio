@@ -9,6 +9,7 @@ import {
   formatConfigError,
   KNOWN_VARIABLES,
   LIMIT_DEFAULTS,
+  LLM_REASONING_EFFORT_VALUES,
   parseCliConfig,
   parseServiceConfig,
   RedactedString,
@@ -44,6 +45,30 @@ function errorVariables(env: Record<string, string>): string[] {
   return result.ok ? [] : result.errors.map((error) => error.variable);
 }
 
+describe("parseServiceConfig: the reasoning effort (D29)", () => {
+  test.each(LLM_REASONING_EFFORT_VALUES)("ASKFOLIO_LLM_REASONING_EFFORT=%s parses", (value) => {
+    expect(
+      ok(parseServiceConfig({ ...DEVELOPMENT, ASKFOLIO_LLM_REASONING_EFFORT: value }))
+        .llmReasoningEffort,
+    ).toBe(value);
+  });
+
+  test("an empty value is unset: the provider's default applies", () => {
+    expect(
+      ok(parseServiceConfig({ ...DEVELOPMENT, ASKFOLIO_LLM_REASONING_EFFORT: "" }))
+        .llmReasoningEffort,
+    ).toBeNull();
+    expect(LLM_REASONING_EFFORT_VALUES).toEqual([
+      "none",
+      "minimal",
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+    ]);
+  });
+});
+
 describe("parseServiceConfig: development", () => {
   test("an empty development env parses with every documented default", () => {
     const result = parseServiceConfig(DEVELOPMENT);
@@ -57,6 +82,7 @@ describe("parseServiceConfig: development", () => {
     expect(config.llmBaseUrl).toBe(CONFIG_DEFAULTS.ASKFOLIO_LLM_BASE_URL);
     expect(config.llmModel).toBe(CONFIG_DEFAULTS.ASKFOLIO_LLM_MODEL);
     expect(config.llmCacheControl).toBe("auto");
+    expect(config.llmReasoningEffort).toBeNull();
     expect(config.clientIpHeader).toBe("fly-client-ip");
     expect(config.judgeBaseUrl).toBe(CONFIG_DEFAULTS.ASKFOLIO_JUDGE_BASE_URL);
     expect(config.judgeModel).toBe(CONFIG_DEFAULTS.ASKFOLIO_JUDGE_MODEL);
@@ -311,6 +337,10 @@ describe("value rules", () => {
     ["ASKFOLIO_ENV", "Production"],
     ["ASKFOLIO_LOG_LEVEL", "INFO"],
     ["ASKFOLIO_LLM_CACHE_CONTROL", "on"],
+    ["ASKFOLIO_LLM_REASONING_EFFORT", "max"],
+    ["ASKFOLIO_LLM_REASONING_EFFORT", "HIGH"],
+    ["ASKFOLIO_LLM_REASONING_EFFORT", "provider-default"],
+    ["ASKFOLIO_MAX_TOOL_STEPS", "201"],
     ["ASKFOLIO_LLM_BASE_URL", "openrouter.ai/api/v1"],
     ["ASKFOLIO_LLM_BASE_URL", "ftp://openrouter.ai"],
     ["ASKFOLIO_CLIENT_IP_HEADER", "bad header"],

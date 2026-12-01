@@ -5,6 +5,7 @@
 import { z } from "zod";
 import {
   LIST_FILES_MAX_DEPTH,
+  READ_FILE_DEFAULT_LIMIT,
   SEARCH_GLOB_MAX_CHARS,
   SEARCH_QUERY_MAX_CHARS,
   TOOL_PATH_MAX_BYTES,
@@ -32,7 +33,8 @@ export const TOOL_ERROR_MESSAGES = Object.freeze({
   outside_scope: 'Path is outside your file view. Use list_files on "" to see what exists.',
   invalid_pattern:
     "The pattern is not a supported regular expression. Retry with regex=false for a literal search.",
-  budget_exhausted: "Tool budget for this answer is exhausted. Answer now with what you have.",
+  budget_exhausted:
+    "No more tool results can be returned for this answer. Answer now with what you found.",
   too_many_calls: "Too many tool calls in one step. Use the results you have, then continue.",
   not_a_file: "This path is a directory. Use list_files to see its entries.",
   not_a_directory: "This path is a file. Use read_file to read it.",
@@ -162,7 +164,11 @@ export type SearchFilesInput = z.infer<typeof SearchFilesInputSchema>;
 export const ReadFileInputSchema = z.object({
   path: z.string().describe(`File to read. ${PATH_DESCRIPTION}`),
   offset: z.int().min(1).describe("First line to read, 1-based. Default 1.").optional(),
-  limit: z.int().min(1).describe("Number of lines to read. Default 200.").optional(),
+  limit: z
+    .int()
+    .min(1)
+    .describe(`Number of lines to read. Default ${READ_FILE_DEFAULT_LIMIT}.`)
+    .optional(),
 });
 export type ReadFileInput = z.infer<typeof ReadFileInputSchema>;
 
@@ -204,7 +210,7 @@ export const ReadFileOutputSchema = LocatedSchema.extend({
   totalLines: z.int().min(0),
   /** Each line as `<n>| <text>`, `n` right-aligned to the width of `totalLines`. */
   content: z.string(),
-  /** Lines cut at 500 characters. */
+  /** Lines cut at `READ_FILE_LINE_MAX_CHARS` (2000) characters. */
   truncatedLines: z.int().min(0),
   /** First unread line, or `null` at the end of the file. */
   nextOffset: z.int().min(1).nullable(),

@@ -25,7 +25,10 @@ function decimal(defaultValue: number, min: number, max: number = UNBOUNDED): Li
 /** Every numeric variable of docs/10 with its default and range. */
 export const LIMIT_SPECS = Object.freeze({
   // §1 Both components
-  ASKFOLIO_LLM_TIMEOUT_MS: int(45_000, 1000),
+  // One model call (D29): a step of 8 192 output tokens at 60 to 120 tokens per second takes 70 to
+  // 140 s. The first-chunk and between-chunk timeouts catch a silent provider, so this total can be
+  // generous.
+  ASKFOLIO_LLM_TIMEOUT_MS: int(180_000, 1000),
   ASKFOLIO_LLM_MAX_RETRIES: int(2, 0, 5),
   // §2.1 HTTP, sessions, bot check
   ASKFOLIO_PORT: int(8787, 1, 65_535),
@@ -36,22 +39,32 @@ export const LIMIT_SPECS = Object.freeze({
   ASKFOLIO_LLM_PRICE_CACHE_READ_PER_MTOK: decimal(0.1, 0),
   ASKFOLIO_LLM_PRICE_CACHE_WRITE_PER_MTOK: decimal(1.25, 0),
   ASKFOLIO_LLM_PRICE_OUTPUT_PER_MTOK: decimal(5.0, 0),
-  ASKFOLIO_TURN_TIMEOUT_MS: int(120_000, 10_000),
+  // Safety net against a runaway turn (D29): the longest legitimate investigation measured took
+  // 30 to 70 seconds.
+  ASKFOLIO_TURN_TIMEOUT_MS: int(300_000, 10_000),
   ASKFOLIO_DAILY_BUDGET_USD: decimal(2.0, 0),
   // §2.3 Judge
   ASKFOLIO_JUDGE_THRESHOLD: decimal(0.4, 0, 1),
   ASKFOLIO_JUDGE_MAX_REWRITES: int(2, 0, 3),
   ASKFOLIO_JUDGE_TIMEOUT_MS: int(10_000, 1000),
   ASKFOLIO_JUDGE_PRICE_INPUT_PER_MTOK: decimal(0.1, 0),
-  // §2.4 Tool loop and tools
-  ASKFOLIO_MAX_TOOL_STEPS: int(8, 1, 20),
-  ASKFOLIO_MAX_OUTPUT_TOKENS: int(1500, 64, 8192),
-  ASKFOLIO_MAX_TOOL_CALLS_PER_STEP: int(6, 1, 20),
-  ASKFOLIO_TOOL_RESULT_MAX_BYTES_PER_TURN: int(131_072, 8192),
-  ASKFOLIO_TOOL_READ_MAX_LINES: int(400, 20, 2000),
-  ASKFOLIO_TOOL_SEARCH_MAX_MATCHES: int(50, 1, 500),
+  // §2.4 Tool loop and tools. The ceilings of one question are safety nets against a runaway loop,
+  // not rations (D29): each sits well above what the most demanding legitimate question measured
+  // needed (17 steps, 31 tool calls, files of a few hundred lines read whole), and the daily budget,
+  // the provider key's limit and the quotas carry the cost control (D7).
+  ASKFOLIO_MAX_TOOL_STEPS: int(60, 1, 200),
+  ASKFOLIO_MAX_OUTPUT_TOKENS: int(8192, 64, 8192),
+  ASKFOLIO_MAX_TOOL_CALLS_PER_STEP: int(20, 1, 20),
+  ASKFOLIO_TOOL_RESULT_MAX_BYTES_PER_TURN: int(1_048_576, 8192),
+  ASKFOLIO_TOOL_READ_MAX_LINES: int(2000, 20, 2000),
+  ASKFOLIO_TOOL_SEARCH_MAX_MATCHES: int(200, 1, 500),
   ASKFOLIO_TOOL_SEARCH_TIMEOUT_MS: int(3000, 100, 30_000),
-  ASKFOLIO_TOOL_LIST_MAX_ENTRIES: int(200, 10, 2000),
+  ASKFOLIO_TOOL_LIST_MAX_ENTRIES: int(1000, 10, 2000),
+  // The spend net of one question (D29): several times what a demanding question measured cost
+  // (0.03 to 0.12 USD). At least 0.01, never 0: at 0 every turn would be forced to answer at its
+  // first step. At most 10, five times the default daily budget: an operator who wants no net per
+  // question sets it there, and the daily budget is then the bound.
+  ASKFOLIO_MAX_TURN_COST_USD: decimal(0.5, 0.01, 10),
   // §2.5 Quotas and conversations
   ASKFOLIO_MAX_MESSAGE_CHARS: int(4000, 100, 20_000),
   ASKFOLIO_MAX_TURNS_PER_CONVERSATION: int(40, 1, 200),
@@ -98,7 +111,14 @@ export const LIMIT_DEFAULTS: { readonly [N in LimitName]: number } = Object.free
 
 // Fixed values without an environment variable (S27). Named here so no package hard-codes them.
 
-/** Budget reserved per agent turn in flight in the process, in USD (docs/05 §9.2). */
+/**
+ * Budget reserved per agent turn in flight in the process, in USD (docs/05 §9.2): the price of an
+ * ordinary turn. Unchanged by D29: a larger reservation would refuse every turn of a deployment
+ * with a small daily budget, and of a deployment in degraded mode with a few turns in flight. A
+ * turn may cost more than it reserved (up to `ASKFOLIO_MAX_TURN_COST_USD` and the steps after it),
+ * so the turns in flight when the daily budget cuts off can overshoot it; the provider key's limit
+ * is the ceiling above (docs/10 §5).
+ */
 export const TURN_RESERVATION_USD = 0.05;
 /** Characters per estimated token: `ceil(chars / 3)` tokens when no usage is known (docs/05 §9.1). */
 export const CHARS_PER_ESTIMATED_TOKEN = 3;
@@ -262,13 +282,16 @@ export const PDF_SIGNATURE_WINDOW_BYTES = 1024;
 // Job-offer analysis (docs/09-job-offer-analysis.md §2, §4): fixed, without a variable.
 
 /**
- * `maxOutputTokens` of a phase C call (the report, docs/09 §4.3, S49): the per-step
- * `ASKFOLIO_MAX_OUTPUT_TOKENS` is too small for up to 15 requirements with their evidence.
+ * `maxOutputTokens` of a phase C call (the report, docs/09 §4.3, S49): a cap of its own, sized for
+ * up to 15 requirements with their evidence, independent of the per-step
+ * `ASKFOLIO_MAX_OUTPUT_TOKENS` (chosen when that was 1,500; it is 8,192 since D29). A length failure
+ * is retried once at `JOB_OFFER_LENGTH_RETRY_MAX_OUTPUT_TOKENS`.
  */
 export const JOB_OFFER_REPORT_MAX_OUTPUT_TOKENS = 4000;
 /**
  * `maxOutputTokens` of a phase A call (the requirements, docs/09 §4.3): sized like phase C, since a
- * reasoning model can spend the per-step `ASKFOLIO_MAX_OUTPUT_TOKENS` before writing any text.
+ * reasoning model can spend a small cap on reasoning before writing any text; independent of the
+ * per-step `ASKFOLIO_MAX_OUTPUT_TOKENS`, like phase C.
  */
 export const JOB_OFFER_REQUIREMENTS_MAX_OUTPUT_TOKENS = 4000;
 /**
@@ -355,9 +378,11 @@ export const EVAL_DEFAULT_ORIGIN = "http://localhost:5173";
 export const EVAL_REQUEST_TIMEOUT_MS = 30_000;
 /**
  * Deadline of one chat or job-offer request, its whole stream included: above the service's own
- * deadlines (`ASKFOLIO_TURN_TIMEOUT_MS`, `ASKFOLIO_JOB_OFFER_TIMEOUT_MS`) and their stream grace.
+ * deadlines at their defaults (`ASKFOLIO_TURN_TIMEOUT_MS` 300 s, `ASKFOLIO_JOB_OFFER_TIMEOUT_MS`
+ * 150 s) plus their stream grace (`SSE_STREAM_GRACE_MS`), so the service always ends a turn first
+ * and the eval reads its `error` rather than a client timeout.
  */
-export const EVAL_TURN_TIMEOUT_MS = 300_000;
+export const EVAL_TURN_TIMEOUT_MS = 360_000;
 /** Timeout of one grader call. */
 export const EVAL_GRADER_TIMEOUT_MS = 120_000;
 /** `max_tokens` of one grader call; room for a reasoning model's reasoning tokens. */
@@ -383,8 +408,12 @@ export const SEARCH_QUERY_MAX_CHARS = 200;
 export const SEARCH_GLOB_MAX_CHARS = 100;
 /** A match line is cut to this many characters, then suffixed with `…` (docs/05 §3.3). */
 export const SEARCH_TEXT_MAX_CHARS = 300;
-/** ripgrep `--max-count`: matches per file (docs/05 §3.3). */
-export const SEARCH_MAX_COUNT_PER_FILE = 5;
+/**
+ * ripgrep `--max-count`: matches per file (docs/05 §3.3). Wide enough that a search finds the uses
+ * of a name in a file without reading it (D29); a file that reaches it makes the result
+ * `truncated`, and the match cap of the call still bounds the result.
+ */
+export const SEARCH_MAX_COUNT_PER_FILE = 50;
 /** ripgrep `--max-filesize`: larger files are not searched (docs/05 §3.3, S47). */
 export const SEARCH_MAX_FILESIZE = "1M";
 /** ripgrep `--threads` (docs/05 §3.3). */
@@ -398,9 +427,20 @@ export const SEARCH_DFA_SIZE_LIMIT = "10M";
  * and the result is partial (S79). Bounds the memory of one search whatever the matched lines.
  */
 export const SEARCH_MAX_OUTPUT_BYTES = 8 * 1024 * 1024;
-/** `read_file` `limit` when absent (docs/05 §3.4); capped at `ASKFOLIO_TOOL_READ_MAX_LINES`. */
-export const READ_FILE_DEFAULT_LIMIT = 200;
-/** A `read_file` line is cut to this many characters, then suffixed with `…` (docs/05 §3.4). */
-export const READ_FILE_LINE_MAX_CHARS = 500;
-/** A `read_file` window stops before its `content` passes this many UTF-8 bytes (docs/05 §3.4). */
-export const READ_FILE_MAX_CONTENT_BYTES = 32 * 1024;
+/**
+ * `read_file` `limit` when absent (docs/05 §3.4); capped at `ASKFOLIO_TOOL_READ_MAX_LINES`. A
+ * source file is read whole in one call: a file read in several windows costs several steps, each
+ * of which sends the whole context again (D29).
+ */
+export const READ_FILE_DEFAULT_LIMIT = 2000;
+/**
+ * A `read_file` line is cut to this many characters, then suffixed with `…` (docs/05 §3.4): above
+ * any line of hand-written code; it guards against minified or generated lines.
+ */
+export const READ_FILE_LINE_MAX_CHARS = 2000;
+/**
+ * A `read_file` window stops before its `content` passes this many UTF-8 bytes (docs/05 §3.4): a
+ * window of 2,000 lines of ordinary code fits; one read of a file of long lines cannot take the
+ * whole per-turn tool-result ceiling (D29).
+ */
+export const READ_FILE_MAX_CONTENT_BYTES = 256 * 1024;

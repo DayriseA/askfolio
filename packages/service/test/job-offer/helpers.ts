@@ -26,7 +26,7 @@ import type { JobOfferRouteOptions } from "../../src/routes/job-offer.js";
 import type { SnapshotVersion } from "../../src/snapshot/version.js";
 import type { ServiceState } from "../../src/state/wiring.js";
 import type { JudgeClient } from "../../src/validation/index.js";
-import type { StepScript } from "../agent/helpers.js";
+import type { RecordedCall, StepScript } from "../agent/helpers.js";
 import { chatEngineOf, decodeStream, sessionOf } from "../chat/helpers.js";
 import {
   ALLOWED_ORIGIN,
@@ -284,6 +284,8 @@ export type JobOfferHarness = {
   /** Every argument the state store received, as JSON. */
   readonly storeCalls: string[];
   readonly generateCalls: GenerateOptions[];
+  /** The streamed calls of the scripted model: phase B's tool loop. */
+  readonly streamCalls: RecordedCall[];
   readonly judge: ReturnType<typeof fakeJudge> | null;
   tables(): ReturnType<MemoryStateStore["inspect"]>;
 };
@@ -342,6 +344,7 @@ export async function jobOfferHarness(
     memory,
     storeCalls: calls,
     generateCalls: scripted.generateCalls,
+    streamCalls: scripted.streamCalls,
     judge: fake,
     tables: () => memory.inspect(),
   };

@@ -3,7 +3,13 @@
 // write to the snapshot, and work through the AI SDK with their typed tool context.
 import { constants } from "node:fs";
 import * as fsPromises from "node:fs/promises";
-import { AGENT_TOOL_NAMES, TOOL_ERROR_CODES, ToolErrorSchema } from "@askfolio/shared";
+import {
+  AGENT_TOOL_NAMES,
+  READ_FILE_DEFAULT_LIMIT,
+  SEARCH_MAX_COUNT_PER_FILE,
+  TOOL_ERROR_CODES,
+  ToolErrorSchema,
+} from "@askfolio/shared";
 import { asSchema, generateText, isStepCount } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import { beforeAll, describe, expect, it, vi } from "vitest";
@@ -90,6 +96,17 @@ describe("the tool set", () => {
     expect(list?.inputSchema).toMatchObject({
       properties: { depth: { type: "integer", minimum: 1, maximum: 3 } },
     });
+    // D29: the defaults the model reads are the ones the tools apply.
+    const read = parsed.find((definition) => definition.name === "read_file");
+    expect(read?.inputSchema).toMatchObject({
+      properties: {
+        limit: { description: `Number of lines to read. Default ${READ_FILE_DEFAULT_LIMIT}.` },
+      },
+    });
+    expect(READ_FILE_DEFAULT_LIMIT).toBe(2000);
+    expect(search?.description).toContain(`at most ${SEARCH_MAX_COUNT_PER_FILE} per file`);
+    expect(search?.description).toContain("truncated means the results are partial");
+    expect(SEARCH_MAX_COUNT_PER_FILE).toBe(50);
   });
 
   it("sends only patterns that strict regular-expression dialects compile (task 61)", async () => {

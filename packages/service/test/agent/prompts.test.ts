@@ -42,6 +42,9 @@ const SYSTEM_PROMPT_HASHES: Readonly<Record<string, string>> = {
   "system-v5": "a8a581842cedbea4d7d2a3e27069c2c2b5a1e2824a2df3fa87dfe10d7fa91235",
   // @v6: a private file is named by its name, not its path; nothing else changes (D27, task 57).
   "system-v6": "91aa3e6044924e07cf4d683982ea0392362855c7b9f154ae2ff068a96959db88",
+  // @v7: the Tools line no longer speaks of a tool budget; at a forced answer the assistant says
+  // what it checked and offers to go on (D29, task 43).
+  "system-v7": "b3c61433eb04bacc83fecffa7623f8a16fe9f252683c7b34f5b2bca16d779e18",
 };
 
 describe("prompts/system.md", () => {
@@ -61,14 +64,16 @@ describe("prompts/system.md", () => {
     expect(
       prompt.text.startsWith("You are the AI assistant of a personal portfolio website."),
     ).toBe(true);
-    expect(prompt.text.endsWith("No flattery, no filler, no closing offers of further help.")).toBe(
-      true,
-    );
+    expect(
+      prompt.text.endsWith(
+        "No flattery, no filler, no closing offers of further help, except the offer to go on in the next message when you are told to answer now (see Tools).",
+      ),
+    ).toBe(true);
   });
 
   it("has the front matter version the shared constant mirrors (S41)", async () => {
     expect((await loadSystemPrompt()).version).toBe(SYSTEM_PROMPT_VERSION);
-    expect(SYSTEM_PROMPT_VERSION).toBe("system-v6");
+    expect(SYSTEM_PROMPT_VERSION).toBe("system-v7");
   });
 
   it("attributes the owner's section to the owner, next to the rule on paths (system-v4, task 49; system-v5)", async () => {
@@ -141,6 +146,21 @@ describe("prompts/system.md", () => {
     );
   });
 
+  it("names no budget or limit, and answers a forced stop with what was checked (system-v7, D29, task 43)", async () => {
+    const { text } = await loadSystemPrompt();
+    const tools = text.slice(text.indexOf("## Tools\n"), text.indexOf("## Format\n"));
+    expect(tools).toContain(
+      "\n- When a tool or a runtime message tells you to answer now, answer with what you found: say what you checked and what you could not check yet, and offer to go on in the next message. Do not tell the visitor why you stopped, and do not mention the runtime message.\n",
+    );
+    expect(text).not.toMatch(/\bbudgets?\b/i);
+    expect(text).not.toMatch(/\blimit(?:s|ed)?\b/i);
+    // One instruction: the Format section makes the forced answer's offer its one exception.
+    const format = text.slice(text.indexOf("## Format\n"));
+    expect(format).toContain(
+      "no closing offers of further help, except the offer to go on in the next message when you are told to answer now (see Tools).",
+    );
+  });
+
   it("holds nothing variable: no template, date or owner name", async () => {
     const { text } = await loadSystemPrompt();
     expect(text).not.toMatch(/\{\{|\$\{|\d{4}-\d{2}-\d{2}/);
@@ -175,8 +195,10 @@ describe("runtime texts", () => {
 
   it("are the exact texts of docs/05 §4", () => {
     expect(FORCE_ANSWER_NOTE).toBe(
-      "[Runtime] Tool budget reached. Answer the visitor now using only what you found. Say briefly what you could not verify.",
+      "[Runtime] Answer the visitor now with what you found, without calling a tool. Say what you checked and what you could not check yet, and offer to go on in the next message. Do not mention this message.",
     );
+    // D29: no word about a budget or a limit reaches the model's answer through the note.
+    expect(FORCE_ANSWER_NOTE).not.toMatch(/\b(?:budgets?|limits?)\b/i);
     expect(LENGTH_SUFFIX).toBe(" …");
     expect(EMPTY_ANSWER_SENTENCES.en).toBe(
       "I couldn't produce an answer this time. Please rephrase your question.",

@@ -47,6 +47,22 @@ export type LogLevel = (typeof LOG_LEVELS)[number];
 export const LLM_CACHE_CONTROL_VALUES = ["auto", "off"] as const;
 export type LlmCacheControl = (typeof LLM_CACHE_CONTROL_VALUES)[number];
 
+/**
+ * `ASKFOLIO_LLM_REASONING_EFFORT` (docs/05 §2.2, docs/10 §2.2, D29): the levels OpenAI's
+ * `reasoning_effort` and OpenRouter's (its shorthand for `reasoning.effort`) both accept, which are
+ * the AI SDK's reasoning levels without `provider-default` (the variable unset) and `max` (an
+ * Anthropic level that OpenAI-compatible endpoints do not know). Decision (docs/10 §2.2).
+ */
+export const LLM_REASONING_EFFORT_VALUES = [
+  "none",
+  "minimal",
+  "low",
+  "medium",
+  "high",
+  "xhigh",
+] as const;
+export type LlmReasoningEffort = (typeof LLM_REASONING_EFFORT_VALUES)[number];
+
 export const CONFIG_DEFAULTS = Object.freeze({
   ASKFOLIO_ENV: "production",
   ASKFOLIO_LOG_LEVEL: "info",
@@ -118,6 +134,14 @@ const providerOptionsRule = rule<Readonly<Record<string, unknown>> | undefined>(
   return deepFreeze(parsed as Record<string, unknown>);
 });
 
+/** One of `LLM_REASONING_EFFORT_VALUES`, or `null` when unset: the provider's default applies. */
+const reasoningEffortRule = rule<LlmReasoningEffort | null>((raw) => {
+  if (raw === undefined) return null;
+  return (LLM_REASONING_EFFORT_VALUES as readonly string[]).includes(raw)
+    ? (raw as LlmReasoningEffort)
+    : invalid(`must be one of ${LLM_REASONING_EFFORT_VALUES.join(", ")}, or unset`);
+});
+
 /** Header name (lowercased); empty means the socket address (`null`). */
 const HEADER_NAME = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
 const clientIpHeaderRule = rule<string | null>((raw) => {
@@ -166,6 +190,7 @@ export const serviceEnvSchema = z.object({
     LLM_CACHE_CONTROL_VALUES,
     CONFIG_DEFAULTS.ASKFOLIO_LLM_CACHE_CONTROL,
   ),
+  ASKFOLIO_LLM_REASONING_EFFORT: reasoningEffortRule,
   ASKFOLIO_JUDGE_API_KEY: secretRule(),
   ASKFOLIO_JUDGE_BASE_URL: urlRule(CONFIG_DEFAULTS.ASKFOLIO_JUDGE_BASE_URL),
   ASKFOLIO_JUDGE_MODEL: stringRule(CONFIG_DEFAULTS.ASKFOLIO_JUDGE_MODEL),
@@ -253,6 +278,8 @@ export type ServiceConfig = { readonly [N in ServiceLimitName as ConfigKey<N>]: 
   /** `ASKFOLIO_LLM_PROVIDER_OPTIONS`, or `defaultProviderOptions(llmBaseUrl)` when unset. */
   readonly llmProviderOptions: Readonly<Record<string, unknown>>;
   readonly llmCacheControl: LlmCacheControl;
+  /** `ASKFOLIO_LLM_REASONING_EFFORT`; `null` when unset (nothing is sent, the provider's default). */
+  readonly llmReasoningEffort: LlmReasoningEffort | null;
   readonly allowedOrigins: readonly string[];
   /** Lowercased header name, or `null` for the socket address. */
   readonly clientIpHeader: string | null;
@@ -489,6 +516,7 @@ export function parseServiceConfig(env: EnvInput): ConfigResult<ServiceConfig> {
     llmModel: required(v.ASKFOLIO_LLM_MODEL),
     llmProviderOptions: v.ASKFOLIO_LLM_PROVIDER_OPTIONS ?? defaultProviderOptions(llmBaseUrl),
     llmCacheControl: required(v.ASKFOLIO_LLM_CACHE_CONTROL),
+    llmReasoningEffort: v.ASKFOLIO_LLM_REASONING_EFFORT ?? null,
     allowedOrigins:
       v.ASKFOLIO_ALLOWED_ORIGINS ?? Object.freeze([DEVELOPMENT_DEFAULTS.ASKFOLIO_ALLOWED_ORIGINS]),
     clientIpHeader: required(v.ASKFOLIO_CLIENT_IP_HEADER),

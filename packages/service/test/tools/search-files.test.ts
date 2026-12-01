@@ -4,9 +4,13 @@ import type { ChildProcess, SpawnOptions } from "node:child_process";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { SearchFilesOutputSchema, TOOL_ERROR_MESSAGES } from "@askfolio/shared";
+import {
+  SEARCH_MAX_COUNT_PER_FILE,
+  SearchFilesOutputSchema,
+  TOOL_ERROR_MESSAGES,
+} from "@askfolio/shared";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { ripgrepArgs } from "../../src/tools/search-files.js";
+import { FILE_CAP_NOTE, ripgrepArgs } from "../../src/tools/search-files.js";
 import { call, contextOf, errorOf, requireRipgrep, useToolSnapshot } from "./helpers.js";
 
 type Spawned = { command: string; args: string[]; options: SpawnOptions; child: ChildProcess };
@@ -112,7 +116,7 @@ describe("search_files", () => {
       "--hidden",
       "--line-number",
       "--max-count",
-      "5",
+      "50",
       "--max-filesize",
       "1M",
       "--threads",
@@ -226,17 +230,47 @@ describe("search_files", () => {
 
   it("stops at the match cap and kills the process", async () => {
     const found = await search({ query: "needle-big" }, "project:big");
-    expect(found.matches).toHaveLength(50);
+    expect(found.matches).toHaveLength(200);
     expect(found.truncated).toBe(true);
     expect(found.note).toBe(
-      "Search stopped after 50 matches; results are partial. Narrow the query, path or glob.",
+      "Search stopped after 200 matches; results are partial. Narrow the query, path or glob.",
     );
     const { child } = lastSpawn();
     expect(child.signalCode).toBe("SIGKILL");
-    // At most 5 matches per file.
+    // At most SEARCH_MAX_COUNT_PER_FILE matches per file.
     const perFile = new Map<string, number>();
     for (const match of found.matches) perFile.set(match.path, (perFile.get(match.path) ?? 0) + 1);
-    expect(Math.max(...perFile.values())).toBeLessThanOrEqual(5);
+    expect(Math.max(...perFile.values())).toBeLessThanOrEqual(SEARCH_MAX_COUNT_PER_FILE);
+  });
+
+  it("returns at most 50 matches of one file, reported as partial (D29)", async () => {
+    expect(SEARCH_MAX_COUNT_PER_FILE).toBe(50);
+    // wide.txt has 2 000 matching lines, more than the per-file cap.
+    const found = await search(
+      { query: "wwwww", path: "projects/big/files/wide.txt" },
+      "project:big",
+    );
+    expect(found.matches).toHaveLength(50);
+    expect(found.matches.every((match) => match.path === "projects/big/files/wide.txt")).toBe(true);
+    expect(found.matches.map((match) => match.line)).toEqual(
+      Array.from({ length: 50 }, (_, n) => n + 1),
+    );
+    expect(found.truncated).toBe(true);
+    expect(found.note).toBe(FILE_CAP_NOTE);
+    expect(FILE_CAP_NOTE).toBe(
+      "At most 50 matches per file are returned, and a file reached that number: it may hold more. Narrow the query, or read the file.",
+    );
+  });
+
+  it("is not partial when no file reached the per-file cap", async () => {
+    // Every file of data/ has 10 matching lines; one file is searched.
+    const found = await search(
+      { query: "needle-big", path: "projects/big/files/data/f0000.txt" },
+      "project:big",
+    );
+    expect(found.matches).toHaveLength(10);
+    expect(found.truncated).toBe(false);
+    expect(found).not.toHaveProperty("note");
   });
 
   it("stops at the timeout with partial results, truncated and a note", async () => {

@@ -1,8 +1,9 @@
 // `read_file` (docs/05-agent-runtime.md §3.4): a window of lines of a file of the view, each line
 // as `<n>| <text>` with `n` right-aligned to the width of `totalLines`. `offset` is the first line
-// (1-based, default 1); `limit` defaults to 200 and is capped at `ASKFOLIO_TOOL_READ_MAX_LINES`.
-// Lines are cut at 500 characters (suffix `…`, counted in `truncatedLines`), and the window stops
-// before `content` passes 32 KiB. Directories are `not_a_file`. Files are UTF-8 text by
+// (1-based, default 1); `limit` defaults to `READ_FILE_DEFAULT_LIMIT` (2000) and is capped at
+// `ASKFOLIO_TOOL_READ_MAX_LINES`. Lines are cut at `READ_FILE_LINE_MAX_CHARS` (2000) characters
+// (suffix `…`, counted in `truncatedLines`), and the window stops before `content` passes
+// `READ_FILE_MAX_CONTENT_BYTES` (256 KiB, D29). Directories are `not_a_file`. Files are UTF-8 text by
 // construction; invalid sequences become U+FFFD. The file is opened read only without following a
 // symbolic link (`READ_FLAGS`), and at most `limits.maxFileBytes` of the manifest are read.
 import { open } from "node:fs/promises";

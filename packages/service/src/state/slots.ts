@@ -67,7 +67,7 @@ export class ConcurrencySlots {
     return this.#inFlight;
   }
 
-  /** The budget reserved for the turns in flight: 0.05 USD each (docs/05 §9.2). */
+  /** The budget reserved for the turns in flight: `TURN_RESERVATION_USD` each (docs/05 §9.2). */
   reservedUsd(): number {
     return TURN_RESERVATION_USD * this.#inFlight;
   }

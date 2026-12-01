@@ -108,7 +108,7 @@ Task 02 provides every resource except the production ones: the R3 production pa
 | 40 | [Remove the widget's built-in suggestions](40-remove-widget-suggestions.md) | 35 | no | S | done |
 | 41 | [Skip eval case Q1 when the profile states pronouns](41-q1-when-profile-states-pronouns.md) | 28a | no | S | done |
 | 42 | [Answers without internal paths](42-answers-without-internal-paths.md) | 41 | yes | M | done |
-| 43 | [Limits that let a legitimate question finish](43-limits-for-legitimate-questions.md) (later worksite, after the widget's scope; the owner opens it, with a discussion) | 42 | yes | L | todo |
+| 43 | [Limits that let a legitimate question finish](43-limits-for-legitimate-questions.md) (D29, the owner's decisions of 2026-12-01; merged into `dev` on the owner's word; **open: the production push**, which also ships tasks 57, 59, 60 and 61) | 42 | yes | L | in-progress |
 | 44 | [Headless client](44-headless-client.md) (later worksite, after the widget's scope; the owner opens it) | none | yes | L | done |
 | 46 | [Headless guide: feedback from the first real integration](46-headless-guide-integration-feedback.md) (the owner's feedback of 2026-11-24) | 44 | yes | M | done |
 | 46a | [The widget's texts above the job-offer form](46a-widget-job-offer-form-texts.md) (left by task 46; the owner opens it) | 46 | yes | S | done |
@@ -127,6 +127,7 @@ Task 02 provides every resource except the production ones: the R3 production pa
 | 59 | [The judge's rubric states the intent; naming the rejected passage, tried and withdrawn](59-rewrite-names-the-rejected-passage.md) (the owner's decisions of 2026-11-30 and 2026-12-01, on the measures made with the option of task 58) | 58 | yes | M | done |
 | 60 | [A judge failure ends the turn with an error](60-judge-failure-is-an-error.md) (D28, the owner's decision of 2026-12-01; no paid run) | 59 | yes | S | done |
 | 61 | [A tool parameter pattern every provider accepts](61-tool-schema-pattern-every-provider-accepts.md) (found by the owner's model trial of 2026-12-01; one line and its tests) | 60 | no | S | done |
+| 62 | [A spend ceiling per visitor, shown as a share used](62-spend-ceiling-per-visitor.md) (the owner's idea of 2026-12-01, D29; starts with a discussion) | 43 | yes | L | todo |
 
 Sizes: S fits easily in one session; M is one full session; L is one long session and the task file lists what may be split off as `NNa` if the session runs out.
 

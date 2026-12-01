@@ -1,7 +1,12 @@
 // `read_file` (docs/05 §3.4; task 17 acceptance criterion 4).
 import { chmod, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { READ_FILE_MAX_CONTENT_BYTES, ReadFileOutputSchema } from "@askfolio/shared";
+import {
+  READ_FILE_DEFAULT_LIMIT,
+  READ_FILE_LINE_MAX_CHARS,
+  READ_FILE_MAX_CONTENT_BYTES,
+  ReadFileOutputSchema,
+} from "@askfolio/shared";
 import { describe, expect, it } from "vitest";
 import { cutCodePoints, splitLines } from "../../src/tools/read-file.js";
 import { call, contextOf, errorOf, LONG_LINE, toolSnapshot, useToolSnapshot } from "./helpers.js";
@@ -86,36 +91,39 @@ describe("read_file", () => {
     expect(card).toMatchObject({ project: "demo-summary", tier: "summary-only", startLine: 1 });
   });
 
-  it("cuts lines at 500 characters with … and counts them", async () => {
+  it("cuts lines at 2000 characters with … and counts them", async () => {
+    expect(READ_FILE_LINE_MAX_CHARS).toBe(2000);
     const output = await read({ path: "projects/app/files/long.txt" });
     expect(output.truncatedLines).toBe(1);
-    expect(output.content).toBe(`1| ${LONG_LINE.slice(0, 500)}…\n2| short`);
+    expect(output.content).toBe(`1| ${LONG_LINE.slice(0, 2000)}…\n2| short`);
   });
 
-  it("stops before content passes 32 KiB", async () => {
-    const output = await read({ path: "projects/big/files/wide.txt", limit: 400 });
-    expect(output.totalLines).toBe(400);
+  it("stops before content passes 256 KiB", async () => {
+    expect(READ_FILE_MAX_CONTENT_BYTES).toBe(256 * 1024);
+    const output = await read({ path: "projects/big/files/wide.txt", limit: 2000 });
+    expect(output.totalLines).toBe(2000);
     expect(Buffer.byteLength(output.content)).toBeLessThanOrEqual(READ_FILE_MAX_CONTENT_BYTES);
-    const rowBytes = Buffer.byteLength(`  0| 0 ${"w".repeat(195)}`) + 1;
+    const rowBytes = Buffer.byteLength(`   0| 0 ${"w".repeat(195)}`) + 1;
     expect(Buffer.byteLength(output.content) + rowBytes).toBeGreaterThan(
       READ_FILE_MAX_CONTENT_BYTES,
     );
-    expect(output.endLine).toBeLessThan(400);
+    expect(output.endLine).toBeLessThan(2000);
     expect(output.nextOffset).toBe(output.endLine + 1);
     expect(output.content.split("\n")).toHaveLength(output.endLine);
   });
 
-  it("defaults limit to 200 and caps it at ASKFOLIO_TOOL_READ_MAX_LINES", async () => {
+  it("defaults limit to 2000 and caps it at ASKFOLIO_TOOL_READ_MAX_LINES", async () => {
     const big = await read({ path: "projects/big/files/data/f0000.txt", limit: 5 });
     expect(big).toMatchObject({ startLine: 1, endLine: 5, nextOffset: 6 });
     const capped = await read({ path: "projects/app/files/notes.txt", limit: 1000 }, "all", 3);
     expect(capped).toMatchObject({ endLine: 3, nextOffset: 4 });
-    const defaulted = await read({ path: "projects/app/files/many.txt" }, "all", 2000);
+    expect(READ_FILE_DEFAULT_LIMIT).toBe(2000);
+    const defaulted = await read({ path: "projects/app/files/many.txt" });
     expect(defaulted).toMatchObject({
       startLine: 1,
-      endLine: 200,
-      totalLines: 300,
-      nextOffset: 201,
+      endLine: 2000,
+      totalLines: 2500,
+      nextOffset: 2001,
     });
   });
 

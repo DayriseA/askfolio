@@ -1,7 +1,7 @@
 // One agent turn, independently of HTTP (docs/05-agent-runtime.md §1, §2.4, §4, §9.1):
 //
 //   streamText({ model, instructions, messages, tools, toolChoice: "auto",
-//                stopWhen: isStepCount(ASKFOLIO_MAX_TOOL_STEPS),
+//                stopWhen: [isStepCount(ASKFOLIO_MAX_TOOL_STEPS), the forced step done],
 //                maxOutputTokens: ASKFOLIO_MAX_OUTPUT_TOKENS, toolCallConcurrency: 1,
 //                prepareStep: forceAnswerIfNeeded, maxRetries: ASKFOLIO_LLM_MAX_RETRIES,
 //                timeout: { stepMs, firstChunkMs, chunkMs, totalMs }, abortSignal,
@@ -11,8 +11,13 @@
 //   then the replayed history and the visitor message. Nothing variable precedes the scope block
 //   (rule 10); the tools are the three module constants of `tools/` and nothing else (rule 2).
 // - `prepareStep` starts each step in the turn trace (S79 (g)) and forces an answer on the last
-//   allowed step (`stepNumber === maxSteps - 1`) or right after `budget_exhausted`:
-//   `toolChoice: "none"` plus the `[Runtime]` user-role message, added once.
+//   allowed step (`stepNumber === maxSteps - 1`), right after `budget_exhausted`, or once the cost
+//   of the loop's model calls so far reaches `ASKFOLIO_MAX_TURN_COST_USD` (the spend net, D29):
+//   `toolChoice: "none"` plus the `[Runtime]` user-role message, added once. The forced step is
+//   the last model call (a stop condition), and the tools refuse every call from then on
+//   (`budget_exhausted`, reading nothing), so a provider that ignores `toolChoice: "none"` cannot
+//   prolong the loop. The spend net reads the same per-call records as the ledger, compared in
+//   whole micro-dollars (`reachesSpendNet`).
 // - The answer is the concatenation of every text delta. A final step cut by the output cap
 //   (`finishReason: "length"`) gets a trailing ` …`; a final step with no text is replaced by the
 //   fixed sentence (`finish = 'error'`), in the language of the visitor's message; both are
@@ -36,7 +41,15 @@ import {
   type Scope,
   type ServiceConfig,
 } from "@askfolio/shared";
-import { APICallError, type FinishReason, isStepCount, type ModelMessage, streamText } from "ai";
+import {
+  APICallError,
+  type FinishReason,
+  isStepCount,
+  type LanguageModelUsage,
+  type ModelMessage,
+  type ProviderMetadata,
+  streamText,
+} from "ai";
 import type { Logger } from "../logger.js";
 import type { SnapshotVersion } from "../snapshot/version.js";
 import { llmPricesOf } from "../state/cost.js";
@@ -86,11 +99,13 @@ export type AgentRuntimeConfig = Pick<
   | "llmModel"
   | "llmProviderOptions"
   | "llmCacheControl"
+  | "llmReasoningEffort"
   | "llmTimeoutMs"
   | "llmMaxRetries"
   | "turnTimeoutMs"
   | "maxToolSteps"
   | "maxOutputTokens"
+  | "maxTurnCostUsd"
   | "conversationContextChars"
   | "llmPriceInputPerMtok"
   | "llmPriceCacheReadPerMtok"
@@ -196,6 +211,18 @@ function isFinalError(error: unknown): boolean {
 
 const KNOWN_TOOLS: ReadonlySet<string> = new Set(AGENT_TOOL_NAMES);
 
+/** Micro-dollars per USD: the spend net compares whole micro-dollars (see `reachesSpendNet`). */
+const MICRO_USD_PER_USD = 1_000_000;
+
+/**
+ * `true` once `costUsd` reaches `netUsd`. Both are rounded to whole micro-dollars first: a sum of
+ * floating-point costs falls just short of a round ceiling (ten calls of 0.05 add up to
+ * 0.49999999999999994), and a millionth of a dollar is far below any price the ledger records.
+ */
+export function reachesSpendNet(costUsd: number, netUsd: number): boolean {
+  return Math.round(costUsd * MICRO_USD_PER_USD) >= Math.round(netUsd * MICRO_USD_PER_USD);
+}
+
 /** The virtual path a tool call names, normalised, when it lies inside the view. */
 export function toolCallPath(view: ScopeView, input: unknown): string | null {
   if (typeof input !== "object" || input === null) return null;
@@ -265,9 +292,65 @@ export function createAgentRuntime(deps: AgentRuntimeDeps): AgentRuntime {
       let textSeen = false;
       let stepOutputSeen = false;
       let streamRetries = 0;
+
+      // One record per model call, for the ledger and the spend net alike (docs/05 §4, §9.1).
+      // `onChunk` sees every part of the stream in order, before the step's `finish-step` part
+      // is passed on, so the characters of a step are complete when its record is built; the
+      // record is built once, by whichever of `onStepFinish` (awaited by the AI SDK before the next
+      // `prepareStep`) and the event consumer reaches the step first, from the same inputs.
+      const charsByStep = new Map<number, number>();
+      let sdkStep = -1;
+      const recordsByStep = new Map<number, ModelCallRecord>();
+      const recordOf = (
+        index: number,
+        usage: LanguageModelUsage | undefined,
+        providerMetadata: ProviderMetadata | undefined,
+      ): ModelCallRecord => {
+        const known = recordsByStep.get(index);
+        if (known !== undefined) return known;
+        const record =
+          usage === undefined || isEmptyUsage(usage)
+            ? estimatedCallRecord({
+                step: index + 1,
+                model: config.llmModel,
+                streamedChars: charsByStep.get(index) ?? 0,
+                prices,
+              })
+            : callRecordFromUsage({
+                step: index + 1,
+                model: config.llmModel,
+                usage,
+                providerMetadata,
+                prices,
+              });
+        recordsByStep.set(index, record);
+        return record;
+      };
+
+      // Forcing an answer (docs/05 §4): on the last allowed step, after `budget_exhausted`, or
+      // once the spend net is reached. The forced step is the last model call of the loop, and the
+      // tools refuse every call from then on, so a provider that answers it with a tool call
+      // anyway reads nothing and starts no further call.
+      let forcedStep: number | null = null;
       const forceAnswerIfNeeded = (stepNumber: number, messages: ModelMessage[]) => {
         const atLimit = stepNumber === maxSteps - 1;
-        if (!atLimit && !trace.budgetExhausted) return {};
+        let costReached = false;
+        if (forcedStep === null) {
+          let costUsd = 0;
+          for (let index = 0; index < stepNumber; index += 1) {
+            costUsd += recordsByStep.get(index)?.costUsd ?? 0;
+          }
+          costReached = reachesSpendNet(costUsd, config.maxTurnCostUsd);
+          if (costReached) {
+            deps.logger?.warn(
+              { event: "turn_cost_ceiling_reached", steps: stepNumber, costUsd },
+              "the turn reached ASKFOLIO_MAX_TURN_COST_USD and is forced to answer",
+            );
+          }
+        }
+        if (forcedStep === null && !atLimit && !trace.budgetExhausted && !costReached) return {};
+        forcedStep ??= stepNumber;
+        trace.closeTools();
         if (noteAdded) return { toolChoice: "none" as const };
         noteAdded = true;
         const note: ModelMessage = { role: "user", content: input.forceAnswerNote };
@@ -281,12 +364,19 @@ export function createAgentRuntime(deps: AgentRuntimeDeps): AgentRuntime {
         tools: AGENT_TOOLS,
         toolsContext: agentToolsContext(context),
         toolChoice: "auto",
-        stopWhen: isStepCount(maxSteps),
+        stopWhen: [
+          isStepCount(maxSteps),
+          ({ steps }) => forcedStep !== null && steps.length > forcedStep,
+        ],
         maxOutputTokens: config.maxOutputTokens,
         toolCallConcurrency: 1,
-        prepareStep: ({ stepNumber, messages }) => {
+        prepareStep: ({ stepNumber, messages, steps }) => {
           trace.startStep();
           stepOutputSeen = false;
+          // Every finished step has its record (built in `onStepFinish`, awaited before this).
+          for (const [index, step] of steps.entries()) {
+            recordOf(index, step.usage, step.providerMetadata);
+          }
           return forceAnswerIfNeeded(stepNumber, messages);
         },
         maxRetries: config.llmMaxRetries,
@@ -300,6 +390,14 @@ export function createAgentRuntime(deps: AgentRuntimeDeps): AgentRuntime {
         providerOptions: buildProviderOptions(config, input.conversationId),
         streamRetries: 0,
         onChunk: ({ chunk }) => {
+          if (chunk.type === "start-step") sdkStep += 1;
+          const chars =
+            chunk.type === "text-delta" || chunk.type === "reasoning-delta"
+              ? chunk.text.length
+              : chunk.type === "tool-input-delta"
+                ? chunk.delta.length
+                : 0;
+          if (chars > 0) charsByStep.set(sdkStep, (charsByStep.get(sdkStep) ?? 0) + chars);
           if (chunk.type === "text-delta" && chunk.text !== "") textSeen = true;
           if (
             chunk.type === "text-delta" ||
@@ -309,6 +407,9 @@ export function createAgentRuntime(deps: AgentRuntimeDeps): AgentRuntime {
           ) {
             stepOutputSeen = true;
           }
+        },
+        onStepFinish: (step) => {
+          recordOf(step.stepNumber, step.usage, step.providerMetadata);
         },
         onError: ({ error }) => {
           const retry =
@@ -326,7 +427,6 @@ export function createAgentRuntime(deps: AgentRuntimeDeps): AgentRuntime {
       const calls: ModelCallRecord[] = [];
       let text = "";
       let stepText = "";
-      let stepChars = 0;
       let stepOpen = false;
       let lastStepText = "";
       let lastFinishReason: FinishReason | undefined;
@@ -356,7 +456,6 @@ export function createAgentRuntime(deps: AgentRuntimeDeps): AgentRuntime {
               case "start-step":
                 stepOpen = true;
                 stepText = "";
-                stepChars = 0;
                 break;
               case "text-delta": {
                 if (part.text === "") break;
@@ -366,16 +465,9 @@ export function createAgentRuntime(deps: AgentRuntimeDeps): AgentRuntime {
                 }
                 text += part.text;
                 stepText += part.text;
-                stepChars += part.text.length;
                 yield { type: "text-delta", text: part.text };
                 break;
               }
-              case "reasoning-delta":
-                stepChars += part.text.length;
-                break;
-              case "tool-input-delta":
-                stepChars += part.delta.length;
-                break;
               case "tool-call":
                 if (KNOWN_TOOLS.has(part.toolName)) {
                   yield {
@@ -387,21 +479,7 @@ export function createAgentRuntime(deps: AgentRuntimeDeps): AgentRuntime {
                 }
                 break;
               case "finish-step": {
-                const step = calls.length + 1;
-                const call = isEmptyUsage(part.usage)
-                  ? estimatedCallRecord({
-                      step,
-                      model: config.llmModel,
-                      streamedChars: stepChars,
-                      prices,
-                    })
-                  : callRecordFromUsage({
-                      step,
-                      model: config.llmModel,
-                      usage: part.usage,
-                      providerMetadata: part.providerMetadata,
-                      prices,
-                    });
+                const call = recordOf(calls.length, part.usage, part.providerMetadata);
                 calls.push(call);
                 stepOpen = false;
                 previousFinishReason = lastFinishReason;
@@ -428,12 +506,7 @@ export function createAgentRuntime(deps: AgentRuntimeDeps): AgentRuntime {
 
         if (stepOpen) {
           // The interrupted call returned no usage: estimate it from what it streamed (§9.1).
-          const call = estimatedCallRecord({
-            step: calls.length + 1,
-            model: config.llmModel,
-            streamedChars: stepChars,
-            prices,
-          });
+          const call = recordOf(calls.length, undefined, undefined);
           calls.push(call);
           yield { type: "step-finish", call };
         }
