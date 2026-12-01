@@ -47,6 +47,32 @@ Values at the time of writing. The "allowed" column is the range the configurati
 | `ASKFOLIO_DAILY_BUDGET_USD`, OpenRouter key limit | 2.00 USD, about 3 USD | | The service stops for everyone until 00:00 UTC. |
 | `TURN_RESERVATION_USD` | 0.05 USD | constant | Reserved per turn in flight against the daily budget: a dearer turn changes it. |
 | Quotas (`docs/06` §4.3) | 60 per session per hour, 120 per session, 120 and 400 per IP hash per hour and day, 10 off-topic answers | | They count messages, not money. |
+## The model question, from the trial of 2026-12-01
+The owner tried `meta/muse-ember` (OpenRouter) against the current model on the local stack: the 21 built-in cases that apply to the owner's snapshot, two job-offer analyses included, the current model as grader in every run, one run per configuration (two at high effort). The reports are in the owner's workspace, `.askfolio/reports/eval-20261201T*.json`.
+
+| | `deepseek/deepseek-v4.1-flash-1017` | Muse Ember, low effort | Muse Ember, high effort (two runs) |
+|---|---|---|---|
+| Score | 21/21 | 19/21 (O1, S6) | 21/21, 21/21 |
+| Service cost of the run | 0.077 USD | 0.027 USD | 0.041, 0.037 USD |
+| Median chat turn | 2.0 s | 2.2 s | 4.0 s, 3.0 s |
+| Job-offer analyses | 14 to 17 s | 15 to 25 s | 25 to 31 s |
+| Median answer length | 890 characters | 403 | 405, 497 |
+
+What the trial found:
+
+- The current model reasons by default; no reasoning effort is set anywhere, so both models ran at the provider's default unless stated. Muse Ember cannot run without reasoning, and at its default effort two turns of 21 spent the whole 1 500-token output cap on reasoning and delivered the empty-answer sentence. The high-effort runs had `ASKFOLIO_MAX_OUTPUT_TOKENS=8192`.
+- Its Google endpoint refuses the `glob` pattern of `search_files`: task 61.
+- Neither of its endpoints has `tool_choice: "none"`, which the service sends to force an answer, to rewrite a rejected answer and in two phases of a job-offer analysis. With `require_parameters` (the service's default routing on OpenRouter) such a call is refused. Without it OpenRouter drops the tool definitions and routes the call to Google, which worked in every run; Meta's own endpoint answers 400. If the service left the tool definitions out of these calls itself, both endpoints would serve them and each would be a full fallback for the other.
+- Meta's endpoint retains prompts: `zdr: true` excludes it, `data_collection: "deny"` does not. The owner accepts that endpoint (2026-12-01), to have a fallback; the privacy notice of `docs/06` section 10 must then say that the provider may retain the visitors' questions and the offers' text.
+- Not measured: the private tier (the owner's snapshot has no private project), and any question that needs a long investigation.
+
+The owner's decision, 2026-12-01: the choice of model waits for this task, since the trial ran short questions under today's ceilings and the two models differ most on long ones. So this task also:
+
+- runs its set of demanding questions on both models, and reads steps, seconds, USD and the answers;
+- decides the reasoning effort, which becomes a stated setting rather than the provider's default, and the output cap that goes with it;
+- if Muse Ember is kept: the routing options (no `zdr`, no `require_parameters`), the calls that forbid tools sent without tool definitions, the privacy notice, one run of the private battery on a deployment that has a private project, and `docs/05` section 2.2, `docs/10` and `deploy/.env.example`.
+
+The owner's position on the forced answer, same day, for question 1 and question 4 below: an agent that still has files to read should go on reading, as a truncated file harms an answer; the last guard against excessive spend is the provider key's limit. Two facts the supervisor brings to that discussion: without a forced answer a turn that meets any ceiling (time, for one) ends with nothing, where the forced answer delivers what was found; and the key's limit stops the service for every visitor until 00:00 UTC, so it bounds the owner's spend, not one visitor's share of it.
 ## Questions to settle with the owner, first
 No code before this discussion. The supervisor brings the facts in plain language, with a recommendation on each.
 
