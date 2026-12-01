@@ -39,8 +39,8 @@ type ErrorBody = { error: { code: ErrorCode; message: string } };
 | `payload_too_large` | 413 | all POST | Body, message, pasted text or PDF exceeds its limit. | no |
 | `unsupported_media_type` | 415 | all POST | Wrong `Content-Type`, or uploaded file is not a PDF (declared MIME or `%PDF-` signature). | no |
 | `document_unreadable` | 422 | job-offer | PDF is encrypted, corrupt, over the page limit, timed out or ran out of memory in extraction, or yields fewer than `ASKFOLIO_JOB_OFFER_MIN_CHARS` characters (typically a scanned image). | no |
-| `rate_limited` | 429 | sessions, chat, job-offer | A per-session, per-IP or concurrency quota is reached. | yes, seconds |
-| `budget_exhausted` | 503 | sessions, chat, job-offer | The daily budget is spent, or, in degraded mode, the degraded budget. | yes, seconds until 00:00 UTC |
+| `rate_limited` | 429 | sessions, chat, job-offer | A per-session, per-IP or concurrency quota is reached, or the service is busy with other turns in flight whose budget reservations make the day's spend plus the reservations reach the daily budget while one more turn alone would still fit (`docs/05-agent-runtime.md` section 9.2): temporary, the day stays open. | yes, seconds (5 for the concurrency caps and the reservations; 5 is a retry instruction, not a cause: a quota can have 5 seconds left too) |
+| `budget_exhausted` | 503 | sessions, chat, job-offer | The daily budget is spent: the day's recorded spend plus one turn's reservation (0.05 USD) reached it, so no turn can be admitted and the day is closed; or, in degraded mode, the degraded budget. | yes, seconds until 00:00 UTC |
 | `service_unavailable` | 503 | all | No valid snapshot loaded, Turnstile or LLM provider unreachable, a judged answer that could not be validated (the judge failed or was unreachable after its retry, or a rewrite's model call failed: fail closed, the turn ends with this error after its stream opened, D28), turn timeout, shutdown in progress. | optional |
 | `internal_error` | 500 | all | Unexpected failure. Logged with a request id; no detail in the body. | no |
 
@@ -106,7 +106,7 @@ type CreateSessionResponse = {          // 201 Created
 }
 ```
 
-Errors: `origin_not_allowed`, `unsupported_media_type`, `payload_too_large`, `invalid_request`, `turnstile_failed`, `rate_limited` (more than `ASKFOLIO_RATE_SESSIONS_PER_IP_PER_HOUR` sessions from this IP in the current UTC hour), `budget_exhausted` (no point creating a session the service cannot serve), `service_unavailable` (Turnstile unreachable: fail closed).
+Errors: `origin_not_allowed`, `unsupported_media_type`, `payload_too_large`, `invalid_request`, `turnstile_failed`, `rate_limited` (more than `ASKFOLIO_RATE_SESSIONS_PER_IP_PER_HOUR` sessions from this IP in the current UTC hour, or, with `Retry-After: 5`, the turns in flight hold what remains of the day's budget), `budget_exhausted` (the day is closed, no turn of a new session could run: no point creating a session the service cannot serve), `service_unavailable` (Turnstile unreachable: fail closed).
 
 ### 4.2 Token format
 
@@ -457,7 +457,7 @@ type HealthResponse = {
 }
 ```
 
-The service is available to visitors when `snapshot` is not `null` and `budget` is `"ok"`. An exhausted budget lasts until the next 00:00 UTC. `state` does not affect availability: `"degraded"` means the remote state store is unreachable and the service answers from memory under the degraded budget (`docs/05-agent-runtime.md` section 8.5); `"ok"` also covers a development service configured without a remote store. Clients other than monitoring ignore it. **Decision (this document):** `state` is a required field of the V1 contract. Health returns the Turnstile site key so that the integrator configures only `service-url` (`docs/02-architecture.md` section 3.2), and it reports the budget state, never amounts spent.
+The service is available to visitors when `snapshot` is not `null` and `budget` is `"ok"`. `budget` is `"exhausted"` only when the day is closed: the recorded spend leaves no room for one more turn (the day's spend plus 0.05 USD reached the daily budget, or the kill switch tripped), or the provider refused the key (`docs/05-agent-runtime.md` sections 9.2 and 9.3); the reservations of other turns in flight never make it `"exhausted"`, they only refuse a request for a few seconds (`429 rate_limited`). An exhausted budget lasts until the next 00:00 UTC. `state` does not affect availability: `"degraded"` means the remote state store is unreachable and the service answers from memory under the degraded budget (`docs/05-agent-runtime.md` section 8.5); `"ok"` also covers a development service configured without a remote store. Clients other than monitoring ignore it. **Decision (this document):** `state` is a required field of the V1 contract. Health returns the Turnstile site key so that the integrator configures only `service-url` (`docs/02-architecture.md` section 3.2), and it reports the budget state, never amounts spent.
 
 ## 10. Limits
 
@@ -478,7 +478,7 @@ Every limit has a default in `packages/shared` and an environment override. Sess
 | `ASKFOLIO_RATE_IP_PER_HOUR` | `120` | chat, per IP, UTC hour | `429 rate_limited` |
 | `ASKFOLIO_RATE_IP_PER_DAY` | `400` | chat, per IP, UTC day | `429 rate_limited` |
 | `ASKFOLIO_RATE_JOB_OFFER_IP_PER_DAY` | `20` | job-offer, per IP, UTC day | `429 rate_limited` |
-| `ASKFOLIO_DAILY_BUDGET_USD` | `2.00` | sessions, chat, job-offer | `503 budget_exhausted` |
+| `ASKFOLIO_DAILY_BUDGET_USD` | `2.00` | sessions, chat, job-offer | `503 budget_exhausted` once the recorded spend plus one turn's reservation reaches it; `429 rate_limited`, `Retry-After: 5`, while one turn alone would fit and the reservations of other turns in flight make the sum reach it |
 | `ASKFOLIO_JOB_OFFER_MAX_BODY_BYTES` | `131072` | job-offer JSON body | `413 payload_too_large` |
 | `ASKFOLIO_JOB_OFFER_MAX_CHARS` | `30000` | pasted text | `413 payload_too_large` |
 | `ASKFOLIO_PDF_MAX_CHARS` | `30000` | extracted text | truncated, `input.truncated: true` |
@@ -490,7 +490,7 @@ Every limit has a default in `packages/shared` and an environment override. Sess
 | `ASKFOLIO_TURN_TIMEOUT_MS` | `300000` | chat turn | SSE `error` `service_unavailable` |
 | `ASKFOLIO_JOB_OFFER_TIMEOUT_MS` | `150000` | job-offer turn | SSE `error` `service_unavailable` |
 
-`429` responses carry `Retry-After` with the seconds until the exhausted counter frees a slot (for a session quota, the seconds until the session expires). The daily budget is checked when a request is accepted; an accepted turn runs to completion within its per-turn bounds, so the overshoot of a day is bounded by the cost of the turns in flight.
+`429` responses carry `Retry-After` with the seconds until the exhausted counter frees a slot (for a session quota, the seconds until the session expires); a refusal by the concurrency caps or by the reservations of the turns in flight carries 5 seconds (`CONCURRENCY_RETRY_AFTER_SECONDS`, `RESERVATION_RETRY_AFTER_SECONDS`), since a turn finishing frees both. The value tells the client when to retry, not why it was refused: a full concurrency slot gives the same response with plenty of budget, a quota can have exactly 5 seconds left, and since concurrency and quotas are checked before the budget (section 2.1), a visitor stopped by them gets `429` even on a closed day. The daily budget is checked when a request is accepted; an accepted turn runs to completion within its per-turn bounds, so the overshoot of a day is bounded by the cost of the turns in flight.
 
 ## 11. Idempotency and timeouts
 

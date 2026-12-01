@@ -109,8 +109,9 @@ export type InputError = { kind: "input"; code: InputCode; limit: number | null 
  *
  * - `http`: the service refused the request before any answer streamed. `retryAfter`, in
  *   seconds, comes from `Retry-After` and is set on `rate_limited` and `budget_exhausted`.
- *   `rate_limited` merges three causes (concurrency, session quota, IP quota) that the contract
- *   does not tell apart; only `retryAfter` differs. `unauthorized` and `not_found` reach the
+ *   `rate_limited` merges several causes (the service busy: concurrency, or turns in flight
+ *   holding the rest of the day's budget; session quota; IP quota) that the contract does not
+ *   tell apart; only `retryAfter` differs. `unauthorized` and `not_found` reach the
  *   page only when the one automatic resend did not fix them. `origin_not_allowed` reaches
  *   the page only outside a browser: in a browser it is a `network` failure, see below.
  * - `stream`: the stream had opened, then the service sent an `error` event (`code` is

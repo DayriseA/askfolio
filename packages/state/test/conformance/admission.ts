@@ -1,5 +1,10 @@
 // `admitTurn` (docs/03 §2.1, §4.2, §5, §10; docs/05 §8.2 `turns.admit`, §9.2).
-import { type Scope, utcDayOf } from "@askfolio/shared";
+import {
+  RESERVATION_RETRY_AFTER_SECONDS,
+  type Scope,
+  TURN_RESERVATION_USD,
+  utcDayOf,
+} from "@askfolio/shared";
 import { describe, expect, test } from "vitest";
 import { StateFunctionError } from "../../src/errors.js";
 import {
@@ -330,31 +335,77 @@ export function admissionScenarios(make: MakeHarness): void {
   });
 
   describe("admitTurn: daily budget (docs/05 §9.2)", () => {
-    test("total_usd + reservedUsd >= budget refuses, sets exhausted_at and stays refused", async () => {
+    test("other turns in flight refuse for a few seconds, leave exhausted_at null, then admit (task 63)", async () => {
       const harness = await make();
       await harness.store.recordSpend({ now: T0, rows: [spendRow(T0, 1.5)] });
       expect(await codeOf(harness, { now: T0, reservedUsd: 0.25 })).toBe("ok");
 
+      // Recorded spend 1.5: one more turn fits (1.55 < 2); ten turns reserve 0.5: the sum reaches 2.
       const before = await read(harness);
-      const refused = await harness.store.admitTurn(admitInput({ now: T0, reservedUsd: 0.5 }));
+      for (const kind of ["chat", "job_offer"] as const) {
+        const refused = await harness.store.admitTurn(
+          admitInput({ now: T0 + 1, session: 2, kind, reservedUsd: 0.5 }),
+        );
+        expect(refused).toEqual({
+          ok: false,
+          code: "rate_limited",
+          retryAfterSeconds: RESERVATION_RETRY_AFTER_SECONDS,
+          budget: { day: utcDayOf(T0), totalUsd: 1.5, exhausted: false },
+        });
+      }
+      // A refusal writes nothing: exhausted_at stays null, no counter moved.
+      expect(await read(harness)).toEqual(before);
+      expect(await harness.store.budgetState(utcDayOf(T0))).toEqual({
+        day: utcDayOf(T0),
+        totalUsd: 1.5,
+        exhausted: false,
+      });
+
+      // The turns in flight finish with a real cost that leaves budget (1.5 + 0.3 = 1.8): with
+      // one turn in flight left, the next request is admitted.
+      await harness.store.finishTurn(
+        finishInput({ now: T0 + 2, session: 1, spend: [spendRow(T0 + 2, 0.3)] }),
+      );
+      const admitted = await harness.store.admitTurn(
+        admitInput({ now: T0 + 3, session: 2, reservedUsd: 0.05 }),
+      );
+      expect(admitted).toMatchObject({
+        ok: true,
+        budget: { day: utcDayOf(T0), totalUsd: 1.8, exhausted: false },
+      });
+    });
+
+    test("recorded spend at or above the budget refuses, sets exhausted_at and stays refused", async () => {
+      const harness = await make();
+      await harness.store.recordSpend({ now: T0, rows: [spendRow(T0, 1.5)] });
+      // Refused for the reservations only: the day stays open.
+      expect(await codeOf(harness, { now: T0, reservedUsd: 0.5 })).toBe("rate_limited");
+      expect((await read(harness)).daily_spend[0]?.exhausted_at).toBeNull();
+      await harness.store.recordSpend({ now: T0, rows: [spendRow(T0, 0.5)] });
+
+      // The recorded spend alone reached the budget (2): closed, with nothing reserved.
+      const before = await read(harness);
+      const refused = await harness.store.admitTurn(admitInput({ now: T0, reservedUsd: 0 }));
       expect(refused).toEqual({
         ok: false,
         code: "budget_exhausted",
         retryAfterSeconds: (MIDNIGHT - T0) / SECOND,
-        budget: { day: utcDayOf(T0), totalUsd: 1.5, exhausted: true },
+        budget: { day: utcDayOf(T0), totalUsd: 2, exhausted: true },
       });
       const after = await read(harness);
-      expect(after.daily_spend).toEqual([{ day: utcDayOf(T0), total_usd: 1.5, exhausted_at: T0 }]);
+      expect(after.daily_spend).toEqual([{ day: utcDayOf(T0), total_usd: 2, exhausted_at: T0 }]);
       expect({ ...after, daily_spend: [] }).toEqual({ ...before, daily_spend: [] });
       expect(await harness.store.budgetState(utcDayOf(T0))).toEqual({
         day: utcDayOf(T0),
-        totalUsd: 1.5,
+        totalUsd: 2,
         exhausted: true,
       });
 
-      // The kill switch stays tripped until 00:00 UTC (docs/05 §9.3), and exhausted_at keeps
-      // the time it first tripped.
-      expect(await codeOf(harness, { now: T0 + 60_000, reservedUsd: 0 })).toBe("budget_exhausted");
+      // The kill switch stays tripped until 00:00 UTC (docs/05 §9.3), even under a higher budget,
+      // and exhausted_at keeps the time it first tripped.
+      expect(await codeOf(harness, { now: T0 + 60_000, reservedUsd: 0, budgetUsd: 5 })).toBe(
+        "budget_exhausted",
+      );
       expect((await read(harness)).daily_spend[0]?.exhausted_at).toBe(T0);
       const nextDay = await harness.store.admitTurn(
         admitInput({ now: MIDNIGHT, session: 2, reservedUsd: 0 }),
@@ -362,6 +413,85 @@ export function admissionScenarios(make: MakeHarness): void {
       expect(nextDay).toMatchObject({
         ok: true,
         budget: { day: utcDayOf(MIDNIGHT), totalUsd: 0, exhausted: false },
+      });
+    });
+
+    test("no room for one more turn closes the day, with no other turn in flight (task 63)", async () => {
+      // 1.95 + 0.05 is exactly 2: a chat turn alone (its own reservation only) cannot be admitted.
+      for (const kind of ["chat", "job_offer"] as const) {
+        const harness = await make();
+        await harness.store.recordSpend({ now: T0, rows: [spendRow(T0, 1.95)] });
+        const before = await read(harness);
+        const refused = await harness.store.admitTurn(
+          admitInput({ now: T0 + 1, kind, reservedUsd: TURN_RESERVATION_USD }),
+        );
+        expect(refused).toEqual({
+          ok: false,
+          code: "budget_exhausted",
+          retryAfterSeconds: Math.ceil((MIDNIGHT - (T0 + 1)) / SECOND),
+          budget: { day: utcDayOf(T0), totalUsd: 1.95, exhausted: true },
+        });
+        const after = await read(harness);
+        expect(after.daily_spend).toEqual([
+          { day: utcDayOf(T0), total_usd: 1.95, exhausted_at: T0 + 1 },
+        ]);
+        expect({ ...after, daily_spend: [] }).toEqual({ ...before, daily_spend: [] });
+        // Closed until 00:00 UTC, whatever is reserved.
+        expect(await codeOf(harness, { now: T0 + 60_000, kind, reservedUsd: 0 })).toBe(
+          "budget_exhausted",
+        );
+        expect(await codeOf(harness, { now: MIDNIGHT, kind, session: 2, reservedUsd: 0 })).toBe(
+          "ok",
+        );
+      }
+      // 1.94 leaves room: the turn alone is admitted.
+      const harness = await make();
+      await harness.store.recordSpend({ now: T0, rows: [spendRow(T0, 1.94)] });
+      expect(await codeOf(harness, { now: T0, reservedUsd: TURN_RESERVATION_USD })).toBe("ok");
+      expect((await read(harness)).daily_spend[0]?.exhausted_at).toBeNull();
+    });
+
+    test("amounts compare in micro-dollars rounded against the visitor on both stores (task 63)", async () => {
+      // 0.35 + 0.05 against 0.40: a binary sum of 0.39999999999999997, exactly the budget in
+      // micro-dollars. A turn alone cannot be admitted: closed.
+      const closedDay = await make();
+      await closedDay.store.recordSpend({ now: T0, rows: [spendRow(T0, 0.35)] });
+      expect(
+        await codeOf(closedDay, { now: T0, budgetUsd: 0.4, reservedUsd: TURN_RESERVATION_USD }),
+      ).toBe("budget_exhausted");
+      expect((await read(closedDay)).daily_spend[0]?.exhausted_at).toBe(T0);
+
+      // Budget 0.33, 0.03 spent, five other turns in flight: a session creation and its first turn
+      // decide alike (both reach 330 000 micro-dollars): temporary, the day stays open.
+      const busy = await make();
+      await busy.store.recordSpend({ now: T0, rows: [spendRow(T0, 0.03)] });
+      const creation = await busy.store.createSession(
+        createSessionInput({
+          now: T0,
+          session: 2,
+          budgetUsd: 0.33,
+          reservedUsd: TURN_RESERVATION_USD * 5,
+        }),
+      );
+      expect(creation).toMatchObject({ ok: false, code: "rate_limited" });
+      expect(
+        await codeOf(busy, {
+          now: T0,
+          budgetUsd: 0.33,
+          reservedUsd: TURN_RESERVATION_USD * 6,
+        }),
+      ).toBe("rate_limited");
+      expect((await read(busy)).daily_spend[0]?.exhausted_at).toBeNull();
+    });
+
+    test("recorded spend above the budget closes the day with reservations too", async () => {
+      const harness = await make();
+      await harness.store.recordSpend({ now: T0, rows: [spendRow(T0, 2.4)] });
+      expect(await harness.store.admitTurn(admitInput({ now: T0, reservedUsd: 0.5 }))).toEqual({
+        ok: false,
+        code: "budget_exhausted",
+        retryAfterSeconds: (MIDNIGHT - T0) / SECOND,
+        budget: { day: utcDayOf(T0), totalUsd: 2.4, exhausted: true },
       });
     });
 

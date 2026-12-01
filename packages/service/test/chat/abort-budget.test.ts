@@ -1,6 +1,7 @@
 // Abort on disconnect, turn deadlines and the kill switch on the chat route (task 20, acceptance
 // criteria 5 and 6; docs/03 §8.1, §8.3, §10; docs/05 §2.4, §9.2, §9.3; docs/06 §4.2, §4.7, §13
 // "Kill switch").
+import { RESERVATION_RETRY_AFTER_SECONDS } from "@askfolio/shared";
 import { APICallError } from "ai";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { spendRow } from "../../src/state/cost.js";
@@ -247,6 +248,79 @@ describe("kill switch", () => {
         )
       ).status,
     ).toBe(200);
+  });
+
+  it("refuses for 5 seconds, without closing the day, while only reservations reach the budget (task 63)", async () => {
+    const harness = await chatHarness(snapshot(), {
+      steps: [{ text: "Ok." }],
+      env: { ASKFOLIO_DAILY_BUDGET_USD: "1" },
+    });
+    const row = (cost: number) =>
+      spendRow({
+        at: T0,
+        kind: "agent",
+        requestId: "seed",
+        model: "m",
+        usage: { inputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, outputTokens: 0 },
+        costUsd: cost,
+        costSource: "configured",
+      });
+    await harness.serviceState.holder.recordSpend({ now: T0, rows: [row(0.92)] });
+    // Another turn in flight: 0.92 + 0.05 for it + 0.05 for this one reaches 1.00.
+    const other = harness.serviceState.slots.acquire("BBBBBBBBBBBBBBBBBBBBBB");
+    const session = sessionOf();
+    const refused = await postChat(harness, { scope: "profile", message: "a" }, session.headers);
+    expect(refused.status).toBe(429);
+    expect(refused.error?.code).toBe("rate_limited");
+    expect(refused.headers.get("retry-after")).toBe(String(RESERVATION_RETRY_AFTER_SECONDS));
+    const health = async () =>
+      ((await (await harness.app.request("/v1/health")).json()) as { budget: string }).budget;
+    expect(await health()).toBe("ok");
+    expect((await harness.tables()).daily_spend).toMatchObject([{ exhausted_at: null }]);
+    // The other turn finishes and records its real cost, leaving budget: admitted again.
+    await harness.serviceState.holder.recordSpend({ now: T0, rows: [row(0.02)] });
+    if (other.ok) other.release();
+    const admitted = await postChat(harness, { scope: "profile", message: "b" }, session.headers);
+    expect(admitted.status).toBe(200);
+    // The recorded spend alone reaching the budget closes the day until 00:00 UTC.
+    await harness.serviceState.holder.recordSpend({ now: T0, rows: [row(0.1)] });
+    const closed = await postChat(harness, { scope: "profile", message: "c" }, session.headers);
+    expect(closed.status).toBe(503);
+    expect(closed.error?.code).toBe("budget_exhausted");
+    expect(closed.headers.get("retry-after")).toBe(String(UNTIL_MIDNIGHT));
+    expect(await health()).toBe("exhausted");
+  });
+
+  it("closes the day when a turn alone no longer fits: 0.95 + 0.05 reaches 1.00 (task 63)", async () => {
+    const harness = await chatHarness(snapshot(), {
+      steps: [{ text: "Ok." }],
+      env: { ASKFOLIO_DAILY_BUDGET_USD: "1" },
+    });
+    await harness.serviceState.holder.recordSpend({
+      now: T0,
+      rows: [
+        spendRow({
+          at: T0,
+          kind: "agent",
+          requestId: "seed",
+          model: "m",
+          usage: { inputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, outputTokens: 0 },
+          costUsd: 0.95,
+          costSource: "configured",
+        }),
+      ],
+    });
+    const refused = await postChat(
+      harness,
+      { scope: "profile", message: "a" },
+      sessionOf().headers,
+    );
+    expect(refused.status).toBe(503);
+    expect(refused.error?.code).toBe("budget_exhausted");
+    expect(refused.headers.get("retry-after")).toBe(String(UNTIL_MIDNIGHT));
+    expect((await harness.tables()).daily_spend).toMatchObject([{ exhausted_at: T0 }]);
+    const health = (await (await harness.app.request("/v1/health")).json()) as { budget: string };
+    expect(health.budget).toBe("exhausted");
   });
 
   it("treats a provider 402 as budget_exhausted until 00:00 UTC", async () => {

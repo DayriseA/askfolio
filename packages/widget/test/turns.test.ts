@@ -281,6 +281,30 @@ describe("limits", () => {
     expect(fetch.to("/v1/chat")).toHaveLength(1);
   });
 
+  test("429 with Retry-After 5 (turns in flight hold the budget) is a short wait, not the day's end", async () => {
+    installTurnstile();
+    const fetch = stubFetch({
+      chat: (_call, index) =>
+        index === 0
+          ? errorResponse(429, "rate_limited", { "Retry-After": "5" })
+          : sseResponse(answer("Back.")),
+    });
+    const { el, events } = mount();
+    await openReady(el);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    await send(el, "Hello?");
+    await vi.waitFor(() => expect(el.state).toBe("limited"));
+    expect(states(events)).not.toContain("budget-exhausted");
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(el.state).toBe("idle");
+    vi.useRealTimers();
+    await send(el, "Hello?");
+    await vi.waitFor(() => expect(fetch.to("/v1/chat")).toHaveLength(2));
+    await waitForState(el, "idle");
+    expect(states(events)).not.toContain("budget-exhausted");
+    expect(fetch.to("/v1/health")).toHaveLength(1);
+  });
+
   test("503 service_unavailable enters unavailable without a retry", async () => {
     installTurnstile();
     const fetch = stubFetch({ chat: () => errorResponse(503, "service_unavailable") });
