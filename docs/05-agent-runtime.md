@@ -214,6 +214,8 @@ interface SearchFilesOutput {
 }
 ```
 
+The JSON Schema the model receives carries that class as the `pattern` of `glob` with every class syntax character escaped, `^[A-Za-z0-9_.*?\{\},\/!\-\[\]]+$`, so that strict regular-expression dialects accept it: ECMAScript's `v` flag refuses an unescaped `[`, `{`, `}`, `/` or `-` in a class, and a provider's schema validator refused the pattern when it was spelled without these escapes (task 61).
+
 Invocation (`child_process.spawn`, no shell, `cwd` = pinned version directory):
 
 ```

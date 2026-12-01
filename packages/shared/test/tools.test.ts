@@ -14,6 +14,25 @@ import { fencedBlocks, readDoc, section } from "./docs.js";
 
 const tools = section(readDoc("05-agent-runtime.md"), "## 3.");
 
+/** Globs `search_files` accepts, and globs it refuses (the pattern, `..`, a leading `/`, brackets, length). */
+const ACCEPTED_GLOBS = ["*.ts", "!**/test/**", "src/{a,b}/*.[jt]s", "file-?.md", "x".repeat(100)];
+const REFUSED_GLOBS = [
+  "",
+  "../x",
+  "a/../b",
+  "/etc/*",
+  "!/etc/*",
+  "a b",
+  "*.ts;x",
+  "*.{ts",
+  "{a,{b}}",
+  "[a",
+  "[]",
+  "$x",
+  "\\x",
+  "x".repeat(101),
+];
+
 describe("tool contracts (docs/05 §3)", () => {
   test("the error codes are the ToolErrorCode union of §3", () => {
     const block = fencedBlocks(tools, "ts")[0] ?? "";
@@ -62,30 +81,44 @@ describe("tool contracts (docs/05 §3)", () => {
         false,
       );
     }
-    for (const glob of ["*.ts", "!**/test/**", "src/{a,b}/*.[jt]s", "file-?.md", "x".repeat(100)]) {
+    for (const glob of ACCEPTED_GLOBS) {
       expect(SearchFilesInputSchema.safeParse({ query: "q", glob }).success, glob).toBe(true);
     }
-    for (const glob of [
-      "",
-      "../x",
-      "a/../b",
-      "/etc/*",
-      "!/etc/*",
-      "a b",
-      "*.ts;x",
-      "*.{ts",
-      "{a,{b}}",
-      "[a",
-      "[]",
-      "$x",
-      "\\x",
-      "x".repeat(101),
-    ]) {
+    for (const glob of REFUSED_GLOBS) {
       expect(SearchFilesInputSchema.safeParse({ query: "q", glob }).success, glob).toBe(false);
     }
     // The character class of the document: [A-Za-z0-9_.*?{},/!\-\[\]].
     expect(tools).toContain("[A-Za-z0-9_.*?{},/!\\-\\[\\]]");
     expect(SEARCH_GLOB_PATTERN.test("A-Za-z0-9_.*?{},/!-[]")).toBe(true);
+  });
+
+  test("the glob pattern is spelled for strict dialects and accepts exactly what the old spelling did (task 61)", () => {
+    // The spelling a provider's schema validator refused: the `[` inside the class is unescaped.
+    const OLD_SPELLING = /^[A-Za-z0-9_.*?{},/!\-[\]]+$/;
+    expect(() => new RegExp(OLD_SPELLING.source, "v")).toThrow(SyntaxError);
+    expect(() => new RegExp(SEARCH_GLOB_PATTERN.source, "u")).not.toThrow();
+    expect(() => new RegExp(SEARCH_GLOB_PATTERN.source, "v")).not.toThrow();
+    expect(SEARCH_GLOB_PATTERN.flags).toBe("");
+    const differing: string[] = [];
+    for (let unit = 0; unit <= 0xffff; unit += 1) {
+      const char = String.fromCharCode(unit);
+      if (SEARCH_GLOB_PATTERN.test(char) !== OLD_SPELLING.test(char)) differing.push(char);
+    }
+    expect(differing).toEqual([]);
+    // Every glob of the schema's own cases, accepted or refused (the pattern alone accepts some the
+    // other checks refuse, `[]` for one), and a few more.
+    for (const glob of [
+      ...ACCEPTED_GLOBS,
+      ...REFUSED_GLOBS,
+      "A-Za-z0-9_.*?{},/!-[]",
+      "a\nb",
+      "é.md",
+      "\u{1F600}",
+    ]) {
+      expect(SEARCH_GLOB_PATTERN.test(glob), glob).toBe(OLD_SPELLING.test(glob));
+    }
+    // docs/05 §3.3 quotes the spelling the JSON Schema carries.
+    expect(tools).toContain(SEARCH_GLOB_PATTERN.source);
   });
 
   test("read_file: a path, offset from 1, limit from 1", () => {
