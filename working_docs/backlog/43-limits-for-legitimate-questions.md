@@ -226,7 +226,7 @@ No turn ended with `step_limit` or `error`, the spend net never fired, and no an
 **For the owner.**
 - The bound of a day is the provider key's daily limit, as under D7; the per-question ceilings no longer keep far below it. Criterion 2 asks the owner to accept it. Task 62 is the answer.
 - The judge project's limit at OpenAI bounds the judge's spend only if it is enforced, not if it only alerts (`working_docs/backlog/readiness/checklist.md` asks for a budget; to check on the project's page).
-- `kill_timeout = 30` in the owner's `fly.toml`: a deploy interrupts a turn longer than 30 s, which a demanding question is.
+- `kill_timeout`: `deploy/fly.toml.example` and `docs/06` section 7 now say 300, the turn timeout (the owner's decision of 2026-12-01, after the loop). The owner's own `fly.toml` still says 30 and is changed only with the owner; whether Fly accepts 300 for this machine size is to confirm at the next deploy.
 - The memory margin of the 512 MB machine with eight long turns at once is an estimate (about 10 MiB left), not a measurement.
 - Criterion 4 (production) is open: the push needs the owner's explicit approval, and ships tasks 57, 59, 60 and 61 with this one.
 

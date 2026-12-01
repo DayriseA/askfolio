@@ -18,9 +18,10 @@
 
 app = "askfolio-example"
 primary_region = "cdg"
-# On SIGTERM the service stops accepting requests and lets running turns finish, up to 30 s.
+# On SIGTERM the service stops accepting requests and lets running turns finish, up to 300 s,
+# the longest a turn may take (ASKFOLIO_TURN_TIMEOUT_MS): a deploy does not cut a long answer.
 kill_signal = "SIGTERM"
-kill_timeout = 30
+kill_timeout = 300
 
 # No [build] section: `askfolio push` passes the Dockerfile it generates in
 # .askfolio/outgoing/<pushId>/ (FROM the generic image, ADD of the snapshot) with --dockerfile, and
