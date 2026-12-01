@@ -4,6 +4,7 @@
 import {
   CreateSessionResponseSchema,
   HealthResponseSchema,
+  RESERVATION_RETRY_AFTER_SECONDS,
   RedactedString,
   type ServiceConfig,
   type StateStore,
@@ -325,6 +326,84 @@ describe("POST /v1/sessions", () => {
     clock.set(Date.UTC(2026, 9, 23, 0, 0, 1));
     expect((await health()).budget).toBe("ok");
     expect((await post()).status).toBe(201);
+  });
+
+  it("refuses with 429 rate_limited, Retry-After 5, while other turns in flight reach the budget (task 63)", async () => {
+    const { post, memory, health, serviceState } = setup();
+    const seed = (cost: number) =>
+      memory.recordSpend({
+        now: T0,
+        rows: [
+          {
+            at: T0,
+            day: "2026-10-22",
+            kind: "agent",
+            request_id: "seed",
+            model: "m",
+            input_tokens: 1,
+            cache_read_tokens: 0,
+            cache_write_tokens: 0,
+            output_tokens: 1,
+            cost_usd: cost,
+            cost_source: "provider",
+          },
+        ],
+      });
+    await seed(1.92);
+    // Two turns in flight reserve 0.10, the new session's first turn 0.05: 1.92 + 0.15 reaches
+    // the budget of 2, while one turn alone still fits (1.97 < 2).
+    const grants = [
+      serviceState.slots.acquire("AAAAAAAAAAAAAAAAAAAAAA"),
+      serviceState.slots.acquire("BBBBBBBBBBBBBBBBBBBBBB"),
+    ];
+    const refused = await post();
+    expect(refused.status).toBe(429);
+    expect(await errorOf(refused)).toBe("rate_limited");
+    expect(refused.headers.get("retry-after")).toBe(String(RESERVATION_RETRY_AFTER_SECONDS));
+    expect((await health()).budget).toBe("ok");
+    expect(memory.inspect().daily_spend).toMatchObject([{ day: "2026-10-22", exhausted_at: null }]);
+    expect(memory.inspect().rate_counters).toEqual([]);
+    // The turns finish with a real cost that leaves budget: a session is created again.
+    await seed(0.01);
+    for (const grant of grants) if (grant.ok) grant.release();
+    expect((await post()).status).toBe(201);
+  });
+
+  it("refuses with 503 budget_exhausted when no turn of a new session could run (task 63)", async () => {
+    const { post, memory, health } = setup();
+    // 1.95 + 0.05 is exactly 2: nothing in flight, but one turn no longer fits.
+    await memory.recordSpend({
+      now: T0,
+      rows: [
+        {
+          at: T0,
+          day: "2026-10-22",
+          kind: "agent",
+          request_id: "seed",
+          model: "m",
+          input_tokens: 1,
+          cache_read_tokens: 0,
+          cache_write_tokens: 0,
+          output_tokens: 1,
+          cost_usd: 1.95,
+          cost_source: "provider",
+        },
+      ],
+    });
+    const refused = await post();
+    expect(refused.status).toBe(503);
+    expect(await errorOf(refused)).toBe("budget_exhausted");
+    expect(refused.headers.get("retry-after")).toBe(String(secondsUntilUtcMidnight(T0)));
+    expect((await health()).budget).toBe("exhausted");
+    expect(memory.inspect().daily_spend).toMatchObject([{ day: "2026-10-22", exhausted_at: T0 }]);
+  });
+
+  it("closes from the first request with a budget at or below one turn's reservation", async () => {
+    const { post, health } = setup({ config: devConfig({ ASKFOLIO_DAILY_BUDGET_USD: "0.05" }) });
+    const response = await post();
+    expect(response.status).toBe(503);
+    expect(await errorOf(response)).toBe("budget_exhausted");
+    expect((await health()).budget).toBe("exhausted");
   });
 
   it("refuses everything with ASKFOLIO_DAILY_BUDGET_USD=0 (manual kill switch)", async () => {

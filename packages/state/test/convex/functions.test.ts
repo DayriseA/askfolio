@@ -3,7 +3,12 @@
 // handlers (a call that passes the `v` validators but breaks a shared rule writes nothing), the
 // classification of convex-test errors, the secret on every call, the salt bytes, the question
 // log export pages, and the schema's enumerations.
-import { DAILY_SALT_BYTES, RedactedString, utcDayOf } from "@askfolio/shared";
+import {
+  DAILY_SALT_BYTES,
+  RESERVATION_RETRY_AFTER_SECONDS,
+  RedactedString,
+  utcDayOf,
+} from "@askfolio/shared";
 import { ConvexError } from "convex/values";
 import { describe, expect, test } from "vitest";
 import { api } from "../../convex/_generated/api.js";
@@ -94,6 +99,60 @@ describe("arguments checked again inside the handlers", () => {
       expect(classified).toBeInstanceOf(StateFunctionError);
       expect((classified as StateFunctionError).reason).toBe("invalid_argument");
     }
+  });
+});
+
+describe("the budget refusal of turns.admit and sessions.create (task 63)", () => {
+  test("other turns in flight: rate_limited, exhausted_at null; no room for one turn: closed", async () => {
+    const t = makeConvex();
+    const day = utcDayOf(T0);
+    await t.mutation(api.spend.record, { now: T0, rows: [spendRow(T0, 1.5)], secret: SECRET });
+    const temporary = {
+      ok: false,
+      code: "rate_limited",
+      retryAfterSeconds: RESERVATION_RETRY_AFTER_SECONDS,
+      budget: { day, totalUsd: 1.5, exhausted: false },
+    };
+    const reserved = { budgetUsd: 2, reservedUsd: 0.5 };
+    expect(
+      await t.mutation(api.turns.admit, {
+        ...admitInput({ now: T0, ...reserved }),
+        secret: SECRET,
+      }),
+    ).toEqual(temporary);
+    expect(
+      await t.mutation(api.sessions.create, {
+        ...createSessionInput({ now: T0, ...reserved }),
+        secret: SECRET,
+      }),
+    ).toEqual(temporary);
+    expect((await readTables(t)).daily_spend).toEqual([
+      { day, total_usd: 1.5, exhausted_at: null },
+    ]);
+
+    // 1.5 + 0.45 = 1.95: one more turn no longer fits (1.95 + 0.05 is exactly 2), so a turn
+    // alone closes the day, as a session creation would.
+    await t.mutation(api.spend.record, { now: T0, rows: [spendRow(T0, 0.45)], secret: SECRET });
+    expect(
+      await t.mutation(api.turns.admit, {
+        ...admitInput({ now: T0 + 1, budgetUsd: 2, reservedUsd: 0.05 }),
+        secret: SECRET,
+      }),
+    ).toMatchObject({ ok: false, code: "budget_exhausted", budget: { exhausted: true } });
+    expect((await readTables(t)).daily_spend).toEqual([
+      { day, total_usd: 1.95, exhausted_at: T0 + 1 },
+    ]);
+    expect(await t.query(api.spend.budget, { day, secret: SECRET })).toEqual({
+      day,
+      totalUsd: 1.95,
+      exhausted: true,
+    });
+    expect(
+      await t.mutation(api.sessions.create, {
+        ...createSessionInput({ now: T0 + 2, session: 2, budgetUsd: 2, reservedUsd: 0 }),
+        secret: SECRET,
+      }),
+    ).toMatchObject({ ok: false, code: "budget_exhausted" });
   });
 });
 

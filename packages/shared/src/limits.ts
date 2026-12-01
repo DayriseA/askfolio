@@ -117,7 +117,10 @@ export const LIMIT_DEFAULTS: { readonly [N in LimitName]: number } = Object.free
  * with a small daily budget, and of a deployment in degraded mode with a few turns in flight. A
  * turn may cost more than it reserved (up to `ASKFOLIO_MAX_TURN_COST_USD` and the steps after it),
  * so the turns in flight when the daily budget cuts off can overshoot it; the provider key's limit
- * is the ceiling above (docs/10 §5).
+ * is the ceiling above (docs/10 §5). It is also the closing threshold of a day (task 63): once
+ * the recorded spend plus one reservation reaches the budget, no turn can be admitted and the day
+ * closes until 00:00 UTC; a daily budget at or below it serves nothing. The state rules read it
+ * from here (bundled into the Convex functions), never from an argument.
  */
 export const TURN_RESERVATION_USD = 0.05;
 /** Characters per estimated token: `ceil(chars / 3)` tokens when no usage is known (docs/05 §9.1). */
@@ -126,6 +129,17 @@ export const CHARS_PER_ESTIMATED_TOKEN = 3;
 export const TURNSTILE_SITEVERIFY_TIMEOUT_MS = 5000;
 /** `Retry-After` of a request refused for want of a concurrency slot (docs/03 §10). */
 export const CONCURRENCY_RETRY_AFTER_SECONDS = 5;
+/**
+ * `Retry-After` of a request refused because the reservations of other turns in flight
+ * (`TURN_RESERVATION_USD` each) make the day's recorded spend plus the reservations reach the
+ * budget while one turn alone would still fit (docs/05 §9.2, task 63): a temporary
+ * `429 rate_limited`, the day stays open. The refusal clears when a turn in flight finishes and
+ * records its real cost, the same event that frees a concurrency slot, so it takes the same
+ * value: an ordinary turn takes seconds, and clients already read a `Retry-After` of 5 seconds or
+ * less as "the service is busy, try again shortly" (docs/14 §3.3), never as the day's end. A retry
+ * that is refused again costs no quota and no budget (a refusal writes nothing).
+ */
+export const RESERVATION_RETRY_AFTER_SECONDS = CONCURRENCY_RETRY_AFTER_SECONDS;
 /** The `action` the widget gives its Turnstile challenge, checked by Siteverify (docs/03 §4.3). */
 export const TURNSTILE_ACTION = "askfolio_session";
 /** AI SDK `timeout.firstChunkMs`: wait for the first streamed chunk of a step (docs/05 §2.4). */

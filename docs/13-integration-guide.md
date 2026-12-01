@@ -339,7 +339,7 @@ The other degraded states are optional. Each one needs a change in `<checkout>/.
 
 | State | How | Cost |
 |---|---|---|
-| `budget-exhausted` | `ASKFOLIO_DAILY_BUDGET_USD=0.0001`, then one question | One paid call |
+| `budget-exhausted` | `ASKFOLIO_DAILY_BUDGET_USD=0` (the manual kill switch), then reload the page | None |
 | `limited` | A low `ASKFOLIO_SESSION_MAX_MESSAGES`, then one question more than that | Paid calls |
 | Human check failed | The always-fail keys `2x00000000000000000000AB` and `2x0000000000000000000000000000000AA` | None |
 

@@ -7,6 +7,7 @@ import {
   codePointLength,
   JobOfferReportSchema,
   normaliseOfferText,
+  RESERVATION_RETRY_AFTER_SECONDS,
   renderReportText,
   type SseEvent,
 } from "@askfolio/shared";
@@ -434,6 +435,60 @@ describe("failures after the stream opened", () => {
       expect(refused.error?.code).toBe("budget_exhausted");
       expect(refused.headers.get("retry-after")).toMatch(/^\d+$/);
       expect(harness.generateCalls).toHaveLength(calls);
+    },
+  );
+
+  it.each([
+    // Recorded spend, other turns in flight, the expected status (budget 1.00, one turn 0.05).
+    [0.92, 1, 429],
+    [0.95, 0, 503],
+  ] as const)(
+    "a job offer at the budget's edge (task 63): spent %d, %d other turn(s) in flight: %d",
+    async (spent, others, status) => {
+      const harness = await jobOfferHarness(snapshot(), {
+        generations: HAPPY,
+        env: { ASKFOLIO_DAILY_BUDGET_USD: "1" },
+      });
+      await harness.memory.recordSpend({
+        now: harness.clock(),
+        rows: [
+          {
+            at: harness.clock(),
+            day: new Date(harness.clock()).toISOString().slice(0, 10),
+            kind: "agent",
+            request_id: "seed",
+            model: "m",
+            input_tokens: 1,
+            cache_read_tokens: 0,
+            cache_write_tokens: 0,
+            output_tokens: 1,
+            cost_usd: spent,
+            cost_source: "provider",
+          },
+        ],
+      });
+      const grants = Array.from({ length: others }, (_, index) =>
+        harness.serviceState.slots.acquire(`${"B".repeat(21)}${index}`),
+      );
+      const refused = await postText(harness);
+      const health = async () =>
+        ((await (await harness.app.request("/v1/health")).json()) as { budget: string }).budget;
+      expect(refused.status).toBe(status);
+      expect(harness.generateCalls).toHaveLength(0);
+      if (status === 429) {
+        // Temporary: Retry-After 5, the day stays open, admitted once the other turn ends.
+        expect(refused.error?.code).toBe("rate_limited");
+        expect(refused.headers.get("retry-after")).toBe(String(RESERVATION_RETRY_AFTER_SECONDS));
+        expect(harness.tables().daily_spend).toMatchObject([{ exhausted_at: null }]);
+        expect(await health()).toBe("ok");
+        for (const grant of grants) if (grant.ok) grant.release();
+        expect((await postText(harness)).status).toBe(200);
+      } else {
+        // Closed: one turn alone no longer fits.
+        expect(refused.error?.code).toBe("budget_exhausted");
+        expect(harness.tables().daily_spend).toMatchObject([{ exhausted_at: harness.clock() }]);
+        expect(await health()).toBe("exhausted");
+      }
     },
   );
 

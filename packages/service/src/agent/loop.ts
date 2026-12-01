@@ -38,6 +38,7 @@ import {
   type ConversationMessage,
   LLM_CHUNK_TIMEOUT_MS,
   LLM_FIRST_CHUNK_TIMEOUT_MS,
+  MICRO_USD_PER_USD,
   type Scope,
   type ServiceConfig,
 } from "@askfolio/shared";
@@ -210,9 +211,6 @@ function isFinalError(error: unknown): boolean {
 }
 
 const KNOWN_TOOLS: ReadonlySet<string> = new Set(AGENT_TOOL_NAMES);
-
-/** Micro-dollars per USD: the spend net compares whole micro-dollars (see `reachesSpendNet`). */
-const MICRO_USD_PER_USD = 1_000_000;
 
 /**
  * `true` once `costUsd` reaches `netUsd`. Both are rounded to whole micro-dollars first: a sum of

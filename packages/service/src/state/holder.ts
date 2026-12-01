@@ -30,10 +30,12 @@ import {
   type FinishTurnInput,
   type FinishTurnResult,
   type HealthBudget,
+  largerUsd,
   type ObservationInput,
   type RecordSpendInput,
   type StateStore,
   type StateStoreState,
+  smallerUsd,
   TURN_RESERVATION_USD,
 } from "@askfolio/shared";
 import {
@@ -394,13 +396,18 @@ export class StateHolder {
     side: StoreSide,
     input: I,
   ): I {
-    const reservedUsd = Math.max(
+    // Selections, not arithmetic (`largerUsd`, `smallerUsd` of the shared money helper): each
+    // result is one of its two operands, bit for bit. Both reservations are
+    // `TURN_RESERVATION_USD` × a count of turns, so the larger one is the larger count's; the
+    // budget is the configured one or the allowance. The store's rule then compares the selected
+    // numbers with `spendReaches`, whose roundings are monotone.
+    const reservedUsd = largerUsd(
       input.reservedUsd,
       TURN_RESERVATION_USD * this.#switch.inFlightTurns(),
     );
     if (!side.degraded) return { ...input, reservedUsd };
     const allowance = this.#budget.allowanceFor(utcDay(input.now));
-    return { ...input, reservedUsd, budgetUsd: Math.min(input.budgetUsd, allowance) };
+    return { ...input, reservedUsd, budgetUsd: smallerUsd(input.budgetUsd, allowance) };
   }
 
   #observedBudget(side: StoreSide, state: BudgetState): BudgetState {

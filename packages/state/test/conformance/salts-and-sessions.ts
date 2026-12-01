@@ -1,5 +1,5 @@
 // `dailySalt` and `createSession` (docs/05 §8.2 `salts.daily`, `sessions.create`; docs/03 §4.1).
-import { DAILY_SALT_BYTES, utcDayOf } from "@askfolio/shared";
+import { DAILY_SALT_BYTES, RESERVATION_RETRY_AFTER_SECONDS, utcDayOf } from "@askfolio/shared";
 import { describe, expect, test } from "vitest";
 import {
   createSessionInput,
@@ -125,7 +125,7 @@ export function sessionScenarios(make: MakeHarness): void {
       expect(nextHour.ok && nextHour.counters[0]?.count).toBe(1);
     });
 
-    test("refuses on the daily budget with reservedUsd, writing nothing but exhausted_at", async () => {
+    test("refuses for a few seconds on other turns in flight, without exhausted_at (task 63)", async () => {
       const harness = await make();
       await harness.store.recordSpend({ now: T0, rows: [spendRow(T0, 1.5)] });
       expect(
@@ -135,23 +135,63 @@ export function sessionScenarios(make: MakeHarness): void {
       const refused = await harness.store.createSession(
         createSessionInput({ now: T0 + 1, session: 2, reservedUsd: 0.5 }),
       );
+      expect(refused).toEqual({
+        ok: false,
+        code: "rate_limited",
+        retryAfterSeconds: RESERVATION_RETRY_AFTER_SECONDS,
+        budget: { day: utcDayOf(T0), totalUsd: 1.5, exhausted: false },
+      });
+      expect(await read(harness)).toEqual(before);
+      // The turns in flight finished: nothing reserved, budget left, the session is created.
+      const later = await harness.store.createSession(
+        createSessionInput({ now: T0 + 2, session: 3, reservedUsd: 0 }),
+      );
+      expect(later.ok).toBe(true);
+    });
+
+    test("closes the day when no turn of the new session could run (task 63)", async () => {
+      // 1.95 + 0.05 (the new session's first turn) is exactly 2, with no turn in flight.
+      const harness = await make();
+      await harness.store.recordSpend({ now: T0, rows: [spendRow(T0, 1.95)] });
+      const refused = await harness.store.createSession(
+        createSessionInput({ now: T0 + 1, session: 2, reservedUsd: 0 }),
+      );
+      expect(refused).toEqual({
+        ok: false,
+        code: "budget_exhausted",
+        retryAfterSeconds: Math.ceil((Date.UTC(2026, 9, 21) - (T0 + 1)) / SECOND),
+        budget: { day: utcDayOf(T0), totalUsd: 1.95, exhausted: true },
+      });
+      expect((await read(harness)).daily_spend).toEqual([
+        { day: utcDayOf(T0), total_usd: 1.95, exhausted_at: T0 + 1 },
+      ]);
+      expect((await read(harness)).sessions).toEqual([]);
+    });
+
+    test("refuses on the recorded spend, writing nothing but exhausted_at", async () => {
+      const harness = await make();
+      await harness.store.recordSpend({ now: T0, rows: [spendRow(T0, 2)] });
+      const before = await read(harness);
+      const refused = await harness.store.createSession(
+        createSessionInput({ now: T0 + 1, session: 2, reservedUsd: 0 }),
+      );
       const midnight = Date.UTC(2026, 9, 21);
       expect(refused).toEqual({
         ok: false,
         code: "budget_exhausted",
         retryAfterSeconds: Math.ceil((midnight - (T0 + 1)) / SECOND),
-        budget: { day: utcDayOf(T0), totalUsd: 1.5, exhausted: true },
+        budget: { day: utcDayOf(T0), totalUsd: 2, exhausted: true },
       });
       const after = await read(harness);
       expect(after.daily_spend).toEqual([
-        { day: utcDayOf(T0), total_usd: 1.5, exhausted_at: T0 + 1 },
+        { day: utcDayOf(T0), total_usd: 2, exhausted_at: T0 + 1 },
       ]);
       expect({ ...after, daily_spend: [] }).toEqual({ ...before, daily_spend: [] });
       expect((await harness.store.budgetState(utcDayOf(T0))).exhausted).toBe(true);
 
       // Tripped, the switch refuses the rest of the day, even with nothing reserved.
       const later = await harness.store.createSession(
-        createSessionInput({ now: T0 + 2, session: 3, reservedUsd: 0 }),
+        createSessionInput({ now: T0 + 2, session: 3, reservedUsd: 0, budgetUsd: 5 }),
       );
       expect(later.ok === false && later.code).toBe("budget_exhausted");
       expect((await read(harness)).daily_spend[0]?.exhausted_at).toBe(T0 + 1);

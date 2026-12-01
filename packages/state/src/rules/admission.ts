@@ -2,16 +2,19 @@
 // check, in order, and what they write on success. The caller reads the documents, asks for a
 // decision, and writes only what the decision says, in one transaction (a Convex mutation, or one
 // synchronous section of MemoryStateStore). A refusal writes nothing but `exhausted_at`.
-import type {
-  AdmissionRefusal,
-  AdmissionRefusalCode,
-  AdmitTurnInput,
-  BudgetState,
-  CounterValue,
-  CounterWindow,
-  CreateSessionInput,
+import {
+  type AdmissionRefusal,
+  type AdmissionRefusalCode,
+  type AdmitTurnInput,
+  type BudgetState,
+  type CounterValue,
+  type CounterWindow,
+  type CreateSessionInput,
+  oneMoreUnitUsd,
+  RESERVATION_RETRY_AFTER_SECONDS,
+  TURN_RESERVATION_USD,
 } from "@askfolio/shared";
-import { budgetRefuses } from "./budget.js";
+import { budgetCloses, budgetRefuses } from "./budget.js";
 import { counterKeys } from "./keys.js";
 import type { ConversationDoc, DailySpendDoc, SessionDoc } from "./records.js";
 import { nextUtcMidnight, retryAfterSeconds, windowEndOf, windowStartOf } from "./windows.js";
@@ -115,20 +118,50 @@ function refuse(code: AdmissionRefusalCode): AdmissionRefusalDecision {
   return { ok: false, code, tripsKillSwitch: false };
 }
 
+/**
+ * The daily budget check (docs/05 §9.2, task 63), compared by `spendReaches` of `@askfolio/shared`
+ * (`budget.ts`). The request is refused whenever `total_usd + reservedUsd >= budgetUsd`, as before;
+ * what the refusal says depends on why:
+ * - the day is closed (the kill switch already tripped, or a single turn alone can no longer be
+ *   admitted, `total_usd + TURN_RESERVATION_USD >= budgetUsd`): `budget_exhausted` until
+ *   00:00 UTC, and the refusal trips the kill switch when it has not tripped yet;
+ * - one more turn could be admitted, and the reservations of other turns in flight make the sum
+ *   reach the budget: a temporary `rate_limited` with `RESERVATION_RETRY_AFTER_SECONDS`, which
+ *   leaves `exhausted_at` untouched. Once those turns finish and record their real cost, the next
+ *   request is admitted while the sum stays below the budget.
+ */
 function budgetRefusal(
   spend: DailySpendDoc | null,
   budgetUsd: number,
   reservedUsd: number,
   now: number,
-  tripsKillSwitch: boolean,
 ): AdmissionRefusalDecision | null {
   if (!budgetRefuses(spend, budgetUsd, reservedUsd)) return null;
+  if (!budgetCloses(spend, budgetUsd)) {
+    return {
+      ok: false,
+      code: "rate_limited",
+      retryAfterSeconds: RESERVATION_RETRY_AFTER_SECONDS,
+      tripsKillSwitch: false,
+    };
+  }
   return {
     ok: false,
     code: "budget_exhausted",
     retryAfterSeconds: retryAfterSeconds(nextUtcMidnight(now), now),
-    tripsKillSwitch: tripsKillSwitch && (spend?.exhausted_at ?? null) === null,
+    tripsKillSwitch: (spend?.exhausted_at ?? null) === null,
   };
+}
+
+/**
+ * The reservation a session creation is checked with: the turns in flight (`reservedUsd`) and one
+ * turn of its own, as the very number its first turn will be checked with
+ * (`TURN_RESERVATION_USD` × (turns + 1), `oneMoreUnitUsd`). The two checks are then the same call
+ * of the same comparison: a session is admitted exactly when its first turn would be. It is never
+ * less than `reservedUsd`, so whatever the creation refused before task 63 it still refuses.
+ */
+function sessionReservedUsd(reservedUsd: number): number {
+  return oneMoreUnitUsd(reservedUsd, TURN_RESERVATION_USD);
 }
 
 export type SessionCreationDecision =
@@ -137,9 +170,13 @@ export type SessionCreationDecision =
 
 /**
  * `sessions.create`: the per-IP hourly quota, then the daily budget (`spend`: the `daily_spend`
- * row of the UTC day of `now`). A refusal writes nothing but `exhausted_at`: a budget refusal
- * trips the kill switch as an admission does, so health reports it (docs/06 §4.2). On success:
- * insert `session`, write `counters`.
+ * row of the UTC day of `now`). A refusal writes nothing but `exhausted_at`: a budget refusal of
+ * a closed day trips the kill switch as an admission does, so health reports it (docs/06 §4.2),
+ * and one due to the reservations of turns in flight is a temporary `rate_limited`. The budget
+ * check counts, on top of `reservedUsd` (the turns in flight, docs/05 §9.2), one turn for the new
+ * session, as a turn's admission counts its own: a session is created only when its first turn
+ * could be admitted now, so the three request types share the same three zones (task 63). On
+ * success: insert `session`, write `counters`.
  */
 export function decideSessionCreation(
   input: CreateSessionInput,
@@ -149,7 +186,7 @@ export function decideSessionCreation(
   const checks = sessionCreationQuotas(input);
   const refusal =
     quotaRefusal(checks, countOf, input.now) ??
-    budgetRefusal(spend, input.budgetUsd, input.reservedUsd, input.now, true);
+    budgetRefusal(spend, input.budgetUsd, sessionReservedUsd(input.reservedUsd), input.now);
   if (refusal !== null) return refusal;
   return {
     ok: true,
@@ -206,7 +243,7 @@ export function sessionExpiryOf(input: AdmitTurnInput, session: SessionDoc | nul
 /**
  * `turns.admit`, in the order of docs/03 §2.1: session record (created on first use for a valid
  * token, a placeholder completed, refused when revoked or expired), conversation (owned by the session, same scope, fewer
- * than the maximum turns), session quotas, IP quotas, daily budget (sets `exhausted_at`). `countOf`
+ * than the maximum turns), session quotas, IP quotas, daily budget (`budgetRefusal`). `countOf`
  * reads the counters of `turnQuotas(input, sessionExpiryOf(input, state.session))`.
  */
 export function decideTurnAdmission(
@@ -233,7 +270,7 @@ export function decideTurnAdmission(
   const checks = turnQuotas(input, expiresAt);
   const refusal =
     quotaRefusal(checks, countOf, now) ??
-    budgetRefusal(state.spend, input.budgetUsd, input.reservedUsd, now, true);
+    budgetRefusal(state.spend, input.budgetUsd, input.reservedUsd, now);
   if (refusal !== null) return refusal;
 
   return {

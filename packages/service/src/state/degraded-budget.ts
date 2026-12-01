@@ -12,19 +12,29 @@
 // - a day whose kill switch already tripped in Convex (`exhausted`, sticky until 00:00 UTC, S60)
 //   gets 0, since Convex itself refuses every admission of that day;
 // - a day older than the last remote state kept is over: 0.
-// Health reports `budget: "exhausted"` when the memory spend of the current UTC day reached the
-// allowance (or the memory kill switch tripped), and the provider-402 flag still applies.
-import type { BudgetState, HealthBudget } from "@askfolio/shared";
-import { budgetStateRefuses } from "@askfolio/state";
+// - the allowance is rounded DOWN to the micro-dollar and never exceeds the one the code before
+//   task 63 computed (see `degradedAllowanceUsd`).
+// Health reports `budget: "exhausted"` when the day is closed (`budgetStateCloses`): the memory
+// spend of the current UTC day plus one turn's reservation reached the allowance, or the memory
+// kill switch tripped. When the reservations of other turns in flight make the sum reach the
+// allowance, the memory store refuses with a temporary `rate_limited` and health stays `ok`
+// (task 63). The provider-402 flag still applies.
+import {
+  type BudgetState,
+  ceilingMicroUsd,
+  fromMicroUsd,
+  type HealthBudget,
+  smallerUsd,
+  spendMicroUsd,
+  withinMicroUsdRange,
+} from "@askfolio/shared";
+import { budgetStateCloses } from "@askfolio/state";
 import type { BudgetStateProvider } from "../health.js";
 import { BudgetMirror } from "./budget-mirror.js";
 import { type Clock, utcDay } from "./clock.js";
 
-/**
- * The allowance of a day in degraded mode, in USD. `remote` is the last `BudgetState` of that day
- * seen from Convex, `null` when none was seen.
- */
-export function degradedAllowanceUsd(
+/** The allowance as the code before task 63 computed it, in binary floating point. */
+export function formerDegradedAllowanceUsd(
   budgetUsd: number,
   fraction: number,
   remote: BudgetState | null,
@@ -33,6 +43,41 @@ export function degradedAllowanceUsd(
   if (remote === null) return Math.max(0, share);
   if (remote.exhausted) return 0;
   return Math.max(0, Math.min(share, budgetUsd - remote.totalUsd));
+}
+
+/**
+ * The allowance of a day in degraded mode, in USD. `remote` is the last `BudgetState` of that day
+ * seen from Convex, `null` when none was seen. Rounded against the visitor with the shared money
+ * helper (task 63), from the unrounded budget and fraction:
+ *
+ *   min( floor(budget × fraction),  floor(budget) − ceil(T) − 1 µ$ )      in micro-dollars
+ *
+ * and never more than the former allowance (`formerDegradedAllowanceUsd`), which it returns
+ * unchanged when the budget or the total is too large for micro-dollars. Two properties follow.
+ * - Rule 12: the memory store compares with `spendReaches`, which refuses whenever the binary sum
+ *   reaches its budget argument; that argument is at most the former allowance, so whatever the
+ *   code before the task refused in degraded mode is refused, a process that starts degraded
+ *   included.
+ * - Never more permissive than Convex: when the memory store admits, `ceil(M) + reserved` is below
+ *   `floor(budget) − ceil(T) − 1`. Once the memory spend `M` is replayed, Convex holds `T + M`,
+ *   and `ceil(T + M) <= ceil(T) + ceil(M) + 1` (two totals rounded apart are at least the total
+ *   rounded once, except that each rounding's tolerance can hide a fraction that the sum shows:
+ *   the micro-dollar of margin covers it), so Convex admits too. The degraded mode is therefore
+ *   stricter than Convex by up to one rounding step plus that micro-dollar, never looser.
+ */
+export function degradedAllowanceUsd(
+  budgetUsd: number,
+  fraction: number,
+  remote: BudgetState | null,
+): number {
+  const former = formerDegradedAllowanceUsd(budgetUsd, fraction, remote);
+  if (!withinMicroUsdRange(budgetUsd, remote?.totalUsd ?? 0)) return former;
+  const share = ceilingMicroUsd(former);
+  const allowance =
+    remote === null
+      ? share
+      : Math.min(share, ceilingMicroUsd(budgetUsd) - spendMicroUsd(remote.totalUsd) - 1);
+  return smallerUsd(former, fromMicroUsd(Math.max(0, allowance)));
 }
 
 /** The budget that applies to a day in the current mode, and what remains of it, in USD. */
@@ -107,7 +152,7 @@ export class DegradedBudget implements BudgetStateProvider {
     if (this.#remote.providerRefusal() !== null) return "exhausted";
     const day = utcDay(this.#clock());
     const spent = this.#memory.stateOf(day) ?? { day, totalUsd: 0, exhausted: false };
-    return budgetStateRefuses(spent, this.allowanceFor(day), 0) ? "exhausted" : "ok";
+    return budgetStateCloses(spent, this.allowanceFor(day)) ? "exhausted" : "ok";
   }
 
   #newMemoryMirror(): BudgetMirror {

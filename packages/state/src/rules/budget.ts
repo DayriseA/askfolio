@@ -1,5 +1,5 @@
 // Daily budget and kill switch (docs/05 §9.2, §9.3). Pure: also used by the Convex functions.
-import type { BudgetState } from "@askfolio/shared";
+import { type BudgetState, spendReaches, TURN_RESERVATION_USD } from "@askfolio/shared";
 import type { DailySpendDoc } from "./records.js";
 
 /** The `BudgetState` of `day` from its `daily_spend` row (none yet: nothing spent). */
@@ -8,16 +8,46 @@ export function budgetStateOf(day: string, row: DailySpendDoc | null): BudgetSta
 }
 
 /**
- * Whether a day's budget state refuses new work: the kill switch already tripped that day (it
- * stays tripped until 00:00 UTC, docs/05 §9.3), or `totalUsd + reservedUsd >= budgetUsd`. The
- * service's health mirror applies the same rule to the last `BudgetState` it saw.
+ * Whether a day is closed (docs/05 §9.2, §9.3; task 63): the kill switch already tripped that day
+ * (it stays tripped until 00:00 UTC), or a single turn alone can no longer be admitted:
+ * `totalUsd + TURN_RESERVATION_USD >= budgetUsd` (which includes `totalUsd >= budgetUsd`). A
+ * closed day refuses every admission with `budget_exhausted` until 00:00 UTC. The service's health
+ * mirrors apply this rule to the last `BudgetState` they saw (zero spend when they saw none of the
+ * day): health reports `exhausted` exactly when the day is closed, never because of the
+ * reservations of other turns in flight.
+ *
+ * The comparison is `spendReaches` of `@askfolio/shared`, the only one on these paths: the binary
+ * comparison of the code before task 63, or the micro-dollar amounts rounded against the visitor
+ * (spend and reservation up, budget down). The reservation of one turn is the constant of
+ * `@askfolio/shared`, not an argument, so the functions' argument shapes stay those of the image
+ * before task 63.
+ */
+export function budgetStateCloses(state: BudgetState, budgetUsd: number): boolean {
+  return state.exhausted || spendReaches(state.totalUsd, TURN_RESERVATION_USD, budgetUsd);
+}
+
+/**
+ * Whether a day's budget state refuses new work: the day is closed (`budgetStateCloses`), or
+ * `totalUsd + reservedUsd >= budgetUsd` (`spendReaches`). `reservedUsd` arrives as the service
+ * computes it, `TURN_RESERVATION_USD` × turns: for a turn alone it is `TURN_RESERVATION_USD`
+ * itself, so this check and the closing check are the same call, and a lone turn is never refused
+ * by its own reservation without the day being closed. The second case alone, while one more turn
+ * could still be admitted, is temporary: the reservations of other turns in flight make the sum
+ * reach the budget, and their end can free it (task 63).
  */
 export function budgetStateRefuses(
   state: BudgetState,
   budgetUsd: number,
   reservedUsd: number,
 ): boolean {
-  return state.exhausted || state.totalUsd + reservedUsd >= budgetUsd;
+  return (
+    budgetStateCloses(state, budgetUsd) || spendReaches(state.totalUsd, reservedUsd, budgetUsd)
+  );
+}
+
+/** `budgetStateCloses` on the `daily_spend` row of a day (none yet: nothing spent). */
+export function budgetCloses(row: DailySpendDoc | null, budgetUsd: number): boolean {
+  return budgetStateCloses(budgetStateOf(row?.day ?? "", row), budgetUsd);
 }
 
 /** `budgetStateRefuses` on the `daily_spend` row of a day (none yet: nothing spent). */

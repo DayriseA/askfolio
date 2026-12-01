@@ -12,6 +12,7 @@ export * from "./convex-env.js";
 export * from "./errors.js";
 export * from "./job-offer.js";
 export * from "./limits.js";
+export * from "./money.js";
 export * from "./off-topic.js";
 export * from "./scope.js";
 export * from "./snapshot.js";

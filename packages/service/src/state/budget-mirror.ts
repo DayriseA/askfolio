@@ -9,16 +9,21 @@
 //   that crossed midnight), a newer day replaces it;
 // - within a day the kill switch is sticky (S60): once a state of that day says `exhausted`,
 //   health reports `exhausted` until 00:00 UTC, even if a later state of the same day does not;
-// - a day whose total already reached `ASKFOLIO_DAILY_BUDGET_USD` is reported `exhausted`, since
-//   every admission of that day is refused (`budgetStateRefuses` of `@askfolio/state`, the
-//   store's own rule, with no reservation); this covers the manual kill switch
-//   (`ASKFOLIO_DAILY_BUDGET_USD=0`) from the first request;
-// - a state of a past UTC day says nothing about today: health is `ok` again at 00:00 UTC;
+// - a day whose total leaves no room for one more turn (`total + TURN_RESERVATION_USD` reaches
+//   `ASKFOLIO_DAILY_BUDGET_USD`) is reported `exhausted`, since the day is closed and every
+//   admission of that day is refused with `budget_exhausted` (`budgetStateCloses` of
+//   `@askfolio/state`, the store's own rule, hence the same comparison, `spendReaches`, on the
+//   same two numbers: health and the store's verdict on a lone turn cannot differ); this covers the manual kill switch
+//   (`ASKFOLIO_DAILY_BUDGET_USD=0`) from the first request. The reservations of other turns in
+//   flight never make health report `exhausted`: they refuse a request only for a few seconds
+//   (`429 rate_limited`, task 63);
+// - a state of a past UTC day says nothing about today: health is `ok` again at 00:00 UTC, unless
+//   the budget is at or below one turn's reservation (then no day can serve anything);
 // - provider exhaustion (an HTTP 402, or a 403 with the key-limit marker; tasks 18 and 27c) sets
 //   an in-memory exhausted flag until the next 00:00 UTC, with the same effect as the kill
 //   switch; a restart clears it (S94 (d)).
-import type { BudgetState, HealthBudget } from "@askfolio/shared";
-import { budgetStateRefuses } from "@askfolio/state";
+import { type BudgetState, type HealthBudget, largerUsd } from "@askfolio/shared";
+import { budgetStateCloses } from "@askfolio/state";
 import type { BudgetStateProvider } from "../health.js";
 import { type Clock, nextUtcMidnight, secondsUntilUtcMidnight, utcDay } from "./clock.js";
 
@@ -41,8 +46,10 @@ export class BudgetMirror implements BudgetStateProvider {
     if (last !== null && state.day === last.day) {
       this.#last = {
         day: state.day,
-        // The day's total only grows; a late answer never lowers it.
-        totalUsd: Math.max(last.totalUsd, state.totalUsd),
+        // The day's total only grows; a late answer never lowers it. A selection of one of the
+        // two totals as the store returned it (`largerUsd`), never a computed amount: the closing
+        // rule rounds the kept total exactly as it would have rounded it on arrival.
+        totalUsd: largerUsd(last.totalUsd, state.totalUsd),
         exhausted: last.exhausted || state.exhausted,
       };
       return;
@@ -82,8 +89,10 @@ export class BudgetMirror implements BudgetStateProvider {
   /** The health `budget` field: state only, never amounts. */
   current(): HealthBudget {
     if (this.providerRefusal() !== null) return "exhausted";
-    const today = this.today();
-    if (today === null) return "ok";
-    return budgetStateRefuses(today, this.#budgetUsd, 0) ? "exhausted" : "ok";
+    // No state seen today: nothing spent yet, but a budget at or below one turn's reservation
+    // is closed from the day's first request (task 63).
+    const day = utcDay(this.#clock());
+    const today = this.today() ?? { day, totalUsd: 0, exhausted: false };
+    return budgetStateCloses(today, this.#budgetUsd) ? "exhausted" : "ok";
   }
 }

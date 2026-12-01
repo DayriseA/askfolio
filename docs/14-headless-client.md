@@ -556,7 +556,10 @@ function fail(error, say) {
       return say(TEXT.interrupted);
     case "http":
       if (error.code === "rate_limited") {
-        // Three causes, one code: a short Retry-After is a stream still closing (after a stop).
+        // Several causes, one code, and the response does not say which. A Retry-After of five
+        // seconds or less is usually the service busy for a few seconds (a stream still closing
+        // after a stop, the service full, turns in flight finishing), but a quota five seconds
+        // from its reset gives the same response. Either way: a short wait, then send again.
         const seconds = error.retryAfter ?? 60;
         return seconds <= 5 ? pause(TEXT.closing, seconds, false) : pause(TEXT.limited, seconds);
       }
@@ -839,7 +842,7 @@ Keep these points when you adapt it; each one is there for a reason the client c
 | `unavailable` | the unavailable or budget notice, Send disabled | Health said the service cannot serve. |
 | `network` | "The assistant cannot be reached…" | Offline, service down, `connect-src` blocked, or the origin not allowed (section 5). |
 | `dropped`, `stream` | "The answer was interrupted." under what arrived | The stream ended early, or the service ended the turn with an error. A `stream` error is a failed turn, not a refusal: with `service_unavailable`, the model provider failed, the turn's deadline passed, or the judge could not check an answer about a private project. The turn was not saved. Text already streamed (a public prefix before the turn read a private file, or deltas before the provider failed) stays under the note, but it is not a saved answer: the service withheld the rest. The question is back in the field, and the visitor may send it again. Never resend by yourself. |
-| `http` `rate_limited` | a notice with Send disabled for `retryAfter` seconds (60 without it), then enabled again | A `retryAfter` of 5 or less is a stream still closing (after a stop, or the service is full): a short wait, no contact link. Otherwise a quota. |
+| `http` `rate_limited` | a notice with Send disabled for `retryAfter` seconds (60 without it), then enabled again | A `retryAfter` of 5 or less is a short wait: usually the service busy for a few seconds (a stream still closing after a stop, the service full, or turns in flight finishing that hold the rest of the day's budget), possibly a quota about to reset; the response does not say which. No contact link. Otherwise a quota. |
 | `http` `budget_exhausted` | the budget notice and the contact link | Back after 00:00 UTC. |
 | `http` `service_unavailable` | the unavailable notice and the contact link | Health is called again at the visitor's next action in the chat, or topic button, after a minute. |
 | `http` `conversation_limit` | a note; `newConversation()` | The next message starts a new conversation. |
@@ -952,7 +955,7 @@ What the client does that you cannot guess. Section 10 has the full declarations
 - **`stop()`** ends the turn in flight, which resolves to `aborted`. Three consequences: its quota is spent; a turn stopped before its final text was not saved, so the conversation does not contain it (one stopped after `onText(…, true)` may be saved); and the service frees the session's stream only when it sees the connection close, so a send right after a stop may get `rate_limited` with a `retryAfter` of 5 seconds.
 - **What a drop saves.** A stream that ends before its last event is `dropped` (silent for 45 seconds, keepalives included; closed early; or an event the client cannot read). The service saves a turn once its final text is sent, just before the last event: a drop before the final text leaves nothing saved, a drop after it may leave the turn saved. Either way the client does not learn the conversation id of a first turn, so the next message starts a new conversation. There is no resume of a dropped stream, and never resend by yourself: let the visitor decide.
 - **Quota.** A request the service admits spends one message (or one job offer) of the session's and the visitor's quotas, whatever happens next; one it refuses before admission (`401`, `404`, `409`, `429`, `503`) spends none. The client cannot tell how much is left: do not count down from the number of sends. `client.limits` gives the limits themselves (the service's defaults before a session).
-- **`rate_limited` merges three causes**: a stream already open on the session, or the service full (`retryAfter` 5); a quota of the session (`retryAfter` until the hour ends, or until the session expires for its whole-life quota); a quota of the visitor's address (`retryAfter` until the hour or the day ends; session creation has one too). Only `retryAfter` tells them apart; it is `null` when the service sent none.
+- **`rate_limited` merges several causes**: the service busy for a few seconds (`retryAfter` 5): a stream already open on the session, the service full, or turns in flight holding what remains of the day's budget until they finish (the day is not over: send again after `retryAfter`, on a message or a session creation alike); a quota of the session (`retryAfter` until the hour ends, or until the session expires for its whole-life quota); a quota of the visitor's address (`retryAfter` until the hour or the day ends; session creation has one too). `retryAfter` says when to send again, not which cause applied: 5 seconds is usually the service busy, but a quota can have 5 seconds left, and since concurrency and quotas are checked before the budget, a visitor stopped by them gets `rate_limited` even on a day whose budget is spent. It is `null` when the service sent none.
 - **A refused origin is a `network` error.** The service refuses the CORS preflight of an origin missing from `ASKFOLIO_ALLOWED_ORIGINS` without CORS headers, and the browser hides its answer. Health needs no preflight, so `health()` says `available` while `connect()` fails with `network`: run the preflight check of section 1.3 of the integration guide. A Content Security Policy that blocks `<service-url>` in `connect-src` looks the same, with a violation in the console.
 - **One automatic resend.** On `401` (the session is gone), the client creates a new session (a new Turnstile check, usually invisible) and resends once, in a new conversation; on `404` (the conversation is gone) it resends once in a new conversation. When the message continued a conversation, `onConversationExpired` is called before the new answer. A job offer is resent once after a `401`. Nothing else is retried.
 - **No history.** No endpoint returns a conversation's messages. The service keeps the context the assistant uses; the page keeps what it shows (section 3.3).
@@ -1094,8 +1097,9 @@ export type InputError = {
  *
  * - `http`: the service refused the request before any answer streamed. `retryAfter`, in
  *   seconds, comes from `Retry-After` and is set on `rate_limited` and `budget_exhausted`.
- *   `rate_limited` merges three causes (concurrency, session quota, IP quota) that the contract
- *   does not tell apart; only `retryAfter` differs. `unauthorized` and `not_found` reach the
+ *   `rate_limited` merges several causes (the service busy: concurrency, or turns in flight
+ *   holding the rest of the day's budget; session quota; IP quota) that the contract does not
+ *   tell apart; only `retryAfter` differs. `unauthorized` and `not_found` reach the
  *   page only when the one automatic resend did not fix them. `origin_not_allowed` reaches
  *   the page only outside a browser: in a browser it is a `network` failure, see below.
  * - `stream`: the stream had opened, then the service sent an `error` event (`code` is

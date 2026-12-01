@@ -42,6 +42,33 @@ describe("budget mirror", () => {
     expect(zero.budget.current()).toBe("exhausted");
   });
 
+  it("reports exhausted once one more turn no longer fits, ok while it does (task 63)", () => {
+    const { budget } = mirror(2);
+    // The state a temporary refusal returns: room for one more turn, kill switch not tripped.
+    budget.observe({ day: DAY, totalUsd: 1.94, exhausted: false });
+    expect(budget.current()).toBe("ok");
+    // 1.95 + 0.05 is exactly 2: no turn can be admitted, the day is closed.
+    budget.observe({ day: DAY, totalUsd: 1.95, exhausted: false });
+    expect(budget.current()).toBe("exhausted");
+    // A budget at or below one turn's reservation serves nothing.
+    const tiny = mirror(0.05);
+    tiny.budget.observe({ day: DAY, totalUsd: 0, exhausted: false });
+    expect(tiny.budget.current()).toBe("exhausted");
+  });
+
+  it("reports exhausted with a budget at or below one turn's reservation, even without a state (task 63)", () => {
+    // No state seen yet: zero spend, and a turn of 0.05 does not fit a budget of 0.05.
+    const tiny = mirror(0.05);
+    expect(tiny.budget.current()).toBe("exhausted");
+    // After midnight the mirror has no state of the new day: still closed, as its first turn is.
+    tiny.budget.observe({ day: DAY, totalUsd: 0, exhausted: true });
+    tiny.clock.set(T0 + DAY_MS);
+    expect(tiny.budget.today()).toBeNull();
+    expect(tiny.budget.current()).toBe("exhausted");
+    // A budget with room for one turn is ok on a day with no state.
+    expect(mirror(0.06).budget.current()).toBe("ok");
+  });
+
   it("is ok again on the next UTC day", () => {
     const { clock, budget } = mirror();
     budget.observe({ day: DAY, totalUsd: 3, exhausted: true });

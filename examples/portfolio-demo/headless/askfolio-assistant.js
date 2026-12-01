@@ -289,7 +289,10 @@ function fail(error, say) {
       return say(TEXT.interrupted);
     case "http":
       if (error.code === "rate_limited") {
-        // Three causes, one code: a short Retry-After is a stream still closing (after a stop).
+        // Several causes, one code, and the response does not say which. A Retry-After of five
+        // seconds or less is usually the service busy for a few seconds (a stream still closing
+        // after a stop, the service full, turns in flight finishing), but a quota five seconds
+        // from its reset gives the same response. Either way: a short wait, then send again.
         const seconds = error.retryAfter ?? 60;
         return seconds <= 5 ? pause(TEXT.closing, seconds, false) : pause(TEXT.limited, seconds);
       }
