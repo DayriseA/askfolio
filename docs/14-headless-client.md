@@ -838,7 +838,7 @@ Keep these points when you adapt it; each one is there for a reason the client c
 | `turnstile` | "The human check failed. Please try again." | The next send resets the challenge. Cloudflare's own message shows in the container. |
 | `unavailable` | the unavailable or budget notice, Send disabled | Health said the service cannot serve. |
 | `network` | "The assistant cannot be reached…" | Offline, service down, `connect-src` blocked, or the origin not allowed (section 5). |
-| `dropped`, `stream` | "The answer was interrupted." under what arrived | The stream ended early, or the service ended the turn with an error. Never resend by yourself. |
+| `dropped`, `stream` | "The answer was interrupted." under what arrived | The stream ended early, or the service ended the turn with an error. A `stream` error is a failed turn, not a refusal: with `service_unavailable`, the model provider failed, the turn's deadline passed, or the judge could not check an answer about a private project. The turn was not saved. Text already streamed (a public prefix before the turn read a private file, or deltas before the provider failed) stays under the note, but it is not a saved answer: the service withheld the rest. The question is back in the field, and the visitor may send it again. Never resend by yourself. |
 | `http` `rate_limited` | a notice with Send disabled for `retryAfter` seconds (60 without it), then enabled again | A `retryAfter` of 5 or less is a stream still closing (after a stop, or the service is full): a short wait, no contact link. Otherwise a quota. |
 | `http` `budget_exhausted` | the budget notice and the contact link | Back after 00:00 UTC. |
 | `http` `service_unavailable` | the unavailable notice and the contact link | Health is called again at the visitor's next action in the chat, or topic button, after a minute. |
@@ -1099,10 +1099,12 @@ export type InputError = {
  *   page only when the one automatic resend did not fix them. `origin_not_allowed` reaches
  *   the page only outside a browser: in a browser it is a `network` failure, see below.
  * - `stream`: the stream had opened, then the service sent an `error` event (`code` is
- *   `service_unavailable` when the turn passed its deadline or the model provider failed, else
- *   `internal_error`). The turn was not saved: the conversation does not contain it. A judge
- *   that fails or cannot be reached is not an error: the turn completes with a refusal
- *   (`validation: "refused"`).
+ *   `service_unavailable` when the turn passed its deadline, the model provider failed, or the
+ *   judge could not check an answer about a private project, else `internal_error`). The turn
+ *   was not saved: the conversation does not contain it. Text that `onText` gave before the
+ *   error (`final: false`: a public prefix before the turn read a private file, or deltas
+ *   before the provider failed) may stay on screen, but it is not a saved answer; the rest was
+ *   withheld. The visitor may send the message again.
  * - `network`: no HTTP answer the page may read: offline, DNS, the service unreachable, a
  *   Content Security Policy blocking `connect-src`, or a CORS refusal. A site origin missing
  *   from the service's ASKFOLIO_ALLOWED_ORIGINS shows up here, because the service refuses

@@ -10,6 +10,11 @@
 //
 // - Rule 6: while the turn is buffered no text leaves the service before the validation outcome;
 //   the `message` text is the outcome's (the validated candidate or the fixed refusal).
+// - A validation that cannot conclude (the judge failed after its retry or is not configured, or a
+//   rewrite failed: an outcome without `text`) ends the turn like a failed model call: `error`
+//   `service_unavailable`, then `done { status: "error" }`; no `message`, no `sources`, nothing
+//   saved (D28). The ledger rows of the calls made are recorded and the question log keeps the
+//   verdict `error_refused`.
 // - Abort: the client's disconnect (`writer.signal`) aborts the model call, a running search and
 //   the judge; nothing more is written; the spend seen so far is recorded by `turns.finish`
 //   (`saved: false`, `finish = 'client_abort'`).
@@ -233,8 +238,9 @@ export async function runChatTurn(
             },
           });
           outcome = validated;
-          if (validated.aborted || stop.aborted) {
-            // A disconnect sends nothing more; past the deadline nothing is delivered late.
+          if (validated.text === null || stop.aborted) {
+            // A disconnect sends nothing more; past the deadline nothing is delivered late; a
+            // validation that could not conclude delivers nothing and fails the turn (D28).
             if (!writer.disconnected) failure = "service_unavailable";
           } else {
             const sent = await writer.send("message", {

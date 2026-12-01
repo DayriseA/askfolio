@@ -1,5 +1,5 @@
 # 60 — A judge failure ends the turn with an error
-**Status:** in-progress
+**Status:** done
 **Depends on:** 59
 **Human required:** yes (the owner's decision of 2026-12-01, D28; no paid run; no production push, see task 43)
 **Size:** S
@@ -34,3 +34,17 @@ node scripts/container.mjs -c 'pnpm lint && pnpm typecheck && pnpm test && pnpm 
 - The chat route already ends a failed turn this way when the model fails (`packages/service/src/chat/turn.ts`): use that path, do not build a second one.
 - No real provider in tests. No paid run is needed: the behaviour is entirely testable with a mock judge.
 ## Execution notes
+**2026-12-01, supervised loop** (implementer Claude Opus 5.5, effort high, two passes; reviewer Codex `gpt-6.2-astra`, reasoning effort high, two passes; pass 1 scored incomplete: with no judge configured, a candidate stopped by the pre-check still drew paid rewrites and ended in a saved refusal; about 25 minutes).
+
+- The validation layer's outcome (internal) may now hold no text: `text: null` with `failed: true` when no verdict could be reached (a judge call failed after its retry with no rejection in the round, no judge configured, a rewrite's model call failed or returned nothing), and `text: null` with `aborted: true` on an abort, as before. The fixed refusal is returned in one place: rewrites exhausted, last candidate rejected.
+- Chat: the route takes the path it already had for a failed model call (`error` `service_unavailable`, then `done` with status `error`; no `message`, no `sources`, nothing saved). Job offer: `validateReport` returns a report, a refusal or nothing, and nothing ends the stream through the flow's existing failure path.
+- With no judge configured the layer fails before any rewrite is asked for, whatever the pre-check found. Not reachable in production, where a snapshot with a private project is not served without the judge's key.
+- The mixed round is unchanged in code (a rejection wins over a failure of the same round) and pinned by a test; `docs/05` section 5.3 now says so.
+- What the visitor sees, checked in the code and already pinned by tests: the widget's `error` state, "Something went wrong. Please try again." with a Retry that puts the question back; the headless client returns a stream failure and its reference example puts the question back. No widget code changed. In scope `all`, text streamed before the turn read a private file stays on screen and is not a saved answer; the documents of the client and of the API now say so.
+- The question log's row for such a turn: `judge_verdict` `error_refused` as before, `answer_chars` 0 and `finish` `error`. The monitoring query of `docs/06` filters on `finish = 'error'`.
+- Spend: the ledger rows of the calls made are recorded as before; a visitor who asks again spends a turn of their quota and of the budget, which bound it.
+- Documents: `docs/02` section 8, `docs/03` sections 4 and 8.3, `docs/05` sections 2.4, 5.3, 5.5, 5.6 and 6, `docs/06`, `docs/08`, `docs/09` section 4.5, `docs/10`, `docs/11`, `docs/14`; the status lines of D6, D11 and D14 name D28 (and D27 for D6 and D11, which lacked it).
+- No paid run: the behaviour is tested with a mock judge.
+- Validation (dev container, exit 0): shared 361, state 273, widget 416, cli 887, service 896.
+
+**Not pushed to production**: carried by task 43, whose file says so.

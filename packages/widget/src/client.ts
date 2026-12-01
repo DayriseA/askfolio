@@ -114,10 +114,12 @@ export type InputError = { kind: "input"; code: InputCode; limit: number | null 
  *   page only when the one automatic resend did not fix them. `origin_not_allowed` reaches
  *   the page only outside a browser: in a browser it is a `network` failure, see below.
  * - `stream`: the stream had opened, then the service sent an `error` event (`code` is
- *   `service_unavailable` when the turn passed its deadline or the model provider failed, else
- *   `internal_error`). The turn was not saved: the conversation does not contain it. A judge
- *   that fails or cannot be reached is not an error: the turn completes with a refusal
- *   (`validation: "refused"`).
+ *   `service_unavailable` when the turn passed its deadline, the model provider failed, or the
+ *   judge could not check an answer about a private project, else `internal_error`). The turn
+ *   was not saved: the conversation does not contain it. Text that `onText` gave before the
+ *   error (`final: false`: a public prefix before the turn read a private file, or deltas
+ *   before the provider failed) may stay on screen, but it is not a saved answer; the rest was
+ *   withheld. The visitor may send the message again.
  * - `network`: no HTTP answer the page may read: offline, DNS, the service unreachable, a
  *   Content Security Policy blocking `connect-src`, or a CORS refusal. A site origin missing
  *   from the service's ASKFOLIO_ALLOWED_ORIGINS shows up here, because the service refuses

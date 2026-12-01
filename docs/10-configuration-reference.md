@@ -53,7 +53,7 @@ Conventions: durations in milliseconds unless the name says otherwise; sizes in 
 | `ASKFOLIO_JUDGE_MODEL` | string | `gpt-6-luna` | no | Decision model (the only one offered in the beta). | 05 |
 | `ASKFOLIO_JUDGE_THRESHOLD` | decimal 0–1 | `0.4` | no | Reject when the predicate probability is at or above it. | 05 |
 | `ASKFOLIO_JUDGE_MAX_REWRITES` | int 0–3 | `2` | no | Rewrites before the fixed refusal. | 05 |
-| `ASKFOLIO_JUDGE_TIMEOUT_MS` | int ≥ 1000 | `10000` | no | Judge call timeout; on expiry the turn is refused. | 05 |
+| `ASKFOLIO_JUDGE_TIMEOUT_MS` | int ≥ 1000 | `10000` | no | Judge call timeout, per attempt; a timed-out attempt is not retried. On a turn under validation it ends the turn with `error` `service_unavailable` (D28), unless another call of the same round rejected the candidate, which is then rewritten; never with an unchecked answer. On the optional observation of a public answer it changes nothing of what was delivered. | 05 |
 | `ASKFOLIO_JUDGE_PRICE_INPUT_PER_MTOK` | decimal ≥ 0 | `0.10` | no | For the judge cost estimate. | 05 |
 | `ASKFOLIO_JUDGE_OBSERVE_PUBLIC` | boolean | `false` | no | Judge streamed public-file answers after delivery, log only. | 05 |
 

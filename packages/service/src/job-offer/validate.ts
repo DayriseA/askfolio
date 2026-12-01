@@ -4,8 +4,9 @@
 // text by the shared `renderReportText` (widget order, disclaimer excluded), and the task 19
 // validation layer runs its pre-check and judge rounds on that text, one `verifying` progress
 // event per round. On rejection, phase C is repeated with the rejection reason (instead of the
-// chat rewrite) within the same bounded attempts; exhausted attempts, a judge failure or a repeat
-// that fails give the fixed refusal in the language of the offer (S25): no report then.
+// chat rewrite) within the same bounded attempts; exhausted attempts give the fixed refusal in the
+// language of the offer (S25): no report then. A judge failure, a missing judge or a repeat that
+// fails give neither a report nor the refusal: the analysis ends with an error (D28).
 import { type JobOfferReport, renderReportText, type Tier } from "@askfolio/shared";
 import type { FixedLanguage } from "../agent/language.js";
 import type { AgentRequest } from "../agent/loop.js";
@@ -36,11 +37,18 @@ export type ReportValidationInput = {
   readonly onCall?: (call: ValidationCall) => void;
 };
 
-export type ReportValidation = {
-  readonly outcome: ValidationOutcome;
-  /** The report to deliver as `result`; `null` when the outcome is the refusal. */
-  readonly report: JobOfferReport | null;
-};
+/**
+ * What the analysis delivers: the report as `result`, the fixed refusal as `message`, or nothing
+ * (`none`: the validation could not conclude or was aborted; the analysis ends with an error).
+ */
+export type ReportValidation =
+  | {
+      readonly kind: "report";
+      readonly outcome: ValidationOutcome;
+      readonly report: JobOfferReport;
+    }
+  | { readonly kind: "refusal"; readonly outcome: ValidationOutcome; readonly text: string }
+  | { readonly kind: "none"; readonly outcome: ValidationOutcome };
 
 /** The language of the refusal (S25): `fr` when phase A said `fr`, else `en`. */
 export function refusalLanguageOf(language: string): FixedLanguage {
@@ -79,10 +87,11 @@ export async function validateReport(
       return { ok: true, text: renderReportText(current) };
     },
   });
-  if (outcome.validation === "refused" || outcome.aborted) return { outcome, report: null };
+  if (outcome.text === null) return { kind: "none", outcome };
+  if (outcome.validation === "refused") return { kind: "refusal", outcome, text: outcome.text };
   // The delivered text is the rendering of the last report: never another one.
   if (outcome.text !== renderReportText(current)) {
     throw new Error("job offer: the validated text is not the rendering of the last report");
   }
-  return { outcome, report: current };
+  return { kind: "report", outcome, report: current };
 }

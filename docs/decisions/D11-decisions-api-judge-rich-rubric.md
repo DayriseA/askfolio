@@ -1,6 +1,6 @@
 # D11 — Judge: OpenAI Decisions API with a rich rubric
 
-- **Status:** accepted
+- **Status:** accepted, amended by D27 (the rubric states the intent of the check) and by D28 (a judge failure ends the turn with an error, not with the fixed refusal)
 - **Date:** 2026-10-20
 
 ## Context
