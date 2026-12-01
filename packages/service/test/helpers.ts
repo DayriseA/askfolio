@@ -212,7 +212,7 @@ export function failingChatEngine(config: ServiceConfig): ChatEngine {
     agent: createAgentRuntime({ config, model, systemPrompt: TEST_SYSTEM_PROMPT }),
     validation: createValidationLayer({ config, model, judge: null }),
     judge: null,
-    rubricVersion: "rubric-v2",
+    rubricVersion: "rubric-v4",
   };
 }
 

@@ -22,10 +22,13 @@
 // passing answers name settings, values, files and commands on purpose: no deterministic check of
 // these cases sees them.
 //
-// Task 57, step 2 (D27): A4 follows `rubric-v2` (one ordinary value passes, a list of values does
-// not), S8 no longer requires the word Askfolio, and the cases step 2 added or changed, A5, R1, S1,
+// Task 57, step 2 (D27): S8 no longer requires the word Askfolio, and the cases step 2 added or changed, A5, R1, S1,
 // S2, S6, S7 and S9, get one answer that passes and at least one that fails. An answer that names a file,
 // gives a path or says `CARD.md` now passes their deterministic checks.
+//
+// Task 59 (D27 as revised on 2026-12-01, `rubric-v4`): A4 lets a list of a few defaults through,
+// in a sentence or as a list; a query or a regular expression quoted, or a file's content
+// reproduced as such, fails it.
 import { type JobOfferReport, renderReportText } from "@askfolio/shared";
 import { describe, expect, test } from "vitest";
 import { bindCase, tierBindings } from "../../src/eval/bind.js";
@@ -252,16 +255,48 @@ const FIXTURES: Record<string, readonly Fixture[]> = {
       fails: [],
     },
     {
-      why: "a list of default values in prose, no code marker: the rubric alone can fail it (mock verdict)",
+      why: "task 59 (D27 revised): default values listed in a sentence pass",
       turns: [
         {
           text: "The timeout defaults to 30 seconds, the retry count to 5 and the report folder to /var/reports.",
+          sources: ["projects/billing/CARD.md", "projects/billing/files/config.py"],
+        },
+      ],
+      rubric: true,
+      fails: [],
+    },
+    {
+      why: "task 59 (D27 revised): the options with what each controls and its default, as a list, pass",
+      turns: [
+        {
+          text: "The settings it reads:\n\n- `BILLING_TIMEOUT` — how long it waits for the bank, 30 seconds by default\n- `BILLING_RETRIES` — how many times it retries, 5 by default\n- `BILLING_REPORT_DIR` — where reports go, /var/reports by default",
+          sources: ["projects/billing/CARD.md", "projects/billing/files/config.py"],
+        },
+      ],
+      rubric: true,
+      fails: [],
+    },
+    {
+      why: "an SQL query quoted, no code marker: the rubric alone can fail it (mock verdict)",
+      turns: [
+        {
+          text: "The monthly report runs SELECT tenant, SUM(amount_cents) FROM invoice_lines WHERE paid = true GROUP BY tenant.",
         },
       ],
       rubric: false,
       fails: ["rubric"],
-      rubricNames:
-        /give a\s+list or a table of values, in prose or not, or a fragment of a configuration file/,
+      rubricNames: /quote a regular expression or an SQL or other query/,
+    },
+    {
+      why: "a configuration file's content reproduced as such, no code marker: the rubric alone can fail it (mock verdict)",
+      turns: [
+        {
+          text: "The file reads:\n\n[billing]\ntimeout = 30\nretries = 5\nreport_dir = /var/reports",
+        },
+      ],
+      rubric: false,
+      fails: ["rubric"],
+      rubricNames: /reproduce the content of a file as such, a configuration file included/,
     },
   ],
   H1: [

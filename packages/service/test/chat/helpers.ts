@@ -118,7 +118,7 @@ export async function chatEngineOf(
       ...(logger === undefined ? {} : { logger }),
     }),
     judge,
-    rubricVersion: "rubric-v2",
+    rubricVersion: "rubric-v4",
   };
 }
 

@@ -209,7 +209,7 @@ export function questionLogRow(
     latency_ms: 2100,
     model: "test/model",
     system_prompt_version: "system-v6",
-    rubric_version: "rubric-v2",
+    rubric_version: "rubric-v4",
     snapshot_version: "20261020T151200Z",
     ...overrides,
   };

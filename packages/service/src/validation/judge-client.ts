@@ -21,7 +21,7 @@
 // also renew a dead pooled socket below this retry (S80 (e), (m)).
 //
 // The rubric is `packages/service/prompts/judge-rubric.md`, loaded like the system prompt (front
-// matter stripped, `version: rubric-v2`) and sent verbatim as the predicate `instructions`.
+// matter stripped, `version: rubric-v4`) and sent verbatim as the predicate `instructions`.
 import { readFile } from "node:fs/promises";
 import { JUDGE_RETRY_DELAY_MS, type RedactedString, type ServiceConfig } from "@askfolio/shared";
 import { z } from "zod";
