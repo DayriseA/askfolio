@@ -1,6 +1,6 @@
 # D7 — Abuse limits are necessary but generous
 
-- **Status:** accepted
+- **Status:** accepted, amended by D29 (the ceilings of one question are safety nets against a runaway loop, not rations of a legitimate question)
 - **Date:** 2026-10-19
 
 ## Context
