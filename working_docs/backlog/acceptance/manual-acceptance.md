@@ -85,4 +85,4 @@ Read each file in full; they ship publicly with Askfolio.
 
 - [ ] Tasks 27a (card evidence paths) and 27b (job-offer report parse failures) are done.
 - [ ] Sections 1 to 5 reviewed; go-ahead given to run task 28 (production Convex and Fly, the portfolio integration with the real origin and Turnstile keys, the manual Fly trial).
-- [ ] After task 28 only: publish `@askfolio/widget` to npm and as a GitHub release asset under the MIT license (S39), and merge `dev` into `main`.
+- [ ] After task 28 only: ~~publish `@askfolio/widget` to npm and as a GitHub release asset under the MIT license (S39)~~, and merge `dev` into `main`. The publication part is superseded by D30 (2026-12-02, task 64): no npm package; the widget and the headless client are distributed by GitHub release, the first with files being `v0.2.0`, made at the next production push (`docs/12-operator-guide.md` section 8.1).

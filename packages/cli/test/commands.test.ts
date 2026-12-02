@@ -407,7 +407,9 @@ describe("askfolio project update (docs/07 §2.3)", () => {
     const repo = await fixtureRepo();
     await cli(["project", "add", "demo", "--source", repo, "--tier", "public"], { cwd: ws });
     const lockPath = join(ws, ".askfolio", "lock.json");
-    const older = (await read(lockPath)).replace('"cliVersion": "0.1.0"', '"cliVersion": "0.0.9"');
+    const written = await read(lockPath);
+    const older = written.replace(`"cliVersion": "${cliVersion()}"`, '"cliVersion": "0.0.9"');
+    expect(older).not.toBe(written);
     await writeFile(lockPath, older);
     const result = await cli(["project", "update", "--all"], { cwd: ws });
     expect(result.code, result.stderr).toBe(0);

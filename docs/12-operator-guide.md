@@ -1,10 +1,10 @@
 # 12 — Operator guide
 
-This guide is for an agent, or a person, who operates Askfolio for an owner: declaring the owner's projects, having their cards written and checked, building the snapshot, testing it locally and deploying it. It is not about changing Askfolio's code (`AGENTS.md` covers that). The commands themselves are specified in `docs/07-maintainer-cli.md`, the snapshot and the cards in `docs/04-snapshot-and-manifest.md`; this guide gives the path through them, the iteration loops, the points where the owner decides, and what real runs taught. `askfolio guide` prints this file, so it is available without a clone of the repository.
+This guide is for an agent, or a person, who operates Askfolio for an owner: declaring the owner's projects, having their cards written and checked, building the snapshot, testing it locally and deploying it. It is not about changing Askfolio's code (`AGENTS.md` covers that). The commands themselves are specified in `docs/07-maintainer-cli.md`, the snapshot and the cards in `docs/04-snapshot-and-manifest.md`; this guide gives the path through them, the iteration loops, the points where the owner decides, and what real runs taught. `askfolio guide` prints this file, in the version that matches the CLI.
 
 A typical request: "Here are the GitHub links of these projects, with their tier (public, private, summary-only). Prepare the cards, validate them, build the snapshot, then deploy to production." Section 1 is the short path for that request; the rest explains each step.
 
-Placeholders: `<workspace>` is the owner workspace, `<checkout>` a clone of the Askfolio repository, `<id>` a project id, `<app>` the Fly app, `<version>` the CLI version (`askfolio --version`). `askfolio` means the CLI: the installed package, or `node <checkout>/packages/cli/dist/bin.js`, which needs a build of the checkout on the machine that runs it first (`pnpm install --frozen-lockfile && pnpm build` in the checkout, on the host: a build made inside a development container does not serve the host). Every workspace command below takes `--workspace <workspace>`; it is left out for brevity.
+Placeholders: `<workspace>` is the owner workspace, `<checkout>` a clone of the Askfolio repository, `<id>` a project id, `<app>` the Fly app, `<version>` the CLI version (`askfolio --version`). `askfolio` means the CLI, `node <checkout>/packages/cli/dist/bin.js` (no package of it is published, D30), which needs a build of the checkout on the machine that runs it first (`pnpm install --frozen-lockfile && pnpm build` in the checkout, on the host: a build made inside a development container does not serve the host). Every workspace command below takes `--workspace <workspace>`; it is left out for brevity.
 
 ## 1. The short path
 
@@ -326,7 +326,7 @@ The counter lags the calls by a few seconds to a minute: read it again before ta
 
 `<app>` is the `app` value of `<workspace>/fly.toml`; when there is no `fly.toml` yet, the production setup is not done (section 12), and the owner names the app.
 
-1. Preconditions: `fly auth whoami` succeeds (else the owner runs `fly auth login`); `docker info` succeeds; the CLI and the generic image `askfolio:<version>` are built from the same commit of `<checkout>`, with no uncommitted change: `pnpm install --frozen-lockfile && pnpm build && docker build -f deploy/Dockerfile --build-arg REVISION="$(git rev-parse HEAD)" -t askfolio:<version> .` in `<checkout>`, run again whenever the checkout moved. `push` compares the image's `org.opencontainers.image.revision` label with the commit the CLI was built from and refuses an image built from another commit, or without the build argument (`version_mismatch`, exit 10, printing both revisions and this command); `<workspace>/fly.toml` exists and has no `[build]` section (section 11); the full eval passed if a prompt, the rubric or the model changed since the last production push (section 7).
+1. Preconditions: `fly auth whoami` succeeds (else the owner runs `fly auth login`); `docker info` succeeds; the CLI and the generic image `askfolio:<version>` are built from the same commit of `<checkout>`, with no uncommitted change: `pnpm install --frozen-lockfile && pnpm build && docker build -f deploy/Dockerfile --build-arg REVISION="$(git rev-parse HEAD)" -t askfolio:<version> .` in `<checkout>`, run again whenever the checkout moved. `push` compares the image's `org.opencontainers.image.revision` label with the commit the CLI was built from and refuses an image built from another commit, or without the build argument (`version_mismatch`, exit 10, printing both revisions and this command); `<workspace>/fly.toml` exists and has no `[build]` section (section 11); the full eval passed if a prompt, the rubric or the model changed since the last production push (section 7); when a release will follow the push (the maintainer of the Askfolio repository, from a commit without a release, section 8.1), the commit has the entry `## <version>` in `CHANGELOG.md` and no tag `v<version>` exists on another commit.
 2. `askfolio push --target fly:<app> --dry-run`: the plan (`new`, `changed`, `unchanged`, `removed` per project), the archive size and the line `Base image askfolio:<version>: version …, revision …, created …` (`docker image inspect`, read-only; a stale image fails here with exit 10); nothing is deployed, and neither flyctl nor the Convex CLI is called.
 3. Ask for approval with the plan, the card diffs, the eval scorecards and their cost. Wait for an explicit yes.
 4. With the owner's production Convex deploy key in `CONVEX_DEPLOY_KEY` for this one command (section 2.2), and `ASKFOLIO_PUBLIC_URL` set to the service's address (`https://<app>.fly.dev`, or the owner's own domain for it) for the health check:
@@ -339,6 +339,68 @@ The counter lags the calls by a few seconds to a minute: read it again before ta
 5. Verify: health reports the new `snapshot.version` and `state: "ok"` (`curl -s https://<app>.fly.dev/v1/health` without `ASKFOLIO_PUBLIC_URL`). A chat turn in production needs a real Turnstile token, so it is the owner's check in a browser on their portfolio.
 
 `nothing to push` (exit 0) means the snapshot, the base image reference and its revision equal the last push to that target, so a generic image rebuilt from a new commit is pushed even when the snapshot did not change (`base image revision changed since the last push`); `--force` pushes anyway (after a rollback). A failing step stops with `deploy_failed` (exit 9) naming it, and leaves `.askfolio/outgoing/<pushId>/` for inspection; retrying is safe, since the Convex functions stay compatible with the running image. Rolling back is `docs/07-maintainer-cli.md` section 3.8 (`fly releases --image`, `fly deploy --image …`, then `push --force` after the fix).
+
+### 8.1 The release
+
+Only the maintainer of the Askfolio repository makes a release: the person who can push a tag to it and create a GitHub release on it. An operator who deploys from a clone or a fork they do not maintain skips this section; the changelog precondition of section 8 step 1 and the release mention in the approval request of step 3 do not apply to them.
+
+**The version rule** (D30). The repository has one version number: the root `package.json`, every `package.json` of `packages/` and `examples/portfolio-demo/`, and the default of `ASKFOLIO_VERSION` in `deploy/Dockerfile`, which refuses any other value.
+
+- The version written in the repository is the version of the next release.
+- A release is an annotated tag `v<version>` on the commit a production push was built from, and a GitHub release on that tag with the built files of the widget and the headless client.
+- The commit that follows a release moves the repository to the next number, so that no later build carries a released number. Then `askfolio:<version>` and the `version` of `GET /v1/health` name one commit for a released version, and no other generic image takes a released version's name. Builds of unreleased commits share the number in progress; the image's revision label tells them apart, and `push` compares it with the CLI's (section 8 step 1).
+- A version is released once its GitHub release carries its files; the tag alone, which step 1 below pushes first, does not make it so.
+- Before 1.0, the minor number moves when behaviour, a default, the API contract or what an operator must configure changes; the patch number moves for a correction. The move after a release goes to the next patch (`0.2.0` to `0.2.1`); the first change that needs a minor step moves the number on to the next minor (`0.3.0`) in its own commit, unless it already says so.
+
+**When.** For the maintainer, a production push built from a commit without a release ends with that commit's release, right after step 5 succeeded; a push built again from a released commit (a new snapshot on the same build) makes none. The release publishes the tag and the files on GitHub, so say in the approval request of step 3 that it follows. Before the build of section 8 step 1, the entry `## <version>` of `CHANGELOG.md` says what the version changes for integrators and operators: it becomes the release's notes. `gh auth status` must succeed (else the owner runs `gh auth login`).
+
+**The commands**, in `<checkout>` on the host, with `<version>` the version just pushed (`askfolio --version`). They are POSIX shell: run them in bash (Git Bash on Windows), not PowerShell.
+
+**An interrupted release.** When `git ls-remote origin 'refs/tags/v<version>^{}'` prints the commit of the image's revision label (`rev` of step 1), the tag is already in place: do not run step 1 again; set `v` and `rev` as step 1 does and resume at the step that failed (`gh release view v<version>` shows whether the release and its files exist). Before step 2, check that the checkout is still at that commit with no uncommitted change (`git rev-parse HEAD`, `git status --porcelain`), since the files are built from it. When the tag exists only locally, because its push failed, `git push origin v<version>` publishes it: do not create it again.
+
+1. Tag the commit the generic image was built from, and publish the tag. Nothing is tagged unless the checkout is still at that commit with no uncommitted change, since step 2 builds the files from the checkout; if nothing was tagged, find out why before going on.
+
+   ```sh
+   v=<version>
+   rev=$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "askfolio:$v")
+   test "$(git rev-parse HEAD)" = "$rev" && test -z "$(git status --porcelain)" \
+     && git tag -a "v$v" "$rev" -m "Askfolio $v" && git push origin "v$v"
+   ```
+
+2. Build the files from that commit in the development container, which has the toolchain every check runs with (`AGENTS.md`), so the files do not depend on the operator's machine. The build replaces `packages/widget/dist/` in the checkout.
+
+   ```sh
+   node scripts/container.mjs -c 'pnpm install --frozen-lockfile && pnpm build'
+   ```
+
+3. Create the release with the eight files the integration guides tell an integrator to copy (`docs/13-integration-guide.md` and `docs/14-headless-client.md`, section 2), and its notes from `CHANGELOG.md` (nothing is created when the entry is missing). The last command must list the eight names.
+
+   ```sh
+   notes="${TMPDIR:-/tmp}/askfolio-release-notes-$v.md"
+   awk -v h="## $v" '$0 == h {f = 1; next} /^## / {f = 0} f' CHANGELOG.md > "$notes"
+   d=packages/widget/dist
+   test -s "$notes" && gh release create "v$v" --verify-tag --title "Askfolio $v" --notes-file "$notes" \
+     "$d/askfolio-chat.js" "$d/askfolio-chat.js.map" \
+     "$d/askfolio-client.js" "$d/askfolio-client.js.map" "$d/askfolio-client.d.ts" \
+     "$d/askfolio-markdown.js" "$d/askfolio-markdown.js.map" "$d/askfolio-markdown.d.ts"
+   gh release view "v$v" --json assets --jq '.assets[].name'
+   ```
+
+4. Move the repository to the next number, `<next>` (the next patch), on the branch that holds the release commit, before any other change. First add the entry `## <next>` at the top of `CHANGELOG.md`, under the introduction. The block stops with an error, and commits nothing, when a file was not moved, the heading is missing or a check fails.
+
+   ```sh
+   node scripts/container.mjs -c 'set -e; old=<version> new=<next>
+   sed -i "s/^  \"version\": \"$old\",\$/  \"version\": \"$new\",/" package.json packages/*/package.json examples/portfolio-demo/package.json
+   sed -i "s/^ARG ASKFOLIO_VERSION=$old\$/ARG ASKFOLIO_VERSION=$new/" deploy/Dockerfile
+   for f in package.json packages/*/package.json examples/portfolio-demo/package.json deploy/Dockerfile; do
+     grep -Eq "^(  \"version\": \"|ARG ASKFOLIO_VERSION=)$new\"?,?\$" "$f" || { echo "not moved: $f"; exit 1; }
+   done
+   grep -qx "## $new" CHANGELOG.md || { echo "no heading ## $new in CHANGELOG.md"; exit 1; }
+   pnpm lint && pnpm typecheck && pnpm test' \
+     && git commit -am "chore: version <next>, after the release of <version>"
+   ```
+
+`v0.1.0` is the one tag without files, and its tag alone closes 0.1.0: it was set on 2026-12-02, before this procedure, on the commit production was built from that day.
 
 ## 9. Exit codes and what to do
 

@@ -2,7 +2,7 @@
 // (docs/07-maintainer-cli.md §2.11): print the operator guide, docs/12-operator-guide.md, the
 // integration guide, docs/13-integration-guide.md, or the headless client's guide,
 // docs/14-headless-client.md, of the CLI's own version, byte for byte. `pnpm build` copies them
-// into the package (`scripts/embed-guide.mjs`, `files`), so they are available without a clone. No
+// into the package (`scripts/embed-guide.mjs`, `files`), so they are read without `docs/`. No
 // workspace, no variable, no network, no file written; `--json` has no effect.
 import { readFileSync } from "node:fs";
 import { CliError } from "../errors.js";

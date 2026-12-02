@@ -129,7 +129,7 @@ Task 02 provides every resource except the production ones: the R3 production pa
 | 61 | [A tool parameter pattern every provider accepts](61-tool-schema-pattern-every-provider-accepts.md) (found by the owner's model trial of 2026-12-01; one line and its tests) | 60 | no | S | done |
 | 62 | [A spend ceiling per visitor, shown as a share used](62-spend-ceiling-per-visitor.md) (the owner's idea of 2026-12-01, D29; starts with a discussion) | 43 | yes | L | todo |
 | 63 | [A reservation refuses a request, it does not close the day](63-a-reservation-does-not-close-the-day.md) (the owner's decision of 2026-12-01; ships with task 43's production push) | 43 | no | S | done |
-| 64 | [Version 0.2.0, and the widget distributed by GitHub release](64-version-0-2-0-and-github-release.md) (the owner's decisions of 2026-12-02: the tag `v0.1.0` on the production commit, no npm package; the first release is made at the next production push) | 63 | no | S | todo |
+| 64 | [Version 0.2.0, and the widget distributed by GitHub release](64-version-0-2-0-and-github-release.md) (the owner's decisions of 2026-12-02: the tag `v0.1.0` on the production commit, no npm package; the first release is made at the next production push) | 63 | no | S | done |
 
 Sizes: S fits easily in one session; M is one full session; L is one long session and the task file lists what may be split off as `NNa` if the session runs out.
 

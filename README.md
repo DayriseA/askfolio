@@ -33,7 +33,7 @@ document.querySelector("askfolio-chat").open({
 });
 ```
 
-Today the widget script comes from a build of this repository: `pnpm install && pnpm build`, then copy `packages/widget/dist/askfolio-chat.js` into the site and note the version and the commit next to it. The npm package `@askfolio/widget` and a GitHub release asset are planned, not published yet. Integrators serve `askfolio-chat.js` from their own static site, never from the Askfolio service, so the widget can still render its disabled state with the contact link when the service is unreachable (`docs/02-architecture.md` section 3.1).
+The widget script is one file, `askfolio-chat.js`. From `v0.2.0` on, it is attached to the GitHub release of each version, with the headless client's files; for a commit without a release, build this repository (`pnpm install && pnpm build`) and take `packages/widget/dist/askfolio-chat.js`. Copy it into the site and note the version and the commit next to it. There is no npm package (D30). Integrators serve `askfolio-chat.js` from their own static site, never from the Askfolio service, so the widget can still render its disabled state with the contact link when the service is unreachable (`docs/02-architecture.md` section 3.1).
 
 The whole path, for a person or for a coding agent asked to integrate the widget, is in [`docs/13-integration-guide.md`](docs/13-integration-guide.md), which `askfolio guide integration` also prints: a running service, the file, the embedding, the site's side of security, the checks, and what only a human can decide.
 
@@ -58,7 +58,8 @@ A site that wants its own chat interface uses the headless client instead: `askf
 | [docs/12-operator-guide.md](docs/12-operator-guide.md) | Operating Askfolio for an owner: projects, cards, build, local push, evaluation, deployment. |
 | [docs/13-integration-guide.md](docs/13-integration-guide.md) | Embedding the widget in a portfolio, step by step, for a person or their coding agent. |
 | [docs/14-headless-client.md](docs/14-headless-client.md) | Building a portfolio's own chat interface on the headless client, step by step, with what the site owns. |
-| [docs/decisions/](docs/decisions/README.md) | Decision records D1 to D18. |
+| [docs/decisions/](docs/decisions/README.md) | Decision records D1 to D30. |
+| [CHANGELOG.md](CHANGELOG.md) | What each version changes for integrators and operators. |
 
 ## Repository layout
 
@@ -74,7 +75,7 @@ docs/              specifications and decisions
 
 ## Status
 
-Specification stage, no code yet. The documents in `docs/` are the contract for the V1 implementation; the checklist in `docs/11-roadmap.md` defines when V1 is done.
+Production has run since the first deployment on 2026-11-02. Its first version line, 0.1.0, was closed on 2026-12-02 by the tag `v0.1.0`, and the V1 backlog continues; `CHANGELOG.md` lists the versions. The documents in `docs/` are the contract for the V1 implementation; the checklist in `docs/11-roadmap.md` defines when V1 is done.
 
 ## License
 

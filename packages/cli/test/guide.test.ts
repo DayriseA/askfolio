@@ -287,8 +287,9 @@ describe("the headless client's guide's contract", () => {
     expect(doc).toContain(TURNSTILE_DUMMY_TOKEN);
   });
 
-  test("it presents no unpublished channel as available, and holds no value of this owner's deployment", () => {
-    expect(doc).toContain("Neither is published yet");
+  test("it names the GitHub release and no npm package (D30), and holds no value of this owner's deployment", () => {
+    expect(doc).toContain("/releases/download/v<version>/");
+    expect(doc).toContain("there is no npm package, so do not try to install one");
     expect(doc).not.toMatch(/\b(npm (install|i)|pnpm add)\b[^\n]*@askfolio/);
     expect(doc).not.toMatch(/dayrise/i);
     // The shipped declarations (§10) keep docs/03's example service URL in a comment.
@@ -329,9 +330,10 @@ describe("the integration guide's contract", () => {
     expect(doc).toContain(TURNSTILE_DUMMY_TOKEN);
   });
 
-  test("it presents no unpublished channel as available", () => {
-    expect(doc).toContain("Neither is published yet");
-    // Installing pnpm itself is fine; installing the unpublished package is not.
+  test("it names the GitHub release and no npm package (D30)", () => {
+    expect(doc).toContain("/releases/download/v<version>/askfolio-chat.js");
+    expect(doc).toContain("there is no npm package, so do not try to install one");
+    // Installing pnpm itself is fine; installing a package of Askfolio is not: none is published.
     expect(doc).not.toMatch(/\b(npm (install|i)|pnpm add)\b[^\n]*@askfolio/);
   });
 
