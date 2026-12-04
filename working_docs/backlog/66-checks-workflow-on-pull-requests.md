@@ -15,7 +15,7 @@ The owner works alone and rarely opens a pull request, so the gain today is smal
 4. The backlog's way of merging (a local `--no-ff` merge of the task's branch, pushed to `dev`) is unchanged: no branch protection that would require a pull request.
 
 ## Governing documents
-- D8 (the evaluation is never part of a pipeline), D31 (task 65: the limits every workflow of this repository keeps), `docs/11-roadmap.md` section 1 (workspace tooling, "No CI in V1") and section 4 (the backlog item "CI pipeline"), section 5 (the rejected "test battery in CI")
+- D8 (the evaluation is never part of a pipeline), D32 (task 65: the limits every workflow of this repository keeps), `docs/11-roadmap.md` section 1 (workspace tooling, "No CI in V1") and section 4 (the backlog item "CI pipeline"), section 5 (the rejected "test battery in CI")
 - `AGENTS.md` ("CI: none in V1", "Development environment", the checks before a commit, rule on tests that never call a real provider); `docs/06-security-and-abuse.md` section 13; `docs/07-maintainer-cli.md` section 2 (`eval`: "there is no CI in V1"); `working_docs/backlog/README.md` (the branching convention's rationale: "there is no CI in V1")
 ## Scope
 ### In
