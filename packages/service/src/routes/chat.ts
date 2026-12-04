@@ -18,6 +18,7 @@ import {
   ChatRequestSchema,
   type ConversationId,
   codePointLength,
+  type FinishTurnResult,
   normaliseVisitorText,
   type ServiceConfig,
   SSE_ABORT_FLUSH_MS,
@@ -33,6 +34,7 @@ import type { Logger } from "../logger.js";
 import { type Check, type RequestState, schemaCheck, UNAUTHORIZED } from "../pipeline.js";
 import type { SnapshotVersion } from "../snapshot/version.js";
 import { openSseStream } from "../sse/writer.js";
+import { admissionRejection, usageFields } from "../state/usage.js";
 import type { ServiceState } from "../state/wiring.js";
 import { createScopeView } from "../tools/index.js";
 
@@ -146,7 +148,15 @@ export function chatHandler(deps: ChatRouteDeps): PostHandler {
       },
       budgetUsd: config.dailyBudgetUsd,
       reservedUsd: state.slots.reservedUsd(),
+      visitorBudgetUsd: config.visitorDailyBudgetUsd,
     });
+    // docs/03 §2.2: the share counts the turn once `turns.finish` recorded it, else the admission's.
+    const usage = (finished?: FinishTurnResult | null) =>
+      usageFields(
+        state.holder,
+        config.visitorDailyBudgetUsd,
+        finished?.visitorSpend ?? admission.visitorSpend,
+      );
     if (!admission.ok) {
       switch (admission.code) {
         case "unauthorized":
@@ -159,12 +169,7 @@ export function chatHandler(deps: ChatRouteDeps): PostHandler {
           return { code: "conversation_limit" };
         case "rate_limited":
         case "budget_exhausted":
-          return {
-            code: admission.code,
-            ...(admission.retryAfterSeconds === undefined
-              ? {}
-              : { headers: retryAfter(admission.retryAfterSeconds) }),
-          };
+          return admissionRejection({ ...admission, code: admission.code }, usage());
       }
     }
     if (lease === null) throw new Error("chat: an admitted turn has no lease");
@@ -205,6 +210,7 @@ export function chatHandler(deps: ChatRouteDeps): PostHandler {
               sessionId: session.sessionId,
               ipHash,
               lease,
+              usage,
             },
             writer,
           );
@@ -224,7 +230,7 @@ export function chatHandler(deps: ChatRouteDeps): PostHandler {
               code: "service_unavailable",
               message: ERROR_TEXT.service_unavailable,
             });
-            void writer.send("done", { turnId, status: "error" });
+            void writer.send("done", { turnId, status: "error", ...usage() });
           },
         },
         socket: c.env?.incoming?.socket ?? null,

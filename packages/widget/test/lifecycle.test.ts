@@ -8,6 +8,7 @@ import {
   HEALTH_OK,
   installTurnstile,
   jsonResponse,
+  localHour,
   mount,
   never,
   noticeText,
@@ -313,8 +314,9 @@ describe("re-check on open", () => {
     el.open();
     await settle();
     expect(fetch.to("/v1/health")).toHaveLength(1);
+    // The hour of the next 00:00 UTC, in the visitor's own time (D31).
     expect(noticeText(el)).toBe(
-      "The assistant has reached its daily limit and will be back tomorrow.",
+      `The assistant has reached its daily limit and will be back at ${localHour(Date.UTC(2026, 9, 21))}.`,
     );
     vi.setSystemTime(new Date("2026-10-21T00:00:01Z"));
     el.close();

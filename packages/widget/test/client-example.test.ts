@@ -15,7 +15,9 @@
 // at its bottom there, the counter takes the session's limits (also when a job offer opened the
 // session), Enter rechecks a notice whose time has passed, a stored log of another shape does not
 // stop the start, and a report takes the focus only when the visitor's last action was in the chat
-// and the chat is still on screen.
+// and the chat is still on screen. Task 62 adds the visitor's share (a gauge from 50 %), the
+// notice of the visitor's limit with the local hour (at 100 or on the refusal naming the limit),
+// the near-limit line, and the hour in the budget notice.
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -28,6 +30,7 @@ import {
   HEALTH_OK,
   installTurnstile,
   jsonResponse,
+  localHour,
   SESSION_OK,
   sseResponse,
 } from "./helpers.js";
@@ -173,6 +176,17 @@ function logItems(): [string, string][] {
   return [...$("#askfolio-log").children].map((item) => [item.className, item.textContent ?? ""]);
 }
 
+/** The next 00:00 UTC, in ms since epoch. */
+function nextMidnight(): number {
+  const now = new Date();
+  return Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1);
+}
+
+/** The budget notice, with the local hour of the next 00:00 UTC (task 62). */
+function closedText(): string {
+  return `The assistant has reached its daily limit and will be back at ${localHour(nextMidnight())}.`;
+}
+
 function noticeText(): string | null {
   const notice = $("#askfolio-notice");
   return notice.hidden ? null : (notice.querySelector(".askfolio-notice-text")?.textContent ?? "");
@@ -260,6 +274,9 @@ describe("the guide's example, against the built files", () => {
     ]);
     expect($("#askfolio-log li.assistant strong").textContent).toBe("world");
     expect($("#askfolio-live").textContent).toBe("Hello world, from the assistant."); // no sources
+    // A service that sends no share and no budget level: no gauge, no near-limit line.
+    expect($("#askfolio-usage").hidden).toBe(true);
+    expect($("#askfolio-near").hidden).toBe(true);
     expect(service.to("/v1/chat")[0]?.body).toEqual({ scope: "profile", message: "Who are you?" });
 
     // A page load in the same tab: the client restores the session and the scope, the page its log.
@@ -307,9 +324,7 @@ describe("the guide's example, against the built files", () => {
 
     // The budget exhausted before the answer: the budget notice, nothing can be sent.
     await ask("And another");
-    expect(noticeText()).toBe(
-      "The assistant has reached its daily limit and will be back tomorrow.",
-    );
+    expect(noticeText()).toBe(closedText());
     expect($<HTMLButtonElement>("#askfolio-send").disabled).toBe(true);
     expect($<HTMLButtonElement>("#askfolio-analyse").disabled).toBe(true);
     expect($("#askfolio").hidden).toBe(false);
@@ -385,11 +400,206 @@ describe("the guide's example, against the built files", () => {
     sessionStorage.clear();
     await loadPage();
     expect($("#askfolio").hidden).toBe(false);
-    expect(noticeText()).toBe(
-      "The assistant has reached its daily limit and will be back tomorrow.",
-    );
+    expect(noticeText()).toBe(closedText());
     expect($<HTMLButtonElement>("#askfolio-send").disabled).toBe(true);
     expect(service.calls.map((call) => call.path)).toEqual(["/v1/health"]);
+  });
+});
+
+describe("the visitor's share and the service's budget level (task 62, D31)", () => {
+  function answered(usage: Record<string, unknown>): Response {
+    return sseResponse([
+      ": open\n\n",
+      frame("message", { text: "Fine.", mode: "streamed", validation: "not_required" }),
+      frame("sources", { files: [] }),
+      frame("done", { ...DONE, ...usage }),
+    ]);
+  }
+
+  function gauge() {
+    const usage = $("#askfolio-usage");
+    return {
+      shown: !usage.hidden,
+      text: usage.querySelector("p")?.textContent ?? "",
+      width: usage.querySelector("span")?.style.width ?? "",
+    };
+  }
+
+  const reachedText = () =>
+    `You have reached your limit for today. You can ask again from ${localHour(nextMidnight())}.`;
+
+  test("nothing below 50; from 50 the sentence and a bar hidden from screen readers, never announced", async () => {
+    installTurnstile();
+    const chat = [
+      () => answered({ visitorShare: 49, budgetLevel: "ok" }),
+      () => answered({ visitorShare: 62, budgetLevel: "ok" }),
+    ];
+    const service = fakeService({
+      sessions: () => jsonResponse(201, { ...sessionBody(), visitorShare: 30, budgetLevel: "ok" }),
+      chat: (_call, index) => chat[index]?.() ?? jsonResponse(500, {}),
+    });
+    vi.stubGlobal("fetch", service.fetch);
+    sessionStorage.clear();
+    await loadPage();
+    await ask("First");
+    expect(gauge().shown).toBe(false);
+    await ask("Second");
+    expect(gauge()).toEqual({
+      shown: true,
+      text: "You have used 62% of your daily limit.",
+      width: "62%",
+    });
+    expect($(".askfolio-meter").getAttribute("aria-hidden")).toBe("true");
+    expect($("#askfolio-usage").closest("[aria-live]")).toBeNull();
+    expect($("#askfolio-live").textContent).toBe("Fine.");
+    expect(noticeText()).toBeNull();
+    expect($<HTMLButtonElement>("#askfolio-send").disabled).toBe(false); // a gauge blocks nothing
+  });
+
+  test("a turn ending at 100: the limit notice with the local hour and the contact link, read after the answer", async () => {
+    installTurnstile();
+    const service = fakeService({
+      chat: () => answered({ visitorShare: 100, budgetLevel: "ok" }),
+    });
+    vi.stubGlobal("fetch", service.fetch);
+    sessionStorage.clear();
+    await loadPage();
+    await ask("Last one");
+    expect(logItems()).toEqual([
+      ["visitor", "Last one"],
+      ["assistant", "Fine."],
+    ]);
+    expect(noticeText()).toBe(reachedText());
+    expect($("#askfolio-notice .askfolio-contact").hidden).toBe(false);
+    expect($<HTMLButtonElement>("#askfolio-send").disabled).toBe(true);
+    expect($<HTMLButtonElement>("#askfolio-analyse").disabled).toBe(true);
+    expect($("#askfolio-live").textContent).toBe(`Fine. ${reachedText()}`);
+    expect(gauge()).toMatchObject({ shown: true, width: "100%" });
+  });
+
+  test("the refusal at the ceiling names the limit: the same notice, not a quota's, the question back", async () => {
+    installTurnstile();
+    const service = fakeService({
+      chat: () =>
+        jsonResponse(
+          429,
+          {
+            error: { code: "rate_limited", message: "Too many requests." },
+            limit: "visitor_daily_budget",
+            visitorShare: 100,
+            budgetLevel: "ok",
+          },
+          { "Retry-After": String(Math.ceil((nextMidnight() - Date.now()) / 1000)) },
+        ),
+    });
+    vi.stubGlobal("fetch", service.fetch);
+    sessionStorage.clear();
+    await loadPage();
+    await ask("Hello");
+    expect(noticeText()).toBe(reachedText());
+    expect($("#askfolio-notice .askfolio-contact").hidden).toBe(false);
+    expect($("#askfolio-live").textContent).toBe(reachedText());
+    expect(question().value).toBe("Hello");
+  });
+
+  test("a failed turn whose done says 100: the limit notice, no retry, the interruption read first", async () => {
+    installTurnstile();
+    const service = fakeService({
+      chat: () =>
+        sseResponse([
+          ": open\n\n",
+          frame("error", { code: "service_unavailable", message: "The turn failed." }),
+          frame("done", { ...DONE, status: "error", visitorShare: 100, budgetLevel: "ok" }),
+        ]),
+    });
+    vi.stubGlobal("fetch", service.fetch);
+    sessionStorage.clear();
+    await loadPage();
+    await ask("Hello");
+    expect(noticeText()).toBe(reachedText());
+    expect($<HTMLButtonElement>("#askfolio-send").disabled).toBe(true);
+    expect($("#askfolio-live").textContent).toBe(`The answer was interrupted. ${reachedText()}`);
+    expect(gauge()).toMatchObject({ shown: true, width: "100%" });
+  });
+
+  test("a done that reports the budget exhausted: the answer, then the day's line; the chat stays open", async () => {
+    installTurnstile();
+    const service = fakeService({
+      chat: () => answered({ visitorShare: 40, budgetLevel: "exhausted" }),
+    });
+    vi.stubGlobal("fetch", service.fetch);
+    sessionStorage.clear();
+    await loadPage();
+    await ask("Last one");
+    expect(logItems()).toEqual([
+      ["visitor", "Last one"],
+      ["assistant", "Fine."],
+    ]);
+    expect(noticeText()).toBeNull(); // only a refused request or health blocks the chat
+    expect($("#askfolio-near").hidden).toBe(false);
+    expect($("#askfolio-near").textContent).toBe(closedText());
+    expect($<HTMLButtonElement>("#askfolio-send").disabled).toBe(false);
+    expect($("#askfolio-live").textContent).toBe(`Fine. ${closedText()}`);
+  });
+
+  test("a done at 100 on a closed day: the visitor's own limit notice", async () => {
+    installTurnstile();
+    const service = fakeService({
+      chat: () => answered({ visitorShare: 100, budgetLevel: "exhausted" }),
+    });
+    vi.stubGlobal("fetch", service.fetch);
+    sessionStorage.clear();
+    await loadPage();
+    await ask("Last one");
+    expect(noticeText()).toBe(reachedText());
+    expect($("#askfolio-near").hidden).toBe(true);
+  });
+
+  test("a job offer's done at 100: the report, then the limit notice", async () => {
+    installTurnstile();
+    const service = fakeService({
+      jobOffer: () =>
+        sseResponse([
+          ": open\n\n",
+          frame("result", { report: REPORT }),
+          frame("done", {
+            turnId: DONE.turnId,
+            status: "ok",
+            visitorShare: 100,
+            budgetLevel: "ok",
+          }),
+        ]),
+    });
+    vi.stubGlobal("fetch", service.fetch);
+    sessionStorage.clear();
+    await loadPage();
+    $<HTMLTextAreaElement>("#askfolio-offer-text").value = "Senior engineer. ".repeat(20);
+    $("#askfolio-offer").dispatchEvent(new Event("submit", { cancelable: true }));
+    await vi.waitFor(() => expect(noticeText()).toBe(reachedText()));
+    expect($("#askfolio-report").firstElementChild?.textContent).toBe("AI-generated analysis.");
+    expect($("#askfolio-live").textContent).toBe(`Backend role. ${reachedText()}`);
+  });
+
+  test("near_limit from health: one line with the local hour, hidden while a notice shows", async () => {
+    installTurnstile();
+    const service = fakeService({
+      health: () => jsonResponse(200, { ...HEALTH_OK, budgetLevel: "near_limit" }),
+      chat: () => errorResponse(429, "rate_limited", { "Retry-After": "600" }),
+    });
+    vi.stubGlobal("fetch", service.fetch);
+    sessionStorage.clear();
+    await loadPage();
+    expect($("#askfolio-near").hidden).toBe(false);
+    expect($("#askfolio-near").textContent).toBe(
+      `The assistant is close to its daily limit and may pause until ${localHour(nextMidnight())}.`,
+    );
+    expect(noticeText()).toBeNull();
+    expect(service.to("/v1/sessions")).toHaveLength(0);
+    await ask("Hello");
+    expect(noticeText()).toBe(
+      "You have reached the message limit for now. Please come back later.",
+    );
+    expect($("#askfolio-near").hidden).toBe(true);
   });
 });
 
@@ -410,9 +620,7 @@ describe("the parts the guide lets a site remove, and the review's findings (tas
     sessionStorage.clear();
     await loadPage({ without: NO_CONTACT });
     expect(document.querySelector(".askfolio-contact")).toBeNull();
-    expect(noticeText()).toBe(
-      "The assistant has reached its daily limit and will be back tomorrow.",
-    );
+    expect(noticeText()).toBe(closedText());
     expect($<HTMLButtonElement>("#askfolio-send").disabled).toBe(true);
     // The handlers are registered: a topic button still sets its draft.
     $("[data-askfolio-scope=profile]").click();

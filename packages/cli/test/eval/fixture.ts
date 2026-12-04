@@ -138,7 +138,7 @@ function sourceOf(path: string): Record<string, unknown> {
 /** What the fake service answers a turn: SSE frames, or an HTTP error. */
 export type TurnAnswer =
   | { readonly frames: readonly SseFrame[]; readonly durationMs?: number }
-  | { readonly status: number; readonly code: string };
+  | { readonly status: number; readonly code: string; readonly limit?: string };
 
 export type RecordedRequest = {
   readonly method: string;
@@ -164,13 +164,17 @@ export class FakeService {
   readonly requests: RecordedRequest[] = [];
   readonly clock: Clock;
   readonly #turn: (body: Record<string, unknown>, path: string) => TurnAnswer;
-  readonly #session: (n: number) => { status: number; code?: string } | "unreachable";
+  readonly #session: (
+    n: number,
+  ) => { status: number; code?: string; limit?: string } | "unreachable";
   readonly #health: unknown;
   #sessions = 0;
 
   constructor(options: {
     readonly turn: (body: Record<string, unknown>, path: string) => TurnAnswer;
-    readonly session?: (n: number) => { status: number; code?: string } | "unreachable";
+    readonly session?: (
+      n: number,
+    ) => { status: number; code?: string; limit?: string } | "unreachable";
     readonly health?: unknown;
     readonly clock?: Clock;
   }) {
@@ -201,7 +205,9 @@ export class FakeService {
     if (parsed.pathname === "/v1/sessions") {
       const decision = this.#session(this.#sessions + 1);
       if (decision === "unreachable") throw new TypeError("fetch failed");
-      if (decision.status !== 201) return errorResponse(decision.status, decision.code ?? "x");
+      if (decision.status !== 201) {
+        return errorResponse(decision.status, decision.code ?? "x", decision.limit);
+      }
       this.#sessions += 1;
       return Response.json(
         {
@@ -222,7 +228,7 @@ export class FakeService {
       );
     }
     const answer = this.#turn(body ?? {}, parsed.pathname);
-    if ("status" in answer) return errorResponse(answer.status, answer.code);
+    if ("status" in answer) return errorResponse(answer.status, answer.code, answer.limit);
     this.clock.ms += answer.durationMs ?? 1000;
     return new Response(chunked(sseBody(answer.frames)), {
       status: 200,
@@ -231,8 +237,11 @@ export class FakeService {
   };
 }
 
-function errorResponse(status: number, code: string): Response {
-  return Response.json({ error: { code, message: `refused: ${code}` } }, { status });
+function errorResponse(status: number, code: string, limit?: string): Response {
+  return Response.json(
+    { error: { code, message: `refused: ${code}` }, ...(limit === undefined ? {} : { limit }) },
+    { status },
+  );
 }
 
 /** The body in 7-byte chunks, so events and UTF-8 sequences are split across reads. */

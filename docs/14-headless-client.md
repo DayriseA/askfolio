@@ -135,6 +135,11 @@ The markup. `contact@example.com` and `/privacy/` are stop points (section 8): u
     <span class="askfolio-notice-text"></span>
     <a class="askfolio-contact" href="mailto:contact@example.com">Get in touch</a>
   </p>
+  <p id="askfolio-near" hidden></p>
+  <div id="askfolio-usage" hidden>
+    <p></p>
+    <div class="askfolio-meter" aria-hidden="true"><span></span></div>
+  </div>
   <div id="askfolio-live" class="askfolio-visually-hidden" aria-live="polite"></div>
   <div id="askfolio-turnstile"></div>
   <form id="askfolio-ask">
@@ -228,6 +233,31 @@ The stylesheet:
 #askfolio-status {
   color: #3f3f46;
   font-style: italic;
+}
+
+/* The near-limit line and the visitor's share of their daily limit (shown from 50 %): a sentence,
+   and a bar for the eye only. */
+#askfolio-near,
+#askfolio-usage {
+  color: #3f3f46;
+  font-size: 0.875rem;
+}
+
+#askfolio-usage p {
+  margin: 0 0 0.25rem;
+}
+
+.askfolio-meter {
+  height: 4px;
+  border-radius: 2px;
+  background: #e4e4e7;
+}
+
+.askfolio-meter span {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: #52525b;
 }
 
 /* Empty except while a Turnstile challenge is shown; hidden by the script while a notice is. */
@@ -325,7 +355,10 @@ const TEXT = {
   badTopic: "This topic is not available.",
   limited: "You have reached the message limit for now. Please come back later.",
   closing: "The previous answer is still closing. Please try again in a few seconds.",
-  budget: "The assistant has reached its daily limit and will be back tomorrow.",
+  budget: (hour) => `The assistant has reached its daily limit and will be back at ${hour}.`,
+  near: (hour) => `The assistant is close to its daily limit and may pause until ${hour}.`,
+  share: (percent) => `You have used ${percent}% of your daily limit.`,
+  reached: (hour) => `You have reached your limit for today. You can ask again from ${hour}.`,
   unavailable: "The assistant is currently unavailable.",
   tooLong: (max) => `Your message is too long (${max} characters max).`,
   offerType: "Only PDF files are accepted.",
@@ -354,6 +387,8 @@ const log = $("#askfolio-log");
 const status = $("#askfolio-status");
 const live = $("#askfolio-live");
 const notice = $("#askfolio-notice");
+const near = $("#askfolio-near");
+const usage = $("#askfolio-usage");
 const question = $("#askfolio-question");
 const counter = $("#askfolio-counter");
 const offer = $("#askfolio-offer"); // null on a site without job-offer analysis
@@ -388,7 +423,7 @@ if (health.status !== "unavailable") {
   chat.hidden = false;
   showLog(); // once shown: a hidden log cannot scroll
   for (const button of document.querySelectorAll("[data-askfolio-scope]")) button.hidden = false;
-  if (health.status === "budget_exhausted") block(TEXT.budget, health.retryAt);
+  if (health.status === "budget_exhausted") closed(health.retryAt);
   count();
 }
 
@@ -494,6 +529,7 @@ function setStatus(text, stage) {
 // ─── States: what can be sent, and the notices ────────────────────────────────────────────────
 
 function refresh() {
+  drawUsage();
   const tooLong = messageLength(question.value) > client.limits.maxMessageChars;
   $("#askfolio-send").disabled = turning || blocked !== null || tooLong;
   const analyse = $("#askfolio-analyse"); // absent without the job-offer form
@@ -501,6 +537,63 @@ function refresh() {
   $("#askfolio-stop").hidden = !turning;
   $("#askfolio-new").disabled = turning;
   log.setAttribute("aria-busy", String(turning));
+}
+
+/**
+ * The visitor's share of their daily limit, as a gauge from 50 % (a sentence read in place and a
+ * bar hidden from screen readers, never announced), and the near-limit line while nothing blocks.
+ * Both come from what the service last said (`client.usage`); after 00:00 UTC both are null.
+ */
+function drawUsage() {
+  const { visitorShare, budget, resetAt } = client.usage;
+  usage.hidden = visitorShare === null || visitorShare < 50;
+  if (!usage.hidden) {
+    usage.querySelector("p").textContent = TEXT.share(visitorShare);
+    usage.querySelector("span").style.width = `${visitorShare}%`;
+  }
+  near.hidden = (budget !== "near_limit" && budget !== "exhausted") || blocked !== null;
+  near.textContent = near.hidden ? "" : dayLine();
+}
+
+/**
+ * The line of the service's daily budget: close to its limit, or closed by the last turn. A line,
+ * not a notice: only a refused request or health blocks the chat, so its answer stays reachable.
+ */
+function dayLine() {
+  const { budget, resetAt } = client.usage;
+  return (budget === "exhausted" ? TEXT.budget : TEXT.near)(hour(resetAt));
+}
+
+/** `at` in the visitor's local time, hours and minutes: 00:00 UTC is 01:00 in Paris in winter. */
+function hour(at) {
+  return new Date(at).toLocaleTimeString(lang, { hour: "2-digit", minute: "2-digit" });
+}
+
+/** The day is closed: until 00:00 UTC, whose local hour the notice gives. */
+function closed(until) {
+  block(TEXT.budget(hour(client.usage.resetAt)), until);
+}
+
+/** The visitor's own limit, reached: nothing can be sent until 00:00 UTC. Returns the notice. */
+function reached() {
+  const { resetAt } = client.usage;
+  const text = TEXT.reached(hour(resetAt));
+  block(text, resetAt); // with the contact link
+  return text;
+}
+
+/**
+ * After a turn, ended or failed, from its last event, read after what was just announced: the
+ * visitor at 100 % gets the limit notice at once, since their next request would be refused; a
+ * day reported closed gets its line (drawn by `drawUsage`), and the chat stays open. Nothing when
+ * a notice already blocks.
+ */
+function afterTurn() {
+  const { visitorShare, budget } = client.usage;
+  if (blocked !== null) return;
+  const said = live.textContent;
+  if (visitorShare === 100) announce(`${said} ${reached()}`);
+  else if (budget === "exhausted") announce(`${said} ${dayLine()}`);
 }
 
 function block(text, until, withContact = true) {
@@ -538,7 +631,7 @@ function recheck() {
   checking ??= client.health().then((answer) => {
     checking = null;
     if (answer.status === "available") unblock();
-    else if (answer.status === "budget_exhausted") block(TEXT.budget, answer.retryAt);
+    else if (answer.status === "budget_exhausted") closed(answer.retryAt);
     else block(TEXT.unavailable, Date.now() + 60_000);
   });
   return checking;
@@ -564,7 +657,7 @@ function fail(error, say) {
       return say(TEXT.humanCheck);
     case "unavailable":
       return error.status === "budget_exhausted"
-        ? block(TEXT.budget, Date.now() + 3_600_000)
+        ? closed(Date.now() + 3_600_000)
         : block(TEXT.unavailable, Date.now() + 60_000);
     case "network":
       return say(TEXT.network);
@@ -572,8 +665,10 @@ function fail(error, say) {
     case "stream":
       return say(TEXT.interrupted);
     case "http":
+      if (error.code === "rate_limited" && error.limit === "visitor_daily_budget") return reached();
       if (error.code === "rate_limited") {
-        // Several causes, one code, and the response does not say which. A Retry-After of five
+        // Several causes, one code, and the response does not say which (but for the visitor's
+        // daily limit, above). A Retry-After of five
         // seconds or less is usually the service busy for a few seconds (a stream still closing
         // after a stop, the service full, turns in flight finishing), but a quota five seconds
         // from its reset gives the same response. Either way: a short wait, then send again.
@@ -581,7 +676,7 @@ function fail(error, say) {
         return seconds <= 5 ? pause(TEXT.closing, seconds, false) : pause(TEXT.limited, seconds);
       }
       if (error.code === "budget_exhausted") {
-        return block(TEXT.budget, Date.now() + (error.retryAfter ?? 3600) * 1000);
+        return closed(Date.now() + (error.retryAfter ?? 3600) * 1000);
       }
       if (error.code === "service_unavailable") return block(TEXT.unavailable, Date.now() + 60_000);
       if (error.code === "conversation_limit") {
@@ -699,6 +794,7 @@ $("#askfolio-ask").addEventListener("submit", async (event) => {
     announce(answer.textContent); // the answer as text, before its sources are added
     showSources(answer, result.value.sources);
     keep(result.value.conversationId, asked, result.value.text);
+    afterTurn(); // this answer may have used the rest of the visitor's limit, or of the day
     return;
   }
   if (answer.childNodes.length === 0) answer.remove(); // nothing arrived: no empty bubble
@@ -707,6 +803,7 @@ $("#askfolio-ask").addEventListener("submit", async (event) => {
     question.value = asked; // back in the input to send again, unless they typed since
     count();
   }
+  afterTurn(); // a failed turn's last event may say a limit was reached: no retry then
 });
 
 // ─── A job offer ──────────────────────────────────────────────────────────────────────────────
@@ -775,7 +872,10 @@ offer?.addEventListener("submit", async (event) => {
   const sentFile = file !== undefined && offerPdf.files[0] === file;
   if (!result.ok) {
     const refused = result.error.kind === "http" ? REFUSED_OFFER[result.error.code] : undefined;
-    if (refused === undefined) return fail(result.error, offerProblem);
+    if (refused === undefined) {
+      fail(result.error, offerProblem);
+      return afterTurn();
+    }
     if (sentFile) dropFile();
     return offerProblem(refused());
   }
@@ -786,6 +886,7 @@ offer?.addEventListener("submit", async (event) => {
   const box = chat.getBoundingClientRect();
   const onScreen = box.bottom >= 0 && box.top <= window.innerHeight;
   showReport(result.value);
+  afterTurn();
   const active = document.activeElement;
   const typing = active?.matches?.("textarea, input") && active.value !== "";
   // The body has the focus when the disabled Analyse button dropped it, or after a click elsewhere.
@@ -838,8 +939,9 @@ function showReport(outcome) {
 
 Keep these points when you adapt it; each one is there for a reason the client cannot handle for you.
 
-- **Health first, and nothing shown before.** The section and the topic buttons start `hidden`. The script calls `health()` once at load: `unavailable` leaves everything hidden; `budget_exhausted` shows the chat with the budget notice and Send disabled; `available` shows it. If the script or the client fails to load, nothing runs and everything stays hidden.
+- **Health first, and nothing shown before.** The section and the topic buttons start `hidden`. The script calls `health()` once at load: `unavailable` leaves everything hidden; `budget_exhausted` shows the chat with the budget notice and Send disabled; `available` shows it. The budget notice gives the visitor's local hour of 00:00 UTC (`client.usage.resetAt`), formatted with `toLocaleTimeString` in the page's language. If the script or the client fails to load, nothing runs and everything stays hidden.
 - **Back after a notice.** A notice that disables sending (budget, unavailable, a limit) records until when. Once that time has passed, the next visitor's action asks `health()` again: the focus coming into the chat (the question field, the offer fields, a button), a send (Enter in the question field, where the focus may have stayed since the notice appeared), or a topic button. `available` removes the notice; otherwise the notice stays, until the next time to ask (section 5). A page without topic buttons recovers the same way.
+- **The visitor's share and the service's budget level.** After health, a session, each message and each job offer, `client.usage` says what the service last said (section 5). `drawUsage`, called with every refresh of the controls, shows two things under the notice. From a share of 50 %, the gauge: the sentence "You have used 62% of your daily limit." and a thin bar, hidden from screen readers (`aria-hidden`), never announced; below 50 nothing. While the budget level is `near_limit` and no notice shows, one discreet line: "The assistant is close to its daily limit and may pause until 01:00." with the local hour of 00:00 UTC; it blocks nothing. At 100, after the answer or the report (or after a failed turn whose last event said so), and on a `rate_limited` that carries `limit`, the limit notice: "You have reached your limit for today. You can ask again from 01:00.", with the contact link, Send and Analyse disabled until 00:00 UTC, then health as after any notice. Both are learnt from the response that carries it, not from a request refused afterwards; after a failed turn the note "The answer was interrupted." stays above, and is read first. A turn whose last event says the budget level is `exhausted` shows the budget's line in the place of the near-limit line, read after the answer, and blocks nothing: the chat stays open with the answer, and only a refused request (`budget_exhausted`) or health shows the budget notice that disables sending. The share is the visitor's own, not what remains: the day can still close at a lower share, with the budget notice. A service before 0.2.0 sends neither value, and the page shows neither.
 - **The session and Turnstile.** The client loads Cloudflare's script only when a session is needed, never at load. The script calls `connect()` when the question field gets the focus, so the check runs while the visitor types; a send connects by itself otherwise. Once the session exists, the script counts again, there and after each message or job offer, which may have opened or renewed the session: the session's limits replace the defaults the counter and Send used until then. The challenge is drawn in `#askfolio-turnstile`, which must stay in the layout (not inside a `hidden` or `display: none` parent) whenever Send can be pressed: a session may be renewed during any send. The script hides it only while a notice disables sending, so that the last state of a challenge ("Success") does not show under the notice, and shows it again when the notice is lifted. `size: "flexible"` fills the container's width. With the test keys, the challenge is visible and passes by itself, and passes even in a hidden container, so the local checks cannot show that mistake; a real challenge may need the visitor's click. Cloudflare writes the challenge in the browser's language, not the page's `lang`.
 - **A streamed turn.** `onText` gives the whole text so far, never a piece: replace what is shown, never append. Its last call has `final: true` and the authoritative text, which may differ from what streamed (a turn that switched to checked mode mid-way streamed only a prefix). Drawing at most once per animation frame keeps long answers fast; after the turn, the pending frame is cancelled and the last text drawn at once (`draw?.()`), so a notice never lands above text that is drawn late. The log scrolls by itself: a new question comes into view with its answer below it, the log follows the answer until the question reaches its top and stops following once the visitor scrolls it, a note written above the answer (an expired conversation) leaves a log that was at its bottom there, so that it still follows, and a page load shows the latest messages.
 - **One turn at a time.** The service allows one open stream per session. The script disables Send and Analyse while `turning` is set, clears the question field when the question is sent (what the visitor types during the turn is kept), and puts the question back after a failure unless the field holds something new or the final text had arrived.
@@ -859,8 +961,9 @@ Keep these points when you adapt it; each one is there for a reason the client c
 | `unavailable` | the unavailable or budget notice, Send disabled | Health said the service cannot serve. |
 | `network` | "The assistant cannot be reached…" | Offline, service down, `connect-src` blocked, or the origin not allowed (section 5). |
 | `dropped`, `stream` | "The answer was interrupted." under what arrived | The stream ended early, or the service ended the turn with an error. A `stream` error is a failed turn, not a refusal: with `service_unavailable`, the model provider failed, the turn's deadline passed, or the judge could not check an answer about a private project. The turn was not saved. Text already streamed (a public prefix before the turn read a private file, or deltas before the provider failed) stays under the note, but it is not a saved answer: the service withheld the rest. The question is back in the field, and the visitor may send it again. Never resend by yourself. |
+| `http` `rate_limited` with `limit` | the visitor's limit notice with the local hour of 00:00 UTC, and the contact link | The visitor's spend of the day reached their ceiling (`ASKFOLIO_VISITOR_DAILY_BUDGET_USD`); `retryAfter` runs to 00:00 UTC. Other visitors are still served. |
 | `http` `rate_limited` | a notice with Send disabled for `retryAfter` seconds (60 without it), then enabled again | A `retryAfter` of 5 or less is a short wait: usually the service busy for a few seconds (a stream still closing after a stop, the service full, or turns in flight finishing that hold the rest of the day's budget), possibly a quota about to reset; the response does not say which. No contact link. Otherwise a quota. |
-| `http` `budget_exhausted` | the budget notice and the contact link | Back after 00:00 UTC. |
+| `http` `budget_exhausted` | the budget notice with the local hour of 00:00 UTC, and the contact link | Back after 00:00 UTC. |
 | `http` `service_unavailable` | the unavailable notice and the contact link | Health is called again at the visitor's next action in the chat, or topic button, after a minute. |
 | `http` `conversation_limit` | a note; `newConversation()` | The next message starts a new conversation. |
 | `http` `invalid_scope` | "This topic is not available." | A project id the snapshot does not hold (section 3.4). |
@@ -938,6 +1041,7 @@ The widget does these for its integrator (`docs/08-widget.md` section 11). With 
 
 - **Announcements.** Put the messages in an element with `role="log"`, and announce through one visually hidden `aria-live="polite"` region: the final answer once, as text (not each streamed piece), the progress labels at most once per stage per turn, and every notice or error when it appears. Give the log `aria-live="off"`, so that it is not announced a second time, and `aria-busy="true"` during a turn.
 - **Focus.** A topic button moves the focus to the question field. After a report, move the focus to the report (`tabindex="-1"`) when the visitor is still in the chat and the chat is still on screen: the focus is there, or it fell to the page's body while their last click or focus was in the chat (a focused button that becomes disabled, such as Analyse during the analysis, drops the focus to the body). Look at where the chat is before you draw the report, which makes it taller. Leave it where it is when they clicked or moved the focus elsewhere on the page meanwhile, scrolled the chat off the screen, or are typing in a field. If your chat is a modal dialog, it also needs `role="dialog"`, `aria-modal="true"`, a label, the focus trapped inside, Escape to close, and the focus returned to the opener on close; the example is not modal and needs none of that.
+- **The share.** Show the gauge as a sentence read in place, with any bar hidden from screen readers (`aria-hidden="true"`), outside the live region: it changes after each answer and must not be announced each time. The limit notice at 100 is a notice: announce it, after the answer that reached the limit, in the same announcement (the example reads the answer, then the notice).
 - **Keyboard.** Enter sends, Shift+Enter inserts a newline, and an IME composition is not interrupted (`event.isComposing`). Every control works with the keyboard alone.
 - **Labels.** Every field has a visible `<label>`; the counter is tied to the question field, and the offer's error to the offer fields, with `aria-describedby`; buttons have text.
 - **Sizes and colours.** Touch targets of at least 44×44 pixels; text and the disclosure meeting WCAG AA contrast (4.5:1).
@@ -951,7 +1055,7 @@ The site displays these notices; the client gives no text but the disclosure, th
 - the privacy notice, above the question field of an empty conversation, with a link to the privacy page: "Questions are logged anonymously to improve this assistant. Do not share sensitive information.";
 - next to the job-offer form: the job-offer notice (section 4.1), and the statement that the file and the text are not stored and not logged, with the same link. Do not repeat the privacy notice's first sentence there: the text of an offer is never logged;
 - the report's disclaimer (section 4.1);
-- a contact link where the chat cannot serve: unavailable, budget exhausted, limit reached. The address is a stop point (section 8): until the human gives it, the markup has no contact link and the notices appear without one, which is the expected result of the checks.
+- a contact link where the chat cannot serve: unavailable, budget exhausted, limit reached (a quota, or the visitor's daily limit). The address is a stop point (section 8): until the human gives it, the markup has no contact link and the notices appear without one, which is the expected result of the checks.
 
 **Notices the visitor may close.** Your interface may let the visitor close the privacy notice, the job-offer notice and the report's disclaimer, for the session or persistently, on two conditions: the visitor has seen the notice once, and a persistent closing comes from an explicit choice of theirs (for example an "OK" button and a "Do not show again" button). The AI disclosure is not one of them: it stays in view wherever the chat is, and can never be closed. When the privacy notice is closed, the visitor must still find a link to the privacy page: keep one in the chat, unless the page already shows one elsewhere (its footer, for example), which is enough. Closing changes only what your page shows: the client still refuses a report without its disclaimer. Remembering the choice writes to the visitor's browser, so it belongs in the storage list below. The example keeps every notice shown, which is always allowed. `docs/06-security-and-abuse.md` section 10 records this rule.
 
@@ -972,7 +1076,8 @@ What the client does that you cannot guess. Section 10 has the full declarations
 - **`stop()`** ends the turn in flight, which resolves to `aborted`. Three consequences: its quota is spent; a turn stopped before its final text was not saved, so the conversation does not contain it (one stopped after `onText(…, true)` may be saved); and the service frees the session's stream only when it sees the connection close, so a send right after a stop may get `rate_limited` with a `retryAfter` of 5 seconds.
 - **What a drop saves.** A stream that ends before its last event is `dropped` (silent for 45 seconds, keepalives included; closed early; or an event the client cannot read). The service saves a turn once its final text is sent, just before the last event: a drop before the final text leaves nothing saved, a drop after it may leave the turn saved. Either way the client does not learn the conversation id of a first turn, so the next message starts a new conversation. There is no resume of a dropped stream, and never resend by yourself: let the visitor decide.
 - **Quota.** A request the service admits spends one message (or one job offer) of the session's and the visitor's quotas, whatever happens next; one it refuses before admission (`401`, `404`, `409`, `429`, `503`) spends none. The client cannot tell how much is left: do not count down from the number of sends. `client.limits` gives the limits themselves (the service's defaults before a session).
-- **`rate_limited` merges several causes**: the service busy for a few seconds (`retryAfter` 5): a stream already open on the session, the service full, or turns in flight holding what remains of the day's budget until they finish (the day is not over: send again after `retryAfter`, on a message or a session creation alike); a quota of the session (`retryAfter` until the hour ends, or until the session expires for its whole-life quota); a quota of the visitor's address (`retryAfter` until the hour or the day ends; session creation has one too). `retryAfter` says when to send again, not which cause applied: 5 seconds is usually the service busy, but a quota can have 5 seconds left, and since concurrency and quotas are checked before the budget, a visitor stopped by them gets `rate_limited` even on a day whose budget is spent. It is `null` when the service sent none.
+- **The visitor's share and the budget level (`client.usage`).** The service sends both in the session response, at the end of each message and job offer, and in its refusals; health sends the level. `visitorShare` is the visitor's spend of the UTC day over their ceiling, a whole percentage: 100 only when the ceiling is reached, and then the next request is refused (`rate_limited` with `limit: "visitor_daily_budget"`, `retryAfter` until 00:00 UTC). `budget` is the service's daily budget in three states: `ok`, `near_limit` from 75 % of it, `exhausted`. Neither is an amount. `resetAt` is the next 00:00 UTC: write it as a local hour. The client keeps both in memory only: a page load forgets them until the service speaks again, and after 00:00 UTC both read `null`. A visitor is an address for a day, not a session: another tab or another page of the same visitor shares the share. A service before 0.2.0 sends neither: both stay `null`, and `health().budget` is `null`.
+- **`rate_limited` merges several causes**: the service busy for a few seconds (`retryAfter` 5): a stream already open on the session, the service full, or turns in flight holding what remains of the day's budget until they finish (the day is not over: send again after `retryAfter`, on a message or a session creation alike); a quota of the session (`retryAfter` until the hour ends, or until the session expires for its whole-life quota); a quota of the visitor's address (`retryAfter` until the hour or the day ends; session creation has one too); the visitor's daily spend ceiling, the one cause the response names (`limit: "visitor_daily_budget"`, `retryAfter` until 00:00 UTC, on a session creation, a message or a job offer). Otherwise `retryAfter` says when to send again, not which cause applied: 5 seconds is usually the service busy, but a quota can have 5 seconds left, and since concurrency and quotas are checked before the budget, a visitor stopped by them gets `rate_limited` even on a day whose budget is spent. It is `null` when the service sent none.
 - **A refused origin is a `network` error.** The service refuses the CORS preflight of an origin missing from `ASKFOLIO_ALLOWED_ORIGINS` without CORS headers, and the browser hides its answer. Health needs no preflight, so `health()` says `available` while `connect()` fails with `network`: run the preflight check of section 1.3 of the integration guide. A Content Security Policy that blocks `<service-url>` in `connect-src` looks the same, with a violation in the console.
 - **One automatic resend.** On `401` (the session is gone), the client creates a new session (a new Turnstile check, usually invisible) and resends once, in a new conversation; on `404` (the conversation is gone) it resends once in a new conversation. When the message continued a conversation, `onConversationExpired` is called before the new answer. A job offer is resent once after a `401`. Nothing else is retried.
 - **No history.** No endpoint returns a conversation's messages. The service keeps the context the assistant uses; the page keeps what it shows (section 3.3).
@@ -1025,6 +1130,7 @@ The degraded states. Each needs a change in `<checkout>/.env` and `docker compos
 | State | How | What the page shows | Cost |
 |---|---|---|---|
 | Budget exhausted | `ASKFOLIO_DAILY_BUDGET_USD=0`, then reload | The budget notice (with the contact link once there is one), Send and Analyse disabled | None |
+| Visitor's limit | `ASKFOLIO_VISITOR_DAILY_BUDGET_USD=0.01`, then a new tab, and send questions. Each answer adds its cost to the visitor's share: the gauge appears from 50 %, the notice at 100. Ask again until the notice appears: how many questions it takes depends on their price, an ordinary short answer adding from a few percent to a few tens, so a share below 50 after one question, and no gauge, is expected | From 50 %, the gauge and its sentence; at 100, the last answer, then the limit notice with the local hour of 00:00 UTC (with the contact link once there is one), the gauge full, Send and Analyse disabled | Paid calls: about 0.01 USD in all, plus the last answer |
 | Rate limited | `ASKFOLIO_RATE_SESSIONS_PER_IP_PER_HOUR=1`. Open the page in a new tab and click into the field: a session opens, the hour's one. Then open the page in a second new tab, which has its own `sessionStorage`, and click into the field. Run no `curl` session check in between: it counts too | In the second tab, the limit notice (with the contact link once there is one), no Turnstile challenge under it, Send disabled until the end of the hour | None |
 | Conversation expired | After check 4, restart the service (`docker compose -f <checkout>/deploy/docker-compose.yml restart askfolio`: the development session secret changes), then send a question | A second Turnstile check, the note "Your previous conversation expired…", then the answer | One paid call |
 | Human check failed | The always-fail keys `2x00000000000000000000AB` and `2x0000000000000000000000000000000AA`, then a new tab, and click into the field | "The human check failed. Please try again." | None |
@@ -1043,6 +1149,7 @@ The degraded states. Each needs a change in `<checkout>/.env` and `docker compos
 | "This topic is not available." | A project id the snapshot does not hold | Section 3.4 |
 | The limit notice at once | Too many sessions from one address: 20 an hour by default (`ASKFOLIO_RATE_SESSIONS_PER_IP_PER_HOUR`); each new tab and each `curl` check counts | Wait, or raise it in `.env` |
 | The budget notice | The local daily budget is spent (`ASKFOLIO_DAILY_BUDGET_USD`) | It resets at 00:00 UTC, or at a restart with memory state |
+| "You have reached your limit for today" | Your address spent its daily ceiling (`ASKFOLIO_VISITOR_DAILY_BUDGET_USD`, set below the daily budget in `.env`; `deploy/.env.example` sets the two equal); every local check comes from one address | It resets at 00:00 UTC, or at a restart with memory state; or set it back to the daily budget's value in `.env` |
 | Answers appear as raw Markdown (`**`, `#`) | The answer is drawn with `textContent` instead of `renderMarkdown` | Section 4.2 |
 | Old messages after a reload belong to another conversation | The page's log is not tied to `client.conversation.id` | Section 3.3 |
 
@@ -1116,7 +1223,8 @@ export type InputError = {
  *   seconds, comes from `Retry-After` and is set on `rate_limited` and `budget_exhausted`.
  *   `rate_limited` merges several causes (the service busy: concurrency, or turns in flight
  *   holding the rest of the day's budget; session quota; IP quota) that the contract does not
- *   tell apart; only `retryAfter` differs. `unauthorized` and `not_found` reach the
+ *   tell apart; only `retryAfter` differs. The visitor's daily spend ceiling is the exception:
+ *   its refusal carries `limit: "visitor_daily_budget"`. `unauthorized` and `not_found` reach the
  *   page only when the one automatic resend did not fix them. `origin_not_allowed` reaches
  *   the page only outside a browser: in a browser it is a `network` failure, see below.
  * - `stream`: the stream had opened, then the service sent an `error` event (`code` is
@@ -1155,6 +1263,11 @@ export type AskfolioError = {
     code: ErrorCode;
     status: number;
     retryAfter: number | null;
+    /**
+     * Set only on the `rate_limited` of the visitor's daily spend ceiling: `retryAfter` then runs
+     * to 00:00 UTC, and `usage.visitorShare` is 100. Show your limit message, not a quota's.
+     */
+    limit?: "visitor_daily_budget";
 } | {
     kind: "stream";
     code: ErrorCode;
@@ -1176,9 +1289,37 @@ export type AskfolioError = {
 };
 /** What the page should do with its chat interface: show it, or hide or disable it. */
 export type ServiceStatus = "available" | "unavailable" | "budget_exhausted";
+/** The service's daily budget in three states (docs/03 §2.2); never an amount. */
+export type BudgetLevel = "ok" | "near_limit" | "exhausted";
+/**
+ * Where the visitor and the service stand against the day's limits (`client.usage`), as the
+ * service last said. Both count from 00:00 UTC; after that hour both are null until the service
+ * says again. Never an amount.
+ */
+export interface Usage {
+    /**
+     * The visitor's spend of the day over their daily ceiling, a whole percentage from 0 to 100;
+     * null before the service said it or from a service before 0.2.0. At 100 the visitor's next
+     * request is refused until `resetAt`. It is their own share, not what remains: the service's
+     * budget can close the day whatever it says. Show nothing below 50.
+     */
+    visitorShare: number | null;
+    /**
+     * The service's daily budget: `near_limit` from 75 % of it (the assistant may pause until
+     * `resetAt`), `exhausted` once the day is closed. Null when not known.
+     */
+    budget: BudgetLevel | null;
+    /** The next 00:00 UTC, in ms since epoch: when both start again. Format it in local time. */
+    resetAt: number;
+}
 /** The result of `health()`. It never fails: every failure is `unavailable`. */
 export interface Health {
     status: ServiceStatus;
+    /**
+     * The service's budget in three states, from a service of 0.2.0 or later; null otherwise or
+     * when the service is unreachable. `status` already says `budget_exhausted` when it is closed.
+     */
+    budget: BudgetLevel | null;
     /** With `budget_exhausted`: when to check again, in ms since epoch (the next 00:00 UTC). Otherwise null. */
     retryAt: number | null;
     /**
@@ -1461,6 +1602,11 @@ export declare class AskfolioClient {
     get session(): SessionInfo | null;
     /** The session's limits, or the service's defaults before a session. For counters and inline checks. */
     get limits(): Limits;
+    /**
+     * The visitor's share of their daily ceiling and the service's budget level, as the last
+     * health, session, answer or refusal said them (docs/14). Read it after each of those.
+     */
+    get usage(): Usage;
     /** The conversation the next message in the same scope continues; null before the first saved turn. */
     get conversation(): Conversation | null;
 }

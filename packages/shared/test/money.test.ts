@@ -12,6 +12,7 @@ import {
   spendMicroUsd,
   spendReaches,
   TURN_RESERVATION_USD,
+  visitorSharePercent,
   withinMicroUsdRange,
 } from "../src/index.js";
 
@@ -145,5 +146,32 @@ describe("selections and counts", () => {
     expect(smallerUsd(R * 6, 0.3)).toBe(0.3);
     expect(largerUsd(0, 0)).toBe(0);
     expect(smallerUsd(2, 0.1000003)).toBe(0.1000003);
+  });
+});
+
+describe("visitorSharePercent (docs/03 §2.2, D31)", () => {
+  test("a whole percentage, rounded down, 100 exactly when the ceiling is reached", () => {
+    expect(visitorSharePercent(0, 1)).toBe(0);
+    expect(visitorSharePercent(0.004, 1)).toBe(0);
+    expect(visitorSharePercent(0.5, 1)).toBe(50);
+    expect(visitorSharePercent(0.499999, 1)).toBe(49);
+    expect(visitorSharePercent(0.37, 1.5)).toBe(24);
+    // Below the ceiling in micro-dollars: 99, and the next request is admitted.
+    expect(visitorSharePercent(0.999999, 1)).toBe(99);
+    // Rounded up against the visitor, 0.9999995 is 1 000 000 micro-dollars: reached.
+    expect(visitorSharePercent(0.9999995, 1)).toBe(100);
+    expect(visitorSharePercent(1, 1)).toBe(100);
+  });
+
+  test("never above 100, though the last turn may spend past the ceiling", () => {
+    expect(visitorSharePercent(1.3, 1)).toBe(100);
+    expect(visitorSharePercent(1e9, 1)).toBe(100);
+  });
+
+  test("agrees with the admission's comparison at every micro-dollar near the ceiling", () => {
+    for (let micro = 1_499_990; micro <= 1_500_010; micro += 1) {
+      const spent = micro / 1_000_000;
+      expect(visitorSharePercent(spent, 1.5) === 100).toBe(spendReaches(spent, 0, 1.5));
+    }
   });
 });

@@ -70,10 +70,11 @@ export type CounterWindow = z.infer<typeof CounterWindowSchema>;
 
 /**
  * Every counter key: `session:<id>:msg`, `session:<id>:job`, `session:<id>:off_topic`,
- * `ip:<hash>:msg`, `ip:<hash>:sessions`, `ip:<hash>:job`.
+ * `ip:<hash>:msg`, `ip:<hash>:sessions`, `ip:<hash>:job`, and `ip:<hash>:spend`, the visitor's
+ * recorded spend of the UTC day in micro-dollars (window `day`; docs/05 §8.1, D31).
  */
 export const COUNTER_KEY_PATTERN =
-  /^(?:session:[A-Za-z0-9_-]{22}:(?:msg|job|off_topic)|ip:[0-9a-f]{32}:(?:msg|sessions|job))$/;
+  /^(?:session:[A-Za-z0-9_-]{22}:(?:msg|job|off_topic)|ip:[0-9a-f]{32}:(?:msg|sessions|job|spend))$/;
 
 /** `windowStart`: the start of the UTC hour or day, `0` for `life`. */
 export const CounterValueSchema = z
@@ -126,12 +127,30 @@ export const RETRY_AFTER_CODES: readonly AdmissionRefusalCode[] = Object.freeze(
   "budget_exhausted",
 ]);
 
+/**
+ * The visitor's spend counter (`ip:<hash>:spend`, window `day`, `count` in micro-dollars) as the
+ * operation left it. An admission returns it exactly when its input carried `visitorBudgetUsd`, so
+ * the image before task 62, which passes no ceiling and reads results with strict schemas, never
+ * receives it (docs/05 §8.3); `finishTurn` returns it always, in a result read without strictness.
+ */
+export const VisitorSpendSchema = CounterValueSchema.refine(
+  (counter) => counter.window === "day" && counter.key.endsWith(":spend"),
+  { message: "the visitor spend counter is ip:<hash>:spend, window day", path: ["key"] },
+);
+export type VisitorSpend = z.infer<typeof VisitorSpendSchema>;
+
+/** The limit a refusal names: the visitor's spend ceiling of the day (D31). */
+export const AdmissionLimitSchema = z.literal("visitor_daily_budget");
+
 export const AdmissionRefusalSchema = z
   .strictObject({
     ok: z.literal(false),
     budget: BudgetStateSchema,
     retryAfterSeconds: z.number().int().positive().optional(),
     code: AdmissionRefusalCodeSchema,
+    /** Set when the visitor's spend ceiling refused (`rate_limited` until 00:00 UTC). */
+    limit: AdmissionLimitSchema.optional(),
+    visitorSpend: VisitorSpendSchema.optional(),
   })
   .refine(
     (refusal) =>
@@ -140,7 +159,11 @@ export const AdmissionRefusalSchema = z
       message: "retryAfterSeconds is set exactly for rate_limited and budget_exhausted",
       path: ["retryAfterSeconds"],
     },
-  );
+  )
+  .refine((refusal) => refusal.limit === undefined || refusal.code === "rate_limited", {
+    message: "limit is set with rate_limited only",
+    path: ["limit"],
+  });
 export type AdmissionRefusal = z.infer<typeof AdmissionRefusalSchema>;
 
 /** The result of an admission whose value, on success, matches `value`. */
@@ -152,13 +175,20 @@ export function admissionSchema<T extends z.ZodType>(value: T) {
       budget: BudgetStateSchema,
       /** Every counter the admission incremented, with its value after the increment. */
       counters: z.array(CounterValueSchema),
+      visitorSpend: VisitorSpendSchema.optional(),
     }),
     AdmissionRefusalSchema,
   ]);
 }
 
 export type Admission<T> =
-  | { ok: true; value: T; budget: BudgetState; counters: CounterValue[] }
+  | {
+      ok: true;
+      value: T;
+      budget: BudgetState;
+      counters: CounterValue[];
+      visitorSpend?: VisitorSpend;
+    }
   | AdmissionRefusal;
 
 // Limits, passed as arguments (docs/05 §8.2): the names are the service configuration keys
@@ -203,6 +233,12 @@ export const CreateSessionInputSchema = z
     limits: SessionLimitsInputSchema,
     budgetUsd: UsdSchema,
     reservedUsd: UsdSchema,
+    /**
+     * `ASKFOLIO_VISITOR_DAILY_BUDGET_USD` (D31). Optional, so that the image before task 62,
+     * which does not pass it, keeps working against these functions (docs/05 §8.3); the service
+     * always passes it.
+     */
+    visitorBudgetUsd: UsdSchema.optional(),
   })
   .refine((input) => input.expiresAt > input.now, {
     message: "expiresAt must be after now",
@@ -246,6 +282,8 @@ export const AdmitTurnInputSchema = z
     limits: TurnLimitsInputSchema,
     budgetUsd: UsdSchema,
     reservedUsd: UsdSchema,
+    /** As for `CreateSessionInput`: optional for the image before task 62. */
+    visitorBudgetUsd: UsdSchema.optional(),
   })
   .refine((input) => input.kind === "chat" || input.conversationId === null, {
     message: "a job offer has no conversation",
@@ -434,10 +472,15 @@ export const FinishTurnInputSchema = z
   });
 export type FinishTurnInput = z.infer<typeof FinishTurnInputSchema>;
 
-/** `questionLogId` identifies the row for `recordObservation`; `null` if no row was kept. */
+/**
+ * `questionLogId` identifies the row for `recordObservation`; `null` if no row was kept.
+ * `visitorSpend` is the spend counter of the visitor of `questionLog.ip_hash` for the UTC day of
+ * `now`, after the turn's cost was added (D31).
+ */
 export const FinishTurnResultSchema = z.object({
   budget: BudgetStateSchema,
   questionLogId: z.string().min(1).nullable(),
+  visitorSpend: VisitorSpendSchema.optional(),
 });
 export type FinishTurnResult = z.infer<typeof FinishTurnResultSchema>;
 
@@ -472,11 +515,11 @@ export type ObservationInput = z.infer<typeof ObservationInputSchema>;
 export interface StateStore {
   /** The salt of `day`; when the day has none, stores `candidate` (generated by the service). */
   dailySalt(day: string, candidate: Uint8Array): Promise<Uint8Array>;
-  /** Per-IP hourly session quota, then the daily budget; inserts the session on success. */
+  /** Per-IP hourly session quota, then the daily budget and the visitor's ceiling; inserts the session on success. */
   createSession(input: CreateSessionInput): Promise<Admission<null>>;
   /** The admission steps of docs/03 §2.1, in order; increments every counter on success. */
   admitTurn(input: AdmitTurnInput): Promise<Admission<AdmittedTurn>>;
-  /** Ledger, conversation when saved, question log, off-topic count and revocation. */
+  /** Ledger, the visitor's spend, conversation when saved, question log, off-topic count and revocation. */
   finishTurn(input: FinishTurnInput): Promise<FinishTurnResult>;
   /** Ledger rows and daily totals for calls outside a turn. */
   recordSpend(input: RecordSpendInput): Promise<BudgetState>;

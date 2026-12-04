@@ -104,6 +104,8 @@ describe("a pasted offer", () => {
     expect(eventOf(response.events, "done").data).toEqual({
       turnId: expect.stringMatching(/^t_/),
       status: "ok",
+      visitorShare: expect.any(Number),
+      budgetLevel: "ok",
     });
   });
 
@@ -261,6 +263,8 @@ describe("validation", () => {
     expect(eventOf(response.events, "done").data).toEqual({
       turnId: expect.any(String),
       status: "error",
+      visitorShare: expect.any(Number),
+      budgetLevel: "ok",
     });
     expect(response.raw).not.toContain("The billing engine computes invoice totals.");
     expect(response.raw).not.toContain(REFUSAL_TEXTS.en);

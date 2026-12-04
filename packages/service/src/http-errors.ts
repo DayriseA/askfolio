@@ -1,7 +1,8 @@
 // JSON responses and error bodies (docs/03-api-contract.md §1, §2). Every response that is not a
 // stream carries `Content-Type: application/json; charset=utf-8`, `Cache-Control: no-store` and
-// `X-Content-Type-Options: nosniff`; every error body is exactly `{ error: { code, message } }`
-// with a code of the shared enum. Retry timing travels only in `Retry-After`.
+// `X-Content-Type-Options: nosniff`; every error body is `{ error: { code, message } }` with a
+// code of the shared enum, and a refusal by admission adds the fields of docs/03 §2.2 next to
+// `error` (`limit`, `visitorShare`, `budgetLevel`). Retry timing travels only in `Retry-After`.
 import {
   ERROR_HTTP_STATUS,
   type ErrorBody,
@@ -28,6 +29,8 @@ export type Rejection = {
   /** HTTP status when it differs from `ERROR_HTTP_STATUS[code]` (405 for a wrong method). */
   readonly status?: number;
   readonly headers?: Readonly<Record<string, string>>;
+  /** The fields of docs/03 §2.2 next to `error`: a refusal by admission only. */
+  readonly fields?: Readonly<Omit<ErrorBody, "error">>;
 };
 
 /** Default message of each code: English, human readable, generic. */
@@ -66,7 +69,7 @@ export function errorBody(code: ErrorCode, message: string = ERROR_MESSAGES[code
 export function errorResponse(rejection: Rejection): Response {
   return jsonResponse(
     rejection.status ?? ERROR_HTTP_STATUS[rejection.code],
-    errorBody(rejection.code, rejection.message),
+    { ...errorBody(rejection.code, rejection.message), ...rejection.fields },
     rejection.headers,
   );
 }

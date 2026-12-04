@@ -70,6 +70,7 @@ pre{overflow-x:auto;background:var(--_bg);padding:8px;border-radius:6px}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 .notice{margin:8px 16px;padding:8px 12px;border-radius:8px;background:var(--_surface);display:flex;flex-direction:column;gap:6px;align-items:flex-start}
 .notice.error{color:var(--_error)}
+.usage{margin:4px 16px;font-size:.8em;color:var(--_muted)}.usage p{margin:0 0 4px}.meter{height:4px;border-radius:2px;background:var(--_border)}.meter i{display:block;height:100%;border-radius:2px;background:var(--_muted)}
 .challenge{padding:0 16px}
 .challenge p{margin:4px 0;color:var(--_error)}
 .privacy{margin:4px 16px;font-size:.8em;color:var(--_muted)}

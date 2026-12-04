@@ -97,3 +97,19 @@ export function largerUsd(a: number, b: number): number {
 export function smallerUsd(a: number, b: number): number {
   return a <= b ? a : b;
 }
+
+/**
+ * The visitor's share of their spend ceiling (docs/03 §2.2, D31): `spentUsd` over `ceilingUsd` as
+ * a whole percentage from 0 to 100, never an amount. 100 exactly when the spend reaches the
+ * ceiling by `spendReaches` (with no reservation, the admission's own comparison), so a share of
+ * 100 means the next request is refused and a share below it that one more is admitted; below
+ * that, rounded down and at most 99. Never above 100, though the last admitted turn may spend
+ * past the ceiling.
+ */
+export function visitorSharePercent(spentUsd: number, ceilingUsd: number): number {
+  if (spendReaches(spentUsd, 0, ceilingUsd)) return 100;
+  const share = withinMicroUsdRange(spentUsd, ceilingUsd)
+    ? (spendMicroUsd(spentUsd) * 100) / ceilingMicroUsd(ceilingUsd)
+    : (spentUsd / ceilingUsd) * 100;
+  return Math.min(99, Math.max(0, Math.floor(share)));
+}

@@ -24,6 +24,11 @@ export const MESSAGE_VALIDATIONS = ["not_required", "passed", "rewritten", "refu
 export const SOURCE_KINDS = ["profile", "index", "card", "file"] as const;
 /** `done.status`. */
 export const DONE_STATUSES = ["ok", "refused", "error"] as const;
+/**
+ * `budgetLevel` of `done`, of the session response, of health and of a refusal by admission
+ * (docs/03 §2.2): the service's daily budget in three states, never an amount.
+ */
+export const BUDGET_LEVELS = ["ok", "near_limit", "exhausted"] as const;
 
 /** First bytes of every stream. */
 export const SSE_OPEN_COMMENT = ": open\n\n";

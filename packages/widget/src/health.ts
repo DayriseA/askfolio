@@ -5,8 +5,8 @@
 //
 // A client module (task 44, the headless client): it imports only other client modules and
 // zod-free values of `@askfolio/shared`, and touches no DOM at import time.
-import { CLIENT_HEALTH_TIMEOUT_MS, type HealthResponse } from "@askfolio/shared";
-import { isObject } from "./stream.js";
+import { type BudgetLevel, CLIENT_HEALTH_TIMEOUT_MS, type HealthResponse } from "@askfolio/shared";
+import { isObject, readUsage } from "./stream.js";
 
 export type HealthState = "idle" | "unavailable" | "budget-exhausted";
 
@@ -21,6 +21,8 @@ export type HealthResult = {
   at: number;
   /** With `unavailable`: why; otherwise `null`. */
   reason: HealthReason | null;
+  /** `budgetLevel` of the response (docs/03 §2.2); absent from a service before 0.2.0. */
+  level?: BudgetLevel;
 };
 
 /** Whether `body` carries the fields of `HealthResponse` the widget reads. */
@@ -85,7 +87,14 @@ export async function checkHealth(
     if (!isHealthResponse(body)) return unavailable("bad_response");
     const state = healthState(body);
     const reason = state === "unavailable" ? "no_snapshot" : null;
-    return { state, siteKey: body.turnstileSiteKey, at: Date.now(), reason };
+    const { level } = readUsage(body);
+    return {
+      state,
+      siteKey: body.turnstileSiteKey,
+      at: Date.now(),
+      reason,
+      ...(level === null ? {} : { level }),
+    };
   } catch {
     return unavailable(response === undefined ? "network" : "bad_response");
   } finally {

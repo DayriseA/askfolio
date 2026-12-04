@@ -22,7 +22,7 @@ type Holder = ReturnType<typeof degradedSetup>["state"]["holder"];
 
 /**
  * One turn that spends `costUsd`; the admission's code, or `ok`. `budgetUsd` is the configured
- * budget a route passes (`ASKFOLIO_DAILY_BUDGET_USD`, 2 by default).
+ * budget a route passes (`ASKFOLIO_DAILY_BUDGET_USD`, 2 in `devConfig`).
  */
 async function spend(
   holder: Holder,
@@ -294,6 +294,19 @@ describe("the degraded budget in admission and health (criterion 4)", () => {
       reservedUsd: 0,
     });
     expect(session).toMatchObject({ ok: false, code: "budget_exhausted" });
+  });
+
+  it("reports near_limit from 75 % of the allowance while degraded (D31)", async () => {
+    const { net, state, health } = degradedSetup();
+    await state.holder.budgetState(TODAY);
+    net.down();
+    // Budget 2, fraction 0.25: an allowance of 0.50, near its limit from 0.375.
+    expect(await spend(state.holder, T0, 0.3)).toBe("ok");
+    expect(await health()).toMatchObject({ state: "degraded", budget: "ok", budgetLevel: "ok" });
+    expect(await spend(state.holder, T0 + 1, 0.1)).toBe("ok");
+    expect(await health()).toMatchObject({ budget: "ok", budgetLevel: "near_limit" });
+    expect(await spend(state.holder, T0 + 2, 0.1)).toBe("ok");
+    expect(await health()).toMatchObject({ budget: "exhausted", budgetLevel: "exhausted" });
   });
 
   it("refuses past budget − T when that is smaller", async () => {

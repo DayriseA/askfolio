@@ -146,6 +146,8 @@ export const createSessionArgs = {
   limits: v.object({ rateSessionsPerIpPerHour: v.number() }),
   budgetUsd: v.number(),
   reservedUsd: v.number(),
+  // Additive (docs/05 §8.3, D31): the image before task 62 does not pass it.
+  visitorBudgetUsd: v.optional(v.number()),
 };
 
 export const admitTurnArgs = {
@@ -166,6 +168,8 @@ export const admitTurnArgs = {
   }),
   budgetUsd: v.number(),
   reservedUsd: v.number(),
+  // Additive (docs/05 §8.3, D31): the image before task 62 does not pass it.
+  visitorBudgetUsd: v.optional(v.number()),
 };
 
 export const finishTurnArgs = {
@@ -221,6 +225,9 @@ const admissionRefusal = v.object({
     v.literal("rate_limited"),
     v.literal("budget_exhausted"),
   ),
+  // Additive (D31): returned only to a caller that passed `visitorBudgetUsd`.
+  limit: v.optional(v.literal("visitor_daily_budget")),
+  visitorSpend: v.optional(counterValue),
 });
 
 /** `Admission<T>` (docs/05 §8.2) whose value, on success, matches `value`. */
@@ -231,6 +238,8 @@ export function admission<T extends Required>(value: T) {
       value,
       budget: budgetState,
       counters: v.array(counterValue),
+      // Additive (D31): returned only to a caller that passed `visitorBudgetUsd`.
+      visitorSpend: v.optional(counterValue),
     }),
     admissionRefusal,
   );
@@ -246,6 +255,8 @@ export const admittedTurn = v.object({
 export const finishTurnResult = v.object({
   budget: budgetState,
   questionLogId: nullable(v.string()),
+  // Additive (D31): the image before task 62 reads this result without strictness.
+  visitorSpend: v.optional(counterValue),
 });
 
 export const exportPageResult = v.object({

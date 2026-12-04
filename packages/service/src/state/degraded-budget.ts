@@ -20,6 +20,7 @@
 // allowance, the memory store refuses with a temporary `rate_limited` and health stays `ok`
 // (task 63). The provider-402 flag still applies.
 import {
+  type BudgetLevel,
   type BudgetState,
   ceilingMicroUsd,
   fromMicroUsd,
@@ -28,7 +29,7 @@ import {
   spendMicroUsd,
   withinMicroUsdRange,
 } from "@askfolio/shared";
-import { budgetStateCloses } from "@askfolio/state";
+import { budgetLevelOf, budgetStateCloses } from "@askfolio/state";
 import type { BudgetStateProvider } from "../health.js";
 import { BudgetMirror } from "./budget-mirror.js";
 import { type Clock, utcDay } from "./clock.js";
@@ -153,6 +154,18 @@ export class DegradedBudget implements BudgetStateProvider {
     const day = utcDay(this.#clock());
     const spent = this.#memory.stateOf(day) ?? { day, totalUsd: 0, exhausted: false };
     return budgetStateCloses(spent, this.allowanceFor(day)) ? "exhausted" : "ok";
+  }
+
+  /**
+   * The budget level in every mode (docs/03 §2.2): the remote mirror's, or while degraded the
+   * memory spend against the day's allowance, `exhausted` exactly when `current()` is.
+   */
+  level(): BudgetLevel {
+    if (!this.#isDegraded()) return this.#remote.level();
+    if (this.current() === "exhausted") return "exhausted";
+    const day = utcDay(this.#clock());
+    const spent = this.#memory.stateOf(day) ?? { day, totalUsd: 0, exhausted: false };
+    return budgetLevelOf(spent, this.allowanceFor(day));
   }
 
   #newMemoryMirror(): BudgetMirror {

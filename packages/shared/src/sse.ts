@@ -2,7 +2,7 @@
 // the service. Event names, framing comments and the incremental parser are in `sse-parser.ts`
 // (no zod), re-exported here.
 import { z } from "zod";
-import { ConversationIdSchema, TurnIdSchema } from "./api.js";
+import { ConversationIdSchema, TurnIdSchema, UsageFieldsSchema } from "./api.js";
 import { ErrorDetailSchema } from "./errors.js";
 import { JobOfferReportSchema } from "./job-offer.js";
 import { SOURCES_MAX_FILES } from "./limits.js";
@@ -20,6 +20,7 @@ import { TierSchema } from "./tier.js";
 
 export type { RawSseEvent } from "./sse-parser.js";
 export {
+  BUDGET_LEVELS,
   DONE_STATUSES,
   MESSAGE_MODES,
   MESSAGE_VALIDATIONS,
@@ -96,6 +97,8 @@ export const DoneEventSchema = z.object({
   turnId: TurnIdSchema,
   conversationId: ConversationIdSchema.optional(), // chat only, present iff the turn was saved
   status: z.enum(DONE_STATUSES),
+  // docs/03 §2.2: the visitor's share after the turn, and the service's budget level.
+  ...UsageFieldsSchema.shape,
 });
 export type DoneEvent = z.infer<typeof DoneEventSchema>;
 

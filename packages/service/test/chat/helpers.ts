@@ -93,6 +93,8 @@ export type ChatHarnessOptions = {
   readonly model?: MockLanguageModelV4;
   /** The validation layer logs to the harness's capture too (it logs nothing by default). */
   readonly logValidation?: boolean;
+  /** Siteverify's answers, for a test that opens its session through `POST /v1/sessions`. */
+  readonly turnstileFetch?: typeof globalThis.fetch;
 };
 
 export async function chatEngineOf(
@@ -162,7 +164,12 @@ export async function chatHarness(
   const judge = fake?.client ?? (own as JudgeClient | null);
   const storeOption = options.store ?? "memory";
   const underTest = typeof storeOption === "string" ? storeOf(storeOption, clock) : storeOption;
-  const serviceState = testServiceState(config, { clock, store: underTest.store, log });
+  const serviceState = testServiceState(config, {
+    clock,
+    store: underTest.store,
+    log,
+    ...(options.turnstileFetch === undefined ? {} : { turnstileFetch: options.turnstileFetch }),
+  });
   const tracked: Promise<unknown>[] = [];
   const engine = await chatEngineOf(
     config,

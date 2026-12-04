@@ -105,3 +105,27 @@ describe("budget mirror", () => {
     expect(secondsUntilUtcMidnight(Date.UTC(2026, 9, 23))).toBe(86_400);
   });
 });
+
+describe("budget level (docs/03 §2.2, D31)", () => {
+  it("ok, then near_limit from 75 % of the budget, exhausted exactly when health says so", () => {
+    const { budget } = mirror(4);
+    expect(budget.level()).toBe("ok");
+    budget.observe({ day: DAY, totalUsd: 2.999999, exhausted: false });
+    expect(budget.level()).toBe("ok");
+    budget.observe({ day: DAY, totalUsd: 3, exhausted: false });
+    expect(budget.level()).toBe("near_limit");
+    expect(budget.current()).toBe("ok");
+    budget.observe({ day: DAY, totalUsd: 3.95, exhausted: false });
+    expect(budget.current()).toBe("exhausted");
+    expect(budget.level()).toBe("exhausted");
+  });
+
+  it("the provider's refusal and a past day follow health", () => {
+    const { budget, clock } = mirror(4);
+    budget.observe({ day: DAY, totalUsd: 3.5, exhausted: false });
+    budget.setProviderExhausted();
+    expect(budget.level()).toBe("exhausted");
+    clock.advance(DAY_MS);
+    expect(budget.level()).toBe("ok");
+  });
+});

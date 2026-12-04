@@ -36,6 +36,7 @@ describe("GET /v1/health", () => {
       version: readServiceVersion(),
       snapshot: null,
       budget: "ok",
+      budgetLevel: "ok",
       state: "ok",
       turnstileSiteKey: "2x00000000000000000000AB",
     });

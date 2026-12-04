@@ -1,6 +1,6 @@
 # D29 — The ceilings of one question are safety nets, not rations
 
-- **Status:** accepted
+- **Status:** accepted, amended by D31 (the spend ceiling per visitor exists; the daily budget moves to 4.00 USD)
 - **Date:** 2026-12-01
 - **Amends:** D7 (extends it from the number of questions to the depth of one question)
 

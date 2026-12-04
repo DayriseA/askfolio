@@ -6,12 +6,14 @@
 //    `503 service_unavailable`; neither touches the state store, so a failure consumes nothing.
 // 2. The provider-402 flag (docs/05 §9.3): `503 budget_exhausted` until 00:00 UTC.
 // 3. The IP hash with the day's salt (raw IPs never reach the store, AGENTS.md rule 9).
-// 4. One `createSession` mutation: the per-IP hourly session quota, then the daily budget, then
-//    the insert and the increment, atomically. Its refusals are `429 rate_limited` and
-//    `503 budget_exhausted`, each with the store's `Retry-After`; a refusal consumes no counter.
+// 4. One `createSession` mutation: the per-IP hourly session quota, then the daily budget and the
+//    visitor's spend ceiling (D31), then the insert and the increment, atomically. Its refusals
+//    are `429 rate_limited` and `503 budget_exhausted`, each with the store's `Retry-After` and
+//    the fields of docs/03 §2.2; a refusal consumes no counter.
 //    An unreachable Convex never fails the request: the holder switches to degraded mode and
 //    retries in memory, under the degraded budget (docs/05 §8.5); a function error is `500`.
-// 5. `201` with the signed `af1.` token, its expiry and the session limits.
+// 5. `201` with the signed `af1.` token, its expiry, the session limits, the visitor's share and
+//    the budget level (docs/03 §2.2).
 import {
   type CreateSessionRequest,
   type CreateSessionResponse,
@@ -24,6 +26,7 @@ import { jsonResponse, type Rejection } from "../http-errors.js";
 import type { Logger } from "../logger.js";
 import type { RequestState } from "../pipeline.js";
 import { issueSessionToken, newSessionId } from "../state/token.js";
+import { admissionRejection, usageFields } from "../state/usage.js";
 import type { ServiceState } from "../state/wiring.js";
 
 /** Cloudflare error codes are logged only in this form (they come from a remote answer). */
@@ -108,22 +111,20 @@ export function sessionsHandler(deps: SessionsRouteDeps): PostHandler {
       limits: { rateSessionsPerIpPerHour: config.rateSessionsPerIpPerHour },
       budgetUsd: config.dailyBudgetUsd,
       reservedUsd: state.slots.reservedUsd(),
+      visitorBudgetUsd: config.visitorDailyBudgetUsd,
     });
+    const usage = usageFields(state.holder, config.visitorDailyBudgetUsd, admission.visitorSpend);
     if (!admission.ok) {
       if (admission.code !== "rate_limited" && admission.code !== "budget_exhausted") {
         throw new Error(`createSession refused with an unexpected code: ${admission.code}`);
       }
-      return {
-        code: admission.code,
-        ...(admission.retryAfterSeconds === undefined
-          ? {}
-          : { headers: retryAfter(admission.retryAfterSeconds) }),
-      };
+      return admissionRejection({ ...admission, code: admission.code }, usage);
     }
     const body = CreateSessionResponseSchema.parse({
       token: issued.token,
       expiresAt: isoSeconds(issued.session.expiresAt),
       limits: sessionLimitsOf(config),
+      ...usage,
     } satisfies CreateSessionResponse);
     return jsonResponse(201, body);
   };

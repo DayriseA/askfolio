@@ -40,6 +40,7 @@ import {
   type ServiceConfig,
   type SpendRow,
   type TurnFinish,
+  type UsageFields,
 } from "@askfolio/shared";
 import type { RuntimeEvent, TurnResult } from "../agent/events.js";
 import type { AgentRuntime } from "../agent/loop.js";
@@ -119,6 +120,11 @@ export type ChatTurnInput = {
   readonly sessionId: string;
   readonly ipHash: IpHash;
   readonly lease: TurnLease;
+  /**
+   * The fields of docs/03 §2.2 for `done` (the routes always pass it): the visitor's share from the finish's counter, or the
+   * admission's when the finish failed, and the budget level now.
+   */
+  readonly usage?: (finished: FinishTurnResult | null) => UsageFields;
 };
 
 type StreamErrorCode = "service_unavailable" | "internal_error";
@@ -378,12 +384,13 @@ export async function runChatTurn(
     );
 
     if (failure !== null || (delivered !== null && finished === null)) {
-      await writer.send("done", { turnId, status: "error" });
+      await writer.send("done", { turnId, status: "error", ...input.usage?.(finished) });
     } else if (delivered !== null && outcome !== null) {
       await writer.send("done", {
         turnId,
         ...(saved ? { conversationId: input.conversationId } : {}),
         status: outcome.validation === "refused" ? "refused" : "ok",
+        ...input.usage?.(finished),
       });
     }
     // A disconnected client gets nothing more.

@@ -1,8 +1,9 @@
 // The complete error enum of the API (docs/03-api-contract.md §2, docs/02-architecture.md §12).
 import { z } from "zod";
-import { ERROR_CODES } from "./error-codes.js";
+import { UsageFieldsSchema } from "./api.js";
+import { ERROR_CODES, ERROR_LIMITS } from "./error-codes.js";
 
-export { ERROR_CODES } from "./error-codes.js";
+export { ERROR_CODES, ERROR_LIMITS } from "./error-codes.js";
 
 export const ErrorCodeSchema = z.enum(ERROR_CODES);
 
@@ -37,7 +38,18 @@ export const ErrorDetailSchema = z.object({
   message: z.string(),
 });
 
-export const ErrorBodySchema = z.object({ error: ErrorDetailSchema });
+export const ErrorLimitSchema = z.enum(ERROR_LIMITS);
+export type ErrorLimit = z.infer<typeof ErrorLimitSchema>;
+
+/**
+ * `error` is exactly `{ code, message }`; a refusal by admission in the state store adds the
+ * fields of docs/03 §2.2 next to it, and `limit` at the visitor's spend ceiling.
+ */
+export const ErrorBodySchema = z.object({
+  error: ErrorDetailSchema,
+  limit: ErrorLimitSchema.optional(),
+  ...UsageFieldsSchema.shape,
+});
 
 export type ErrorDetail = z.infer<typeof ErrorDetailSchema>;
 export type ErrorBody = z.infer<typeof ErrorBodySchema>;

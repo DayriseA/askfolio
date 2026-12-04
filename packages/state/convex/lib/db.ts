@@ -7,11 +7,11 @@ import {
   addSpend,
   budgetStateOf,
   type ConversationDoc,
+  type CounterRef,
   type CountOf,
   counterIdentity,
   type DailySpendDoc,
   placeholderSession,
-  type QuotaCheck,
   type SessionDoc,
   sessionFieldOfCounter,
 } from "../../src/rules/index.js";
@@ -83,7 +83,7 @@ export async function budgetOf(db: Reader, day: string): Promise<BudgetState> {
 }
 
 /** The current counts of `checks`, read once, as the synchronous `CountOf` the rules take. */
-export async function readCounts(db: Reader, checks: readonly QuotaCheck[]): Promise<CountOf> {
+export async function readCounts(db: Reader, checks: readonly CounterRef[]): Promise<CountOf> {
   const counts = new Map<string, number>();
   for (const check of checks) {
     const doc = await counterDoc(db, check.key, check.window, check.windowStart);

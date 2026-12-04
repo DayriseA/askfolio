@@ -12,6 +12,7 @@
 // a conversation. Neither the offer text nor the PDF is kept once the analysis is delivered, and
 // neither ever reaches an event or the console (rule 9).
 import {
+  type BudgetLevel,
   codePointLength,
   type DoneEvent,
   isScope,
@@ -48,7 +49,15 @@ import {
   isBusy,
   type OpenOptions,
 } from "./state.js";
-import { type Failure, isDropped, post, postJson, readStream } from "./stream.js";
+import {
+  type Failure,
+  isDropped,
+  post,
+  postJson,
+  readStream,
+  readUsage,
+  type Usage,
+} from "./stream.js";
 import { STYLES } from "./styles.js";
 import { TurnstileChallenge } from "./turnstile.js";
 import { checkOfferText, checkPdf, type OfferInput, offerBody, offerLength } from "./upload.js";
@@ -99,6 +108,15 @@ export class Controller {
   #health: HealthResult | null = null;
   #healthCheck: Promise<void> | null = null;
   #budgetResetAt: number | null = null;
+  /** The visitor's share and the budget level last received (docs/03 §2.2), and when. */
+  #share: number | null = null;
+  #level: BudgetLevel | null = null;
+  #usageAt = 0;
+  /** When the `limited` state ends, and whether the visitor's spend ceiling caused it (D31). */
+  #limitedUntil = 0;
+  #visitorLimited = false;
+  /** How the turn that reached the visitor's limit ended: its answer, or a failure; else null. */
+  #limitedAfter: "answer" | "failure" | null = null;
   #hidden = false;
   #destroyed = false;
   #root: HTMLElement | null = null;
@@ -264,6 +282,7 @@ export class Controller {
 
   #applyHealth(result: HealthResult): void {
     this.#health = result;
+    this.#applyUsage({ share: null, level: result.level ?? null }, result.at);
     this.#budgetResetAt = result.state === "budget-exhausted" ? nextUtcMidnight(result.at) : null;
     // A turn in flight, a quota wait or a shown error keep their state; health may only end a
     // `unavailable` or `budget-exhausted` state, or start one.
@@ -339,9 +358,24 @@ export class Controller {
       case "unavailable":
         return { label: { key: "unavailable.text" }, error: false, contactUrl, action: null };
       case "budget-exhausted":
-        return { label: { key: "budget.text" }, error: false, contactUrl, action: null };
+        return {
+          label: { key: "budget.text", params: { time: this.#hour(this.#budgetResetAt) } },
+          error: false,
+          contactUrl,
+          action: null,
+        };
       case "limited":
-        return { label: { key: "limited.text" }, error: false, contactUrl, action: null };
+        return {
+          label: this.#visitorLimited
+            ? { key: "usage.reached", params: { time: this.#hour(this.#limitedUntil) } }
+            : { key: "limited.text" },
+          error: false,
+          contactUrl,
+          action: null,
+          // The turn's outcome stays told: its failure as a line, its answer read first.
+          ...(this.#limitedAfter === "failure" ? { lead: { key: this.#errorKey } } : {}),
+          after: this.#limitedAfter === "answer",
+        };
       case "error":
         return {
           label: { key: this.#errorKey },
@@ -360,7 +394,25 @@ export class Controller {
                 run: () => this.#newConversation(),
               },
             }
-          : null;
+          : this.#fresh() && this.#level === "near_limit"
+            ? {
+                label: { key: "budget.near", params: { time: this.#hour(null) } },
+                error: false,
+                contactUrl: null,
+                action: null,
+                // Read after the answer a turn just gave, never in its place.
+                after: true,
+              }
+            : // A turn's `done` said the day closed: a line, the state unchanged (task 62, C1).
+              this.#fresh() && this.#level === "exhausted"
+              ? {
+                  label: { key: "budget.text", params: { time: this.#hour(null) } },
+                  error: false,
+                  contactUrl,
+                  action: null,
+                  after: true,
+                }
+              : null;
       default:
         return null;
     }
@@ -375,6 +427,7 @@ export class Controller {
     if (panel === null) return;
     const busy = isBusy(this.#state);
     panel.setNotice(this.#notice());
+    panel.setUsage(this.#fresh() ? this.#share : null);
     panel.setSessionFailed(this.#sessionFailed);
     const waitingLabel: Label | null = this.#waking ? { key: "status.waking" } : this.#label;
     const sessionWaking = this.#session.pending && this.#waking;
@@ -531,6 +584,7 @@ export class Controller {
     const outcome = await creating;
     if (outcome === "aborted" || this.#destroyed) return false;
     if (outcome.ok) {
+      this.#applyUsage(this.#session.usage);
       this.#render();
       return true;
     }
@@ -707,6 +761,8 @@ export class Controller {
       this.#setState("error");
       return;
     }
+    // The usage of every `done`, whatever its status, before the state is chosen.
+    if (last !== null) this.#applyUsage(readUsage(last));
     if (errorCode !== null || final === null || last === null) {
       if (final === null && (assistant as AssistantView | null)?.hasText === true) {
         bubble().interrupted();
@@ -726,7 +782,7 @@ export class Controller {
       turnId: last.turnId,
       validation: final.validation,
     });
-    this.#setState("idle");
+    if (!this.#enterLimit("answer")) this.#setState("idle");
   }
 
   // Job offers (docs/09, docs/03 §7, §8.3).
@@ -922,6 +978,7 @@ export class Controller {
     const withheld = refusal as MessageEvent | null;
     const delivered = report as JobOfferReport | null;
     const last = done as DoneEvent | null;
+    if (last !== null) this.#applyUsage(readUsage(last));
     if (errorCode !== null || last === null || (withheld === null && delivered === null)) {
       this.#endTurn("error.generic", errorCode ?? "internal_error");
       return;
@@ -948,17 +1005,20 @@ export class Controller {
       turnId: last.turnId,
       ...(withheld === null ? {} : { validation: withheld.validation }),
     });
-    this.#setState("idle");
+    if (!this.#enterLimit("answer")) this.#setState("idle");
   }
 
-  /** Ends a turn in state `error` with `key`, reporting `code`. */
+  /**
+   * Ends a turn in state `error` with `key`, reporting `code`; in the limit state instead when the
+   * turn's `done` said a limit is reached, since a retry would be refused.
+   */
   #endTurn(key: "error.generic" | "error.network", code: WidgetErrorCode = "internal_error"): void {
     if (this.#destroyed) return;
     this.#busy = false;
     this.#label = null;
     this.#errorKey = key;
     this.#error(code);
-    this.#setState("error");
+    if (!this.#enterLimit("failure")) this.#setState("error");
   }
 
   // Failures (docs/08 §7).
@@ -979,9 +1039,10 @@ export class Controller {
       return;
     }
     this.#error(failure.code, failure.status);
+    if (failure.usage !== undefined) this.#applyUsage(failure.usage);
     switch (failure.code) {
       case "rate_limited":
-        this.#enterLimited(failure.retryAfter);
+        this.#enterLimited(failure.retryAfter, failure.limit !== undefined);
         return;
       case "budget_exhausted": {
         const now = Date.now();
@@ -1015,9 +1076,16 @@ export class Controller {
     }
   }
 
-  #enterLimited(retryAfter: number | null): void {
+  #enterLimited(
+    retryAfter: number | null,
+    visitor = false,
+    after: "answer" | "failure" | null = null,
+  ): void {
     clearTimeout(this.#limitedTimer);
     const seconds = retryAfter ?? WIDGET_RETRY_AFTER_FALLBACK_SECONDS;
+    this.#limitedUntil = Date.now() + seconds * 1000;
+    this.#visitorLimited = visitor;
+    this.#limitedAfter = after;
     this.#limitedTimer = setTimeout(
       () => {
         if (!this.#destroyed && this.#state === "limited") this.#setState("idle");
@@ -1025,5 +1093,43 @@ export class Controller {
       Math.min(seconds * 1000, MAX_TIMEOUT_MS),
     );
     this.#setState("limited");
+  }
+
+  // The visitor's share and the budget level (docs/08 §7, D31).
+
+  /** Keeps what a response carried; a field it did not carry keeps its last value. */
+  #applyUsage(usage: Usage, at: number = Date.now()): void {
+    if (usage.share === null && usage.level === null) return;
+    if (!this.#fresh(at)) this.#share = this.#level = null;
+    if (usage.share !== null) this.#share = usage.share;
+    if (usage.level !== null) this.#level = usage.level;
+    this.#usageAt = at;
+  }
+
+  /** Whether the share and the level are of the UTC day of `now`: both start again at 00:00 UTC. */
+  #fresh(now: number = Date.now()): boolean {
+    return now < nextUtcMidnight(this.#usageAt);
+  }
+
+  /**
+   * After a turn, from what its `done` said: the visitor at 100 % gives `limited` until 00:00 UTC,
+   * as their next request would be refused, with the turn's outcome kept (`after`). A day the
+   * `done` reports closed changes no state: `idle` shows it as a line, and only a `503
+   * budget_exhausted` or health moves to `budget-exhausted`, whose openers a site may hide
+   * (task 62, C1). False when the visitor's limit is not reached.
+   */
+  #enterLimit(after: "answer" | "failure"): boolean {
+    if (!this.#fresh() || this.#share !== 100) return false;
+    const now = Date.now();
+    this.#enterLimited(Math.ceil((nextUtcMidnight(now) - now) / 1000), true, after);
+    return true;
+  }
+
+  /** `at` (next 00:00 UTC when `null`) as an hour and minutes in the visitor's own time zone. */
+  #hour(at: number | null): string {
+    return new Date(at ?? nextUtcMidnight(Date.now())).toLocaleTimeString(this.#copy.lang, {
+      hour: "2-digit",
+      minute: "2-digit",
+    });
   }
 }

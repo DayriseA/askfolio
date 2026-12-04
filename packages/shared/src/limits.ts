@@ -42,7 +42,16 @@ export const LIMIT_SPECS = Object.freeze({
   // Safety net against a runaway turn (D29): the longest legitimate investigation measured took
   // 30 to 70 seconds.
   ASKFOLIO_TURN_TIMEOUT_MS: int(300_000, 10_000),
-  ASKFOLIO_DAILY_BUDGET_USD: decimal(2.0, 0),
+  // The day's budget serves several visitors, since each is bounded by their own ceiling below
+  // (D31, the owner's decision of 2026-12-04 under AGENTS.md rule 12; 2.00 before). 0 stops all
+  // agent work (the manual kill switch).
+  ASKFOLIO_DAILY_BUDGET_USD: decimal(4.0, 0),
+  // The spend ceiling per visitor (the IP hash of the UTC day) and per UTC day (D31): one visitor
+  // stops at it, plus the turns they had in flight when they reached it. A quarter of the default daily budget, the most the
+  // guidance allows. At least 0.01, never 0: at 0 every visitor would be refused as a quota while
+  // health says the service is fine; the daily budget at 0 is the kill switch. A deployment that
+  // wants no ceiling per visitor sets it to its daily budget's value.
+  ASKFOLIO_VISITOR_DAILY_BUDGET_USD: decimal(1.0, 0.01),
   // §2.3 Judge
   ASKFOLIO_JUDGE_THRESHOLD: decimal(0.4, 0, 1),
   ASKFOLIO_JUDGE_MAX_REWRITES: int(2, 0, 3),
@@ -62,8 +71,8 @@ export const LIMIT_SPECS = Object.freeze({
   ASKFOLIO_TOOL_LIST_MAX_ENTRIES: int(1000, 10, 2000),
   // The spend net of one question (D29): several times what a demanding question measured cost
   // (0.03 to 0.12 USD). At least 0.01, never 0: at 0 every turn would be forced to answer at its
-  // first step. At most 10, five times the default daily budget: an operator who wants no net per
-  // question sets it there, and the daily budget is then the bound.
+  // first step. At most 10, two and a half times the default daily budget: an operator who wants no
+  // net per question sets it there, and the daily budget is then the bound.
   ASKFOLIO_MAX_TURN_COST_USD: decimal(0.5, 0.01, 10),
   // §2.5 Quotas and conversations
   ASKFOLIO_MAX_MESSAGE_CHARS: int(4000, 100, 20_000),
@@ -140,6 +149,19 @@ export const CONCURRENCY_RETRY_AFTER_SECONDS = 5;
  * that is refused again costs no quota and no budget (a refusal writes nothing).
  */
 export const RESERVATION_RETRY_AFTER_SECONDS = CONCURRENCY_RETRY_AFTER_SECONDS;
+/**
+ * The share of the daily budget in use (the degraded allowance in degraded mode) from which the
+ * service reports its budget as `near_limit` (docs/03 §2.2, D31): close enough to the end of the
+ * day's budget that a visitor is warned the assistant may pause, early enough that the warning
+ * comes before the pause. A constant, not a variable: no deployment needs another value.
+ */
+export const BUDGET_NEAR_LIMIT_FRACTION = 0.75;
+/**
+ * The visitor's share (docs/03 §2.2) from which the widget draws its gauge (docs/08 §7, D31):
+ * below it the gauge would only distract, since most visitors never come close to their ceiling.
+ * The headless client's reference example uses the same value (docs/14).
+ */
+export const VISITOR_SHARE_SHOWN_FROM_PERCENT = 50;
 /** The `action` the widget gives its Turnstile challenge, checked by Siteverify (docs/03 §4.3). */
 export const TURNSTILE_ACTION = "askfolio_session";
 /** AI SDK `timeout.firstChunkMs`: wait for the first streamed chunk of a step (docs/05 §2.4). */

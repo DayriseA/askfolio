@@ -138,7 +138,8 @@ describe("startup budget read", () => {
           cache_read_tokens: 0,
           cache_write_tokens: 0,
           output_tokens: 1,
-          cost_usd: 2.5,
+          // At the default budget (4.00): no room for one more turn, the day is closed.
+          cost_usd: 3.96,
           cost_source: "provider",
         },
       ],

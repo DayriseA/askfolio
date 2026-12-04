@@ -7,6 +7,7 @@ import { z } from "zod";
 import { SESSION_TOKEN_MAX_CHARS, TURNSTILE_TOKEN_MAX_CHARS } from "./limits.js";
 import { ScopeSchema } from "./scope.js";
 import { SnapshotVersionNameSchema } from "./snapshot.js";
+import { BUDGET_LEVELS } from "./sse-parser.js";
 
 /** 128 random bits, base64url without padding, prefixed with `c_`. */
 export const ConversationIdSchema = z.string().regex(/^c_[A-Za-z0-9_-]{22}$/, {
@@ -42,10 +43,32 @@ export const SessionLimitsSchema = z.object({
 });
 export type SessionLimits = z.infer<typeof SessionLimitsSchema>;
 
+// §2.2 The visitor's share and the service's budget level (D31)
+
+/** The service's daily budget in three states (docs/03 §2.2); never an amount. */
+export const BudgetLevelSchema = z.enum(BUDGET_LEVELS);
+export type BudgetLevel = z.infer<typeof BudgetLevelSchema>;
+
+/** The visitor's recorded spend of the day over their spend ceiling, a whole percentage. */
+export const VisitorShareSchema = z.number().int().min(0).max(100);
+export type VisitorShare = z.infer<typeof VisitorShareSchema>;
+
+/**
+ * The two fields of docs/03 §2.2, as the session response, the `done` event and the error body of
+ * a refusal by admission carry them. Optional, so that a client also reads a service older than
+ * them (0.1.0); a service from 0.2.0 always sends them in those places.
+ */
+export const UsageFieldsSchema = z.object({
+  visitorShare: VisitorShareSchema.optional(),
+  budgetLevel: BudgetLevelSchema.optional(),
+});
+export type UsageFields = z.infer<typeof UsageFieldsSchema>;
+
 export const CreateSessionResponseSchema = z.object({
   token: z.string().min(1).max(SESSION_TOKEN_MAX_CHARS),
   expiresAt: z.iso.datetime(),
   limits: SessionLimitsSchema,
+  ...UsageFieldsSchema.shape,
 });
 export type CreateSessionResponse = z.infer<typeof CreateSessionResponseSchema>;
 
@@ -112,6 +135,8 @@ export const HealthResponseSchema = z.object({
     })
     .nullable(),
   budget: HealthBudgetSchema,
+  /** Three states (docs/03 §2.2); `budget` keeps its two, which clients before 0.2.0 read. */
+  budgetLevel: BudgetLevelSchema.optional(),
   state: StateStoreStateSchema,
   turnstileSiteKey: z.string().min(1),
 });

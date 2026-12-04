@@ -28,6 +28,7 @@
 import {
   codePointLength,
   type FinishTurnInput,
+  type FinishTurnResult,
   type IpHash,
   type JobOfferReport,
   JobOfferReportDraftSchema,
@@ -37,6 +38,7 @@ import {
   type ServiceConfig,
   type SpendRow,
   type TurnFinish,
+  type UsageFields,
   utcDayOf,
 } from "@askfolio/shared";
 import type { ModelMessage } from "ai";
@@ -126,6 +128,11 @@ export type JobOfferRunInput = {
   readonly sessionId: string;
   readonly ipHash: IpHash;
   readonly lease: TurnLease;
+  /**
+   * The fields of docs/03 §2.2 for `done` (the routes always pass it): the visitor's share from the finish's counter, or the
+   * admission's when the finish failed, and the budget level now.
+   */
+  readonly usage?: (finished: FinishTurnResult | null) => UsageFields;
 };
 
 type StreamErrorCode = "service_unavailable" | "internal_error";
@@ -513,6 +520,7 @@ export async function runJobOffer(
     let costUsd = 0;
     let finishCalled = false;
     let finished = false;
+    let finishResult: FinishTurnResult | null = null;
     try {
       spend = [
         ...modelCalls.map(({ at, call }) =>
@@ -556,7 +564,7 @@ export async function runJobOffer(
         }),
       });
       finishCalled = true;
-      await input.lease.finish(finishInput);
+      finishResult = await input.lease.finish(finishInput);
       finished = true;
     } catch (error) {
       logger.error(
@@ -603,11 +611,12 @@ export async function runJobOffer(
     );
 
     if (failure !== null || (delivered !== null && !finished)) {
-      await writer.send("done", { turnId, status: "error" });
+      await writer.send("done", { turnId, status: "error", ...input.usage?.(finishResult) });
     } else if (delivered !== null) {
       await writer.send("done", {
         turnId,
         status: delivered.kind === "refusal" ? "refused" : "ok",
+        ...input.usage?.(finishResult),
       });
     }
     // A disconnected client gets nothing more.

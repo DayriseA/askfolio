@@ -24,7 +24,9 @@ function expectParses(schema: z.ZodType, value: unknown, label: string): void {
 }
 
 describe("error codes (§2)", () => {
-  const rows = tableRows(section(doc, "## 2.")).map((row) => ({
+  // The code table only: section 2.2 has a table of its own.
+  const codeTable = section(doc, "## 2.").split("### 2.1")[0] ?? "";
+  const rows = tableRows(codeTable).map((row) => ({
     code: /^`([a-z_]+)`$/.exec(row[0] ?? "")?.[1],
     status: Number(/^(\d{3})/.exec(row[1] ?? "")?.[1]),
   }));
@@ -42,11 +44,28 @@ describe("error codes (§2)", () => {
     expect(Object.keys(ERROR_HTTP_STATUS).sort()).toEqual([...ErrorCodeSchema.options].sort());
   });
 
-  test("the error body is exactly { error: { code, message } }", () => {
+  test("the error body is { error: { code, message } }, with the optional fields of §2.2", () => {
     expectParses(ErrorBodySchema, { error: { code: "not_found", message: "x" } }, "body");
     expect(ErrorBodySchema.safeParse({ error: { code: "teapot", message: "x" } }).success).toBe(
       false,
     );
+    // The fields of a refusal by admission sit next to `error`; `error` itself has no other key.
+    const [example] = fencedBlocks(section(doc, "### 2.2"), "json");
+    const body = JSON.parse(example ?? "");
+    expectParses(ErrorBodySchema, body, "§2.2 example");
+    expect(Object.keys(body.error).sort()).toEqual(["code", "message"]);
+    for (const bad of [
+      { visitorShare: 101 },
+      { visitorShare: 12.5 },
+      { budgetLevel: "low" },
+      { limit: "daily_budget" },
+    ]) {
+      expect(
+        ErrorBodySchema.safeParse({ error: { code: "rate_limited", message: "x" }, ...bad })
+          .success,
+        JSON.stringify(bad),
+      ).toBe(false);
+    }
   });
 });
 
@@ -78,7 +97,7 @@ describe("JSON examples", () => {
 
   test("§8.4 transcripts: every request line, error body and data line", () => {
     const transcripts = fencedBlocks(section(doc, "### 8.4"), "text");
-    expect(transcripts.length).toBe(5);
+    expect(transcripts.length).toBe(6);
     const counts = { requests: 0, errors: 0, events: 0 };
     for (const transcript of transcripts) {
       const lines = transcript.split("\n");
@@ -97,7 +116,7 @@ describe("JSON examples", () => {
         }
       });
     }
-    expect(counts).toEqual({ requests: 4, errors: 1, events: 30 });
+    expect(counts).toEqual({ requests: 5, errors: 2, events: 30 });
   });
 });
 

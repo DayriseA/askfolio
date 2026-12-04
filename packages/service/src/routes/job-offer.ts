@@ -21,6 +21,7 @@
 // extraction returned, the text when the stream ends. Neither is logged nor stored.
 import {
   codePointLength,
+  type FinishTurnResult,
   type JobOfferTextRequest,
   JobOfferTextRequestSchema,
   normaliseOfferText,
@@ -46,6 +47,7 @@ import { type Check, type RequestState, schemaCheck, UNAUTHORIZED } from "../pip
 import type { SnapshotVersion } from "../snapshot/version.js";
 import { openSseStream } from "../sse/writer.js";
 import type { TurnLease } from "../state/holder.js";
+import { admissionRejection, usageFields } from "../state/usage.js";
 import type { ServiceState } from "../state/wiring.js";
 import { createScopeView } from "../tools/index.js";
 
@@ -178,9 +180,20 @@ export function jobOfferHandler(deps: JobOfferRouteDeps): PostHandler {
       },
       budgetUsd: config.dailyBudgetUsd,
       reservedUsd: state.slots.reservedUsd(),
+      visitorBudgetUsd: config.visitorDailyBudgetUsd,
     });
+    // docs/03 §2.2: the share counts the analysis once `turns.finish` recorded it, else the admission's.
+    const usage = (finished?: FinishTurnResult | null) =>
+      usageFields(
+        state.holder,
+        config.visitorDailyBudgetUsd,
+        finished?.visitorSpend ?? admission.visitorSpend,
+      );
     if (!admission.ok) {
       if (admission.code === "unauthorized") return UNAUTHORIZED;
+      if (admission.code === "rate_limited" || admission.code === "budget_exhausted") {
+        return admissionRejection({ ...admission, code: admission.code }, usage());
+      }
       return {
         code: admission.code,
         ...(admission.retryAfterSeconds === undefined
@@ -252,6 +265,7 @@ export function jobOfferHandler(deps: JobOfferRouteDeps): PostHandler {
               sessionId: session.sessionId,
               ipHash,
               lease,
+              usage,
             },
             writer,
           );
@@ -271,7 +285,7 @@ export function jobOfferHandler(deps: JobOfferRouteDeps): PostHandler {
               code: "service_unavailable",
               message: ERROR_TEXT.service_unavailable,
             });
-            void writer.send("done", { turnId, status: "error" });
+            void writer.send("done", { turnId, status: "error", ...usage() });
           },
         },
         socket: c.env?.incoming?.socket ?? null,

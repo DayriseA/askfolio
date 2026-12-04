@@ -45,6 +45,8 @@ describe("state store errors on the chat route", () => {
     expect(eventOf(events, "done").data).toEqual({
       turnId: expect.stringMatching(/^t_/),
       status: "error",
+      visitorShare: expect.any(Number),
+      budgetLevel: "ok",
     });
     expect(state.holder.degraded).toBe(false);
     expect(log.events("state_degraded")).toEqual([]);

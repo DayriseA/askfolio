@@ -50,8 +50,14 @@ describe("the ceilings of one question (D29)", () => {
     expect(LIMIT_DEFAULTS.ASKFOLIO_JOB_OFFER_TIMEOUT_MS).toBe(150_000);
   });
 
-  test("leave the cost ceilings of AGENTS.md rule 12 unchanged", () => {
-    expect(LIMIT_DEFAULTS.ASKFOLIO_DAILY_BUDGET_USD).toBe(2);
+  test("leave the cost ceilings of AGENTS.md rule 12 as the owner set them", () => {
+    // 4.00 since D31 (the owner's decision of 2026-12-04): one visitor is bounded by their own
+    // ceiling, 1.00 by default, a quarter of the day.
+    expect(LIMIT_DEFAULTS.ASKFOLIO_DAILY_BUDGET_USD).toBe(4);
+    expect(LIMIT_DEFAULTS.ASKFOLIO_VISITOR_DAILY_BUDGET_USD).toBe(1);
+    expect(LIMIT_DEFAULTS.ASKFOLIO_VISITOR_DAILY_BUDGET_USD).toBeLessThanOrEqual(
+      LIMIT_DEFAULTS.ASKFOLIO_DAILY_BUDGET_USD / 4,
+    );
     expect(LIMIT_DEFAULTS.ASKFOLIO_STATE_DEGRADED_BUDGET_FRACTION).toBe(0.25);
     expect(LIMIT_DEFAULTS.ASKFOLIO_SESSION_MAX_MESSAGES).toBe(120);
     expect(LIMIT_DEFAULTS.ASKFOLIO_RATE_SESSION_PER_HOUR).toBe(60);

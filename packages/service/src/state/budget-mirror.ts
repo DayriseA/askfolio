@@ -22,8 +22,8 @@
 // - provider exhaustion (an HTTP 402, or a 403 with the key-limit marker; tasks 18 and 27c) sets
 //   an in-memory exhausted flag until the next 00:00 UTC, with the same effect as the kill
 //   switch; a restart clears it (S94 (d)).
-import { type BudgetState, type HealthBudget, largerUsd } from "@askfolio/shared";
-import { budgetStateCloses } from "@askfolio/state";
+import { type BudgetLevel, type BudgetState, type HealthBudget, largerUsd } from "@askfolio/shared";
+import { budgetLevelOf, budgetStateCloses } from "@askfolio/state";
 import type { BudgetStateProvider } from "../health.js";
 import { type Clock, nextUtcMidnight, secondsUntilUtcMidnight, utcDay } from "./clock.js";
 
@@ -94,5 +94,15 @@ export class BudgetMirror implements BudgetStateProvider {
     const day = utcDay(this.#clock());
     const today = this.today() ?? { day, totalUsd: 0, exhausted: false };
     return budgetStateCloses(today, this.#budgetUsd) ? "exhausted" : "ok";
+  }
+
+  /**
+   * The budget level (docs/03 §2.2, D31): `exhausted` exactly when `current()` is, `near_limit`
+   * once today's total reached `BUDGET_NEAR_LIMIT_FRACTION` of the budget (`budgetLevelOf`).
+   */
+  level(): BudgetLevel {
+    if (this.current() === "exhausted") return "exhausted";
+    const day = utcDay(this.#clock());
+    return budgetLevelOf(this.today() ?? { day, totalUsd: 0, exhausted: false }, this.#budgetUsd);
   }
 }
