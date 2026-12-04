@@ -94,7 +94,7 @@ flowchart LR
 ### 3.1 Widget (`packages/widget`)
 
 - A single custom element, `<askfolio-chat>`, delivered as one ES module script. Shadow DOM for style isolation.
-- Distribution: the integrator copies a pinned build of `dist/askfolio-chat.js` into their own static site and serves it from there. The npm package `@askfolio/widget` and a GitHub release asset are the planned channels, not published yet (`docs/08-widget.md` section 1). The service never serves the widget, so the widget can render its unavailable state when the service is down.
+- Distribution: the integrator copies a pinned `askfolio-chat.js` into their own static site and serves it from there. The file comes from the GitHub release of a version, from `v0.2.0` on, or from a build of the repository at a commit that has no release (D30, `docs/08-widget.md` section 1). There is no npm package. The service never serves the widget, so the widget can render its unavailable state when the service is down.
 - Attributes: `service-url`, `scope` (default scope, default `all`), `lang` (`fr` or `en`, UI chrome only), `contact-url` (shown when limits are reached or the service is off), `privacy-url`, `no-launcher` (no floating button; the site opens the widget through the API), `hide-when-unavailable`.
 - JavaScript API: `open({ scope?, draft?, view? })` opens the panel with an optional scope override, a pre-filled draft the visitor must confirm, or the job-offer view. `close()`. A read-only `state` property. Nothing is ever sent without the visitor's action.
 - DOM events: `askfolio:open`, `askfolio:close`, `askfolio:statechange`, `askfolio:message`, `askfolio:error`. Event payloads never contain message text.

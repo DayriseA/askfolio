@@ -12,7 +12,7 @@ Placeholders:
 - `<origin>`: the site's local origin, `scheme://host:port`, exactly as the browser's address bar shows it, for example `http://localhost:4000`.
 - `<service-url>`: the service's origin. Locally it is `http://localhost:8787`.
 - `<id>`: a project id.
-- `askfolio`: the CLI, `node <checkout>/packages/cli/dist/bin.js`, after the build of section 2.
+- `askfolio`: the CLI, `node <checkout>/packages/cli/dist/bin.js`, after a build of the checkout (section 2, "A build").
 - Addresses under `example.com` and the project id `billing-engine` are examples. Never publish them, and never invent a real value: the stop points of section 6 say who gives it.
 
 Commands are for a POSIX shell. On Windows, use Git Bash or PowerShell 7 (Windows PowerShell 5.1 and `cmd.exe` do not run them as written), and write `<checkout>` with forward slashes.
@@ -21,7 +21,7 @@ Commands are for a POSIX shell. On Windows, use Git Bash or PowerShell 7 (Window
 
 1. Create a new local branch in `<site>`, from the branch the human names (otherwise the default branch), and work only there.
 2. Get a running service that allows the site's local origin (section 1).
-3. Build the widget, and copy the file and its pin into the site (section 2).
+3. Get the widget file from a release or a build, and copy it and its pin into the site (section 2).
 4. Embed the element, the scripts, the project buttons and the job-offer button, then theme it (section 3).
 5. Do the site's side of security: Content Security Policy, origins, privacy page (section 4). The contact address and the privacy wording are stop points.
 6. Run the checks against the local service (section 5).
@@ -95,16 +95,41 @@ On `403`, add `<origin>` to `ASKFOLIO_ALLOWED_ORIGINS` in `<checkout>/.env`, kee
 
 ## 2. The widget file
 
-Today the only way to get the file is to build it from the checkout:
+The file comes from one of two places:
+
+- **A release.** From `v0.2.0` on, every version that went to production has a GitHub release, `v<version>`, with the built files attached (D30). Use it when the version you need has one.
+- **A build** of the checkout, for a commit without a release: a checkout ahead of the last release (its version has no release yet), or any version before 0.2.0 (`v0.1.0` has no files).
+
+The version you need is the one of the service the site will talk to. Locally, that service is built from the checkout: if `git -C <checkout> describe --tags --exact-match` prints `v<version>` and that release exists, use the release; otherwise build. If the human names a released version, typically the one their production service reports in health, use its release. When unsure, build: it always works.
+
+### A release
+
+`<repo>` is the GitHub address of the Askfolio repository, `https://github.com/<owner>/<repo-name>`: the human gives it, or `git -C <checkout> remote get-url origin` shows it (without `.git`). Its page `<repo>/releases` lists the releases. No clone is needed.
 
 ```sh
-git -C <checkout> status --porcelain      # should print nothing; otherwise say so in your report
+curl -fLO <repo>/releases/download/v<version>/askfolio-chat.js
+curl -fLO <repo>/releases/download/v<version>/askfolio-chat.js.map   # optional
+git ls-remote <repo> 'refs/tags/v<version>^{}'   # the commit of the tag, first column, for the pin
+```
+
+The files land in the current directory; copy them as below. A `404` means that version has no release, or the file name is wrong: do not guess another, build instead.
+
+### A build
+
+Build the commit you need, not whatever is checked out: the commit of the local service (usually `HEAD`), or the tag or commit the human named. Check it out first and check `HEAD` before the build, so that the pin names what was built.
+
+```sh
+git -C <checkout> switch --detach <commit>   # the tag or commit you need; skip it to build HEAD
+git -C <checkout> rev-parse HEAD             # must print that commit
+git -C <checkout> status --porcelain         # should print nothing; otherwise say so in your report
 cd <checkout> && pnpm install --frozen-lockfile && pnpm build
 ```
 
 This needs Node 26 and the pnpm version of `packageManager` in `<checkout>/package.json`. Node 26 bundles neither pnpm nor corepack: install that version with `npm install -g pnpm@<version>`. Run the build even if `dist` already exists: only a build at `HEAD` makes the pin below true. The file is `<checkout>/packages/widget/dist/askfolio-chat.js`.
 
-- **Copy it** into the folder the site's generator copies unchanged (section 3.1), so that it is served at `/assets/askfolio-chat.js`. Do not edit it and do not pass it through the site's bundler. `askfolio-chat.js.map` next to it is optional: without it, a browser's developer tools only report a missing source map. Add `assets/askfolio-chat.js -text` (with the file's path in your site) to the site's `.gitattributes`: with `core.autocrlf` on Windows, git would otherwise change its line ends at a later checkout, and the copy would no longer match the build.
+### Copy and pin
+
+- **Copy it** into the folder the site's generator copies unchanged (section 3.1), so that it is served at `/assets/askfolio-chat.js`. Do not edit it and do not pass it through the site's bundler. `askfolio-chat.js.map` next to it is optional: without it, a browser's developer tools only report a missing source map. Add `assets/askfolio-chat.js -text` (with the file's path in your site) to the site's `.gitattributes`: with `core.autocrlf` on Windows, git would otherwise change its line ends at a later checkout, and the copy would no longer match the file it came from.
 - **Pin it.** Write the version and the commit next to it, in `assets/askfolio-chat.js.version`, and commit both files on the branch:
 
   ```text
@@ -112,10 +137,8 @@ This needs Node 26 and the pnpm version of `packageManager` in `<checkout>/packa
   commit <commit>
   ```
 
-  `<version>` comes from `node -p "require('<checkout>/packages/widget/package.json').version"`, `<commit>` from `git -C <checkout> rev-parse HEAD`.
-- **Upgrade** by repeating this section. The copy never changes by itself. If the human knows the commit the service was built from, build from that one; health reports only the version, so you cannot find it yourself.
-
-The npm package `@askfolio/widget` and a GitHub release asset are the planned channels. Neither is published yet, so do not try to install them.
+  For a release, `<version>` is the release's version and `<commit>` the commit of its tag (the first column of the `ls-remote` line of "A release"). For a build, `<version>` comes from `node -p "require('<checkout>/packages/widget/package.json').version"`, `<commit>` from `git -C <checkout> rev-parse HEAD`. The first line names the package of the repository the file comes from; there is no npm package, so do not try to install one.
+- **Upgrade** by repeating this section. The copy never changes by itself. Health reports only the service's version. When that version has a release and the service was deployed from it, its tag names the commit and the release has the file. Otherwise, or when you do not know which build the operator deployed, only the human can tell you the commit the service was built from: build from that one.
 
 ## 3. Embedding
 

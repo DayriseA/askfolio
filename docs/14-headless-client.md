@@ -12,7 +12,7 @@ Placeholders:
 - `<origin>`: the site's local origin, `scheme://host:port`, exactly as the browser's address bar shows it, for example `http://localhost:4000`.
 - `<service-url>`: the service's origin. Locally it is `http://localhost:8787`.
 - `<id>`: a project id.
-- `askfolio`: the CLI, `node <checkout>/packages/cli/dist/bin.js`, after the build of section 2.
+- `askfolio`: the CLI, `node <checkout>/packages/cli/dist/bin.js`, after a build of the checkout (section 2).
 - Addresses under `example.com` and the project id `billing-engine` are examples. Never publish them, and never invent a real value: the stop points of section 8 say who gives it.
 
 Commands are for a POSIX shell. On Windows, use Git Bash or PowerShell 7, and write `<checkout>` with forward slashes.
@@ -21,7 +21,7 @@ Commands are for a POSIX shell. On Windows, use Git Bash or PowerShell 7, and wr
 
 1. Create a new local branch in `<site>`, from the branch the human names (otherwise the default branch), and work only there.
 2. Get a running service that allows the site's local origin and holds this site owner's content (section 1).
-3. Build the client, and copy its files and their pin into the site (section 2).
+3. Get the client files from a release or a build, and copy them and their pin into the site (section 2).
 4. Build the interface from the example (section 3), and do what the site owns: the disclosure, safe rendering, rule 1, accessibility, the notices and the privacy page (section 4). Read section 5 before you change the example's behaviour.
 5. Merge the Content Security Policy entries, if the site has a policy (section 6).
 6. Run the checks against the local service (section 7).
@@ -50,14 +50,33 @@ Three points matter more here:
 
 ## 2. The client files
 
-Build them from the checkout, as the widget is built:
+They come from the same two places as the widget's file, chosen the same way (integration guide, section 2): the GitHub release `v<version>` of the version you need, from `v0.2.0` on, when it has one (D30); otherwise a build of the checkout.
+
+The commands of this section are POSIX shell: run them in bash (Git Bash on Windows), not PowerShell.
+
+**From a release.** `<repo>` is the GitHub address of the Askfolio repository, as in the integration guide; no clone is needed. Download the files of the table below (the files land in the current directory), and the commit of the tag for the pin:
 
 ```sh
-git -C <checkout> status --porcelain      # should print nothing; otherwise say so in your report
+for f in askfolio-client.js askfolio-markdown.js askfolio-client.d.ts askfolio-markdown.d.ts askfolio-client.js.map askfolio-markdown.js.map; do
+  curl -fLO "<repo>/releases/download/v<version>/$f"
+done
+git ls-remote <repo> 'refs/tags/v<version>^{}'   # the commit of the tag, first column, for the pin
+```
+
+Leave out the optional files you do not want. A `404` means that version has no release: build instead.
+
+**From a build** of the checkout, as the widget is built: check out the commit you need first (the integration guide, section 2, "A build"), and check `HEAD` before the build, so that the pin names what was built.
+
+```sh
+git -C <checkout> switch --detach <commit>   # the tag or commit you need; skip it to build HEAD
+git -C <checkout> rev-parse HEAD             # must print that commit
+git -C <checkout> status --porcelain         # should print nothing; otherwise say so in your report
 cd <checkout> && pnpm install --frozen-lockfile && pnpm build
 ```
 
-This needs Node 26 and the pnpm version of `packageManager` in `<checkout>/package.json` (`npm install -g pnpm@<version>`; Node 26 bundles neither pnpm nor corepack). Run the build even if `dist` already exists: only a build at `HEAD` makes the pin below true. The files are in `<checkout>/packages/widget/dist/`:
+This needs Node 26 and the pnpm version of `packageManager` in `<checkout>/package.json` (`npm install -g pnpm@<version>`; Node 26 bundles neither pnpm nor corepack). Run the build even if `dist` already exists: only a build at `HEAD` makes the pin below true. The files are in `<checkout>/packages/widget/dist/`.
+
+The files, from either place:
 
 | File | What it is | Copy it |
 |---|---|---|
@@ -75,10 +94,8 @@ This needs Node 26 and the pnpm version of `packageManager` in `<checkout>/packa
   commit <commit>
   ```
 
-  `<version>` comes from `node -p "require('<checkout>/packages/widget/package.json').version"`, `<commit>` from `git -C <checkout> rev-parse HEAD`. Both files come from the same build, so one pin covers them.
+  For a release, `<version>` is the release's version and `<commit>` the commit of its tag (the first column of the `ls-remote` line above). For a build, `<version>` comes from `node -p "require('<checkout>/packages/widget/package.json').version"`, `<commit>` from `git -C <checkout> rev-parse HEAD`. Both files come from the same release or the same build, so one pin covers them. The first line names the package of the repository the files come from; there is no npm package, so do not try to install one.
 - **Upgrade** by repeating this section, both files together. The copies never change by themselves.
-
-The npm package `@askfolio/widget` and a GitHub release asset are the planned channels. Neither is published yet, so do not try to install them.
 
 ## 3. The interface
 
@@ -992,7 +1009,7 @@ curl -s -o /dev/null -w '%{http_code}\n' -X POST -H 'Origin: <origin>' -H 'Conte
 
 The second must print `201`: it opens a session the way the client does, with the dummy token of the test keys, and calls no model.
 
-To see a working page first, the repository's reference example runs against the same service. From `<checkout>`, after the build of section 2: `node examples/portfolio-demo/serve.mjs`, then open `http://localhost:5173/headless/` (`http://localhost:5173` must be in `ASKFOLIO_ALLOWED_ORIGINS`). Its project button names a demo id: change `data-askfolio-scope` in the browser's inspector to a real one to ask about a project.
+To see a working page first, the repository's reference example runs against the same service. From `<checkout>`, after a build of the checkout (section 2, "From a build"; the example serves the built files, not downloaded ones): `node examples/portfolio-demo/serve.mjs`, then open `http://localhost:5173/headless/` (`http://localhost:5173` must be in `ASKFOLIO_ALLOWED_ORIGINS`). Its project button names a demo id: change `data-askfolio-scope` in the browser's inspector to a real one to ask about a project.
 
 In the browser, keep the developer tools open on the console and the network panel. Then:
 

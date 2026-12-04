@@ -1,6 +1,6 @@
 # D22 — A headless client next to the widget
 
-- **Status:** accepted
+- **Status:** accepted, amended by D30 (distribution by GitHub release, no npm package)
 - **Date:** 2026-11-16
 - **Amends:** D13 (how a portfolio consumes Askfolio)
 

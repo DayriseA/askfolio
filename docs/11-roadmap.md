@@ -75,7 +75,7 @@ State and operations:
 ### 1.5 `@askfolio/widget` (`packages/widget`)
 
 - [ ] `<askfolio-chat>` custom element, one ES module, Shadow DOM.
-- [ ] Distributed as the npm package `@askfolio/widget` (`dist/askfolio-chat.js`) and as a GitHub release asset; served by the integrator from their own static site, never by the service.
+- [ ] Distributed as a file of the GitHub release of each version, from `v0.2.0` on, or built from the repository at a commit without a release, with no npm package (D30); served by the integrator from their own static site, never by the service.
 - [ ] Attributes `service-url`, `scope`, `lang` (`fr` or `en`, chrome only), `contact-url`, `privacy-url`, `no-launcher`, `hide-when-unavailable`.
 - [ ] JavaScript API `open({ scope?, draft?, view? })`, `close()` and a read-only `state`; a draft is never sent without the visitor's action.
 - [ ] DOM events `askfolio:open`, `askfolio:close`, `askfolio:statechange`, `askfolio:message`, `askfolio:error`, never carrying message text.

@@ -26,6 +26,7 @@ V1 is being implemented through the backlog in `working_docs/backlog/`.
 askfolio/
   AGENTS.md                      this file; CLAUDE.md points here
   README.md
+  CHANGELOG.md                   what each version changes for integrators and operators (D30)
   package.json                   pnpm workspace root
   packages/
     shared/                      @askfolio/shared   types, Zod schemas, constants
@@ -85,6 +86,7 @@ Dependency direction: `service`, `cli`, `widget` and `state` may depend on `shar
 - **Errors:** JSON body `{ "error": { "code", "message" } }` with codes from the enum in `@askfolio/shared`.
 - **Time:** UTC everywhere.
 - **CI:** none in V1 (backlog, D8); run the checks below locally before committing. `askfolio eval` is never part of an automated pipeline.
+- **Version and releases** (D30). One version for the whole repository: the root `package.json`, every package, `examples/portfolio-demo/package.json` and the default of `ASKFOLIO_VERSION` in `deploy/Dockerfile` (which refuses any other value). It is the version of the next release. A release is an annotated tag `v<version>` on the commit a production push was built from, with a GitHub release that carries the built files of the widget and the headless client; the commit right after it moves the repository to the next patch number, so that no later build carries a released number. Before 1.0, a change of behaviour, of a default, of the API contract or of what an operator must configure moves the minor number in the commit that makes it, unless the repository already states a minor above the last release; a correction leaves it on the patch. Such a change also adds a line to the version's entry in `CHANGELOG.md`, which becomes the release's notes. Every package is `"private": true`: nothing is published to npm. The procedure is `docs/12-operator-guide.md` section 8.1; releasing is an operator's step, never a contributor's.
 - **Commits:** Conventional Commits (`feat:`, `fix:`, `docs:`, `refactor:`, `test:`, `chore:`), with the package as scope when relevant, for example `feat(service): add health endpoint`.
 
 ## Non-negotiable rules

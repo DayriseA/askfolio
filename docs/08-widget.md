@@ -6,7 +6,7 @@ Choices this document makes are marked **Decision (this document):**.
 
 ## 1. Loading
 
-- One ES module file, `askfolio-chat.js`, built by `pnpm build` at `packages/widget/dist/askfolio-chat.js`. The integrator copies a pinned build into their own static site and serves it from there (`02-architecture.md` section 3.1); `13-integration-guide.md` gives the whole path. The `@askfolio/widget` npm package (`dist/askfolio-chat.js`) and a GitHub release asset are the planned channels; neither is published yet. The service never serves the widget, so the widget can render its unavailable state when the service is down.
+- One ES module file, `askfolio-chat.js`, built by `pnpm build` at `packages/widget/dist/askfolio-chat.js`. The integrator serves a pinned copy of it from their own static site (`02-architecture.md` section 3.1); `13-integration-guide.md` gives the whole path. From `v0.2.0` on, the GitHub release of each version carries the built file, with the headless client's files (D30); a commit without a release is built. There is no npm package. The service never serves the widget, so the widget can render its unavailable state when the service is down.
 - Loaded with `<script type="module" async>`: it never blocks rendering, and if it fails to load the page is unaffected.
 - No framework. Plain custom element with an open Shadow DOM, so host CSS does not leak in and widget CSS does not leak out.
 - Importing the module defines `askfolio-chat` once (`customElements.get` guard), so loading it twice is harmless.
