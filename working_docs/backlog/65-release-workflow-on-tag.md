@@ -1,5 +1,5 @@
 # 65 — A release is built and published by a workflow when its tag is pushed
-**Status:** in-progress
+**Status:** done
 **Depends on:** 64
 **Human required:** yes (the owner's decision of 2026-12-04; the rehearsal on GitHub needs the workflow on `main`, so the owner's merge of `dev` into `main`, and the owner's go for one run that creates a draft release, deleted afterwards)
 **Size:** S
@@ -108,3 +108,13 @@ For information, not acted on:
 - **Kept as they are** (the three points "for information" above): the `chmod` on an ephemeral runner, the list of 1,000 releases, a rehearsal on another ref than `main`. None can go wrong in the use this repository makes of the workflow.
 - **Final verification, after the supervisor's edit:** exit 0; shared 391, state 321, widget 444, cli 891, service 951 tests; `actionlint` 1.7.12 (the pinned image), exit 0, no finding.
 - **Left:** the rehearsal of criterion 3, with the owner's two approvals (the merge of `dev` into `main`, then one run started by hand). It shows the build on a runner, the eight files and the notes on a draft, that a draft creates no tag, and the duration. It does not show the publication of a release on a tag: the first real release, `v0.2.0`, will.
+
+### 2026-12-05, the rehearsal (criterion 3), with the owner's approvals
+
+- **The approvals.** The owner approved the merge of the task into `dev`, the merge of `dev` into `main` (both pushed, `1b09404`), then one run started by hand.
+- **The run.** `gh workflow run release.yml --ref main`, run 47526035816 on `1b09404`: green, **52 seconds** from its creation to its end, 46 for the job. The build in the development container took 36 seconds on a cold runner (image build, install, build); the `chmod` was enough for the container's user to write. The checks before the build took one second, the creation of the draft and its check two.
+- **The draft.** `rehearsal-0.2.0-47526035816-1`, title `Askfolio 0.2.0 (rehearsal)`, `draft: true`, the eight names. Its notes are the entry `## 0.2.0` of `CHANGELOG.md`, to the last line. The eight files, downloaded, are byte for byte those of a build on the supervisor's machine at the same tree (SHA-256 compared): the files do not depend on the machine.
+- **No tag.** `git ls-remote --tags origin 'rehearsal-*'` printed nothing while the draft existed: a draft creates no tag (its page was `…/releases/tag/untagged-…`).
+- **Deleted.** `gh release delete rehearsal-0.2.0-47526035816-1 --yes`; the repository has no release and the one tag `v0.1.0` afterwards.
+- **Section 8.1** now says a run takes about one minute, instead of "a few minutes".
+- **Not shown, as planned:** the publication of a release on an existing tag. `v0.2.0` will be the first, at the next production push; the fallback of section 8.1 is there for it.
