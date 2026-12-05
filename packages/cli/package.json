@@ -1,6 +1,6 @@
 {
   "name": "@askfolio/cli",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "The askfolio command: builds and ships the owner's content snapshot.",
   "license": "MIT",
   "type": "module",

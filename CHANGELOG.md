@@ -4,6 +4,8 @@ What each version of Askfolio changes for an integrator (the widget, the headles
 
 A version is released when its GitHub release, on the tag `v<version>`, carries its files; 0.1.0, closed before D30, is the one version its tag alone closes. The version the repository states and that has no release yet is the one in progress: the version rule and the release procedure are in `docs/12-operator-guide.md` section 8.1 (D30). The entry of a version is the notes of its GitHub release, so each entry starts with a heading `## <version>` and holds no other heading of that level.
 
+## 0.2.1
+
 ## 0.2.0
 
 - **Distribution.** The widget and the headless client are distributed by GitHub release (D30): from `v0.2.0` on, the release of each version carries `askfolio-chat.js`, `askfolio-client.js`, `askfolio-markdown.js`, the two type declarations and the source maps. The files of a release are built from its tag by a GitHub Actions workflow on a clean machine (D32), or, when the workflow cannot run, by hand with the same commands. There is no npm package. A commit without a release is still obtained by a build of the repository (`docs/13-integration-guide.md` and `docs/14-headless-client.md`, section 2).

@@ -17,7 +17,7 @@
 # The revision label must equal the git commit the CLI was built from (`REVISION`, the same
 # section): the build passes it, since `.git` never enters the build context and nothing in the
 # image runs git (AGENTS.md rule 3). Without it the label is empty and `push` refuses the image.
-ARG ASKFOLIO_VERSION=0.2.0
+ARG ASKFOLIO_VERSION=0.2.1
 # The pnpm of the root `packageManager` field (checked by the build stage and by image.test.ts).
 ARG PNPM_VERSION=12.11.2
 
