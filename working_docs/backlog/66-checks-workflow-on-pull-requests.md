@@ -1,5 +1,5 @@
 # 66 — The repository's checks run on every pull request and on every push to `dev` and `main`
-**Status:** todo
+**Status:** in-progress
 **Depends on:** 65
 **Human required:** yes (the owner's decision of 2026-12-04; the owner's go for one pull request opened from the task's branch, which is how the workflow is seen running before the merge)
 **Size:** S

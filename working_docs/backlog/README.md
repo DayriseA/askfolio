@@ -131,7 +131,7 @@ Task 02 provides every resource except the production ones: the R3 production pa
 | 63 | [A reservation refuses a request, it does not close the day](63-a-reservation-does-not-close-the-day.md) (the owner's decision of 2026-12-01; ships with task 43's production push) | 43 | no | S | done |
 | 64 | [Version 0.2.0, and the widget distributed by GitHub release](64-version-0-2-0-and-github-release.md) (the owner's decisions of 2026-12-02: the tag `v0.1.0` on the production commit, no npm package; the first release is made at the next production push) | 63 | no | S | done |
 | 65 | [A release is built and published by a workflow when its tag is pushed](65-release-workflow-on-tag.md) (the owner's decision of 2026-12-04: GitHub Actions; D32 amends D30; rehearsed on `main` on 2026-12-05, 52 seconds; the first real release is `v0.2.0`) | 64 | yes | S | done |
-| 66 | [The repository's checks run on every pull request and on every push to `dev` and `main`](66-checks-workflow-on-pull-requests.md) (the owner's decision of 2026-12-04; `askfolio eval` stays out, D8; one pull request with the owner's go) | 65 | yes | S | todo |
+| 66 | [The repository's checks run on every pull request and on every push to `dev` and `main`](66-checks-workflow-on-pull-requests.md) (the owner's decision of 2026-12-04; `askfolio eval` stays out, D8; one pull request with the owner's go) | 65 | yes | S | in-progress |
 
 Sizes: S fits easily in one session; M is one full session; L is one long session and the task file lists what may be split off as `NNa` if the session runs out.
 
