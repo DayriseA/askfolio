@@ -63,7 +63,16 @@ describe("deploy/Dockerfile", () => {
   test("labels the image with the workspace version through a build argument", () => {
     const cli = version("packages/cli");
     expect(argDefault("ASKFOLIO_VERSION")).toBe(cli);
-    for (const dir of ["packages/service", "packages/state", "packages/shared"]) {
+    // One version for the whole repository (D30): the root, every package, the demo.
+    const others = [
+      ".",
+      "packages/service",
+      "packages/state",
+      "packages/shared",
+      "packages/widget",
+      "examples/portfolio-demo",
+    ];
+    for (const dir of others) {
       expect(version(dir)).toBe(cli);
     }
     expect(finalOf("ARG").map((ins) => ins.args)).toContain("ASKFOLIO_VERSION");
@@ -76,7 +85,11 @@ describe("deploy/Dockerfile", () => {
     const checks = buildStage.filter(
       (ins) => ins.keyword === "RUN" && ins.args.includes("node -e"),
     );
-    expect(checks.map((ins) => ins.args).join(" ")).toContain("process.env.ASKFOLIO_VERSION");
+    const check = checks.map((ins) => ins.args).join(" ");
+    expect(check).toContain("process.env.ASKFOLIO_VERSION");
+    for (const dir of others) {
+      expect(check).toContain(`"${dir}"`);
+    }
   });
 
   test("labels the image with the git revision of a build argument, after every layer", () => {

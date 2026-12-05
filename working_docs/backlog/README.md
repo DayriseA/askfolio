@@ -131,7 +131,7 @@ Task 02 provides every resource except the production ones: the R3 production pa
 | 63 | [A reservation refuses a request, it does not close the day](63-a-reservation-does-not-close-the-day.md) (the owner's decision of 2026-12-01; ships with task 43's production push) | 43 | no | S | done |
 | 64 | [Version 0.2.0, and the widget distributed by GitHub release](64-version-0-2-0-and-github-release.md) (the owner's decisions of 2026-12-02: the tag `v0.1.0` on the production commit, no npm package; the first release is made at the next production push) | 63 | no | S | done |
 | 65 | [A release is built and published by a workflow when its tag is pushed](65-release-workflow-on-tag.md) (the owner's decision of 2026-12-04: GitHub Actions; D32 amends D30; rehearsed on `main` on 2026-12-05, 52 seconds; the first real release is `v0.2.0`) | 64 | yes | S | done |
-| 66 | [The repository's checks run on every pull request and on every push to `dev` and `main`](66-checks-workflow-on-pull-requests.md) (the owner's decision of 2026-12-04; `askfolio eval` stays out, D8; one pull request with the owner's go) | 65 | yes | S | todo |
+| 66 | [The repository's checks run on every pull request and on every push to `dev` and `main`](66-checks-workflow-on-pull-requests.md) (the owner's decision of 2026-12-04; `askfolio eval` stays out, D8; pull request 1 green on 2026-12-05: checks 5 min 13 s, image 42 s) | 65 | yes | S | done |
 
 Sizes: S fits easily in one session; M is one full session; L is one long session and the task file lists what may be split off as `NNa` if the session runs out.
 
@@ -144,6 +144,6 @@ Sizes: S fits easily in one session; M is one full session; L is one long sessio
 - No rebase or force-push on `dev` or `main`. A merged task that must be undone is reverted on `dev` with `git revert -m 1 <merge commit>`, and its status goes back to `todo`.
 - The human merges `dev` into `main` after task 28 (the production deployment that follows task 27's local acceptance checklist), or at intermediate review points they choose (natural points: after 12, after 23).
 
-Rationale: `main` keeps the reviewed specification stable while the backlog runs; a branch per task isolates unfinished or unvalidated work from `dev`, and a `--no-ff` merge keeps each validated task one reviewable, revertible unit; no workflow checks a change in V1 (the checks run locally before a commit, the evaluation is on demand and never part of a pipeline, D8, and the one workflow builds and publishes a release, D32; checks on pull requests are task 66, not done), so the branch history and the per-task verification are the review trail.
+Rationale: `main` keeps the reviewed specification stable while the backlog runs; a branch per task isolates unfinished or unvalidated work from `dev`, and a `--no-ff` merge keeps each validated task one reviewable, revertible unit; the branch history, the per-task verification and the independent review are the review trail (the checks run locally before a commit, and the workflow `checks.yml` runs them again on a clean machine for every push to `dev` and `main` and every pull request; the evaluation is on demand and never part of a pipeline, D8).
 
 Task 01 was committed directly on `dev`; the per-task branches apply from task 02 on.
