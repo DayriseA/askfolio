@@ -30,6 +30,7 @@ import {
   type StateStore,
   UtcDaySchema,
   utcDayOf,
+  type VisitorSpend,
 } from "@askfolio/shared";
 import { errorClassOf, StateFunctionError, type StateOperation } from "./errors.js";
 import {
@@ -66,6 +67,9 @@ import {
   sessionIdOfKey,
   sessionKeyPrefix,
   sessionPurged,
+  visitorSpendIncrements,
+  visitorSpendOf,
+  visitorSpendRef,
   wellFormed,
 } from "./rules/index.js";
 
@@ -176,12 +180,23 @@ export class MemoryStateStore implements StateStore {
       const today = utcDayOf(valid.now);
       const spend = this.#dailySpend.get(today) ?? null;
       const decision = decideSessionCreation(valid, this.#countOf, spend);
+      const visitorSpend = visitorSpendOf(valid, this.#countOf);
       if (!decision.ok)
-        return admissionRefusal(decision, this.#tripKillSwitch(decision, today, valid.now));
+        return admissionRefusal(
+          decision,
+          this.#tripKillSwitch(decision, today, valid.now),
+          visitorSpend,
+        );
       const budget = budgetStateOf(today, spend);
       this.#sessions.set(decision.session.session_id, decision.session);
       this.#writeCounters(decision.counters);
-      return { ok: true, value: null, budget, counters: decision.counters };
+      return {
+        ok: true,
+        value: null,
+        budget,
+        counters: decision.counters,
+        ...(visitorSpend === undefined ? {} : { visitorSpend }),
+      };
     });
   }
 
@@ -196,8 +211,13 @@ export class MemoryStateStore implements StateStore {
       const today = utcDayOf(valid.now);
       const spend = this.#dailySpend.get(today) ?? null;
       const decision = decideTurnAdmission(valid, { session, conversation, spend }, this.#countOf);
+      const visitorSpend = visitorSpendOf(valid, this.#countOf);
       if (!decision.ok)
-        return admissionRefusal(decision, this.#tripKillSwitch(decision, today, valid.now));
+        return admissionRefusal(
+          decision,
+          this.#tripKillSwitch(decision, today, valid.now),
+          visitorSpend,
+        );
       if (decision.writeSession !== null) {
         this.#sessions.set(decision.writeSession.session_id, decision.writeSession);
       }
@@ -223,6 +243,7 @@ export class MemoryStateStore implements StateStore {
         },
         budget: budgetStateOf(today, spend),
         counters: decision.counters,
+        ...(visitorSpend === undefined ? {} : { visitorSpend }),
       };
     });
   }
@@ -240,6 +261,10 @@ export class MemoryStateStore implements StateStore {
       }
 
       this.#insertSpend(valid.spend);
+      const ipHash = valid.questionLog.ip_hash;
+      for (const { ref, microUsd } of visitorSpendIncrements(ipHash, valid.spend)) {
+        this.#writeCounters([{ ...ref, count: this.#countOf(ref) + microUsd }]);
+      }
 
       if (valid.saved && valid.messages !== null && valid.conversationId !== null) {
         const conversation: ConversationDoc = existing ?? {
@@ -292,9 +317,12 @@ export class MemoryStateStore implements StateStore {
       }
 
       const today = utcDayOf(now);
+      const ref = visitorSpendRef(ipHash, now);
+      const visitorSpend: VisitorSpend = { ...ref, count: this.#countOf(ref) };
       return {
         budget: budgetStateOf(today, this.#dailySpend.get(today) ?? null),
         questionLogId,
+        visitorSpend,
       };
     });
   }

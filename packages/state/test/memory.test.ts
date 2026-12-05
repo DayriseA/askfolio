@@ -105,9 +105,11 @@ describe("MemoryStateStore: exportForReplay", () => {
         { key: `ip:${ipHash(3)}:msg`, window: "hour", windowStart: T0_HOUR, count: 1 },
         { key: `ip:${ipHash(3)}:msg`, window: "day", windowStart: T0_DAY, count: 1 },
         { key: `session:${sessionId(1)}:off_topic`, window: "life", windowStart: 0, count: 1 },
+        // The visitor of the question-log row (`ipHash(1)`), 0.375 USD in micro-dollars (D31).
+        { key: `ip:${ipHash(1)}:spend`, window: "day", windowStart: T0_DAY, count: 375_000 },
       ]),
     );
-    expect(exported.counters).toHaveLength(5);
+    expect(exported.counters).toHaveLength(6);
     expect(exported.revokedSessions.sort()).toEqual([sessionId(1), sessionId(5)]);
 
     // Replayed into another store, the export reproduces the spend, the quotas and the revocations.

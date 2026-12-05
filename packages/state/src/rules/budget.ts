@@ -1,5 +1,11 @@
 // Daily budget and kill switch (docs/05 §9.2, §9.3). Pure: also used by the Convex functions.
-import { type BudgetState, spendReaches, TURN_RESERVATION_USD } from "@askfolio/shared";
+import {
+  BUDGET_NEAR_LIMIT_FRACTION,
+  type BudgetLevel,
+  type BudgetState,
+  spendReaches,
+  TURN_RESERVATION_USD,
+} from "@askfolio/shared";
 import type { DailySpendDoc } from "./records.js";
 
 /** The `BudgetState` of `day` from its `daily_spend` row (none yet: nothing spent). */
@@ -43,6 +49,20 @@ export function budgetStateRefuses(
   return (
     budgetStateCloses(state, budgetUsd) || spendReaches(state.totalUsd, reservedUsd, budgetUsd)
   );
+}
+
+/**
+ * The `budget` of a day for clients (docs/03 §2.2, §9, D31): `exhausted` when the day is closed
+ * (`budgetStateCloses`, so exactly when health says `exhausted`), `near_limit` once the recorded
+ * spend reaches `BUDGET_NEAR_LIMIT_FRACTION` of `budgetUsd` (compared by `spendReaches`, with no
+ * reservation), `ok` otherwise. The service's health mirrors apply it with the budget in use: the
+ * configured one, or the degraded allowance.
+ */
+export function clientBudgetOf(state: BudgetState, budgetUsd: number): BudgetLevel {
+  if (budgetStateCloses(state, budgetUsd)) return "exhausted";
+  return spendReaches(state.totalUsd, 0, budgetUsd * BUDGET_NEAR_LIMIT_FRACTION)
+    ? "near_limit"
+    : "ok";
 }
 
 /** `budgetStateCloses` on the `daily_spend` row of a day (none yet: nothing spent). */

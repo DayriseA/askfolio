@@ -42,11 +42,11 @@ describe("budget mirror", () => {
     expect(zero.budget.current()).toBe("exhausted");
   });
 
-  it("reports exhausted once one more turn no longer fits, ok while it does (task 63)", () => {
+  it("reports exhausted once one more turn no longer fits, open while it does (task 63)", () => {
     const { budget } = mirror(2);
     // The state a temporary refusal returns: room for one more turn, kill switch not tripped.
     budget.observe({ day: DAY, totalUsd: 1.94, exhausted: false });
-    expect(budget.current()).toBe("ok");
+    expect(budget.current()).toBe("near_limit");
     // 1.95 + 0.05 is exactly 2: no turn can be admitted, the day is closed.
     budget.observe({ day: DAY, totalUsd: 1.95, exhausted: false });
     expect(budget.current()).toBe("exhausted");
@@ -103,5 +103,27 @@ describe("budget mirror", () => {
   it("computes Retry-After until 00:00 UTC in whole seconds", () => {
     expect(secondsUntilUtcMidnight(T0)).toBe(13 * 3600 + 44 * 60 + 30);
     expect(secondsUntilUtcMidnight(Date.UTC(2026, 9, 23))).toBe(86_400);
+  });
+});
+
+describe("budget in three states (docs/03 §2.2, D31)", () => {
+  it("ok, then near_limit from 75 % of the budget, then exhausted when the day closes", () => {
+    const { budget } = mirror(4);
+    expect(budget.current()).toBe("ok");
+    budget.observe({ day: DAY, totalUsd: 2.999999, exhausted: false });
+    expect(budget.current()).toBe("ok");
+    budget.observe({ day: DAY, totalUsd: 3, exhausted: false });
+    expect(budget.current()).toBe("near_limit");
+    budget.observe({ day: DAY, totalUsd: 3.95, exhausted: false });
+    expect(budget.current()).toBe("exhausted");
+  });
+
+  it("the provider's refusal says exhausted; a past day says nothing about today", () => {
+    const { budget, clock } = mirror(4);
+    budget.observe({ day: DAY, totalUsd: 3.5, exhausted: false });
+    budget.setProviderExhausted();
+    expect(budget.current()).toBe("exhausted");
+    clock.advance(DAY_MS);
+    expect(budget.current()).toBe("ok");
   });
 });

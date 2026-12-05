@@ -275,7 +275,7 @@ describe("kill switch", () => {
     expect(refused.headers.get("retry-after")).toBe(String(RESERVATION_RETRY_AFTER_SECONDS));
     const health = async () =>
       ((await (await harness.app.request("/v1/health")).json()) as { budget: string }).budget;
-    expect(await health()).toBe("ok");
+    expect(await health()).toBe("near_limit");
     expect((await harness.tables()).daily_spend).toMatchObject([{ exhausted_at: null }]);
     // The other turn finishes and records its real cost, leaving budget: admitted again.
     await harness.serviceState.holder.recordSpend({ now: T0, rows: [row(0.02)] });

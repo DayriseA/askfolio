@@ -1,5 +1,5 @@
-// `sessions.create` (docs/05 §8.2): the per-IP hourly session quota, then the daily budget, then
-// the session record and the counter, in one transaction. The decision is the rule of
+// `sessions.create` (docs/05 §8.2): the per-IP hourly session quota, then the daily budget and the
+// visitor's spend ceiling, then the session record and the counter, in one transaction. The decision is the rule of
 // `src/rules/admission.ts` that MemoryStateStore applies.
 import { CreateSessionInputSchema, utcDayOf } from "@askfolio/shared";
 import { v } from "convex/values";
@@ -8,6 +8,8 @@ import {
   budgetStateOf,
   decideSessionCreation,
   sessionCreationQuotas,
+  visitorSpendOf,
+  visitorSpendRef,
 } from "../src/rules/index.js";
 import {
   dailySpendDoc,
@@ -29,10 +31,18 @@ export const create = serviceMutation({
     if ((await sessionDoc(ctx.db, input.sessionId)) !== null) throw functionError("conflict");
     const today = utcDayOf(input.now);
     const spend = toDailySpend(await dailySpendDoc(ctx.db, today));
-    const countOf = await readCounts(ctx.db, sessionCreationQuotas(input));
+    const countOf = await readCounts(ctx.db, [
+      ...sessionCreationQuotas(input),
+      visitorSpendRef(input.ipHash, input.now),
+    ]);
     const decision = decideSessionCreation(input, countOf, spend);
+    const visitorSpend = visitorSpendOf(input, countOf);
     if (!decision.ok) {
-      return admissionRefusal(decision, await tripKillSwitch(ctx.db, decision, today, input.now));
+      return admissionRefusal(
+        decision,
+        await tripKillSwitch(ctx.db, decision, today, input.now),
+        visitorSpend,
+      );
     }
     await ctx.db.insert("sessions", decision.session);
     await writeCounters(ctx.db, decision.counters);
@@ -41,6 +51,7 @@ export const create = serviceMutation({
       value: null,
       budget: budgetStateOf(today, spend),
       counters: decision.counters,
+      ...(visitorSpend === undefined ? {} : { visitorSpend }),
     };
   },
 });

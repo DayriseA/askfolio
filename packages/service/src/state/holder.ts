@@ -12,7 +12,8 @@
 //   flight on any side (docs/05 §9.2);
 // - the `BudgetState` the call returned, refusals included, fed to the remote budget mirror for
 //   the configured store or to the degraded budget for the memory store of degraded mode (health);
-// - the counters and revocations admissions and finishes show, fed to the counter cache;
+// - the counters and revocations admissions and finishes show, fed to the counter cache, the
+//   visitor's spend counter (D31) among them;
 // - a log line with the operation name, the store kind, its duration and, on failure, the error
 //   class only: never the arguments (IP hashes, visitor text) nor the error message.
 //
@@ -24,12 +25,12 @@ import {
   type Admission,
   type AdmitTurnInput,
   type AdmittedTurn,
+  type BudgetLevel,
   type BudgetState,
   type CounterValue,
   type CreateSessionInput,
   type FinishTurnInput,
   type FinishTurnResult,
-  type HealthBudget,
   largerUsd,
   type ObservationInput,
   type RecordSpendInput,
@@ -37,6 +38,7 @@ import {
   type StateStoreState,
   smallerUsd,
   TURN_RESERVATION_USD,
+  type VisitorSpend,
 } from "@askfolio/shared";
 import {
   errorClassOf,
@@ -166,8 +168,13 @@ export class StateHolder {
 
   /** The health `budget` field, in every mode (the degraded budget while degraded). */
   readonly healthBudget: BudgetStateProvider = {
-    current: (): HealthBudget => this.#budget.current(),
+    current: (): BudgetLevel => this.#budget.current(),
   };
+
+  /** The `budget` clients read (docs/03 §2.2), in the current mode. */
+  budget(): BudgetLevel {
+    return this.#budget.current();
+  }
 
   /** The degraded allowance of `day`, in USD (diagnostics and tests). */
   degradedAllowanceFor(day: string): number {
@@ -223,6 +230,7 @@ export class StateHolder {
       s.store.createSession(this.#admissionInput(s, valid)),
     );
     this.#observeBudget(side, value.budget);
+    this.#observeVisitorSpend(side, value.visitorSpend, valid.now);
     if (value.ok) {
       this.#observeCounters(side, value.counters, valid.now, {
         sessionId: valid.sessionId,
@@ -247,6 +255,7 @@ export class StateHolder {
       throw error;
     });
     this.#observeBudget(side, admission.budget);
+    this.#observeVisitorSpend(side, admission.visitorSpend, valid.now);
     if (!admission.ok) {
       inFlight.end();
       if (admission.code === "unauthorized" && valid.session.expiresAt > valid.now) {
@@ -346,6 +355,7 @@ export class StateHolder {
         pinned,
       );
       this.#observeBudget(side, value.budget);
+      this.#observeVisitorSpend(side, value.visitorSpend, input.now);
       if (input.offTopic && this.#switch.enabled) {
         const counter = this.#cache.observeOffTopic(
           input.sessionId,
@@ -429,6 +439,17 @@ export class StateHolder {
     if (!this.#switch.enabled) return;
     this.#cache.observeCounters(counters, now, session);
     if (!side.degraded) this.#switch.raiseMemory(counters, []);
+  }
+
+  /**
+   * The visitor's spend counter an operation returned (D31): into the counter cache, so that a
+   * memory store of degraded mode starts from it, and into the running memory store when the
+   * operation ran on Convex, as any counter. A replay keeps the larger value (docs/05 §8.5).
+   */
+  #observeVisitorSpend(side: StoreSide, spend: VisitorSpend | undefined, now: number): void {
+    if (spend === undefined || !this.#switch.enabled) return;
+    this.#cache.observeCounters([spend], now);
+    if (!side.degraded) this.#switch.raiseMemory([spend], []);
   }
 
   #observeRevocation(side: StoreSide, sessionId: string, now: number, expiresAt: number): void {

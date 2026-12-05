@@ -33,7 +33,8 @@ kill_timeout = 300
   ASKFOLIO_STATE_URL = "https://example-deployment-123.convex.cloud"
   ASKFOLIO_ALLOWED_ORIGINS = "https://example.dev,https://www.example.dev"
   ASKFOLIO_TURNSTILE_SITE_KEY = "0x4AAAAAAA..."
-  ASKFOLIO_DAILY_BUDGET_USD = "2.00"
+  ASKFOLIO_DAILY_BUDGET_USD = "4.00"
+  ASKFOLIO_VISITOR_DAILY_BUDGET_USD = "1.00"
   ASKFOLIO_LLM_PROVIDER_OPTIONS = '{"provider":{"order":["deepinfra","fireworks","parasail"],"allow_fallbacks":true,"data_collection":"deny","zdr":true,"require_parameters":true}}'
 
 [http_service]

@@ -8,6 +8,7 @@ import type { MakeHarness } from "./harness.js";
 import { retentionScenarios } from "./retention.js";
 import { saltScenarios, sessionScenarios } from "./salts-and-sessions.js";
 import { spendScenarios } from "./spend.js";
+import { visitorScenarios } from "./visitor.js";
 import { wellFormedScenarios } from "./well-formed.js";
 
 export type { ConformanceHarness, MakeHarness } from "./harness.js";
@@ -20,6 +21,7 @@ export function describeStateStoreConformance(name: string, makeStore: MakeHarne
     admissionScenarios(makeStore);
     finishScenarios(makeStore);
     spendScenarios(makeStore);
+    visitorScenarios(makeStore);
     retentionScenarios(makeStore);
     wellFormedScenarios(makeStore);
   });

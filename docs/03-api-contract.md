@@ -12,6 +12,7 @@ Choices this document makes are marked **Decision (this document):**.
 - Text received from the visitor is normalised before any check: lone surrogates replaced with U+FFFD (`String.prototype.toWellFormed()`), Unicode NFC, C0/C1 control characters removed except `\n` and `\t`, leading and trailing whitespace trimmed. Character limits count Unicode code points after normalisation.
 - Client IP, used for per-IP counters, is read from `Fly-Client-IP` when present (header name configurable with `ASKFOLIO_CLIENT_IP_HEADER`), otherwise from the socket. `X-Forwarded-For` is never trusted. IPv6 addresses are aggregated to their /64. IPs are hashed with a daily salt before storage (owned by `docs/06-security-and-abuse.md`).
 - Unknown path: `404 not_found`. Known path, wrong method: `405 invalid_request` with an `Allow` header.
+- A client does not break on what it does not know: it ignores a field it does not know, and it reads a `budget` value it does not know as `"ok"` (section 9). The widget, the headless client and the schemas of `packages/shared` follow this rule.
 
 ### 1.1 Shared types
 
@@ -20,7 +21,14 @@ type Scope = "profile" | "all" | `project:${string}`; // project id: /^[a-z0-9][
 type Tier = "public" | "private" | "summary-only";
 type ConversationId = string; // /^c_[A-Za-z0-9_-]{22}$/  (128 random bits, base64url)
 type TurnId = string;         // /^t_[A-Za-z0-9_-]{22}$/
-type ErrorBody = { error: { code: ErrorCode; message: string } };
+type ErrorBody = {
+  error: { code: ErrorCode; message: string };
+  limit?: "visitor_daily_budget";        // section 2.2: a 429 at the visitor's spend ceiling
+  visitorShare?: VisitorShare;           // section 2.2: refusals by admission in the state store
+  budget?: Budget;
+};
+type VisitorShare = number;              // whole percentage, 0..100 (section 2.2)
+type Budget = "ok" | "near_limit" | "exhausted"; // sections 2.2 and 9
 ```
 
 `message` in `ErrorBody` is English, human readable, never contains snapshot content, and is not meant to be shown verbatim; the widget maps `code` to its own localised copy.
@@ -39,20 +47,49 @@ type ErrorBody = { error: { code: ErrorCode; message: string } };
 | `payload_too_large` | 413 | all POST | Body, message, pasted text or PDF exceeds its limit. | no |
 | `unsupported_media_type` | 415 | all POST | Wrong `Content-Type`, or uploaded file is not a PDF (declared MIME or `%PDF-` signature). | no |
 | `document_unreadable` | 422 | job-offer | PDF is encrypted, corrupt, over the page limit, timed out or ran out of memory in extraction, or yields fewer than `ASKFOLIO_JOB_OFFER_MIN_CHARS` characters (typically a scanned image). | no |
-| `rate_limited` | 429 | sessions, chat, job-offer | A per-session, per-IP or concurrency quota is reached, or the service is busy with other turns in flight whose budget reservations make the day's spend plus the reservations reach the daily budget while one more turn alone would still fit (`docs/05-agent-runtime.md` section 9.2): temporary, the day stays open. | yes, seconds (5 for the concurrency caps and the reservations; 5 is a retry instruction, not a cause: a quota can have 5 seconds left too) |
+| `rate_limited` | 429 | sessions, chat, job-offer | A per-session, per-IP or concurrency quota is reached, or the service is busy with other turns in flight whose budget reservations make the day's spend plus the reservations reach the daily budget while one more turn alone would still fit (`docs/05-agent-runtime.md` section 9.2): temporary, the day stays open. Or the visitor's recorded spend of the day reached their spend ceiling (`ASKFOLIO_VISITOR_DAILY_BUDGET_USD`, section 2.2): the body then carries `limit: "visitor_daily_budget"`, and the refusal lasts until 00:00 UTC for this visitor only. | yes, seconds (5 for the concurrency caps and the reservations; 5 is a retry instruction, not a cause: a quota can have 5 seconds left too; until 00:00 UTC at the visitor's spend ceiling) |
 | `budget_exhausted` | 503 | sessions, chat, job-offer | The daily budget is spent: the day's recorded spend plus one turn's reservation (0.05 USD) reached it, so no turn can be admitted and the day is closed; or, in degraded mode, the degraded budget. | yes, seconds until 00:00 UTC |
 | `service_unavailable` | 503 | all | No valid snapshot loaded, Turnstile or LLM provider unreachable, a judged answer that could not be validated (the judge failed or was unreachable after its retry, or a rewrite's model call failed: fail closed, the turn ends with this error after its stream opened, D28), turn timeout, shutdown in progress. | optional |
 | `internal_error` | 500 | all | Unexpected failure. Logged with a request id; no detail in the body. | no |
 
-The table is the complete error enum of `packages/shared`, identical to the list in `docs/02-architecture.md` section 12; no other code may be used. The body stays exactly `{ error: { code, message } }`; retry timing is carried only by the `Retry-After` header.
+The table is the complete error enum of `packages/shared`, identical to the list in `docs/02-architecture.md` section 12; no other code may be used. The `error` object stays exactly `{ code, message }`, and retry timing is carried only by the `Retry-After` header. A `rate_limited` or `budget_exhausted` refusal by admission in the state store (section 2.1) adds, next to `error`, the fields of section 2.2; every other error body (a revoked session's `401`, an unknown conversation's `404`, a full conversation's `409` included) is `{ error: { code, message } }` alone.
 
 Errors detected before a stream opens are plain HTTP responses with `ErrorBody`. Errors after the stream opened are an SSE `error` event followed by `done` (section 8).
 
 ### 2.1 Order of checks
 
-Every POST is checked in this order, and the first failure is returned: origin → `Content-Type` → body size (rejected while reading, before parsing) → bearer token (format, MAC, expiry) → body schema → scope → concurrency (in process) → admission in the state store: session not revoked, conversation lookup and turn limit, quotas (session, IP), daily budget → (job-offer only) PDF extraction → stream opens. A request rejected before admission consumes no quota and no budget. Once admitted, it has consumed its quota: a later failure, such as a `422 document_unreadable` from PDF extraction, does not give it back, while it spends no budget since no model was called. Admission comes before extraction so that a request that would be refused never makes the service parse a PDF.
+Every POST is checked in this order, and the first failure is returned: origin → `Content-Type` → body size (rejected while reading, before parsing) → bearer token (format, MAC, expiry) → body schema → scope → concurrency (in process) → admission in the state store: session not revoked, conversation lookup and turn limit, quotas (session, IP), daily budget closed, the visitor's spend ceiling, the reservations of the turns in flight → (job-offer only) PDF extraction → stream opens. A request rejected before admission consumes no quota and no budget. Once admitted, it has consumed its quota: a later failure, such as a `422 document_unreadable` from PDF extraction, does not give it back, while it spends no budget since no model was called. Admission comes before extraction so that a request that would be refused never makes the service parse a PDF.
 
 **Decision (this document):** the admission steps run as one atomic state store mutation (`docs/05-agent-runtime.md` section 8.2), which checks them in the order above and increments the counters only when all pass. The session record is therefore checked after the body and the scope; a revoked session still yields `401 unauthorized`.
+
+**Decision (task 62, D31):** the visitor's spend ceiling comes after the closed day and before the reservations, so that what a refused visitor is told is true. A day that is closed is closed for everyone: `503 budget_exhausted` says so, whatever the visitor's share, and both end at 00:00 UTC. A visitor at their ceiling on an open day gets `429 rate_limited` until 00:00 UTC with `limit: "visitor_daily_budget"`, never the `Retry-After: 5` of the reservations, which would invite a retry that cannot pass. The quotas stay before both, as before: a visitor stopped by a quota gets that quota's `Retry-After`, even on a closed day or at their ceiling (section 10).
+
+### 2.2 The visitor's share and the service's budget
+
+Two fields tell a client where the visitor and the service stand against the day's limits, never an amount spent (D31).
+
+- `visitorShare`: the visitor's recorded spend of the UTC day over their spend ceiling (`ASKFOLIO_VISITOR_DAILY_BUDGET_USD`), as a whole percentage from 0 to 100. A visitor is the IP hash of the day (`docs/06-security-and-abuse.md` section 9), so the share follows the address, not the session. It is rounded down, and it is 100 exactly when the visitor has reached their ceiling, that is when their next request is refused (the comparison is the money helper of `docs/05-agent-runtime.md` section 9.2): a share of 99 still admits a turn. It never exceeds 100, though the last admitted turn may spend past the ceiling (no reservation per visitor). It is the visitor's share of their own ceiling, not what remains for them: the daily budget can close the day whatever the share.
+- `budget`: the service's daily budget in three states, the field of health (section 9). `"exhausted"` when the day is closed; `"near_limit"` when the day's recorded spend reached `BUDGET_NEAR_LIMIT_FRACTION` (75 %) of the budget in use (the degraded allowance in degraded mode); `"ok"` otherwise. The same name carries the same state wherever a client reads it.
+
+Where they travel. Both are optional in the schemas of `packages/shared`, except `budget` in health; the service sends them in every place below.
+
+| Where | `visitorShare` | `budget` |
+|---|---|---|
+| `GET /v1/health` (section 9) | no: health is anonymous and answered from memory | yes |
+| `201` of `POST /v1/sessions` (section 4.1) | yes | yes |
+| `done` event of every chat and job-offer turn (section 8.2) | yes | yes |
+| Error body of a refusal by admission in the state store: `rate_limited` and `budget_exhausted` from the quotas, the budget or the visitor's ceiling (section 2.1) | yes | yes |
+
+The error body of a refusal at the visitor's ceiling also carries `limit: "visitor_daily_budget"`, with `visitorShare: 100`. A refusal decided before admission (the concurrency caps, the provider's refusal of the key, a Turnstile failure) carries neither field. The share in a `done` event counts the turn it ends, once its spend is recorded (`turns.finish`); when that record failed, it is the share at admission.
+
+```json
+{
+  "error": { "code": "rate_limited", "message": "Too many requests." },
+  "limit": "visitor_daily_budget",
+  "visitorShare": 100,
+  "budget": "ok"
+}
+```
 
 ## 3. CORS and origin allowlist
 
@@ -87,6 +124,8 @@ type CreateSessionResponse = {          // 201 Created
     jobOfferMaxTextChars: number;       // ASKFOLIO_JOB_OFFER_MAX_CHARS
     jobOfferMinTextChars: number;       // ASKFOLIO_JOB_OFFER_MIN_CHARS
   };
+  visitorShare?: VisitorShare;          // section 2.2
+  budget?: Budget;                      // section 2.2
 };
 ```
 
@@ -102,11 +141,13 @@ type CreateSessionResponse = {          // 201 Created
     "messagesPerSession": 120, "jobOffersPerSession": 5, "maxMessageChars": 4000,
     "maxTurnsPerConversation": 40, "jobOfferMaxPdfBytes": 5242880, "jobOfferMaxPdfPages": 20,
     "jobOfferMaxTextChars": 30000, "jobOfferMinTextChars": 200
-  }
+  },
+  "visitorShare": 0,
+  "budget": "ok"
 }
 ```
 
-Errors: `origin_not_allowed`, `unsupported_media_type`, `payload_too_large`, `invalid_request`, `turnstile_failed`, `rate_limited` (more than `ASKFOLIO_RATE_SESSIONS_PER_IP_PER_HOUR` sessions from this IP in the current UTC hour, or, with `Retry-After: 5`, the turns in flight hold what remains of the day's budget), `budget_exhausted` (the day is closed, no turn of a new session could run: no point creating a session the service cannot serve), `service_unavailable` (Turnstile unreachable: fail closed).
+Errors: `origin_not_allowed`, `unsupported_media_type`, `payload_too_large`, `invalid_request`, `turnstile_failed`, `rate_limited` (more than `ASKFOLIO_RATE_SESSIONS_PER_IP_PER_HOUR` sessions from this IP in the current UTC hour; the visitor's spend ceiling of the day is reached, with `limit: "visitor_daily_budget"`, since a session could serve them no turn; or, with `Retry-After: 5`, the turns in flight hold what remains of the day's budget), `budget_exhausted` (the day is closed, no turn of a new session could run: no point creating a session the service cannot serve), `service_unavailable` (Turnstile unreachable: fail closed).
 
 ### 4.2 Token format
 
@@ -258,6 +299,8 @@ type DoneEvent = {                             // event: done, always last
   turnId: TurnId;
   conversationId?: ConversationId;             // chat only, present iff the turn was saved
   status: "ok" | "refused" | "error";
+  visitorShare?: VisitorShare;                 // section 2.2
+  budget?: Budget;                             // section 2.2
 };
 ```
 
@@ -320,7 +363,7 @@ event: sources
 data: {"files":[{"path":"projects/askfolio/CARD.md","kind":"card","projectId":"askfolio","tier":"public"},{"path":"projects/askfolio/files/packages/widget/src/stream.ts","kind":"file","projectId":"askfolio","tier":"public"}]}
 
 event: done
-data: {"turnId":"t_b3JpZ2luYWxUdXJuSWQwMQ","conversationId":"c_Q2k1bWdQbUZ0dTlXcmNKZg","status":"ok"}
+data: {"turnId":"t_b3JpZ2luYWxUdXJuSWQwMQ","conversationId":"c_Q2k1bWdQbUZ0dTlXcmNKZg","status":"ok","visitorShare":3,"budget":"ok"}
 ```
 
 **Private scope, buffered.**
@@ -350,7 +393,7 @@ event: sources
 data: {"files":[{"path":"projects/billing-engine/CARD.md","kind":"card","projectId":"billing-engine","tier":"private"},{"path":"projects/billing-engine/files/src/retry/policy.ts","kind":"file","projectId":"billing-engine","tier":"private"}]}
 
 event: done
-data: {"turnId":"t_cHJpdmF0ZVR1cm5JZDAwMg","conversationId":"c_cHJpdmF0ZUNvbnZJZDAxMg","status":"ok"}
+data: {"turnId":"t_cHJpdmF0ZVR1cm5JZDAwMg","conversationId":"c_cHJpdmF0ZUNvbnZJZDAxMg","status":"ok","visitorShare":12,"budget":"ok"}
 ```
 
 **Rejected, then rewritten.**
@@ -380,7 +423,7 @@ event: sources
 data: {"files":[{"path":"projects/billing-engine/CARD.md","kind":"card","projectId":"billing-engine","tier":"private"},{"path":"projects/billing-engine/files/src/retry/policy.ts","kind":"file","projectId":"billing-engine","tier":"private"}]}
 
 event: done
-data: {"turnId":"t_cmV3cml0dGVuVHVybjAwMw","conversationId":"c_cHJpdmF0ZUNvbnZJZDAxMg","status":"ok"}
+data: {"turnId":"t_cmV3cml0dGVuVHVybjAwMw","conversationId":"c_cHJpdmF0ZUNvbnZJZDAxMg","status":"ok","visitorShare":57,"budget":"near_limit"}
 ```
 
 **Budget exhausted** (pre-stream, no SSE).
@@ -395,7 +438,22 @@ Retry-After: 28440
 Access-Control-Allow-Origin: https://jane.dev
 Access-Control-Expose-Headers: Retry-After
 
-{"error":{"code":"budget_exhausted","message":"The daily budget is exhausted. Service resumes at 00:00 UTC."}}
+{"error":{"code":"budget_exhausted","message":"The daily budget is exhausted. Service resumes at 00:00 UTC."},"visitorShare":40,"budget":"exhausted"}
+```
+
+**The visitor's spend ceiling reached** (pre-stream, no SSE; the day stays open for other visitors).
+
+```text
+POST /v1/chat
+{"conversationId":"c_cHJpdmF0ZUNvbnZJZDAxMg","scope":"project:billing-engine","message":"And the invoice numbering?"}
+
+HTTP/1.1 429 Too Many Requests
+Content-Type: application/json; charset=utf-8
+Retry-After: 28440
+Access-Control-Allow-Origin: https://jane.dev
+Access-Control-Expose-Headers: Retry-After
+
+{"error":{"code":"rate_limited","message":"Too many requests."},"limit":"visitor_daily_budget","visitorShare":100,"budget":"ok"}
 ```
 
 **Job-offer analysis** (report abbreviated; full schema in `docs/09-job-offer-analysis.md`).
@@ -427,7 +485,7 @@ event: sources
 data: {"files":[{"path":"index.md","kind":"index"},{"path":"profile/PROFILE.md","kind":"profile"},{"path":"projects/billing-engine/CARD.md","kind":"card","projectId":"billing-engine","tier":"private"}]}
 
 event: done
-data: {"turnId":"t_am9iT2ZmZXJUdXJuSWQwNA","status":"ok"}
+data: {"turnId":"t_am9iT2ZmZXJUdXJuSWQwNA","status":"ok","visitorShare":21,"budget":"ok"}
 ```
 
 ## 9. `GET /v1/health`
@@ -441,7 +499,7 @@ type HealthResponse = {
     version: string;                            // manifest builtAt as YYYYMMDDTHHMMSSZ, e.g. 20261020T151200Z
     formatVersion: number;
   };
-  budget: "ok" | "exhausted";                   // state only, never amounts
+  budget: Budget;                               // section 2.2, three states; state only, never amounts
   state: "ok" | "degraded";                     // degraded: answering from the in-memory state store
   turnstileSiteKey: string;                     // ASKFOLIO_TURNSTILE_SITE_KEY
 };
@@ -457,7 +515,7 @@ type HealthResponse = {
 }
 ```
 
-The service is available to visitors when `snapshot` is not `null` and `budget` is `"ok"`. `budget` is `"exhausted"` only when the day is closed: the recorded spend leaves no room for one more turn (the day's spend plus 0.05 USD reached the daily budget, or the kill switch tripped), or the provider refused the key (`docs/05-agent-runtime.md` sections 9.2 and 9.3); the reservations of other turns in flight never make it `"exhausted"`, they only refuse a request for a few seconds (`429 rate_limited`). An exhausted budget lasts until the next 00:00 UTC. `state` does not affect availability: `"degraded"` means the remote state store is unreachable and the service answers from memory under the degraded budget (`docs/05-agent-runtime.md` section 8.5); `"ok"` also covers a development service configured without a remote store. Clients other than monitoring ignore it. **Decision (this document):** `state` is a required field of the V1 contract. Health returns the Turnstile site key so that the integrator configures only `service-url` (`docs/02-architecture.md` section 3.2), and it reports the budget state, never amounts spent.
+The service is available to visitors unless `budget` is `"exhausted"` or `snapshot` is `null`. `budget` is `"exhausted"` only when the day is closed: the recorded spend leaves no room for one more turn (the day's spend plus 0.05 USD reached the daily budget, or the kill switch tripped), or the provider refused the key (`docs/05-agent-runtime.md` sections 9.2 and 9.3); the reservations of other turns in flight never make it `"exhausted"`, they only refuse a request for a few seconds (`429 rate_limited`). An exhausted budget lasts until the next 00:00 UTC. `budget` is `"near_limit"` from 75 % of the budget in use (section 2.2): the service is still available, and a client shows it as a warning, never as unavailability. A `budget` value a client does not know is read as `"ok"` (section 1). `state` does not affect availability: `"degraded"` means the remote state store is unreachable and the service answers from memory under the degraded budget (`docs/05-agent-runtime.md` section 8.5); `"ok"` also covers a development service configured without a remote store. Clients other than monitoring ignore it. **Decision (this document):** `state` is a required field of the V1 contract. Health returns the Turnstile site key so that the integrator configures only `service-url` (`docs/02-architecture.md` section 3.2), and it reports the budget state, never amounts spent.
 
 ## 10. Limits
 
@@ -478,7 +536,8 @@ Every limit has a default in `packages/shared` and an environment override. Sess
 | `ASKFOLIO_RATE_IP_PER_HOUR` | `120` | chat, per IP, UTC hour | `429 rate_limited` |
 | `ASKFOLIO_RATE_IP_PER_DAY` | `400` | chat, per IP, UTC day | `429 rate_limited` |
 | `ASKFOLIO_RATE_JOB_OFFER_IP_PER_DAY` | `20` | job-offer, per IP, UTC day | `429 rate_limited` |
-| `ASKFOLIO_DAILY_BUDGET_USD` | `2.00` | sessions, chat, job-offer | `503 budget_exhausted` once the recorded spend plus one turn's reservation reaches it; `429 rate_limited`, `Retry-After: 5`, while one turn alone would fit and the reservations of other turns in flight make the sum reach it |
+| `ASKFOLIO_DAILY_BUDGET_USD` | `4.00` | sessions, chat, job-offer | `503 budget_exhausted` once the recorded spend plus one turn's reservation reaches it; `429 rate_limited`, `Retry-After: 5`, while one turn alone would fit and the reservations of other turns in flight make the sum reach it |
+| `ASKFOLIO_VISITOR_DAILY_BUDGET_USD` | `1.00` | sessions, chat, job-offer, per visitor (IP hash), UTC day | `429 rate_limited` with `limit: "visitor_daily_budget"` and `Retry-After` until 00:00 UTC, once the visitor's recorded spend of the day reaches it (no reservation) |
 | `ASKFOLIO_JOB_OFFER_MAX_BODY_BYTES` | `131072` | job-offer JSON body | `413 payload_too_large` |
 | `ASKFOLIO_JOB_OFFER_MAX_CHARS` | `30000` | pasted text | `413 payload_too_large` |
 | `ASKFOLIO_PDF_MAX_CHARS` | `30000` | extracted text | truncated, `input.truncated: true` |
@@ -490,7 +549,7 @@ Every limit has a default in `packages/shared` and an environment override. Sess
 | `ASKFOLIO_TURN_TIMEOUT_MS` | `300000` | chat turn | SSE `error` `service_unavailable` |
 | `ASKFOLIO_JOB_OFFER_TIMEOUT_MS` | `150000` | job-offer turn | SSE `error` `service_unavailable` |
 
-`429` responses carry `Retry-After` with the seconds until the exhausted counter frees a slot (for a session quota, the seconds until the session expires); a refusal by the concurrency caps or by the reservations of the turns in flight carries 5 seconds (`CONCURRENCY_RETRY_AFTER_SECONDS`, `RESERVATION_RETRY_AFTER_SECONDS`), since a turn finishing frees both. The value tells the client when to retry, not why it was refused: a full concurrency slot gives the same response with plenty of budget, a quota can have exactly 5 seconds left, and since concurrency and quotas are checked before the budget (section 2.1), a visitor stopped by them gets `429` even on a closed day. The daily budget is checked when a request is accepted; an accepted turn runs to completion within its per-turn bounds, so the overshoot of a day is bounded by the cost of the turns in flight.
+`429` responses carry `Retry-After` with the seconds until the exhausted counter frees a slot (for a session quota, the seconds until the session expires; for the visitor's spend ceiling, the seconds until 00:00 UTC); a refusal by the concurrency caps or by the reservations of the turns in flight carries 5 seconds (`CONCURRENCY_RETRY_AFTER_SECONDS`, `RESERVATION_RETRY_AFTER_SECONDS`), since a turn finishing frees both. The value tells the client when to retry, not why it was refused: a full concurrency slot gives the same response with plenty of budget, a quota can have exactly 5 seconds left, and since concurrency and quotas are checked before the budget (section 2.1), a visitor stopped by them gets `429` even on a closed day. The daily budget is checked when a request is accepted; an accepted turn runs to completion within its per-turn bounds, so the overshoot of a day is bounded by the cost of the turns in flight.
 
 ## 11. Idempotency and timeouts
 

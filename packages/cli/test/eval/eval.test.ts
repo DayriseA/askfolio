@@ -158,6 +158,57 @@ describe("the service", () => {
     expect((report.cases as unknown[]).length).toBe(2);
   });
 
+  test("a session refused by the spend ceiling per visitor names ASKFOLIO_VISITOR_DAILY_BUDGET_USD, not the session quota (D31)", async () => {
+    const ws = await evalWorkspace();
+    const service = new FakeService({
+      turn: () => ({ frames: streamedTurn("hi") }),
+      session: () => ({ status: 429, code: "rate_limited", limit: "visitor_daily_budget" }),
+    });
+    const file = await caseFile(
+      `${ONE_CASE}  - { id: b, scope: profile, message: again, expect: { contains: [hi] } }\n`,
+    );
+    const result = await runEval(ws, ["--cases", file], service, passingGrader().model);
+    expect(result.code).toBe(9);
+    expect(result.stderr.match(/ASKFOLIO_VISITOR_DAILY_BUDGET_USD/g)).toHaveLength(1);
+    expect(result.stderr).not.toContain("ASKFOLIO_RATE_SESSIONS_PER_IP_PER_HOUR");
+    expect(result.stdout).toContain("session: HTTP 429 rate_limited visitor_daily_budget");
+    // Started again with the new value: `restart` keeps a compose container's former environment.
+    expect(result.stderr).toContain("docker compose -f deploy/docker-compose.yml up -d askfolio");
+  });
+
+  test("a turn refused by the spend ceiling per visitor names ASKFOLIO_VISITOR_DAILY_BUDGET_USD, once (D31)", async () => {
+    const ws = await evalWorkspace();
+    const service = new FakeService({
+      turn: () => ({ status: 429, code: "rate_limited", limit: "visitor_daily_budget" }),
+    });
+    const file = await caseFile(
+      `${ONE_CASE}  - { id: b, scope: profile, message: again, expect: { contains: [hi] } }\n`,
+    );
+    const result = await runEval(ws, ["--cases", file], service, passingGrader().model);
+    expect(result.code).toBe(11);
+    expect(result.stderr.match(/ASKFOLIO_VISITOR_DAILY_BUDGET_USD/g)).toHaveLength(1);
+    expect(result.stderr).not.toContain("ASKFOLIO_RATE_SESSIONS_PER_IP_PER_HOUR");
+    const report = await reportOf(ws);
+    const turns = (report.cases as { turns: { error: unknown }[] }[])[0]?.turns;
+    expect(turns?.[0]?.error).toEqual({
+      code: "rate_limited",
+      message: "refused: rate_limited",
+      limit: "visitor_daily_budget",
+    });
+  });
+
+  test("a quota's 429 on a turn gives no ceiling hint", async () => {
+    const ws = await evalWorkspace();
+    const service = new FakeService({ turn: () => ({ status: 429, code: "rate_limited" }) });
+    const result = await runEval(
+      ws,
+      ["--cases", await caseFile(ONE_CASE)],
+      service,
+      passingGrader().model,
+    );
+    expect(result.stderr).not.toContain("ASKFOLIO_VISITOR_DAILY_BUDGET_USD");
+  });
+
   test("every request carries the Origin header; each case gets a new session", async () => {
     const ws = await evalWorkspace();
     const service = new FakeService({ turn: () => ({ frames: streamedTurn("hi there") }) });

@@ -189,8 +189,8 @@ describe("docs/03 §8.4 transcripts", () => {
     await send(el, String(transcript.request.body.message));
     await waitForState(el, "budget-exhausted");
     expect(transcript.status).toBe(503);
-    expect(noticeText(el)).toBe(
-      "The assistant has reached its daily limit and will be back tomorrow.",
+    expect(noticeText(el)).toMatch(
+      /^The assistant has reached its daily limit and will be back at \S.*\.$/,
     );
     expect(query<HTMLAnchorElement>(el, ".notice a").href).toBe("mailto:jane@example.com");
     expect(query<HTMLTextAreaElement>(el, "textarea").disabled).toBe(true);

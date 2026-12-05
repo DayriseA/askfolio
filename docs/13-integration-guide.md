@@ -46,7 +46,7 @@ The widget needs a service to talk to, so this comes first. Locally it is the st
 curl -s http://localhost:8787/v1/health
 ```
 
-The answer has `version`, `snapshot` (`null`, or `{ "version", "formatVersion" }`), `budget` (`ok` or `exhausted`), `state` (`ok` or `degraded`) and `turnstileSiteKey`. It holds no list of projects (section 3.3).
+The answer has `version`, `snapshot` (`null`, or `{ "version", "formatVersion" }`), `budget` (`ok`, `near_limit` or `exhausted`; a value your code does not know reads as `ok`), `state` (`ok` or `degraded`) and `turnstileSiteKey`. It holds no list of projects (section 3.3).
 
 - `snapshot` is not `null`, and `turnstileSiteKey` is `1x00000000000000000000AA`: go to section 1.3.
 - `snapshot` is `null`: the service runs without content. Do the first bullet of section 1.2, then restart it.
@@ -177,7 +177,7 @@ A full page load starts the widget over: the panel closes and the conversation a
 | `service-url` | required | Absolute `http(s)` URL of the service, without credentials, query or fragment. Missing or invalid: the element renders nothing and logs one console error. |
 | `scope` | `all` | Default scope: `all`, `profile` or `project:<id>`. An invalid value falls back to `all`, with a console warning. |
 | `lang` | see below | Language of the widget's own text: `en` or `fr`. |
-| `contact-url` | none | `http(s):` or `mailto:` link, or a path. Shown when the service is unavailable, the budget is exhausted or a limit is reached. |
+| `contact-url` | none | `http(s):` or `mailto:` link, or a path. Shown when the service is unavailable, the budget is exhausted or a limit is reached (a quota, or the visitor's daily limit). |
 | `privacy-url` | none | `http(s):` link, or a path. Shown in the panel's privacy notice. |
 | `hide-when-unavailable` | absent | When present, nothing is rendered if the service is unavailable or the budget exhausted at page load, until the next load. When absent, a muted launcher opens the notice and the contact link. |
 | `no-launcher` | absent | When present, there is no floating button: the panel opens only through `open()`, so the site must provide its own button. |
@@ -364,6 +364,7 @@ The other degraded states are optional. Each one needs a change in `<checkout>/.
 |---|---|---|
 | `budget-exhausted` | `ASKFOLIO_DAILY_BUDGET_USD=0` (the manual kill switch), then reload the page | None |
 | `limited` | A low `ASKFOLIO_SESSION_MAX_MESSAGES`, then one question more than that | Paid calls |
+| `limited` at the visitor's limit | `ASKFOLIO_VISITOR_DAILY_BUDGET_USD=0.01`, then questions. Each answer adds its cost to the visitor's share: from 50 % the gauge shows "You have used N% of your daily limit.", and at 100 the answer stays and the state is `limited` with "You have reached your limit for today. You can ask again from HH:MM." (00:00 UTC in local time). Ask again until the notice appears: how many questions it takes depends on their price, an ordinary short answer adding from a few percent to a few tens, so a share below 50 after one question, and no gauge, is expected | Paid calls: about 0.01 USD in all, plus the last answer |
 | Human check failed | The always-fail keys `2x00000000000000000000AB` and `2x0000000000000000000000000000000AA` | None |
 
 ### When a check fails
@@ -380,6 +381,7 @@ The other degraded states are optional. Each one needs a change in `<checkout>/.
 | "Something went wrong", `invalid_scope` | A project id that the snapshot does not hold | Section 3.3 |
 | `limited`, `rate_limited` | Too many sessions from one address: 20 an hour by default (`ASKFOLIO_RATE_SESSIONS_PER_IP_PER_HOUR`), and repeated reloads with an open panel add up | Wait, or raise it in `.env` |
 | `budget-exhausted` | The local daily budget is spent (`ASKFOLIO_DAILY_BUDGET_USD`) | It resets at 00:00 UTC, or at a restart with memory state |
+| `limited`, "You have reached your limit for today" | Your address spent its daily ceiling (`ASKFOLIO_VISITOR_DAILY_BUDGET_USD`, set below the daily budget in `.env`; `deploy/.env.example` sets the two equal): every local check comes from one address | It resets at 00:00 UTC, or at a restart with memory state; or set it back to the daily budget's value in `.env` |
 
 ## 6. Stop points
 

@@ -62,6 +62,7 @@ Names and defaults are owned by `docs/10-configuration-reference.md`.
 | `ASKFOLIO_JOB_OFFER_MAX_STEPS` | `12` | Tool steps in phase B |
 | `ASKFOLIO_JOB_OFFER_TIMEOUT_MS` | `150000` | Whole analysis after the stream opens: SSE `error` `service_unavailable` |
 | `ASKFOLIO_RATE_JOB_OFFER_PER_SESSION`, `ASKFOLIO_RATE_JOB_OFFER_IP_PER_DAY` | `5`, `20` | Quotas: `429 rate_limited`. Counted at admission, before PDF extraction: an unreadable PDF (`422`) still counts (`03-api-contract.md` section 2.1) |
+| `ASKFOLIO_VISITOR_DAILY_BUDGET_USD` | `1.00` | The visitor's spend ceiling of the UTC day (D31), shared with chat: an analysis is the dearest request and counts in the same share. A visitor who reached it is refused at admission, before PDF extraction, with `429 rate_limited`, `limit: "visitor_daily_budget"` and `Retry-After` until 00:00 UTC; the `done` event of an analysis carries the visitor's share after it (`03-api-contract.md` section 2.2) |
 
 ## 4. Analysis flow
 

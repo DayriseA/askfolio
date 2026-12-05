@@ -162,7 +162,11 @@ export async function chatHarness(
   const judge = fake?.client ?? (own as JudgeClient | null);
   const storeOption = options.store ?? "memory";
   const underTest = typeof storeOption === "string" ? storeOf(storeOption, clock) : storeOption;
-  const serviceState = testServiceState(config, { clock, store: underTest.store, log });
+  const serviceState = testServiceState(config, {
+    clock,
+    store: underTest.store,
+    log,
+  });
   const tracked: Promise<unknown>[] = [];
   const engine = await chatEngineOf(
     config,

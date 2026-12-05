@@ -52,7 +52,10 @@ const EN = {
     "You have reached the message limit for now. Please come back later or get in touch directly.",
   "limited.conversation":
     "This conversation has reached its maximum length. Start a new one to continue.",
-  "budget.text": "The assistant has reached its daily limit and will be back tomorrow.",
+  "budget.text": "The assistant has reached its daily limit and will be back at {time}.",
+  "budget.near": "The assistant is close to its daily limit and may pause until {time}.",
+  "usage.share": "You have used {n}% of your daily limit.",
+  "usage.reached": "You have reached your limit for today. You can ask again from {time}.",
   "unavailable.text": "The assistant is currently unavailable.",
   "contact.link": "Get in touch",
   "jobOffer.title": "Job offer analysis",
@@ -134,7 +137,12 @@ const FR: { readonly [K in CopyKey]: string } = {
     "Vous avez atteint la limite de messages pour le moment. Revenez plus tard ou prenez contact directement.",
   "limited.conversation":
     "Cette conversation a atteint sa longueur maximale. Démarrez-en une nouvelle pour continuer.",
-  "budget.text": "L'assistant a atteint sa limite quotidienne et sera de retour demain.",
+  "budget.text": "L'assistant a atteint sa limite quotidienne et sera de retour à {time}.",
+  "budget.near":
+    "L'assistant approche de sa limite quotidienne et pourrait s'interrompre jusqu'à {time}.",
+  "usage.share": "Vous avez utilisé {n} % de votre limite quotidienne.",
+  "usage.reached":
+    "Vous avez atteint votre limite pour aujourd'hui. Vous pourrez à nouveau poser des questions à partir de {time}.",
   "unavailable.text": "L'assistant est actuellement indisponible.",
   "contact.link": "Prendre contact",
   "jobOffer.title": "Analyse d'offre d'emploi",

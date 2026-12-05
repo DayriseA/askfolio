@@ -150,6 +150,8 @@ describe.each<StoreKind>(["memory", "convex"])("persistence on the %s store", (k
     expect(eventOf(failed.events, "done").data).toEqual({
       turnId: expect.stringMatching(/^t_/),
       status: "error",
+      visitorShare: expect.any(Number),
+      budget: "ok",
     });
     const after = await harness.tables();
     expect(after.conversations).toEqual(before.conversations);

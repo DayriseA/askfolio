@@ -61,6 +61,31 @@
   font-style: italic;
 }
 
+/* The near-limit line and the visitor's share of their daily limit (shown from 50 %): a sentence,
+   and a bar for the eye only. */
+#askfolio-near,
+#askfolio-usage {
+  color: #3f3f46;
+  font-size: 0.875rem;
+}
+
+#askfolio-usage p {
+  margin: 0 0 0.25rem;
+}
+
+.askfolio-meter {
+  height: 4px;
+  border-radius: 2px;
+  background: #e4e4e7;
+}
+
+.askfolio-meter span {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: #52525b;
+}
+
 /* Empty except while a Turnstile challenge is shown; hidden by the script while a notice is. */
 #askfolio-turnstile:empty {
   display: none;

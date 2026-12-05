@@ -14,6 +14,8 @@
 // dependencies are a markdown parser and a sanitiser; S84 (a)). The guards check what the widget
 // reads; unknown fields are ignored.
 import {
+  BUDGET_LEVELS,
+  type BudgetLevel,
   CLIENT_STREAM_STALL_MS,
   DONE_STATUSES,
   ERROR_CODES,
@@ -33,10 +35,26 @@ import {
   SseParser,
 } from "@askfolio/shared";
 
-/** Why a request did not produce a usable response. */
+/**
+ * The visitor's share of their daily ceiling (a whole percentage) and the service's `budget`
+ * (docs/03 §2.2), as a response carried them; `null` when it did not.
+ */
+export type Usage = { share: number | null; level: BudgetLevel | null };
+
+/**
+ * Why a request did not produce a usable response. A refusal by admission may add `usage`, and
+ * `limit` when the visitor's spend ceiling refused (docs/03 §2.2); both absent otherwise.
+ */
 export type Failure =
   | { kind: "network" }
-  | { kind: "http"; status: number; code: ErrorCode; retryAfter: number | null };
+  | {
+      kind: "http";
+      status: number;
+      code: ErrorCode;
+      retryAfter: number | null;
+      limit?: "visitor_daily_budget";
+      usage?: Usage;
+    };
 
 export type Outcome<T> = { ok: true; value: T } | { ok: false; failure: Failure } | "aborted";
 
@@ -80,22 +98,49 @@ function codeFromStatus(status: number): ErrorCode {
   }
 }
 
+/**
+ * A `budget` as a client reads it (docs/03 §1): a value this version does not know is `ok`;
+ * `null` when there is none (absent, or not a string).
+ */
+export function readBudget(value: unknown): BudgetLevel | null {
+  if (typeof value !== "string") return null;
+  return oneOf(value, BUDGET_LEVELS) ? (value as BudgetLevel) : "ok";
+}
+
+/** The fields of docs/03 §2.2 in `body`; each `null` when absent or unusable (ignored). */
+export function readUsage(body: unknown): Usage {
+  const share = isObject(body) ? body.visitorShare : undefined;
+  return {
+    share:
+      Number.isInteger(share) && (share as number) >= 0 && (share as number) <= 100
+        ? (share as number)
+        : null,
+    level: readBudget(isObject(body) ? body.budget : undefined),
+  };
+}
+
 /** Reads the `ErrorBody` of a non-success response; never throws. */
 export async function readFailure(response: Response): Promise<Failure> {
   let code = codeFromStatus(response.status);
+  let body: unknown;
   try {
-    const body: unknown = await response.json();
+    body = await response.json();
     if (isObject(body) && isObject(body.error) && isErrorCode(body.error.code)) {
       code = body.error.code;
     }
   } catch {
     // Not JSON: the status decides.
   }
+  const usage = readUsage(body);
   return {
     kind: "http",
     status: response.status,
     code,
     retryAfter: parseRetryAfter(response.headers.get("Retry-After"), Date.now()),
+    ...(code === "rate_limited" && isObject(body) && body.limit === "visitor_daily_budget"
+      ? { limit: "visitor_daily_budget" as const }
+      : {}),
+    ...(usage.share === null && usage.level === null ? {} : { usage }),
   };
 }
 

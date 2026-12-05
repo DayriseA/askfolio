@@ -4,11 +4,11 @@
 // (the budget mirror and the degraded budget, `state/budget-mirror.ts`, `state/degraded-budget.ts`;
 // the store switch of degraded mode, `state/degraded.ts`).
 import { readFileSync } from "node:fs";
-import type { HealthBudget, HealthResponse, StateStoreState } from "@askfolio/shared";
+import type { BudgetLevel, HealthResponse, StateStoreState } from "@askfolio/shared";
 import { healthSnapshot, type SnapshotVersion } from "./snapshot/version.js";
 
-/** The last budget state the service saw, from memory. */
-export type BudgetStateProvider = { current(): HealthBudget };
+/** The service's `budget` from the last budget state it saw, from memory (docs/03 §2.2, §9). */
+export type BudgetStateProvider = { current(): BudgetLevel };
 /** Whether the service answers from the remote state store or from memory (degraded mode). */
 export type StateStatusProvider = { current(): StateStoreState };
 

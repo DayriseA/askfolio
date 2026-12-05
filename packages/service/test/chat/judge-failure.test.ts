@@ -66,7 +66,12 @@ describe("a judge that cannot give a verdict ends the turn with an error (D28)",
       message: "The answer could not be completed. Please try again.",
     });
     // No conversation id: the turn was not saved.
-    expect(eventOf(events, "done").data).toEqual({ turnId: expect.any(String), status: "error" });
+    expect(eventOf(events, "done").data).toEqual({
+      turnId: expect.any(String),
+      status: "error",
+      visitorShare: expect.any(Number),
+      budget: "ok",
+    });
     // Criterion 5: neither the candidate nor the refusal reaches the stream.
     expect(raw).not.toContain("MARKER-CANDIDATE");
     expect(raw).not.toContain(REFUSAL_TEXTS.en);
@@ -170,7 +175,12 @@ describe("a judge that cannot give a verdict ends the turn with an error (D28)",
     });
     expect(shapeOf(events)).toEqual(FAILED_SEQUENCE);
     expect(eventOf(events, "error").data.code).toBe("service_unavailable");
-    expect(eventOf(events, "done").data).toEqual({ turnId: expect.any(String), status: "error" });
+    expect(eventOf(events, "done").data).toEqual({
+      turnId: expect.any(String),
+      status: "error",
+      visitorShare: expect.any(Number),
+      budget: "ok",
+    });
     expect(raw).not.toContain("MARKER-CANDIDATE");
     expect(raw).not.toContain(REFUSAL_TEXTS.en);
     expect(harness.generateCalls).toHaveLength(1);

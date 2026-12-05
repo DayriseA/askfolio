@@ -41,7 +41,10 @@ const TEXT = {
   badTopic: "This topic is not available.",
   limited: "You have reached the message limit for now. Please come back later.",
   closing: "The previous answer is still closing. Please try again in a few seconds.",
-  budget: "The assistant has reached its daily limit and will be back tomorrow.",
+  budget: (hour) => `The assistant has reached its daily limit and will be back at ${hour}.`,
+  near: (hour) => `The assistant is close to its daily limit and may pause until ${hour}.`,
+  share: (percent) => `You have used ${percent}% of your daily limit.`,
+  reached: (hour) => `You have reached your limit for today. You can ask again from ${hour}.`,
   unavailable: "The assistant is currently unavailable.",
   tooLong: (max) => `Your message is too long (${max} characters max).`,
   offerType: "Only PDF files are accepted.",
@@ -70,6 +73,8 @@ const log = $("#askfolio-log");
 const status = $("#askfolio-status");
 const live = $("#askfolio-live");
 const notice = $("#askfolio-notice");
+const near = $("#askfolio-near");
+const usage = $("#askfolio-usage");
 const question = $("#askfolio-question");
 const counter = $("#askfolio-counter");
 const offer = $("#askfolio-offer"); // null on a site without job-offer analysis
@@ -104,7 +109,7 @@ if (health.status !== "unavailable") {
   chat.hidden = false;
   showLog(); // once shown: a hidden log cannot scroll
   for (const button of document.querySelectorAll("[data-askfolio-scope]")) button.hidden = false;
-  if (health.status === "budget_exhausted") block(TEXT.budget, health.retryAt);
+  if (health.status === "budget_exhausted") closed(health.retryAt);
   count();
 }
 
@@ -210,6 +215,7 @@ function setStatus(text, stage) {
 // ─── States: what can be sent, and the notices ────────────────────────────────────────────────
 
 function refresh() {
+  drawUsage();
   const tooLong = messageLength(question.value) > client.limits.maxMessageChars;
   $("#askfolio-send").disabled = turning || blocked !== null || tooLong;
   const analyse = $("#askfolio-analyse"); // absent without the job-offer form
@@ -217,6 +223,63 @@ function refresh() {
   $("#askfolio-stop").hidden = !turning;
   $("#askfolio-new").disabled = turning;
   log.setAttribute("aria-busy", String(turning));
+}
+
+/**
+ * The visitor's share of their daily limit, as a gauge from 50 % (a sentence read in place and a
+ * bar hidden from screen readers, never announced), and the near-limit line while nothing blocks.
+ * Both come from what the service last said (`client.usage`); after 00:00 UTC both are null.
+ */
+function drawUsage() {
+  const { visitorShare, budget, resetAt } = client.usage;
+  usage.hidden = visitorShare === null || visitorShare < 50;
+  if (!usage.hidden) {
+    usage.querySelector("p").textContent = TEXT.share(visitorShare);
+    usage.querySelector("span").style.width = `${visitorShare}%`;
+  }
+  near.hidden = (budget !== "near_limit" && budget !== "exhausted") || blocked !== null;
+  near.textContent = near.hidden ? "" : dayLine();
+}
+
+/**
+ * The line of the service's daily budget: close to its limit, or closed by the last turn. A line,
+ * not a notice: only a refused request or health blocks the chat, so its answer stays reachable.
+ */
+function dayLine() {
+  const { budget, resetAt } = client.usage;
+  return (budget === "exhausted" ? TEXT.budget : TEXT.near)(hour(resetAt));
+}
+
+/** `at` in the visitor's local time, hours and minutes: 00:00 UTC is 01:00 in Paris in winter. */
+function hour(at) {
+  return new Date(at).toLocaleTimeString(lang, { hour: "2-digit", minute: "2-digit" });
+}
+
+/** The day is closed: until 00:00 UTC, whose local hour the notice gives. */
+function closed(until) {
+  block(TEXT.budget(hour(client.usage.resetAt)), until);
+}
+
+/** The visitor's own limit, reached: nothing can be sent until 00:00 UTC. Returns the notice. */
+function reached() {
+  const { resetAt } = client.usage;
+  const text = TEXT.reached(hour(resetAt));
+  block(text, resetAt); // with the contact link
+  return text;
+}
+
+/**
+ * After a turn, ended or failed, from its last event, read after what was just announced: the
+ * visitor at 100 % gets the limit notice at once, since their next request would be refused; a
+ * day reported closed gets its line (drawn by `drawUsage`), and the chat stays open. Nothing when
+ * a notice already blocks.
+ */
+function afterTurn() {
+  const { visitorShare, budget } = client.usage;
+  if (blocked !== null) return;
+  const said = live.textContent;
+  if (visitorShare === 100) announce(`${said} ${reached()}`);
+  else if (budget === "exhausted") announce(`${said} ${dayLine()}`);
 }
 
 function block(text, until, withContact = true) {
@@ -254,7 +317,7 @@ function recheck() {
   checking ??= client.health().then((answer) => {
     checking = null;
     if (answer.status === "available") unblock();
-    else if (answer.status === "budget_exhausted") block(TEXT.budget, answer.retryAt);
+    else if (answer.status === "budget_exhausted") closed(answer.retryAt);
     else block(TEXT.unavailable, Date.now() + 60_000);
   });
   return checking;
@@ -280,7 +343,7 @@ function fail(error, say) {
       return say(TEXT.humanCheck);
     case "unavailable":
       return error.status === "budget_exhausted"
-        ? block(TEXT.budget, Date.now() + 3_600_000)
+        ? closed(Date.now() + 3_600_000)
         : block(TEXT.unavailable, Date.now() + 60_000);
     case "network":
       return say(TEXT.network);
@@ -288,8 +351,10 @@ function fail(error, say) {
     case "stream":
       return say(TEXT.interrupted);
     case "http":
+      if (error.code === "rate_limited" && error.limit === "visitor_daily_budget") return reached();
       if (error.code === "rate_limited") {
-        // Several causes, one code, and the response does not say which. A Retry-After of five
+        // Several causes, one code, and the response does not say which (but for the visitor's
+        // daily limit, above). A Retry-After of five
         // seconds or less is usually the service busy for a few seconds (a stream still closing
         // after a stop, the service full, turns in flight finishing), but a quota five seconds
         // from its reset gives the same response. Either way: a short wait, then send again.
@@ -297,7 +362,7 @@ function fail(error, say) {
         return seconds <= 5 ? pause(TEXT.closing, seconds, false) : pause(TEXT.limited, seconds);
       }
       if (error.code === "budget_exhausted") {
-        return block(TEXT.budget, Date.now() + (error.retryAfter ?? 3600) * 1000);
+        return closed(Date.now() + (error.retryAfter ?? 3600) * 1000);
       }
       if (error.code === "service_unavailable") return block(TEXT.unavailable, Date.now() + 60_000);
       if (error.code === "conversation_limit") {
@@ -415,6 +480,7 @@ $("#askfolio-ask").addEventListener("submit", async (event) => {
     announce(answer.textContent); // the answer as text, before its sources are added
     showSources(answer, result.value.sources);
     keep(result.value.conversationId, asked, result.value.text);
+    afterTurn(); // this answer may have used the rest of the visitor's limit, or of the day
     return;
   }
   if (answer.childNodes.length === 0) answer.remove(); // nothing arrived: no empty bubble
@@ -423,6 +489,7 @@ $("#askfolio-ask").addEventListener("submit", async (event) => {
     question.value = asked; // back in the input to send again, unless they typed since
     count();
   }
+  afterTurn(); // a failed turn's last event may say a limit was reached: no retry then
 });
 
 // ─── A job offer ──────────────────────────────────────────────────────────────────────────────
@@ -491,7 +558,10 @@ offer?.addEventListener("submit", async (event) => {
   const sentFile = file !== undefined && offerPdf.files[0] === file;
   if (!result.ok) {
     const refused = result.error.kind === "http" ? REFUSED_OFFER[result.error.code] : undefined;
-    if (refused === undefined) return fail(result.error, offerProblem);
+    if (refused === undefined) {
+      fail(result.error, offerProblem);
+      return afterTurn();
+    }
     if (sentFile) dropFile();
     return offerProblem(refused());
   }
@@ -502,6 +572,7 @@ offer?.addEventListener("submit", async (event) => {
   const box = chat.getBoundingClientRect();
   const onScreen = box.bottom >= 0 && box.top <= window.innerHeight;
   showReport(result.value);
+  afterTurn();
   const active = document.activeElement;
   const typing = active?.matches?.("textarea, input") && active.value !== "";
   // The body has the focus when the disabled Analyse button dropped it, or after a click elsewhere.

@@ -52,8 +52,19 @@ export function devEnv(overrides: Record<string, string | undefined> = {}): EnvI
   };
 }
 
+/**
+ * The budgets of `devConfig`: the daily budget the route and state tests were written for (2.00,
+ * the default before D31), and the visitor's ceiling at the same value, the documented way to have
+ * no ceiling per visitor (docs/10 §2.2), since every test request comes from one address. The tests
+ * of the ceiling (D31) set their own; `devEnv` keeps the real defaults.
+ */
+export const TEST_BUDGETS: Readonly<Record<string, string>> = Object.freeze({
+  ASKFOLIO_DAILY_BUDGET_USD: "2",
+  ASKFOLIO_VISITOR_DAILY_BUDGET_USD: "2",
+});
+
 export function devConfig(overrides: Record<string, string | undefined> = {}): ServiceConfig {
-  const result = parseServiceConfig(devEnv(overrides));
+  const result = parseServiceConfig(devEnv({ ...TEST_BUDGETS, ...overrides }));
   if (!result.ok) throw new Error(`test configuration invalid: ${JSON.stringify(result.errors)}`);
   return result.config;
 }

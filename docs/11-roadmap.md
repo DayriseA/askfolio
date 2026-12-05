@@ -21,7 +21,7 @@ HTTP API:
 - [ ] `POST /v1/sessions`: Turnstile verification, signed anonymous short-lived `af1.` session token (format in `docs/03-api-contract.md`), per-IP counters.
 - [ ] `POST /v1/chat`: session check, scope validation against the current `manifest.json`, rate limits, daily budget, SSE streaming; server-side conversations (id issued by the service in the `done` event, one session and one scope per conversation, bounded turns, a turn saved only after its `message` event is fully sent, the client sends only the new message).
 - [ ] `POST /v1/job-offer`: pasted text or PDF upload, size limits, SSE with a final `result` event, or a `message` event with `validation: "refused"` when the analysis is refused.
-- [ ] `GET /v1/health`: service version, loaded snapshot version and `formatVersion`, budget state (`ok` or `exhausted`, never amounts), state store state (`ok` or `degraded`), Turnstile site key.
+- [ ] `GET /v1/health`: service version, loaded snapshot version and `formatVersion`, budget state (`ok`, `near_limit` or `exhausted`, never amounts), state store state (`ok` or `degraded`), Turnstile site key.
 - [ ] CORS restricted to `ASKFOLIO_ALLOWED_ORIGINS`; JSON error body with codes from `@askfolio/shared`.
 - [ ] SSE headers sent immediately, comment keepalive every 15 seconds, client IP from `Fly-Client-IP` when present; `progress` payload `{ stage, tool?, path? }`; streaming policy of `docs/02-architecture.md` section 8 (switch to buffered mode when a tool call touches a private project's files).
 

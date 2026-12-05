@@ -1,6 +1,7 @@
 // End-of-turn and replay rules (docs/05 §8.1, §8.2 `turns.finish`, `spend.replayDegraded`, §8.5).
 // Pure: also used by the Convex functions (task 06).
-import { LIMIT_SPECS } from "@askfolio/shared";
+import { LIMIT_SPECS, type SpendRow, spendMicroUsd } from "@askfolio/shared";
+import { type CounterRef, visitorSpendRef } from "./admission.js";
 import { counterKeys } from "./keys.js";
 import type { ConversationDoc, SessionDoc } from "./records.js";
 
@@ -37,6 +38,29 @@ export function offTopicCounter(sessionId: string): {
  */
 export function offTopicRevokes(countAfter: number, maxOffTopicPerSession: number): boolean {
   return countAfter >= maxOffTopicPerSession;
+}
+
+/**
+ * What a turn's ledger rows add to its visitor's spend counters (D31): for each UTC day of the
+ * rows (a turn may cross midnight), that day's counter of `ipHash` and the rows' cost in
+ * micro-dollars, summed then rounded up once (`spendMicroUsd`, against the visitor). Days whose
+ * rows cost nothing are left out. `turns.finish` adds them in the same transaction as the ledger
+ * rows and the daily total.
+ */
+export function visitorSpendIncrements(
+  ipHash: string,
+  rows: readonly SpendRow[],
+): { ref: CounterRef; microUsd: number }[] {
+  const byDay = new Map<number, { ref: CounterRef; usd: number }>();
+  for (const row of rows) {
+    const ref = visitorSpendRef(ipHash, row.at);
+    const entry = byDay.get(ref.windowStart) ?? { ref, usd: 0 };
+    entry.usd += row.cost_usd;
+    byDay.set(ref.windowStart, entry);
+  }
+  return [...byDay.values()]
+    .map(({ ref, usd }) => ({ ref, microUsd: spendMicroUsd(usd) }))
+    .filter((increment) => increment.microUsd > 0);
 }
 
 /** `count = max(stored, replayed)`: a replay never lowers a counter (docs/05 §8.5). */

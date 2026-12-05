@@ -39,7 +39,16 @@ import { resendPlan } from "./resend.js";
 import { readServiceUrl } from "./service-url.js";
 import { DEFAULT_LIMITS, Session, type SessionFailure } from "./session.js";
 import { SessionPersistence, type StorageChoice } from "./storage.js";
-import { isDropped, isObject, type Outcome, post, postJson, readStream } from "./stream.js";
+import {
+  isDropped,
+  isObject,
+  type Outcome,
+  post,
+  postJson,
+  type Usage as Received,
+  readStream,
+  readUsage,
+} from "./stream.js";
 import { type ChallengeAppearance, type TokenSource, TurnstileChallenge } from "./turnstile.js";
 import {
   checkOfferText,
@@ -111,7 +120,8 @@ export type InputError = { kind: "input"; code: InputCode; limit: number | null 
  *   seconds, comes from `Retry-After` and is set on `rate_limited` and `budget_exhausted`.
  *   `rate_limited` merges several causes (the service busy: concurrency, or turns in flight
  *   holding the rest of the day's budget; session quota; IP quota) that the contract does not
- *   tell apart; only `retryAfter` differs. `unauthorized` and `not_found` reach the
+ *   tell apart; only `retryAfter` differs. The visitor's daily spend ceiling is the exception:
+ *   its refusal carries `limit: "visitor_daily_budget"`. `unauthorized` and `not_found` reach the
  *   page only when the one automatic resend did not fix them. `origin_not_allowed` reaches
  *   the page only outside a browser: in a browser it is a `network` failure, see below.
  * - `stream`: the stream had opened, then the service sent an `error` event (`code` is
@@ -146,7 +156,17 @@ export type InputError = { kind: "input"; code: InputCode; limit: number | null 
  * - `aborted`: `stop()` or `destroy()` ended the operation.
  */
 export type AskfolioError =
-  | { kind: "http"; code: ErrorCode; status: number; retryAfter: number | null }
+  | {
+      kind: "http";
+      code: ErrorCode;
+      status: number;
+      retryAfter: number | null;
+      /**
+       * Set only on the `rate_limited` of the visitor's daily spend ceiling: `retryAfter` then runs
+       * to 00:00 UTC, and `usage.visitorShare` is 100. Show your limit message, not a quota's.
+       */
+      limit?: "visitor_daily_budget";
+    }
   | { kind: "stream"; code: ErrorCode }
   | { kind: "network" }
   | { kind: "dropped"; reason: "stalled" | "closed" | "invalid_event" }
@@ -161,9 +181,39 @@ export type AskfolioError =
 /** What the page should do with its chat interface: show it, or hide or disable it. */
 export type ServiceStatus = "available" | "unavailable" | "budget_exhausted";
 
+/** The service's daily budget in three states (docs/03 §2.2); never an amount. */
+export type BudgetLevel = "ok" | "near_limit" | "exhausted";
+
+/**
+ * Where the visitor and the service stand against the day's limits (`client.usage`), as the
+ * service last said. Both count from 00:00 UTC; after that hour both are null until the service
+ * says again. Never an amount.
+ */
+export interface Usage {
+  /**
+   * The visitor's spend of the day over their daily ceiling, a whole percentage from 0 to 100;
+   * null before the service said it. At 100 the visitor's next request is refused until
+   * `resetAt`. It is their own share, not what remains: the service's budget can close the day
+   * whatever it says. Show nothing below 50.
+   */
+  visitorShare: number | null;
+  /**
+   * The service's daily budget: `near_limit` from 75 % of it (the assistant may pause until
+   * `resetAt`), `exhausted` once the day is closed. Null when not known.
+   */
+  budget: BudgetLevel | null;
+  /** The next 00:00 UTC, in ms since epoch: when both start again. Format it in local time. */
+  resetAt: number;
+}
+
 /** The result of `health()`. It never fails: every failure is `unavailable`. */
 export interface Health {
   status: ServiceStatus;
+  /**
+   * The service's budget in three states; null when the service is unreachable. `status`
+   * already says `budget_exhausted` when it is closed.
+   */
+  budget: BudgetLevel | null;
   /** With `budget_exhausted`: when to check again, in ms since epoch (the next 00:00 UTC). Otherwise null. */
   retryAt: number | null;
   /**
@@ -415,22 +465,35 @@ function nextUtcMidnight(now: number): number {
 }
 
 function unavailableHealth(reason: Health["reason"]): Health {
-  return { status: "unavailable", retryAt: null, reason, checkedAt: Date.now() };
+  return { status: "unavailable", budget: null, retryAt: null, reason, checkedAt: Date.now() };
 }
 
 function healthOf(result: HealthResult): Health {
   switch (result.state) {
     case "idle":
-      return { status: "available", retryAt: null, reason: null, checkedAt: result.at };
+      return {
+        status: "available",
+        budget: result.level ?? null,
+        retryAt: null,
+        reason: null,
+        checkedAt: result.at,
+      };
     case "budget-exhausted":
       return {
         status: "budget_exhausted",
+        budget: result.level ?? null,
         retryAt: nextUtcMidnight(result.at),
         reason: null,
         checkedAt: result.at,
       };
     case "unavailable":
-      return { status: "unavailable", retryAt: null, reason: result.reason, checkedAt: result.at };
+      return {
+        status: "unavailable",
+        budget: null,
+        retryAt: null,
+        reason: result.reason,
+        checkedAt: result.at,
+      };
   }
 }
 
@@ -449,6 +512,7 @@ function errorOf(failure: SessionFailure): AskfolioError {
             code: failure.code,
             status: failure.status,
             retryAfter: failure.retryAfter,
+            ...(failure.limit === undefined ? {} : { limit: failure.limit }),
           };
   }
 }
@@ -630,6 +694,9 @@ export class AskfolioClient {
   #turn: AbortController | null = null;
   /** The session being created, shared by `connect` and the sends; dropped by `forget`. */
   #establishing: Promise<Step> | null = null;
+  /** The share and the budget last received (docs/03 §2.2), and when. */
+  #received: Received = { share: null, level: null };
+  #receivedAt = 0;
 
   /** Never throws. An invalid `serviceUrl` is logged once; `health()` then says `unavailable`. */
   constructor(options: AskfolioClientOptions) {
@@ -672,6 +739,7 @@ export class AskfolioClient {
       );
       if (result === null) return unavailableHealth(null);
       if (result.siteKey !== null) this.#siteKey = result.siteKey;
+      this.#receive({ share: null, level: result.level ?? null }, result.at);
       return healthOf(result);
     } catch (error) {
       log("health failed unexpectedly", error);
@@ -880,6 +948,20 @@ export class AskfolioClient {
     return this.#session?.limits ?? DEFAULT_LIMITS;
   }
 
+  /**
+   * The visitor's share of their daily ceiling and the service's budget, as the last
+   * health, session, answer or refusal said them (docs/14). Read it after each of those.
+   */
+  get usage(): Usage {
+    const now = Date.now();
+    const fresh = now < nextUtcMidnight(this.#receivedAt);
+    return {
+      visitorShare: fresh ? this.#received.share : null,
+      budget: fresh ? this.#received.level : null,
+      resetAt: nextUtcMidnight(now),
+    };
+  }
+
   /** The conversation the next message in the same scope continues; null before the first saved turn. */
   get conversation(): Conversation | null {
     this.#load();
@@ -969,7 +1051,8 @@ export class AskfolioClient {
     const outcome = await session.create(siteKey, () => undefined);
     // A session created just before `forget()` was discarded by it; `destroy()` keeps it.
     if (outcome === "aborted" || signal.aborted) return { ok: false, error: ABORTED };
-    if (!outcome.ok) return { ok: false, error: errorOf(outcome.failure) };
+    if (!outcome.ok) return { ok: false, error: this.#errorOf(outcome.failure) };
+    this.#receive(session.usage);
     if (session.expiresAt === null) {
       // The response's expiry cannot be read: the session could be neither persisted nor
       // shown, so it is treated as an unusable response, as the session guard treats others.
@@ -980,6 +1063,23 @@ export class AskfolioClient {
       };
     }
     return { ok: true };
+  }
+
+  /** Keeps what a response said of the day's limits; what it did not say keeps its last value. */
+  #receive(usage: Received, at: number = Date.now()): void {
+    if (usage.share === null && usage.level === null) return;
+    if (at >= nextUtcMidnight(this.#receivedAt)) this.#received = { share: null, level: null };
+    this.#received = {
+      share: usage.share ?? this.#received.share,
+      level: usage.level ?? this.#received.level,
+    };
+    this.#receivedAt = at;
+  }
+
+  /** `errorOf`, keeping what a refusal said of the day's limits. */
+  #errorOf(failure: SessionFailure): AskfolioError {
+    if (failure.kind === "http" && failure.usage !== undefined) this.#receive(failure.usage);
+    return errorOf(failure);
   }
 
   // Turns.
@@ -1052,7 +1152,7 @@ export class AskfolioClient {
       });
       // A refused session is dropped even when it is not resent: the next send renews it.
       if (failure.kind === "http" && failure.code === "unauthorized") this.#dropSession();
-      if (plan === null) return { ok: false, error: errorOf(failure) };
+      if (plan === null) return { ok: false, error: this.#errorOf(failure) };
       if (plan === "drop_conversation" && this.#conversation?.id === conversation) {
         this.#conversation = null;
         this.#persist();
@@ -1148,6 +1248,7 @@ export class AskfolioClient {
     const answer = final as MessageEvent | null;
     const last = done as DoneEvent | null;
     const code = errorCode as ErrorCode | null;
+    if (last !== null) this.#receive(readUsage(last));
     if (code !== null || last === null || last.status === "error" || answer === null) {
       return failed({ kind: "stream", code: code ?? "internal_error" });
     }
@@ -1252,6 +1353,7 @@ export class AskfolioClient {
     const withheld = refusal as MessageEvent | null;
     const last = done as DoneEvent | null;
     const code = errorCode as ErrorCode | null;
+    if (last !== null) this.#receive(readUsage(last));
     if (code !== null || last === null || last.status === "error") {
       return failed({ kind: "stream", code: code ?? "internal_error" });
     }

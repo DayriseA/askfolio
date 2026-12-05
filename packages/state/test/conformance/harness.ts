@@ -114,6 +114,8 @@ export function createSessionInput(options: {
   limits?: Partial<StateLimits>;
   budgetUsd?: number;
   reservedUsd?: number;
+  /** The visitor's ceiling (D31); absent, as the image before task 62 calls. */
+  visitorBudgetUsd?: number;
 }): CreateSessionInput {
   const limits = { ...GENEROUS, ...options.limits };
   return {
@@ -124,6 +126,9 @@ export function createSessionInput(options: {
     limits: { rateSessionsPerIpPerHour: limits.rateSessionsPerIpPerHour },
     budgetUsd: options.budgetUsd ?? BUDGET,
     reservedUsd: options.reservedUsd ?? 0,
+    ...(options.visitorBudgetUsd === undefined
+      ? {}
+      : { visitorBudgetUsd: options.visitorBudgetUsd }),
   };
 }
 
@@ -140,6 +145,8 @@ export function admitInput(options: {
   limits?: Partial<StateLimits>;
   budgetUsd?: number;
   reservedUsd?: number;
+  /** The visitor's ceiling (D31); absent, as the image before task 62 calls. */
+  visitorBudgetUsd?: number;
 }): AdmitTurnInput {
   const limits = { ...GENEROUS, ...options.limits };
   const conversation = options.conversation ?? null;
@@ -165,6 +172,9 @@ export function admitInput(options: {
     },
     budgetUsd: options.budgetUsd ?? BUDGET,
     reservedUsd: options.reservedUsd ?? 0,
+    ...(options.visitorBudgetUsd === undefined
+      ? {}
+      : { visitorBudgetUsd: options.visitorBudgetUsd }),
   };
 }
 

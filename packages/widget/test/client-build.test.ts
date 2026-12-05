@@ -21,7 +21,10 @@ const CLIENT = join(outDir, "askfolio-client.js");
 const MARKDOWN = join(outDir, "askfolio-markdown.js");
 const ZOD = /ZodError|\$ZodType|zod\.dev/;
 
-/** The names of section 1.3 of the approved API draft, and `OFFER_NOTICE` (task 46). */
+/**
+ * The names of section 1.3 of the approved API draft, `OFFER_NOTICE` (task 46), and `BudgetLevel`
+ * and `Usage`, the day's limits as the service says them (task 62, D31).
+ */
 const CLIENT_VALUES = [
   "AI_DISCLOSURE",
   "AskfolioClient",
@@ -35,6 +38,7 @@ const CLIENT_TYPES = [
   "Answer",
   "AskfolioClientOptions",
   "AskfolioError",
+  "BudgetLevel",
   "Conversation",
   "ErrorCode",
   "Evidence",
@@ -56,6 +60,7 @@ const CLIENT_TYPES = [
   "SessionStore",
   "SourceFile",
   "TurnstileOptions",
+  "Usage",
 ];
 
 function run(name: string, args: string[]) {

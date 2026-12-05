@@ -17,6 +17,11 @@ export class LiveRegion {
     parent.appendChild(this.node);
   }
 
+  /** What the region last announced, `""` before anything. */
+  get last(): string {
+    return this.#last ?? "";
+  }
+
   announce(text: string): void {
     // The same text twice in a row alternates with a zero-width space, so that the region's
     // content changes and the text is read again.

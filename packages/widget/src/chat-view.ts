@@ -7,7 +7,13 @@
 // trap and Escape; the message list is a `role="log"`, `aria-busy` while an answer is on its
 // way, whose own announcements are off: final answers, progress labels and notices are announced
 // once through the polite live region instead (S85 (c)).
-import { parseScope, type Scope, type SessionLimits, type SourceFile } from "@askfolio/shared";
+import {
+  parseScope,
+  type Scope,
+  type SessionLimits,
+  type SourceFile,
+  VISITOR_SHARE_SHOWN_FROM_PERCENT,
+} from "@askfolio/shared";
 import { LiveRegion } from "./a11y.js";
 import { make, setLink, withPrivacyLink } from "./dom.js";
 import { focusables, trapTab } from "./focus-trap.js";
@@ -120,6 +126,10 @@ export type Notice = {
   error: boolean;
   contactUrl: string | null;
   action: { label: Label; run: () => void } | null;
+  /** A line before the label: how the turn failed, when a limit closed it at the same time. */
+  lead?: Label;
+  /** Announced after what the live region last said (the turn's answer), not instead of it. */
+  after?: boolean;
 };
 
 export type ComposerState = {
@@ -233,6 +243,9 @@ export class PanelView {
   readonly #status: HTMLElement;
   readonly #statusText: HTMLElement;
   readonly #notice: HTMLElement;
+  readonly #usage: HTMLElement;
+  readonly #usageText: HTMLElement;
+  readonly #usageFill: HTMLElement;
   readonly #challenge: HTMLElement;
   readonly #sessionFailed: HTMLElement;
   readonly #privacy: HTMLElement;
@@ -304,6 +317,15 @@ export class PanelView {
 
     this.#notice = make(doc, "div", "notice", this.#shared);
     this.#notice.hidden = true;
+
+    // The visitor's share of their daily ceiling (docs/08 §7, D31): a sentence, read in place by a
+    // screen reader and never announced, and a bar beside it for sighted visitors only.
+    this.#usage = make(doc, "div", "usage", this.#shared);
+    this.#usage.hidden = true;
+    this.#usageText = make(doc, "p", undefined, this.#usage);
+    const meter = make(doc, "div", "meter", this.#usage);
+    meter.setAttribute("aria-hidden", "true");
+    this.#usageFill = make(doc, "i", undefined, meter);
 
     this.#challenge = make(doc, "div", "challenge", this.#shared);
     this.#sessionFailed = make(doc, "div", undefined, this.#challenge);
@@ -482,12 +504,27 @@ export class PanelView {
     this.#copy.text(this.#statusText, label.key, label.params);
   }
 
+  /** The gauge: hidden without a share or below `VISITOR_SHARE_SHOWN_FROM_PERCENT`. */
+  setUsage(share: number | null): void {
+    const shown = share !== null && share >= VISITOR_SHARE_SHOWN_FROM_PERCENT;
+    this.#usage.hidden = !shown;
+    if (!shown) return;
+    this.#copy.text(this.#usageText, "usage.share", { n: share });
+    this.#usageFill.style.width = `${share}%`;
+  }
+
   setNotice(notice: Notice | null): void {
     // Rebuilt only when it changes: `render` runs on every keystroke.
     const signature =
       notice === null
         ? ""
-        : JSON.stringify([notice.label, notice.error, notice.contactUrl, notice.action?.label]);
+        : JSON.stringify([
+            notice.label,
+            notice.error,
+            notice.contactUrl,
+            notice.action?.label,
+            notice.lead,
+          ]);
     if (signature === this.#noticeSignature) return;
     this.#noticeSignature = signature;
     this.#notice.hidden = notice === null;
@@ -495,9 +532,13 @@ export class PanelView {
     this.#copy.prune();
     if (notice === null) return;
     this.#notice.classList.toggle("error", notice.error);
-    const text = make(this.#doc, "p", undefined, this.#notice);
-    this.#copy.text(text, notice.label.key, notice.label.params);
-    this.live.announce(text.textContent ?? "");
+    const said: string[] = notice.after === true ? [this.live.last] : [];
+    for (const label of notice.lead === undefined ? [notice.label] : [notice.lead, notice.label]) {
+      const text = make(this.#doc, "p", undefined, this.#notice);
+      this.#copy.text(text, label.key, label.params);
+      said.push(text.textContent ?? "");
+    }
+    this.live.announce(said.filter((text) => text !== "").join(" "));
     if (notice.contactUrl !== null) {
       const link = make(this.#doc, "a", undefined, this.#notice);
       link.href = notice.contactUrl;

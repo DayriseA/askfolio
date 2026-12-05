@@ -1221,3 +1221,36 @@ describe("texts", () => {
     expect(OFFER_NOTICE).not.toEqual(OFFER_DISCLAIMER);
   });
 });
+
+describe("a budget this version does not know is read as ok (docs/03 §1, docs/14)", () => {
+  function turn(budget: string): Response {
+    return sseResponse([
+      ": open\n\n",
+      frame("message", { text: "Fine.", mode: "streamed", validation: "not_required" }),
+      frame("sources", { files: [] }),
+      frame("done", { turnId: "t_dHVybklkMDAwMDAwMDAwMDAw", status: "ok", budget }),
+    ]);
+  }
+
+  test("in health, in the session response and in a done", async () => {
+    const first = makeClient({
+      health: () => jsonResponse(200, { ...HEALTH_OK, budget: "paused" }),
+    });
+    expect(await first.client.health()).toMatchObject({ status: "available", budget: "ok" });
+    expect(first.client.usage.budget).toBe("ok");
+
+    const { client } = makeClient({
+      health: () => jsonResponse(200, { ...HEALTH_OK, budget: "near_limit" }),
+      sessions: () => jsonResponse(201, { ...sessionBody(), budget: "paused" }),
+      chat: (_call, index) => turn(index === 0 ? "near_limit" : "paused"),
+    });
+    expect(await client.connect()).toMatchObject({ ok: true });
+    expect(client.usage.budget).toBe("ok");
+    expect(await client.sendMessage({ scope: "all", message: "Hi" })).toMatchObject({ ok: true });
+    expect(client.usage.budget).toBe("near_limit");
+    expect(await client.sendMessage({ scope: "all", message: "Again" })).toMatchObject({
+      ok: true,
+    });
+    expect(client.usage.budget).toBe("ok");
+  });
+});

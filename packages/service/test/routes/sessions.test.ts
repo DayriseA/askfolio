@@ -360,7 +360,7 @@ describe("POST /v1/sessions", () => {
     expect(refused.status).toBe(429);
     expect(await errorOf(refused)).toBe("rate_limited");
     expect(refused.headers.get("retry-after")).toBe(String(RESERVATION_RETRY_AFTER_SECONDS));
-    expect((await health()).budget).toBe("ok");
+    expect((await health()).budget).toBe("near_limit");
     expect(memory.inspect().daily_spend).toMatchObject([{ day: "2026-10-22", exhausted_at: null }]);
     expect(memory.inspect().rate_counters).toEqual([]);
     // The turns finish with a real cost that leaves budget: a session is created again.

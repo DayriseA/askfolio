@@ -13,7 +13,7 @@ import {
   SESSION_TOKEN_MAX_CHARS,
   type SessionLimits,
 } from "@askfolio/shared";
-import { type Failure, isObject, postJson } from "./stream.js";
+import { type Failure, isObject, postJson, readUsage, type Usage } from "./stream.js";
 import type { TokenSource, TurnstileFailureReason } from "./turnstile.js";
 
 /** Client-side limits before a session exists: the shared defaults (S42). */
@@ -67,6 +67,7 @@ export class Session {
   #expiresAt: string | null = null;
   #limits: SessionLimits = DEFAULT_LIMITS;
   #creating: Promise<SessionOutcome> | null = null;
+  #usage: Usage = { share: null, level: null };
   /**
    * Called with the new snapshot after a session is created (`null` when its expiry cannot be
    * read, so that it is not persisted), and with `null` after `discard`. Neither `restore` nor
@@ -100,6 +101,11 @@ export class Session {
 
   get limits(): SessionLimits {
     return this.#limits;
+  }
+
+  /** The visitor's share and the budget the last session response carried (docs/03 §2.2). */
+  get usage(): Usage {
+    return this.#usage;
   }
 
   /** `expiresAt` of the session (ISO 8601), or `null` without one or when it cannot be read. */
@@ -196,6 +202,7 @@ export class Session {
     this.#expiresAt =
       typeof expiresAt === "string" && !Number.isNaN(Date.parse(expiresAt)) ? expiresAt : null;
     this.#limits = freezeLimits(body.limits);
+    this.#usage = readUsage(body);
     this.#tokens.remove();
     this.onChange?.(this.snapshot());
     return { ok: true };

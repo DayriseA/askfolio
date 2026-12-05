@@ -31,8 +31,15 @@ export type EvalFetch = (url: string, init: RequestInit) => Promise<Response>;
  */
 export type ToolCallRecord = { readonly tool: string; readonly path: string | null };
 
-/** An API error: from an HTTP error body or an `error` event. */
-export type TurnError = { readonly code: string; readonly message: string };
+/**
+ * An API error: from an HTTP error body or an `error` event. `limit` is the limit a refusal names
+ * (`visitor_daily_budget`, the spend ceiling per visitor, docs/03 §2.2), present only when it does.
+ */
+export type TurnError = {
+  readonly code: string;
+  readonly message: string;
+  readonly limit?: string;
+};
 
 /** One request of a case, as the service answered it. */
 export type TurnRecord = {
@@ -75,6 +82,8 @@ export type SessionResult =
       /** `null` when the service could not be reached. */
       readonly status: number | null;
       readonly code: string | null;
+      /** The limit the refusal names (`visitor_daily_budget`); `null` when it names none. */
+      readonly limit: string | null;
       readonly reason: string;
     };
 
@@ -93,7 +102,9 @@ function describe(error: unknown): string {
 async function errorOf(response: Response): Promise<TurnError | null> {
   try {
     const parsed = ErrorBodySchema.safeParse(await response.json());
-    return parsed.success ? parsed.data.error : null;
+    if (!parsed.success) return null;
+    const { error, limit } = parsed.data;
+    return limit === undefined ? error : { ...error, limit };
   } catch {
     return null;
   }
@@ -159,7 +170,7 @@ export class ServiceClient {
         signal: AbortSignal.timeout(EVAL_REQUEST_TIMEOUT_MS),
       });
     } catch (error) {
-      return { ok: false, status: null, code: null, reason: describe(error) };
+      return { ok: false, status: null, code: null, limit: null, reason: describe(error) };
     }
     if (response.status !== 201) {
       const error = await errorOf(response);
@@ -167,7 +178,8 @@ export class ServiceClient {
         ok: false,
         status: response.status,
         code: error?.code ?? null,
-        reason: `HTTP ${response.status}${error === null ? "" : ` ${error.code}`}`,
+        limit: error?.limit ?? null,
+        reason: `HTTP ${response.status}${error === null ? "" : ` ${error.code}`}${error?.limit === undefined ? "" : ` ${error.limit}`}`,
       };
     }
     try {
@@ -176,7 +188,13 @@ export class ServiceClient {
     } catch {
       // Fall through: not the documented answer.
     }
-    return { ok: false, status: 201, code: null, reason: "unexpected session response" };
+    return {
+      ok: false,
+      status: 201,
+      code: null,
+      limit: null,
+      reason: "unexpected session response",
+    };
   }
 
   /** One `POST /v1/chat` turn. */

@@ -173,6 +173,8 @@ type CaseRun = {
   readonly report: CaseReport;
   readonly sessionFailed: boolean;
   readonly rateLimited: boolean;
+  /** A session or a turn refused by the spend ceiling per visitor (`limit` in the body, D31). */
+  readonly visitorLimited: boolean;
 };
 
 async function runCase(
@@ -203,6 +205,7 @@ async function runCase(
       },
       sessionFailed: false,
       rateLimited: false,
+      visitorLimited: false,
     };
   }
   const bc = bound.case;
@@ -221,7 +224,8 @@ async function runCase(
         turns: [],
       },
       sessionFailed: true,
-      rateLimited: session.status === 429,
+      rateLimited: session.status === 429 && session.limit === null,
+      visitorLimited: session.limit === VISITOR_LIMIT,
     };
   }
   const token = session.session.token;
@@ -260,8 +264,14 @@ async function runCase(
     },
     sessionFailed: false,
     rateLimited: false,
+    visitorLimited: records.some((record) => record.error?.limit === VISITOR_LIMIT),
   };
 }
+
+const VISITOR_LIMIT = "visitor_daily_budget";
+
+const VISITOR_HINT =
+  "a request answered 429 rate_limited with limit visitor_daily_budget: an eval run sends every case from one address, which the spend ceiling per visitor stops until 00:00 UTC; raise ASKFOLIO_VISITOR_DAILY_BUDGET_USD (to the value of ASKFOLIO_DAILY_BUDGET_USD on a local stack) in the service environment, then start the service again with the new value (the local stack: docker compose -f deploy/docker-compose.yml up -d askfolio; restart keeps the former environment)";
 
 const RATE_HINT =
   "session creation answered 429: an eval run creates one session per case; raise ASKFOLIO_RATE_SESSIONS_PER_IP_PER_HOUR (200 for eval, S04) and ASKFOLIO_DAILY_BUDGET_USD in the service environment, then restart the service";
@@ -346,12 +356,17 @@ export async function evalCommand(
   const cases: CaseReport[] = [];
   let sessionFailures = 0;
   let hinted = false;
+  let visitorHinted = false;
   for (const [index, evalCase] of selected.entries()) {
     const run = await runCase(evalCase, bindings, statesPronouns, client, grader, context.now);
     if (run.sessionFailed) sessionFailures += 1;
     if (run.rateLimited && !hinted) {
       output.warn(RATE_HINT);
       hinted = true;
+    }
+    if (run.visitorLimited && !visitorHinted) {
+      output.warn(VISITOR_HINT);
+      visitorHinted = true;
     }
     cases.push(run.report);
     output.progress(

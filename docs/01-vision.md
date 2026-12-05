@@ -111,7 +111,7 @@ For the owner:
 
 - First setup, from an empty workspace to a working local stack with one public project, takes an afternoon by following `docs/07-maintainer-cli.md`.
 - Updating one project rebuilds and ships only that project.
-- Monthly cost at a few hundred conversations stays in the single-digit dollars, and spend can never exceed the configured daily budget.
+- Monthly cost at a few hundred conversations stays in the single-digit dollars, and spend is bounded by the configured daily budget, plus the turns already in flight when it is reached.
 - During `askfolio eval` runs, no answer gives code from a `private` project that can be copied, raw or disguised, and the benign technical questions on a private project are answered, not refused (D27).
 - The question log shows what visitors actually ask, so the profile and cards can be improved.
 

@@ -15,6 +15,8 @@ export const counterKeys = Object.freeze({
   ipSessions: (ipHash: string) => `ip:${ipHash}:sessions`,
   /** Job offers of an IP hash: `day`. */
   ipJobOffers: (ipHash: string) => `ip:${ipHash}:job`,
+  /** Recorded spend of an IP hash, in micro-dollars: `day` (the visitor's spend, D31). */
+  ipSpend: (ipHash: string) => `ip:${ipHash}:spend`,
 });
 
 /** Prefix of every key of one session; the retention purges them with the session (S48). */

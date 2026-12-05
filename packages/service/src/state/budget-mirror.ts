@@ -17,13 +17,15 @@
 //   (`ASKFOLIO_DAILY_BUDGET_USD=0`) from the first request. The reservations of other turns in
 //   flight never make health report `exhausted`: they refuse a request only for a few seconds
 //   (`429 rate_limited`, task 63);
+// - an open day whose total reached `BUDGET_NEAR_LIMIT_FRACTION` of the budget is reported
+//   `near_limit` (`clientBudgetOf`), a state only: it refuses nothing;
 // - a state of a past UTC day says nothing about today: health is `ok` again at 00:00 UTC, unless
 //   the budget is at or below one turn's reservation (then no day can serve anything);
 // - provider exhaustion (an HTTP 402, or a 403 with the key-limit marker; tasks 18 and 27c) sets
 //   an in-memory exhausted flag until the next 00:00 UTC, with the same effect as the kill
 //   switch; a restart clears it (S94 (d)).
-import { type BudgetState, type HealthBudget, largerUsd } from "@askfolio/shared";
-import { budgetStateCloses } from "@askfolio/state";
+import { type BudgetLevel, type BudgetState, largerUsd } from "@askfolio/shared";
+import { clientBudgetOf } from "@askfolio/state";
 import type { BudgetStateProvider } from "../health.js";
 import { type Clock, nextUtcMidnight, secondsUntilUtcMidnight, utcDay } from "./clock.js";
 
@@ -86,13 +88,16 @@ export class BudgetMirror implements BudgetStateProvider {
     return { retryAfterSeconds: secondsUntilUtcMidnight(now) };
   }
 
-  /** The health `budget` field: state only, never amounts. */
-  current(): HealthBudget {
+  /**
+   * The health `budget` field, state only, never amounts (docs/03 §2.2, §9, D31): `exhausted`
+   * when the day is closed or the provider-402 flag is set, `near_limit` once today's total
+   * reached `BUDGET_NEAR_LIMIT_FRACTION` of the budget (`clientBudgetOf`), `ok` otherwise.
+   */
+  current(): BudgetLevel {
     if (this.providerRefusal() !== null) return "exhausted";
     // No state seen today: nothing spent yet, but a budget at or below one turn's reservation
     // is closed from the day's first request (task 63).
     const day = utcDay(this.#clock());
-    const today = this.today() ?? { day, totalUsd: 0, exhausted: false };
-    return budgetStateCloses(today, this.#budgetUsd) ? "exhausted" : "ok";
+    return clientBudgetOf(this.today() ?? { day, totalUsd: 0, exhausted: false }, this.#budgetUsd);
   }
 }

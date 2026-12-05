@@ -264,8 +264,13 @@ export async function send(el: AskfolioChatElement, text: string): Promise<void>
   clickSend(el);
 }
 
-/** Text of the notice area, or `null` when hidden. */
+/** Text of the notice area (its last line: a lead line comes before it), or `null` when hidden. */
 export function noticeText(el: Element): string | null {
   const notice = query(el, ".notice");
-  return notice.hidden ? null : (notice.querySelector("p")?.textContent ?? "");
+  return notice.hidden ? null : ([...notice.querySelectorAll("p")].at(-1)?.textContent ?? "");
+}
+
+/** `at` as the widget writes an hour (docs/08 §7): hours and minutes, local time, in `lang`. */
+export function localHour(at: number, lang = "en"): string {
+  return new Date(at).toLocaleTimeString(lang, { hour: "2-digit", minute: "2-digit" });
 }

@@ -18,3 +18,6 @@ export const ERROR_CODES = [
   "service_unavailable",
   "internal_error",
 ] as const;
+
+/** The limit a `429 rate_limited` names, when it is the visitor's spend ceiling (docs/03 §2.2). */
+export const ERROR_LIMITS = ["visitor_daily_budget"] as const;

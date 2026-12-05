@@ -7,6 +7,7 @@ import { z } from "zod";
 import { SESSION_TOKEN_MAX_CHARS, TURNSTILE_TOKEN_MAX_CHARS } from "./limits.js";
 import { ScopeSchema } from "./scope.js";
 import { SnapshotVersionNameSchema } from "./snapshot.js";
+import { BUDGET_LEVELS } from "./sse-parser.js";
 
 /** 128 random bits, base64url without padding, prefixed with `c_`. */
 export const ConversationIdSchema = z.string().regex(/^c_[A-Za-z0-9_-]{22}$/, {
@@ -42,10 +43,42 @@ export const SessionLimitsSchema = z.object({
 });
 export type SessionLimits = z.infer<typeof SessionLimitsSchema>;
 
+// §2.2 The visitor's share and the service's budget (D31)
+
+/** The service's daily budget in three states (docs/03 §2.2, §9); never an amount. */
+export type BudgetLevel = (typeof BUDGET_LEVELS)[number];
+
+/**
+ * `budget`, wherever a client reads it: one of `BUDGET_LEVELS`, and a value this version does not
+ * know is read as `ok` (docs/03 §1: a client does not break on what it does not know).
+ */
+export const BudgetSchema = z
+  .string()
+  .transform(
+    (value): BudgetLevel =>
+      (BUDGET_LEVELS as readonly string[]).includes(value) ? (value as BudgetLevel) : "ok",
+  );
+
+/** The visitor's recorded spend of the day over their spend ceiling, a whole percentage. */
+export const VisitorShareSchema = z.number().int().min(0).max(100);
+export type VisitorShare = z.infer<typeof VisitorShareSchema>;
+
+/**
+ * The two fields of docs/03 §2.2, as the session response, the `done` event and the error body of
+ * a refusal by admission carry them. The service sends both in those places; optional in the
+ * schema, as a field a response may lack.
+ */
+export const UsageFieldsSchema = z.object({
+  visitorShare: VisitorShareSchema.optional(),
+  budget: BudgetSchema.optional(),
+});
+export type UsageFields = z.infer<typeof UsageFieldsSchema>;
+
 export const CreateSessionResponseSchema = z.object({
   token: z.string().min(1).max(SESSION_TOKEN_MAX_CHARS),
   expiresAt: z.iso.datetime(),
   limits: SessionLimitsSchema,
+  ...UsageFieldsSchema.shape,
 });
 export type CreateSessionResponse = z.infer<typeof CreateSessionResponseSchema>;
 
@@ -96,10 +129,6 @@ export type JobOfferTextRequest = z.infer<typeof JobOfferTextRequestSchema>;
 
 // §9 GET /v1/health
 
-/** Health `budget`: state only, never amounts (the state store's `BudgetState` has the amounts). */
-export const HealthBudgetSchema = z.enum(["ok", "exhausted"]);
-export type HealthBudget = z.infer<typeof HealthBudgetSchema>;
-
 export const StateStoreStateSchema = z.enum(["ok", "degraded"]);
 export type StateStoreState = z.infer<typeof StateStoreStateSchema>;
 
@@ -111,7 +140,8 @@ export const HealthResponseSchema = z.object({
       formatVersion: z.number().int().positive(),
     })
     .nullable(),
-  budget: HealthBudgetSchema,
+  /** State only, never amounts (the state store's `BudgetState` has the amounts). */
+  budget: BudgetSchema,
   state: StateStoreStateSchema,
   turnstileSiteKey: z.string().min(1),
 });
