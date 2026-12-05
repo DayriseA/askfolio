@@ -1,5 +1,5 @@
 # 65 — A release is built and published by a workflow when its tag is pushed
-**Status:** todo
+**Status:** in-progress
 **Depends on:** 64
 **Human required:** yes (the owner's decision of 2026-12-04; the rehearsal on GitHub needs the workflow on `main`, so the owner's merge of `dev` into `main`, and the owner's go for one run that creates a draft release, deleted afterwards)
 **Size:** S
