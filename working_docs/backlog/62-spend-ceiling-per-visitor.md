@@ -1,5 +1,5 @@
 # 62 — A spend ceiling per visitor, shown as a share used
-**Status:** done
+**Status:** in-progress
 **Depends on:** 64
 **Human required:** yes (the discussion with the owner took place on 2026-12-04, its decisions are below; a production push needs the owner's explicit approval, and the owner's own portfolio draws its interface itself)
 **Size:** L
@@ -24,6 +24,14 @@ The visitor does not see dollars. The interface shows the share of their own cei
 6. **No reservation per visitor.** A turn is admitted while the visitor's recorded spend of the day is below their ceiling. The last turn may pass it by the cost of one turn; the share shown stops at 100.
 7. **A job-offer analysis counts** in the same share: it is the dearest request.
 8. **The quotas in messages are unchanged.** They stop scripts that send cheap messages, and are far above a person's use.
+
+## The owner's decisions of 2026-12-05, after the first loop
+The repository is not public yet: the only client in use is the owner's own portfolio, which the owner updates in a session of its own. So compatibility with the clients of tag `v0.1.0` is not a constraint, and the design is chosen for itself. These decisions replace what the text below says where they differ (the fifth point of "Scope / In", acceptance criteria 3 and 4).
+9. **One field for the service's budget.** `budget`, with three values, `ok`, `near_limit`, `exhausted`, wherever a client reads the state: health, the session response, the `done` event, the refusal. No second field (`budgetLevel`) that says the same thing next to a `budget` kept at two values: one notion, one name. A widget or a client of `v0.1.0` reads a health answer with `near_limit` as unusable and shows the service as unavailable while the budget is close to its limit; `CHANGELOG.md` says so and tells an integrator to update the files with the service.
+10. **A client must not break on what it does not know.** The contract says it: a client ignores a field it does not know and reads a value of `budget` it does not know as `ok`. The widget and the headless client do so, so that the next value added does not repeat this.
+11. **The refusal at the ceiling stays `429 rate_limited` with `limit`.** Not for compatibility: the visitor's ceiling is a quota of the visitor, which is what that code means, and `Retry-After` is how a client already learns when to come back.
+12. **No bound per month in the documents.** The day is documented; a reader multiplies as they wish.
+13. What does not change: the service image of `v0.1.0` must still run against the new state functions, since `askfolio push` deploys the functions before the image.
 
 ## Governing documents
 - `docs/03-api-contract.md` (the session response, the `done` event, health, the error codes, the limits table); `docs/05-agent-runtime.md` sections 8 and 9; `docs/06-security-and-abuse.md` sections 4 (T2), 9 (what is stored, for how long) and 10 (the notices); `docs/08-widget.md` (states, copy, accessibility, the size budget of section 12); `docs/09-job-offer-analysis.md`; `docs/10-configuration-reference.md` (the variables, section 5: the bound on cost); `docs/12-operator-guide.md`; `docs/13-integration-guide.md`; `docs/14-headless-client.md` (what the site owns, the reference example)
