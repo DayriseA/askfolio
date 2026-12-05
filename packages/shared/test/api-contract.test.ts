@@ -54,18 +54,17 @@ describe("error codes (§2)", () => {
     const body = JSON.parse(example ?? "");
     expectParses(ErrorBodySchema, body, "§2.2 example");
     expect(Object.keys(body.error).sort()).toEqual(["code", "message"]);
-    for (const bad of [
-      { visitorShare: 101 },
-      { visitorShare: 12.5 },
-      { budgetLevel: "low" },
-      { limit: "daily_budget" },
-    ]) {
+    for (const bad of [{ visitorShare: 101 }, { visitorShare: 12.5 }, { limit: "daily_budget" }]) {
       expect(
         ErrorBodySchema.safeParse({ error: { code: "rate_limited", message: "x" }, ...bad })
           .success,
         JSON.stringify(bad),
       ).toBe(false);
     }
+    // §1: a `budget` this version does not know is read as `ok`.
+    expect(
+      ErrorBodySchema.parse({ error: { code: "rate_limited", message: "x" }, budget: "low" }),
+    ).toMatchObject({ budget: "ok" });
   });
 });
 

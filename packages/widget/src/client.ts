@@ -192,9 +192,9 @@ export type BudgetLevel = "ok" | "near_limit" | "exhausted";
 export interface Usage {
   /**
    * The visitor's spend of the day over their daily ceiling, a whole percentage from 0 to 100;
-   * null before the service said it or from a service before 0.2.0. At 100 the visitor's next
-   * request is refused until `resetAt`. It is their own share, not what remains: the service's
-   * budget can close the day whatever it says. Show nothing below 50.
+   * null before the service said it. At 100 the visitor's next request is refused until
+   * `resetAt`. It is their own share, not what remains: the service's budget can close the day
+   * whatever it says. Show nothing below 50.
    */
   visitorShare: number | null;
   /**
@@ -210,8 +210,8 @@ export interface Usage {
 export interface Health {
   status: ServiceStatus;
   /**
-   * The service's budget in three states, from a service of 0.2.0 or later; null otherwise or
-   * when the service is unreachable. `status` already says `budget_exhausted` when it is closed.
+   * The service's budget in three states; null when the service is unreachable. `status`
+   * already says `budget_exhausted` when it is closed.
    */
   budget: BudgetLevel | null;
   /** With `budget_exhausted`: when to check again, in ms since epoch (the next 00:00 UTC). Otherwise null. */
@@ -694,7 +694,7 @@ export class AskfolioClient {
   #turn: AbortController | null = null;
   /** The session being created, shared by `connect` and the sends; dropped by `forget`. */
   #establishing: Promise<Step> | null = null;
-  /** The share and the budget level last received (docs/03 §2.2), and when. */
+  /** The share and the budget last received (docs/03 §2.2), and when. */
   #received: Received = { share: null, level: null };
   #receivedAt = 0;
 
@@ -949,7 +949,7 @@ export class AskfolioClient {
   }
 
   /**
-   * The visitor's share of their daily ceiling and the service's budget level, as the last
+   * The visitor's share of their daily ceiling and the service's budget, as the last
    * health, session, answer or refusal said them (docs/14). Read it after each of those.
    */
   get usage(): Usage {

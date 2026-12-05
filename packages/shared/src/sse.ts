@@ -97,7 +97,7 @@ export const DoneEventSchema = z.object({
   turnId: TurnIdSchema,
   conversationId: ConversationIdSchema.optional(), // chat only, present iff the turn was saved
   status: z.enum(DONE_STATUSES),
-  // docs/03 §2.2: the visitor's share after the turn, and the service's budget level.
+  // docs/03 §2.2: the visitor's share after the turn, and the service's `budget`.
   ...UsageFieldsSchema.shape,
 });
 export type DoneEvent = z.infer<typeof DoneEventSchema>;

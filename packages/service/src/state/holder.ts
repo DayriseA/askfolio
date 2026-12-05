@@ -31,7 +31,6 @@ import {
   type CreateSessionInput,
   type FinishTurnInput,
   type FinishTurnResult,
-  type HealthBudget,
   largerUsd,
   type ObservationInput,
   type RecordSpendInput,
@@ -169,13 +168,12 @@ export class StateHolder {
 
   /** The health `budget` field, in every mode (the degraded budget while degraded). */
   readonly healthBudget: BudgetStateProvider = {
-    current: (): HealthBudget => this.#budget.current(),
-    level: (): BudgetLevel => this.#budget.level(),
+    current: (): BudgetLevel => this.#budget.current(),
   };
 
-  /** The budget level clients read (docs/03 §2.2), in the current mode. */
-  budgetLevel(): BudgetLevel {
-    return this.#budget.level();
+  /** The `budget` clients read (docs/03 §2.2), in the current mode. */
+  budget(): BudgetLevel {
+    return this.#budget.current();
   }
 
   /** The degraded allowance of `day`, in USD (diagnostics and tests). */

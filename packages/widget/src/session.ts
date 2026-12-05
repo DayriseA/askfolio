@@ -103,7 +103,7 @@ export class Session {
     return this.#limits;
   }
 
-  /** The visitor's share and the budget level the last session response carried (docs/03 §2.2). */
+  /** The visitor's share and the budget the last session response carried (docs/03 §2.2). */
   get usage(): Usage {
     return this.#usage;
   }

@@ -46,7 +46,7 @@ The widget needs a service to talk to, so this comes first. Locally it is the st
 curl -s http://localhost:8787/v1/health
 ```
 
-The answer has `version`, `snapshot` (`null`, or `{ "version", "formatVersion" }`), `budget` (`ok` or `exhausted`), `budgetLevel` (`ok`, `near_limit` or `exhausted`, from version 0.2.0), `state` (`ok` or `degraded`) and `turnstileSiteKey`. It holds no list of projects (section 3.3).
+The answer has `version`, `snapshot` (`null`, or `{ "version", "formatVersion" }`), `budget` (`ok`, `near_limit` or `exhausted`; a value your code does not know reads as `ok`), `state` (`ok` or `degraded`) and `turnstileSiteKey`. It holds no list of projects (section 3.3).
 
 - `snapshot` is not `null`, and `turnstileSiteKey` is `1x00000000000000000000AA`: go to section 1.3.
 - `snapshot` is `null`: the service runs without content. Do the first bullet of section 1.2, then restart it.

@@ -274,7 +274,7 @@ describe("the guide's example, against the built files", () => {
     ]);
     expect($("#askfolio-log li.assistant strong").textContent).toBe("world");
     expect($("#askfolio-live").textContent).toBe("Hello world, from the assistant."); // no sources
-    // A service that sends no share and no budget level: no gauge, no near-limit line.
+    // A service that sends no share and no budget: no gauge, no near-limit line.
     expect($("#askfolio-usage").hidden).toBe(true);
     expect($("#askfolio-near").hidden).toBe(true);
     expect(service.to("/v1/chat")[0]?.body).toEqual({ scope: "profile", message: "Who are you?" });
@@ -406,7 +406,7 @@ describe("the guide's example, against the built files", () => {
   });
 });
 
-describe("the visitor's share and the service's budget level (task 62, D31)", () => {
+describe("the visitor's share and the service's budget (task 62, D31)", () => {
   function answered(usage: Record<string, unknown>): Response {
     return sseResponse([
       ": open\n\n",
@@ -431,11 +431,11 @@ describe("the visitor's share and the service's budget level (task 62, D31)", ()
   test("nothing below 50; from 50 the sentence and a bar hidden from screen readers, never announced", async () => {
     installTurnstile();
     const chat = [
-      () => answered({ visitorShare: 49, budgetLevel: "ok" }),
-      () => answered({ visitorShare: 62, budgetLevel: "ok" }),
+      () => answered({ visitorShare: 49, budget: "ok" }),
+      () => answered({ visitorShare: 62, budget: "ok" }),
     ];
     const service = fakeService({
-      sessions: () => jsonResponse(201, { ...sessionBody(), visitorShare: 30, budgetLevel: "ok" }),
+      sessions: () => jsonResponse(201, { ...sessionBody(), visitorShare: 30, budget: "ok" }),
       chat: (_call, index) => chat[index]?.() ?? jsonResponse(500, {}),
     });
     vi.stubGlobal("fetch", service.fetch);
@@ -459,7 +459,7 @@ describe("the visitor's share and the service's budget level (task 62, D31)", ()
   test("a turn ending at 100: the limit notice with the local hour and the contact link, read after the answer", async () => {
     installTurnstile();
     const service = fakeService({
-      chat: () => answered({ visitorShare: 100, budgetLevel: "ok" }),
+      chat: () => answered({ visitorShare: 100, budget: "ok" }),
     });
     vi.stubGlobal("fetch", service.fetch);
     sessionStorage.clear();
@@ -487,7 +487,7 @@ describe("the visitor's share and the service's budget level (task 62, D31)", ()
             error: { code: "rate_limited", message: "Too many requests." },
             limit: "visitor_daily_budget",
             visitorShare: 100,
-            budgetLevel: "ok",
+            budget: "ok",
           },
           { "Retry-After": String(Math.ceil((nextMidnight() - Date.now()) / 1000)) },
         ),
@@ -509,7 +509,7 @@ describe("the visitor's share and the service's budget level (task 62, D31)", ()
         sseResponse([
           ": open\n\n",
           frame("error", { code: "service_unavailable", message: "The turn failed." }),
-          frame("done", { ...DONE, status: "error", visitorShare: 100, budgetLevel: "ok" }),
+          frame("done", { ...DONE, status: "error", visitorShare: 100, budget: "ok" }),
         ]),
     });
     vi.stubGlobal("fetch", service.fetch);
@@ -525,7 +525,7 @@ describe("the visitor's share and the service's budget level (task 62, D31)", ()
   test("a done that reports the budget exhausted: the answer, then the day's line; the chat stays open", async () => {
     installTurnstile();
     const service = fakeService({
-      chat: () => answered({ visitorShare: 40, budgetLevel: "exhausted" }),
+      chat: () => answered({ visitorShare: 40, budget: "exhausted" }),
     });
     vi.stubGlobal("fetch", service.fetch);
     sessionStorage.clear();
@@ -545,7 +545,7 @@ describe("the visitor's share and the service's budget level (task 62, D31)", ()
   test("a done at 100 on a closed day: the visitor's own limit notice", async () => {
     installTurnstile();
     const service = fakeService({
-      chat: () => answered({ visitorShare: 100, budgetLevel: "exhausted" }),
+      chat: () => answered({ visitorShare: 100, budget: "exhausted" }),
     });
     vi.stubGlobal("fetch", service.fetch);
     sessionStorage.clear();
@@ -566,7 +566,7 @@ describe("the visitor's share and the service's budget level (task 62, D31)", ()
             turnId: DONE.turnId,
             status: "ok",
             visitorShare: 100,
-            budgetLevel: "ok",
+            budget: "ok",
           }),
         ]),
     });
@@ -583,7 +583,7 @@ describe("the visitor's share and the service's budget level (task 62, D31)", ()
   test("near_limit from health: one line with the local hour, hidden while a notice shows", async () => {
     installTurnstile();
     const service = fakeService({
-      health: () => jsonResponse(200, { ...HEALTH_OK, budgetLevel: "near_limit" }),
+      health: () => jsonResponse(200, { ...HEALTH_OK, budget: "near_limit" }),
       chat: () => errorResponse(429, "rate_limited", { "Retry-After": "600" }),
     });
     vi.stubGlobal("fetch", service.fetch);

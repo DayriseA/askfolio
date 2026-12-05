@@ -70,7 +70,7 @@ describe("a judge that cannot give a verdict ends the turn with an error (D28)",
       turnId: expect.any(String),
       status: "error",
       visitorShare: expect.any(Number),
-      budgetLevel: "ok",
+      budget: "ok",
     });
     // Criterion 5: neither the candidate nor the refusal reaches the stream.
     expect(raw).not.toContain("MARKER-CANDIDATE");
@@ -179,7 +179,7 @@ describe("a judge that cannot give a verdict ends the turn with an error (D28)",
       turnId: expect.any(String),
       status: "error",
       visitorShare: expect.any(Number),
-      budgetLevel: "ok",
+      budget: "ok",
     });
     expect(raw).not.toContain("MARKER-CANDIDATE");
     expect(raw).not.toContain(REFUSAL_TEXTS.en);

@@ -2,7 +2,7 @@
 // stream carries `Content-Type: application/json; charset=utf-8`, `Cache-Control: no-store` and
 // `X-Content-Type-Options: nosniff`; every error body is `{ error: { code, message } }` with a
 // code of the shared enum, and a refusal by admission adds the fields of docs/03 §2.2 next to
-// `error` (`limit`, `visitorShare`, `budgetLevel`). Retry timing travels only in `Retry-After`.
+// `error` (`limit`, `visitorShare`, `budget`). Retry timing travels only in `Retry-After`.
 import {
   ERROR_HTTP_STATUS,
   type ErrorBody,

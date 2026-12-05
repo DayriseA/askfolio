@@ -1,4 +1,4 @@
-// The visitor's share and the service's budget level in the widget (task 62, D31; docs/08 §7, §8,
+// The visitor's share and the service's budget in the widget (task 62, D31; docs/08 §7, §8,
 // §11; docs/03 §2.2): nothing below 50, the gauge from 50 (a sentence read in place, a bar hidden
 // from assistive technology), `usage.reached` with the local hour and the contact link at 100, the
 // near-limit line, the hour in `budget.text`, in English and in French; a service without the
@@ -75,18 +75,14 @@ async function turnWith(
 
 describe("the gauge", () => {
   test("nothing below 50", async () => {
-    const { el } = await turnWith(
-      { visitorShare: 49, budgetLevel: "ok" },
-      {},
-      { visitorShare: 30 },
-    );
+    const { el } = await turnWith({ visitorShare: 49, budget: "ok" }, {}, { visitorShare: 30 });
     await waitForState(el, "idle");
     expect(gauge(el).shown).toBe(false);
     expect(noticeText(el)).toBeNull();
   });
 
   test("from 50: the sentence and a bar hidden from assistive technology, never announced", async () => {
-    const { el } = await turnWith({ visitorShare: 62, budgetLevel: "ok" });
+    const { el } = await turnWith({ visitorShare: 62, budget: "ok" });
     await waitForState(el, "idle");
     expect(gauge(el)).toEqual({
       shown: true,
@@ -100,7 +96,7 @@ describe("the gauge", () => {
   });
 
   test("in French", async () => {
-    const { el } = await turnWith({ visitorShare: 75, budgetLevel: "ok" }, { lang: "fr" });
+    const { el } = await turnWith({ visitorShare: 75, budget: "ok" }, { lang: "fr" });
     await waitForState(el, "idle");
     expect(gauge(el).text).toBe("Vous avez utilisé 75 % de votre limite quotidienne.");
   });
@@ -116,7 +112,7 @@ describe("the gauge", () => {
 describe("at 100", () => {
   test("a turn ending at 100: limited, the local hour of 00:00 UTC and the contact link", async () => {
     const { el } = await turnWith(
-      { visitorShare: 100, budgetLevel: "ok" },
+      { visitorShare: 100, budget: "ok" },
       { "contact-url": "mailto:jane@example.com" },
     );
     await waitForState(el, "limited");
@@ -141,7 +137,7 @@ describe("at 100", () => {
             error: { code: "rate_limited", message: "Too many requests." },
             limit: "visitor_daily_budget",
             visitorShare: 100,
-            budgetLevel: "ok",
+            budget: "ok",
           },
           { "Retry-After": String(retryAfter) },
         ),
@@ -175,11 +171,11 @@ describe("at 100", () => {
   });
 });
 
-describe("the service's budget level", () => {
+describe("the service's budget", () => {
   test("near_limit from health: one discreet line with the local hour, in idle", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(NOW);
-    stubFetch({ health: () => jsonResponse(200, { ...HEALTH_OK, budgetLevel: "near_limit" }) });
+    stubFetch({ health: () => jsonResponse(200, { ...HEALTH_OK, budget: "near_limit" }) });
     const { el } = mount();
     await openReady(el);
     expect(noticeText(el)).toBe(
@@ -189,8 +185,26 @@ describe("the service's budget level", () => {
     expect(query<HTMLTextAreaElement>(el, "textarea").disabled).toBe(false);
   });
 
+  test("a budget this version does not know is read as ok: in health, the session and a done (docs/03 §1)", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(NOW);
+    installTurnstile();
+    stubFetch({
+      health: () => jsonResponse(200, { ...HEALTH_OK, budget: "paused" }),
+      sessions: () => jsonResponse(201, { ...SESSION_OK, budget: "paused" }),
+      chat: () => answer({ visitorShare: 10, budget: "paused" }),
+    });
+    const { el } = mount();
+    await openReady(el);
+    expect(noticeText(el)).toBeNull();
+    await send(el, "Hi");
+    await waitForState(el, "idle");
+    expect(noticeText(el)).toBeNull();
+    expect(query<HTMLTextAreaElement>(el, "textarea").disabled).toBe(false);
+  });
+
   test("near_limit from a done event, in French", async () => {
-    const { el } = await turnWith({ visitorShare: 10, budgetLevel: "near_limit" }, { lang: "fr" });
+    const { el } = await turnWith({ visitorShare: 10, budget: "near_limit" }, { lang: "fr" });
     await waitForState(el, "idle");
     const near = `L'assistant approche de sa limite quotidienne et pourrait s'interrompre jusqu'à ${localHour(MIDNIGHT, "fr")}.`;
     expect(noticeText(el)).toBe(near);
@@ -212,7 +226,7 @@ describe("the service's budget level", () => {
   });
 
   test("the share and the level are forgotten at 00:00 UTC", async () => {
-    const { el } = await turnWith({ visitorShare: 80, budgetLevel: "near_limit" });
+    const { el } = await turnWith({ visitorShare: 80, budget: "near_limit" });
     await waitForState(el, "idle");
     expect(gauge(el).shown).toBe(true);
     vi.setSystemTime(MIDNIGHT + 1000);
@@ -251,7 +265,7 @@ describe("a limit learnt from the done that carries it", () => {
   }
 
   test("a done in error at 100: limited, the failure told as a line, no retry offered", async () => {
-    const { el, events } = await turn(stream({ visitorShare: 100, budgetLevel: "ok" }, "error"));
+    const { el, events } = await turn(stream({ visitorShare: 100, budget: "ok" }, "error"));
     await waitForState(el, "limited");
     expect(events.some((event) => event.type === "askfolio:error")).toBe(true);
     const reached = `You have reached your limit for today. You can ask again from ${localHour(MIDNIGHT)}.`;
@@ -268,13 +282,13 @@ describe("a limit learnt from the done that carries it", () => {
   });
 
   test("a done in error below 100 shows the error with the new share", async () => {
-    const { el } = await turn(stream({ visitorShare: 70, budgetLevel: "ok" }, "error"));
+    const { el } = await turn(stream({ visitorShare: 70, budget: "ok" }, "error"));
     await waitForState(el, "error");
     expect(gauge(el)).toMatchObject({ shown: true, width: "70%" });
   });
 
   test("a done reporting the budget exhausted: the answer, idle, the day's notice as a line after it", async () => {
-    const { el, states } = await turn(stream({ visitorShare: 40, budgetLevel: "exhausted" }));
+    const { el, states } = await turn(stream({ visitorShare: 40, budget: "exhausted" }));
     await waitForState(el, "idle");
     expect(states()).not.toContain("budget-exhausted");
     expect(shadow(el).textContent).toContain("Hello.");
@@ -285,7 +299,7 @@ describe("a limit learnt from the done that carries it", () => {
   });
 
   test("a successful answer at 100: the answer is read, then the limit notice", async () => {
-    const { el } = await turn(stream({ visitorShare: 100, budgetLevel: "ok" }));
+    const { el } = await turn(stream({ visitorShare: 100, budget: "ok" }));
     await waitForState(el, "limited");
     expect(query(el, '[aria-live="polite"]').textContent).toBe(
       `Hello. You have reached your limit for today. You can ask again from ${localHour(MIDNIGHT)}.`,
@@ -293,7 +307,7 @@ describe("a limit learnt from the done that carries it", () => {
   });
 
   test("a done at 100 on a closed day: the visitor's own limit, no budget-exhausted state", async () => {
-    const { el, states } = await turn(stream({ visitorShare: 100, budgetLevel: "exhausted" }));
+    const { el, states } = await turn(stream({ visitorShare: 100, budget: "exhausted" }));
     await waitForState(el, "limited");
     expect(states()).not.toContain("budget-exhausted");
   });
@@ -307,7 +321,7 @@ describe("a limit learnt from the done that carries it", () => {
         sseResponse([
           ": open\n\n",
           frame("message", { text: "No analysis.", mode: "buffered", validation: "refused" }),
-          frame("done", { turnId: TURN, status: "refused", visitorShare: 100, budgetLevel: "ok" }),
+          frame("done", { turnId: TURN, status: "refused", visitorShare: 100, budget: "ok" }),
         ]),
     });
     const { el } = mount();

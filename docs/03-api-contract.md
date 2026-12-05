@@ -12,6 +12,7 @@ Choices this document makes are marked **Decision (this document):**.
 - Text received from the visitor is normalised before any check: lone surrogates replaced with U+FFFD (`String.prototype.toWellFormed()`), Unicode NFC, C0/C1 control characters removed except `\n` and `\t`, leading and trailing whitespace trimmed. Character limits count Unicode code points after normalisation.
 - Client IP, used for per-IP counters, is read from `Fly-Client-IP` when present (header name configurable with `ASKFOLIO_CLIENT_IP_HEADER`), otherwise from the socket. `X-Forwarded-For` is never trusted. IPv6 addresses are aggregated to their /64. IPs are hashed with a daily salt before storage (owned by `docs/06-security-and-abuse.md`).
 - Unknown path: `404 not_found`. Known path, wrong method: `405 invalid_request` with an `Allow` header.
+- A client does not break on what it does not know: it ignores a field it does not know, and it reads a `budget` value it does not know as `"ok"` (section 9). The widget, the headless client and the schemas of `packages/shared` follow this rule.
 
 ### 1.1 Shared types
 
@@ -24,10 +25,10 @@ type ErrorBody = {
   error: { code: ErrorCode; message: string };
   limit?: "visitor_daily_budget";        // section 2.2: a 429 at the visitor's spend ceiling
   visitorShare?: VisitorShare;           // section 2.2: refusals by admission in the state store
-  budgetLevel?: BudgetLevel;
+  budget?: Budget;
 };
 type VisitorShare = number;              // whole percentage, 0..100 (section 2.2)
-type BudgetLevel = "ok" | "near_limit" | "exhausted"; // section 2.2
+type Budget = "ok" | "near_limit" | "exhausted"; // sections 2.2 and 9
 ```
 
 `message` in `ErrorBody` is English, human readable, never contains snapshot content, and is not meant to be shown verbatim; the widget maps `code` to its own localised copy.
@@ -51,7 +52,7 @@ type BudgetLevel = "ok" | "near_limit" | "exhausted"; // section 2.2
 | `service_unavailable` | 503 | all | No valid snapshot loaded, Turnstile or LLM provider unreachable, a judged answer that could not be validated (the judge failed or was unreachable after its retry, or a rewrite's model call failed: fail closed, the turn ends with this error after its stream opened, D28), turn timeout, shutdown in progress. | optional |
 | `internal_error` | 500 | all | Unexpected failure. Logged with a request id; no detail in the body. | no |
 
-The table is the complete error enum of `packages/shared`, identical to the list in `docs/02-architecture.md` section 12; no other code may be used. The `error` object stays exactly `{ code, message }`, and retry timing is carried only by the `Retry-After` header. A `rate_limited` or `budget_exhausted` refusal by admission in the state store (section 2.1) adds, next to `error`, the fields of section 2.2; every other error body (a revoked session's `401`, an unknown conversation's `404`, a full conversation's `409` included) is `{ error: { code, message } }` alone. Clients ignore fields they do not know, so a client written before these fields reads the body as before.
+The table is the complete error enum of `packages/shared`, identical to the list in `docs/02-architecture.md` section 12; no other code may be used. The `error` object stays exactly `{ code, message }`, and retry timing is carried only by the `Retry-After` header. A `rate_limited` or `budget_exhausted` refusal by admission in the state store (section 2.1) adds, next to `error`, the fields of section 2.2; every other error body (a revoked session's `401`, an unknown conversation's `404`, a full conversation's `409` included) is `{ error: { code, message } }` alone.
 
 Errors detected before a stream opens are plain HTTP responses with `ErrorBody`. Errors after the stream opened are an SSE `error` event followed by `done` (section 8).
 
@@ -63,16 +64,16 @@ Every POST is checked in this order, and the first failure is returned: origin â
 
 **Decision (task 62, D31):** the visitor's spend ceiling comes after the closed day and before the reservations, so that what a refused visitor is told is true. A day that is closed is closed for everyone: `503 budget_exhausted` says so, whatever the visitor's share, and both end at 00:00 UTC. A visitor at their ceiling on an open day gets `429 rate_limited` until 00:00 UTC with `limit: "visitor_daily_budget"`, never the `Retry-After: 5` of the reservations, which would invite a retry that cannot pass. The quotas stay before both, as before: a visitor stopped by a quota gets that quota's `Retry-After`, even on a closed day or at their ceiling (section 10).
 
-### 2.2 The visitor's share and the service's budget level
+### 2.2 The visitor's share and the service's budget
 
 Two fields tell a client where the visitor and the service stand against the day's limits, never an amount spent (D31).
 
 - `visitorShare`: the visitor's recorded spend of the UTC day over their spend ceiling (`ASKFOLIO_VISITOR_DAILY_BUDGET_USD`), as a whole percentage from 0 to 100. A visitor is the IP hash of the day (`docs/06-security-and-abuse.md` section 9), so the share follows the address, not the session. It is rounded down, and it is 100 exactly when the visitor has reached their ceiling, that is when their next request is refused (the comparison is the money helper of `docs/05-agent-runtime.md` section 9.2): a share of 99 still admits a turn. It never exceeds 100, though the last admitted turn may spend past the ceiling (no reservation per visitor). It is the visitor's share of their own ceiling, not what remains for them: the daily budget can close the day whatever the share.
-- `budgetLevel`: the service's daily budget in three states. `"exhausted"` when the day is closed, exactly when health's `budget` is `"exhausted"` (section 9); `"near_limit"` when the day's recorded spend reached `BUDGET_NEAR_LIMIT_FRACTION` (75 %) of the budget in use (the degraded allowance in degraded mode); `"ok"` otherwise. Health's `budget` keeps its two values, so a client that knows only those keeps working.
+- `budget`: the service's daily budget in three states, the field of health (section 9). `"exhausted"` when the day is closed; `"near_limit"` when the day's recorded spend reached `BUDGET_NEAR_LIMIT_FRACTION` (75 %) of the budget in use (the degraded allowance in degraded mode); `"ok"` otherwise. The same name carries the same state wherever a client reads it.
 
-Where they travel. Each is additive and optional in the schemas of `packages/shared`, so that a client also accepts a service older than these fields (version 0.1.0); a service from version 0.2.0 sends them in every place below.
+Where they travel. Both are optional in the schemas of `packages/shared`, except `budget` in health; the service sends them in every place below.
 
-| Where | `visitorShare` | `budgetLevel` |
+| Where | `visitorShare` | `budget` |
 |---|---|---|
 | `GET /v1/health` (section 9) | no: health is anonymous and answered from memory | yes |
 | `201` of `POST /v1/sessions` (section 4.1) | yes | yes |
@@ -86,7 +87,7 @@ The error body of a refusal at the visitor's ceiling also carries `limit: "visit
   "error": { "code": "rate_limited", "message": "Too many requests." },
   "limit": "visitor_daily_budget",
   "visitorShare": 100,
-  "budgetLevel": "ok"
+  "budget": "ok"
 }
 ```
 
@@ -123,8 +124,8 @@ type CreateSessionResponse = {          // 201 Created
     jobOfferMaxTextChars: number;       // ASKFOLIO_JOB_OFFER_MAX_CHARS
     jobOfferMinTextChars: number;       // ASKFOLIO_JOB_OFFER_MIN_CHARS
   };
-  visitorShare?: VisitorShare;          // section 2.2; sent from version 0.2.0
-  budgetLevel?: BudgetLevel;            // section 2.2; sent from version 0.2.0
+  visitorShare?: VisitorShare;          // section 2.2
+  budget?: Budget;                      // section 2.2
 };
 ```
 
@@ -142,7 +143,7 @@ type CreateSessionResponse = {          // 201 Created
     "jobOfferMaxTextChars": 30000, "jobOfferMinTextChars": 200
   },
   "visitorShare": 0,
-  "budgetLevel": "ok"
+  "budget": "ok"
 }
 ```
 
@@ -298,8 +299,8 @@ type DoneEvent = {                             // event: done, always last
   turnId: TurnId;
   conversationId?: ConversationId;             // chat only, present iff the turn was saved
   status: "ok" | "refused" | "error";
-  visitorShare?: VisitorShare;                 // section 2.2; sent from version 0.2.0
-  budgetLevel?: BudgetLevel;                   // section 2.2; sent from version 0.2.0
+  visitorShare?: VisitorShare;                 // section 2.2
+  budget?: Budget;                             // section 2.2
 };
 ```
 
@@ -362,7 +363,7 @@ event: sources
 data: {"files":[{"path":"projects/askfolio/CARD.md","kind":"card","projectId":"askfolio","tier":"public"},{"path":"projects/askfolio/files/packages/widget/src/stream.ts","kind":"file","projectId":"askfolio","tier":"public"}]}
 
 event: done
-data: {"turnId":"t_b3JpZ2luYWxUdXJuSWQwMQ","conversationId":"c_Q2k1bWdQbUZ0dTlXcmNKZg","status":"ok","visitorShare":3,"budgetLevel":"ok"}
+data: {"turnId":"t_b3JpZ2luYWxUdXJuSWQwMQ","conversationId":"c_Q2k1bWdQbUZ0dTlXcmNKZg","status":"ok","visitorShare":3,"budget":"ok"}
 ```
 
 **Private scope, buffered.**
@@ -392,7 +393,7 @@ event: sources
 data: {"files":[{"path":"projects/billing-engine/CARD.md","kind":"card","projectId":"billing-engine","tier":"private"},{"path":"projects/billing-engine/files/src/retry/policy.ts","kind":"file","projectId":"billing-engine","tier":"private"}]}
 
 event: done
-data: {"turnId":"t_cHJpdmF0ZVR1cm5JZDAwMg","conversationId":"c_cHJpdmF0ZUNvbnZJZDAxMg","status":"ok","visitorShare":12,"budgetLevel":"ok"}
+data: {"turnId":"t_cHJpdmF0ZVR1cm5JZDAwMg","conversationId":"c_cHJpdmF0ZUNvbnZJZDAxMg","status":"ok","visitorShare":12,"budget":"ok"}
 ```
 
 **Rejected, then rewritten.**
@@ -422,7 +423,7 @@ event: sources
 data: {"files":[{"path":"projects/billing-engine/CARD.md","kind":"card","projectId":"billing-engine","tier":"private"},{"path":"projects/billing-engine/files/src/retry/policy.ts","kind":"file","projectId":"billing-engine","tier":"private"}]}
 
 event: done
-data: {"turnId":"t_cmV3cml0dGVuVHVybjAwMw","conversationId":"c_cHJpdmF0ZUNvbnZJZDAxMg","status":"ok","visitorShare":57,"budgetLevel":"near_limit"}
+data: {"turnId":"t_cmV3cml0dGVuVHVybjAwMw","conversationId":"c_cHJpdmF0ZUNvbnZJZDAxMg","status":"ok","visitorShare":57,"budget":"near_limit"}
 ```
 
 **Budget exhausted** (pre-stream, no SSE).
@@ -437,7 +438,7 @@ Retry-After: 28440
 Access-Control-Allow-Origin: https://jane.dev
 Access-Control-Expose-Headers: Retry-After
 
-{"error":{"code":"budget_exhausted","message":"The daily budget is exhausted. Service resumes at 00:00 UTC."},"visitorShare":40,"budgetLevel":"exhausted"}
+{"error":{"code":"budget_exhausted","message":"The daily budget is exhausted. Service resumes at 00:00 UTC."},"visitorShare":40,"budget":"exhausted"}
 ```
 
 **The visitor's spend ceiling reached** (pre-stream, no SSE; the day stays open for other visitors).
@@ -452,7 +453,7 @@ Retry-After: 28440
 Access-Control-Allow-Origin: https://jane.dev
 Access-Control-Expose-Headers: Retry-After
 
-{"error":{"code":"rate_limited","message":"Too many requests."},"limit":"visitor_daily_budget","visitorShare":100,"budgetLevel":"ok"}
+{"error":{"code":"rate_limited","message":"Too many requests."},"limit":"visitor_daily_budget","visitorShare":100,"budget":"ok"}
 ```
 
 **Job-offer analysis** (report abbreviated; full schema in `docs/09-job-offer-analysis.md`).
@@ -484,7 +485,7 @@ event: sources
 data: {"files":[{"path":"index.md","kind":"index"},{"path":"profile/PROFILE.md","kind":"profile"},{"path":"projects/billing-engine/CARD.md","kind":"card","projectId":"billing-engine","tier":"private"}]}
 
 event: done
-data: {"turnId":"t_am9iT2ZmZXJUdXJuSWQwNA","status":"ok","visitorShare":21,"budgetLevel":"ok"}
+data: {"turnId":"t_am9iT2ZmZXJUdXJuSWQwNA","status":"ok","visitorShare":21,"budget":"ok"}
 ```
 
 ## 9. `GET /v1/health`
@@ -498,8 +499,7 @@ type HealthResponse = {
     version: string;                            // manifest builtAt as YYYYMMDDTHHMMSSZ, e.g. 20261020T151200Z
     formatVersion: number;
   };
-  budget: "ok" | "exhausted";                   // state only, never amounts
-  budgetLevel?: BudgetLevel;                    // section 2.2, three states; sent from version 0.2.0
+  budget: Budget;                               // section 2.2, three states; state only, never amounts
   state: "ok" | "degraded";                     // degraded: answering from the in-memory state store
   turnstileSiteKey: string;                     // ASKFOLIO_TURNSTILE_SITE_KEY
 };
@@ -510,13 +510,12 @@ type HealthResponse = {
   "version": "1.0.0",
   "snapshot": { "version": "20261020T151200Z", "formatVersion": 1 },
   "budget": "ok",
-  "budgetLevel": "ok",
   "state": "ok",
   "turnstileSiteKey": "0x4AAAAAAAxxxxxxxxxxxxxx"
 }
 ```
 
-The service is available to visitors when `snapshot` is not `null` and `budget` is `"ok"`. `budget` is `"exhausted"` only when the day is closed: the recorded spend leaves no room for one more turn (the day's spend plus 0.05 USD reached the daily budget, or the kill switch tripped), or the provider refused the key (`docs/05-agent-runtime.md` sections 9.2 and 9.3); the reservations of other turns in flight never make it `"exhausted"`, they only refuse a request for a few seconds (`429 rate_limited`). An exhausted budget lasts until the next 00:00 UTC. `budgetLevel` says the same in three states (section 2.2): `"near_limit"` from 75 % of the budget in use, while `budget` stays `"ok"`; a client shows it as a warning, never as unavailability. `budget` never takes a third value, since a client written before `budgetLevel` treats any other value as an unusable answer. `state` does not affect availability: `"degraded"` means the remote state store is unreachable and the service answers from memory under the degraded budget (`docs/05-agent-runtime.md` section 8.5); `"ok"` also covers a development service configured without a remote store. Clients other than monitoring ignore it. **Decision (this document):** `state` is a required field of the V1 contract. Health returns the Turnstile site key so that the integrator configures only `service-url` (`docs/02-architecture.md` section 3.2), and it reports the budget state, never amounts spent.
+The service is available to visitors unless `budget` is `"exhausted"` or `snapshot` is `null`. `budget` is `"exhausted"` only when the day is closed: the recorded spend leaves no room for one more turn (the day's spend plus 0.05 USD reached the daily budget, or the kill switch tripped), or the provider refused the key (`docs/05-agent-runtime.md` sections 9.2 and 9.3); the reservations of other turns in flight never make it `"exhausted"`, they only refuse a request for a few seconds (`429 rate_limited`). An exhausted budget lasts until the next 00:00 UTC. `budget` is `"near_limit"` from 75 % of the budget in use (section 2.2): the service is still available, and a client shows it as a warning, never as unavailability. A `budget` value a client does not know is read as `"ok"` (section 1). `state` does not affect availability: `"degraded"` means the remote state store is unreachable and the service answers from memory under the degraded budget (`docs/05-agent-runtime.md` section 8.5); `"ok"` also covers a development service configured without a remote store. Clients other than monitoring ignore it. **Decision (this document):** `state` is a required field of the V1 contract. Health returns the Turnstile site key so that the integrator configures only `service-url` (`docs/02-architecture.md` section 3.2), and it reports the budget state, never amounts spent.
 
 ## 10. Limits
 

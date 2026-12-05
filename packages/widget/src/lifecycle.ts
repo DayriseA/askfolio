@@ -108,7 +108,7 @@ export class Controller {
   #health: HealthResult | null = null;
   #healthCheck: Promise<void> | null = null;
   #budgetResetAt: number | null = null;
-  /** The visitor's share and the budget level last received (docs/03 §2.2), and when. */
+  /** The visitor's share and the budget last received (docs/03 §2.2), and when. */
   #share: number | null = null;
   #level: BudgetLevel | null = null;
   #usageAt = 0;
@@ -1095,7 +1095,7 @@ export class Controller {
     this.#setState("limited");
   }
 
-  // The visitor's share and the budget level (docs/08 §7, D31).
+  // The visitor's share and the service's budget (docs/08 §7, D31).
 
   /** Keeps what a response carried; a field it did not carry keeps its last value. */
   #applyUsage(usage: Usage, at: number = Date.now()): void {

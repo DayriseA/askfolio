@@ -36,8 +36,8 @@ import {
 } from "@askfolio/shared";
 
 /**
- * The visitor's share of their daily ceiling (a whole percentage) and the service's budget level
- * (docs/03 §2.2), as a response carried them; `null` when it did not (a service before 0.2.0).
+ * The visitor's share of their daily ceiling (a whole percentage) and the service's `budget`
+ * (docs/03 §2.2), as a response carried them; `null` when it did not.
  */
 export type Usage = { share: number | null; level: BudgetLevel | null };
 
@@ -98,16 +98,24 @@ function codeFromStatus(status: number): ErrorCode {
   }
 }
 
+/**
+ * A `budget` as a client reads it (docs/03 §1): a value this version does not know is `ok`;
+ * `null` when there is none (absent, or not a string).
+ */
+export function readBudget(value: unknown): BudgetLevel | null {
+  if (typeof value !== "string") return null;
+  return oneOf(value, BUDGET_LEVELS) ? (value as BudgetLevel) : "ok";
+}
+
 /** The fields of docs/03 §2.2 in `body`; each `null` when absent or unusable (ignored). */
 export function readUsage(body: unknown): Usage {
   const share = isObject(body) ? body.visitorShare : undefined;
-  const level = isObject(body) ? body.budgetLevel : undefined;
   return {
     share:
       Number.isInteger(share) && (share as number) >= 0 && (share as number) <= 100
         ? (share as number)
         : null,
-    level: oneOf(level, BUDGET_LEVELS) ? (level as BudgetLevel) : null,
+    level: readBudget(isObject(body) ? body.budget : undefined),
   };
 }
 

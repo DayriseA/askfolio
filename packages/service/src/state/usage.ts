@@ -1,7 +1,7 @@
-// The visitor's share and the service's budget level, as clients read them (docs/03 §2.2, D31):
+// The visitor's share and the service's budget, as clients read them (docs/03 §2.2, D31):
 // in the `201` of `POST /v1/sessions`, in the `done` event of every turn, and in the error body
 // of a refusal by admission. Never an amount: the share is a whole percentage of the visitor's own
-// ceiling, the level one of three states.
+// ceiling, the budget one of three states.
 import {
   type AdmissionRefusal,
   type BudgetLevel,
@@ -12,16 +12,16 @@ import {
 } from "@askfolio/shared";
 import type { Rejection } from "../http-errors.js";
 
-/** The service's budget level in the current mode (the holder: mirror or degraded budget). */
-export type BudgetLevelSource = { budgetLevel(): BudgetLevel };
+/** The service's `budget` in the current mode (the holder: mirror or degraded budget). */
+export type BudgetSource = { budget(): BudgetLevel };
 
 /**
  * The fields of docs/03 §2.2: `visitorShare` from the visitor's spend counter when the store
- * returned one (`visitorSharePercent`, 100 exactly when the next request is refused), and the
- * budget level now.
+ * returned one (`visitorSharePercent`, 100 exactly when the next request is refused), and
+ * `budget` now.
  */
 export function usageFields(
-  source: BudgetLevelSource,
+  source: BudgetSource,
   visitorBudgetUsd: number,
   visitorSpend: VisitorSpend | undefined,
 ): UsageFields {
@@ -29,7 +29,7 @@ export function usageFields(
     ...(visitorSpend === undefined
       ? {}
       : { visitorShare: visitorSharePercent(fromMicroUsd(visitorSpend.count), visitorBudgetUsd) }),
-    budgetLevel: source.budgetLevel(),
+    budget: source.budget(),
   };
 }
 

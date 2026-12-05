@@ -43,11 +43,21 @@ export const SessionLimitsSchema = z.object({
 });
 export type SessionLimits = z.infer<typeof SessionLimitsSchema>;
 
-// §2.2 The visitor's share and the service's budget level (D31)
+// §2.2 The visitor's share and the service's budget (D31)
 
-/** The service's daily budget in three states (docs/03 §2.2); never an amount. */
-export const BudgetLevelSchema = z.enum(BUDGET_LEVELS);
-export type BudgetLevel = z.infer<typeof BudgetLevelSchema>;
+/** The service's daily budget in three states (docs/03 §2.2, §9); never an amount. */
+export type BudgetLevel = (typeof BUDGET_LEVELS)[number];
+
+/**
+ * `budget`, wherever a client reads it: one of `BUDGET_LEVELS`, and a value this version does not
+ * know is read as `ok` (docs/03 §1: a client does not break on what it does not know).
+ */
+export const BudgetSchema = z
+  .string()
+  .transform(
+    (value): BudgetLevel =>
+      (BUDGET_LEVELS as readonly string[]).includes(value) ? (value as BudgetLevel) : "ok",
+  );
 
 /** The visitor's recorded spend of the day over their spend ceiling, a whole percentage. */
 export const VisitorShareSchema = z.number().int().min(0).max(100);
@@ -55,12 +65,12 @@ export type VisitorShare = z.infer<typeof VisitorShareSchema>;
 
 /**
  * The two fields of docs/03 §2.2, as the session response, the `done` event and the error body of
- * a refusal by admission carry them. Optional, so that a client also reads a service older than
- * them (0.1.0); a service from 0.2.0 always sends them in those places.
+ * a refusal by admission carry them. The service sends both in those places; optional in the
+ * schema, as a field a response may lack.
  */
 export const UsageFieldsSchema = z.object({
   visitorShare: VisitorShareSchema.optional(),
-  budgetLevel: BudgetLevelSchema.optional(),
+  budget: BudgetSchema.optional(),
 });
 export type UsageFields = z.infer<typeof UsageFieldsSchema>;
 
@@ -119,10 +129,6 @@ export type JobOfferTextRequest = z.infer<typeof JobOfferTextRequestSchema>;
 
 // §9 GET /v1/health
 
-/** Health `budget`: state only, never amounts (the state store's `BudgetState` has the amounts). */
-export const HealthBudgetSchema = z.enum(["ok", "exhausted"]);
-export type HealthBudget = z.infer<typeof HealthBudgetSchema>;
-
 export const StateStoreStateSchema = z.enum(["ok", "degraded"]);
 export type StateStoreState = z.infer<typeof StateStoreStateSchema>;
 
@@ -134,9 +140,8 @@ export const HealthResponseSchema = z.object({
       formatVersion: z.number().int().positive(),
     })
     .nullable(),
-  budget: HealthBudgetSchema,
-  /** Three states (docs/03 §2.2); `budget` keeps its two, which clients before 0.2.0 read. */
-  budgetLevel: BudgetLevelSchema.optional(),
+  /** State only, never amounts (the state store's `BudgetState` has the amounts). */
+  budget: BudgetSchema,
   state: StateStoreStateSchema,
   turnstileSiteKey: z.string().min(1),
 });

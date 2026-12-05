@@ -151,7 +151,7 @@ describe.each<StoreKind>(["memory", "convex"])("persistence on the %s store", (k
       turnId: expect.stringMatching(/^t_/),
       status: "error",
       visitorShare: expect.any(Number),
-      budgetLevel: "ok",
+      budget: "ok",
     });
     const after = await harness.tables();
     expect(after.conversations).toEqual(before.conversations);

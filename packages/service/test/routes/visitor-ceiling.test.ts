@@ -1,9 +1,9 @@
 // The visitor's spend ceiling on the three routes (task 62, D31; docs/03 §2.1, §2.2): a visitor
 // whose recorded spend of the UTC day reached `ASKFOLIO_VISITOR_DAILY_BUDGET_USD` is refused a
 // session, a chat turn and a job-offer analysis with `429 rate_limited` until 00:00 UTC and the
-// limit named; another visitor is served and the day stays open. The share and the budget level
-// travel in the session response, the `done` event and the refusal; health keeps its two-valued
-// `budget` and gains `budgetLevel`. Both stores, and degraded mode with its replay.
+// limit named; another visitor is served and the day stays open. The share and `budget` (three
+// states) travel in the session response, the `done` event and the refusal; health carries the
+// same `budget`. Both stores, and degraded mode with its replay.
 import {
   CreateSessionResponseSchema,
   ErrorBodySchema,
@@ -76,7 +76,7 @@ describe.each(["memory", "convex"] as const)("the visitor's ceiling on the %s st
     });
   }
 
-  it("a chat turn's done carries the visitor's share after the turn, and the budget level", async () => {
+  it("a chat turn's done carries the visitor's share after the turn, and budget", async () => {
     const h = await harness();
     await seedVisitor(h.serviceState, 0.6);
     const response = await postChat(h, { scope: "project:demo-public", message: "How?" });
@@ -88,7 +88,7 @@ describe.each(["memory", "convex"] as const)("the visitor's ceiling on the %s st
     expect(done).toMatchObject({
       status: "ok",
       visitorShare: visitorSharePercent((counter?.count ?? 0) / 1e6, 1),
-      budgetLevel: "ok",
+      budget: "ok",
     });
     expect(done.visitorShare).toBeGreaterThanOrEqual(60);
   });
@@ -107,12 +107,12 @@ describe.each(["memory", "convex"] as const)("the visitor's ceiling on the %s st
       error: { code: "rate_limited", message: "Too many requests." },
       limit: "visitor_daily_budget",
       visitorShare: 100,
-      budgetLevel: "ok",
+      budget: "ok",
     });
     // Nothing was written: no counter moved, the day is not closed.
     expect(await h.tables()).toEqual(before);
     const health = HealthResponseSchema.parse(await (await h.app.request("/v1/health")).json());
-    expect(health).toMatchObject({ budget: "ok", budgetLevel: "ok" });
+    expect(health).toMatchObject({ budget: "ok" });
 
     // Another visitor is served the same day.
     const other = await h.app.request(
@@ -156,7 +156,7 @@ describe("the visitor's ceiling on the job-offer route", () => {
     expect(eventOf(response.events, "done").data).toMatchObject({
       status: "ok",
       visitorShare: visitorSharePercent((counter?.count ?? 0) / 1e6, 1),
-      budgetLevel: "ok",
+      budget: "ok",
     });
 
     await seedVisitor(h.serviceState, 0.5);
@@ -172,13 +172,13 @@ describe("the visitor's ceiling on the job-offer route", () => {
 });
 
 describe("the visitor's ceiling on the sessions route, Convex then degraded mode", () => {
-  it("201 carries the share and the level; at the ceiling 429 until 00:00 UTC; others served", async () => {
+  it("201 carries the share and the budget; at the ceiling 429 until 00:00 UTC; others served", async () => {
     const { state, postSession, health, net } = degradedSetup(CEILING_ENV);
     const first = await postSession();
     expect(first.status).toBe(201);
     expect(CreateSessionResponseSchema.parse(await first.json())).toMatchObject({
       visitorShare: 0,
-      budgetLevel: "ok",
+      budget: "ok",
     });
     await seedVisitor(state, 0.37);
     expect(await (await postSession()).json()).toMatchObject({ visitorShare: 37 });
@@ -192,7 +192,7 @@ describe("the visitor's ceiling on the sessions route, Convex then degraded mode
       error: { code: "rate_limited", message: "Too many requests." },
       limit: "visitor_daily_budget",
       visitorShare: 100,
-      budgetLevel: "ok",
+      budget: "ok",
     });
     expect((await net.tables()).sessions).toHaveLength(sessionsBefore);
     expect((await net.tables()).daily_spend[0]?.exhausted_at).toBeNull();
@@ -232,7 +232,7 @@ describe("the visitor's ceiling on the sessions route, Convex then degraded mode
   });
 });
 
-describe("the budget level (docs/03 §2.2)", () => {
+describe("budget in three states (docs/03 §2.2, §9)", () => {
   it("near_limit from 75 % of the daily budget; health's budget keeps its two values", async () => {
     const h = await chatHarness(snapshot(), {
       steps: [{ text: "Fine." }],
@@ -241,13 +241,13 @@ describe("the budget level (docs/03 §2.2)", () => {
     const health = async () =>
       HealthResponseSchema.parse(await (await h.app.request("/v1/health")).json());
     await seedVisitor(h.serviceState, 2.99);
-    expect(await health()).toMatchObject({ budget: "ok", budgetLevel: "ok" });
+    expect(await health()).toMatchObject({ budget: "ok" });
     await seedVisitor(h.serviceState, 0.01);
-    expect(await health()).toMatchObject({ budget: "ok", budgetLevel: "near_limit" });
+    expect(await health()).toMatchObject({ budget: "near_limit" });
     const response = await postChat(h, { scope: "project:demo-public", message: "Still?" });
-    expect(eventOf(response.events, "done").data).toMatchObject({ budgetLevel: "near_limit" });
+    expect(eventOf(response.events, "done").data).toMatchObject({ budget: "near_limit" });
     await seedVisitor(h.serviceState, 0.96);
-    expect(await health()).toMatchObject({ budget: "exhausted", budgetLevel: "exhausted" });
+    expect(await health()).toMatchObject({ budget: "exhausted" });
   });
 
   it("a visitor at their ceiling on a closed day is told budget_exhausted, not their limit", async () => {
@@ -266,7 +266,7 @@ describe("the budget level (docs/03 §2.2)", () => {
     expect(await bodyOf(response)).toEqual({
       error: { code: "budget_exhausted", message: "The service has reached its daily budget." },
       visitorShare: 100,
-      budgetLevel: "exhausted",
+      budget: "exhausted",
     });
   });
 });

@@ -1,12 +1,13 @@
 // `GET /v1/health` (docs/03-api-contract.md §9) and its mapping to a widget state
 // (docs/08-widget.md §5): network failure, timeout, non-200, an unusable body or `snapshot: null`
-// → `unavailable`; `budget: "exhausted"` → `budget-exhausted`; otherwise `idle`. The `state` field
-// (degraded or not) is ignored. Never throws and never retries.
+// → `unavailable`; `budget: "exhausted"` → `budget-exhausted`; otherwise `idle` (`ok`,
+// `near_limit`, or a value this version does not know, read as `ok`: docs/03 §1). The `state`
+// field (degraded or not) is ignored. Never throws and never retries.
 //
 // A client module (task 44, the headless client): it imports only other client modules and
 // zod-free values of `@askfolio/shared`, and touches no DOM at import time.
 import { type BudgetLevel, CLIENT_HEALTH_TIMEOUT_MS, type HealthResponse } from "@askfolio/shared";
-import { isObject, readUsage } from "./stream.js";
+import { isObject, readBudget } from "./stream.js";
 
 export type HealthState = "idle" | "unavailable" | "budget-exhausted";
 
@@ -21,7 +22,7 @@ export type HealthResult = {
   at: number;
   /** With `unavailable`: why; otherwise `null`. */
   reason: HealthReason | null;
-  /** `budgetLevel` of the response (docs/03 §2.2); absent from a service before 0.2.0. */
+  /** `budget` of the response (docs/03 §2.2, §9); absent with `unavailable`. */
   level?: BudgetLevel;
 };
 
@@ -31,7 +32,7 @@ function isHealthResponse(body: unknown): body is HealthResponse {
   const snapshot = body.snapshot;
   return (
     (snapshot === null || (isObject(snapshot) && typeof snapshot.version === "string")) &&
-    (body.budget === "ok" || body.budget === "exhausted") &&
+    typeof body.budget === "string" &&
     typeof body.turnstileSiteKey === "string" &&
     body.turnstileSiteKey !== ""
   );
@@ -87,13 +88,12 @@ export async function checkHealth(
     if (!isHealthResponse(body)) return unavailable("bad_response");
     const state = healthState(body);
     const reason = state === "unavailable" ? "no_snapshot" : null;
-    const { level } = readUsage(body);
     return {
       state,
       siteKey: body.turnstileSiteKey,
       at: Date.now(),
       reason,
-      ...(level === null ? {} : { level }),
+      level: readBudget(body.budget) ?? "ok",
     };
   } catch {
     return unavailable(response === undefined ? "network" : "bad_response");

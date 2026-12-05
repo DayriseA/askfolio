@@ -17,19 +17,18 @@
 // Health reports `budget: "exhausted"` when the day is closed (`budgetStateCloses`): the memory
 // spend of the current UTC day plus one turn's reservation reached the allowance, or the memory
 // kill switch tripped. When the reservations of other turns in flight make the sum reach the
-// allowance, the memory store refuses with a temporary `rate_limited` and health stays `ok`
-// (task 63). The provider-402 flag still applies.
+// allowance, the memory store refuses with a temporary `rate_limited` and health does not say
+// `exhausted` (task 63). The provider-402 flag still applies.
 import {
   type BudgetLevel,
   type BudgetState,
   ceilingMicroUsd,
   fromMicroUsd,
-  type HealthBudget,
   smallerUsd,
   spendMicroUsd,
   withinMicroUsdRange,
 } from "@askfolio/shared";
-import { budgetLevelOf, budgetStateCloses } from "@askfolio/state";
+import { clientBudgetOf } from "@askfolio/state";
 import type { BudgetStateProvider } from "../health.js";
 import { BudgetMirror } from "./budget-mirror.js";
 import { type Clock, utcDay } from "./clock.js";
@@ -147,25 +146,16 @@ export class DegradedBudget implements BudgetStateProvider {
     this.#memory = this.#newMemoryMirror();
   }
 
-  /** The health `budget` field: state only, never amounts. */
-  current(): HealthBudget {
+  /**
+   * The health `budget` field in every mode, state only, never amounts (docs/03 §2.2, §9): the
+   * remote mirror's, or while degraded the memory spend against the day's allowance.
+   */
+  current(): BudgetLevel {
     if (!this.#isDegraded()) return this.#remote.current();
     if (this.#remote.providerRefusal() !== null) return "exhausted";
     const day = utcDay(this.#clock());
     const spent = this.#memory.stateOf(day) ?? { day, totalUsd: 0, exhausted: false };
-    return budgetStateCloses(spent, this.allowanceFor(day)) ? "exhausted" : "ok";
-  }
-
-  /**
-   * The budget level in every mode (docs/03 §2.2): the remote mirror's, or while degraded the
-   * memory spend against the day's allowance, `exhausted` exactly when `current()` is.
-   */
-  level(): BudgetLevel {
-    if (!this.#isDegraded()) return this.#remote.level();
-    if (this.current() === "exhausted") return "exhausted";
-    const day = utcDay(this.#clock());
-    const spent = this.#memory.stateOf(day) ?? { day, totalUsd: 0, exhausted: false };
-    return budgetLevelOf(spent, this.allowanceFor(day));
+    return clientBudgetOf(spent, this.allowanceFor(day));
   }
 
   #newMemoryMirror(): BudgetMirror {

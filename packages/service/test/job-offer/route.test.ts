@@ -105,7 +105,7 @@ describe("a pasted offer", () => {
       turnId: expect.stringMatching(/^t_/),
       status: "ok",
       visitorShare: expect.any(Number),
-      budgetLevel: "ok",
+      budget: "ok",
     });
   });
 
@@ -264,7 +264,7 @@ describe("validation", () => {
       turnId: expect.any(String),
       status: "error",
       visitorShare: expect.any(Number),
-      budgetLevel: "ok",
+      budget: "ok",
     });
     expect(response.raw).not.toContain("The billing engine computes invoice totals.");
     expect(response.raw).not.toContain(REFUSAL_TEXTS.en);
@@ -484,7 +484,7 @@ describe("failures after the stream opened", () => {
         expect(refused.error?.code).toBe("rate_limited");
         expect(refused.headers.get("retry-after")).toBe(String(RESERVATION_RETRY_AFTER_SECONDS));
         expect(harness.tables().daily_spend).toMatchObject([{ exhausted_at: null }]);
-        expect(await health()).toBe("ok");
+        expect(await health()).toBe("near_limit");
         for (const grant of grants) if (grant.ok) grant.release();
         expect((await postText(harness)).status).toBe(200);
       } else {

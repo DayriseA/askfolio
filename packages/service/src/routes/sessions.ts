@@ -13,7 +13,7 @@
 //    An unreachable Convex never fails the request: the holder switches to degraded mode and
 //    retries in memory, under the degraded budget (docs/05 §8.5); a function error is `500`.
 // 5. `201` with the signed `af1.` token, its expiry, the session limits, the visitor's share and
-//    the budget level (docs/03 §2.2).
+//    `budget` (docs/03 §2.2).
 import {
   type CreateSessionRequest,
   type CreateSessionResponse,

@@ -302,11 +302,11 @@ describe("the degraded budget in admission and health (criterion 4)", () => {
     net.down();
     // Budget 2, fraction 0.25: an allowance of 0.50, near its limit from 0.375.
     expect(await spend(state.holder, T0, 0.3)).toBe("ok");
-    expect(await health()).toMatchObject({ state: "degraded", budget: "ok", budgetLevel: "ok" });
+    expect(await health()).toMatchObject({ state: "degraded", budget: "ok" });
     expect(await spend(state.holder, T0 + 1, 0.1)).toBe("ok");
-    expect(await health()).toMatchObject({ budget: "ok", budgetLevel: "near_limit" });
+    expect(await health()).toMatchObject({ budget: "near_limit" });
     expect(await spend(state.holder, T0 + 2, 0.1)).toBe("ok");
-    expect(await health()).toMatchObject({ budget: "exhausted", budgetLevel: "exhausted" });
+    expect(await health()).toMatchObject({ budget: "exhausted" });
   });
 
   it("refuses past budget − T when that is smaller", async () => {
@@ -347,7 +347,7 @@ describe("the degraded budget in admission and health (criterion 4)", () => {
       retryAfterSeconds: RESERVATION_RETRY_AFTER_SECONDS,
       budget: { day: TODAY, totalUsd: 1.9, exhausted: false },
     });
-    expect(await health()).toMatchObject({ state: "ok", budget: "ok" });
+    expect(await health()).toMatchObject({ state: "ok", budget: "near_limit" });
     net.down();
     // Budget − T less the micro-dollar of margin of two totals rounded apart.
     expect(state.holder.degradedAllowanceFor(TODAY)).toBe(0.099999);

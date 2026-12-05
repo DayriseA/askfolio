@@ -221,7 +221,7 @@ describe("buffered turn (private project scope)", () => {
       turnId: expect.any(String),
       status: "error",
       visitorShare: expect.any(Number),
-      budgetLevel: "ok",
+      budget: "ok",
     });
   });
 });
@@ -297,7 +297,7 @@ describe("failure after the stream opened", () => {
       turnId: expect.stringMatching(/^t_/),
       status: "error",
       visitorShare: expect.any(Number),
-      budgetLevel: "ok",
+      budget: "ok",
     });
     // A mid-stream failure after deltas is not retried (docs/05 §2.4).
     expect(harness.streamCalls).toHaveLength(1);

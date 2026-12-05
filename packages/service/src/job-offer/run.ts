@@ -130,7 +130,7 @@ export type JobOfferRunInput = {
   readonly lease: TurnLease;
   /**
    * The fields of docs/03 §2.2 for `done` (the routes always pass it): the visitor's share from the finish's counter, or the
-   * admission's when the finish failed, and the budget level now.
+   * admission's when the finish failed, and `budget` now.
    */
   readonly usage?: (finished: FinishTurnResult | null) => UsageFields;
 };
