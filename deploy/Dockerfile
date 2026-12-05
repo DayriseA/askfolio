@@ -41,7 +41,7 @@ RUN node -e ' \
     const want = process.env.ASKFOLIO_VERSION; \
     const pm = read("package.json").packageManager; \
     if (pm !== `pnpm@${process.env.PNPM_VERSION}`) { console.error(`PNPM_VERSION does not match packageManager ${pm}`); process.exit(1); } \
-    for (const p of ["packages/cli", "packages/service", "packages/state", "packages/shared"]) { \
+    for (const p of [".", "packages/cli", "packages/service", "packages/state", "packages/shared", "packages/widget", "examples/portfolio-demo"]) { \
       const v = read(`${p}/package.json`).version; \
       if (v !== want) { console.error(`ASKFOLIO_VERSION ${want} differs from ${p} version ${v}`); process.exit(1); } \
     }' \

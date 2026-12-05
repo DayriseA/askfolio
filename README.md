@@ -1,5 +1,7 @@
 # Askfolio
 
+[![Checks](https://github.com/DayriseA/askfolio/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/DayriseA/askfolio/actions/workflows/checks.yml)
+
 Askfolio is a self-hostable AI agent for personal portfolio websites. A visitor of the portfolio, typically a recruiter, chats with the agent about the owner: their profile and career, each showcased project, and the fit between the owner and a job offer the visitor pastes or uploads as a PDF. The portfolio stays a plain static site: Askfolio is a separate service plus one embeddable web component, `<askfolio-chat>`, or, for a site that builds its own chat interface, a headless client; the site keeps working when the service is down. The agent explores a read-only snapshot of the owner's content with three tools, private projects can contribute without any source code reaching the visitor, and every cost has a hard ceiling.
 
 ## How it works
@@ -59,7 +61,7 @@ A site that wants its own chat interface uses the headless client instead: `askf
 | [docs/12-operator-guide.md](docs/12-operator-guide.md) | Operating Askfolio for an owner: projects, cards, build, local push, evaluation, deployment. |
 | [docs/13-integration-guide.md](docs/13-integration-guide.md) | Embedding the widget in a portfolio, step by step, for a person or their coding agent. |
 | [docs/14-headless-client.md](docs/14-headless-client.md) | Building a portfolio's own chat interface on the headless client, step by step, with what the site owns. |
-| [docs/decisions/](docs/decisions/README.md) | Decision records D1 to D30. |
+| [docs/decisions/](docs/decisions/README.md) | Decision records D1 to D32. |
 | [CHANGELOG.md](CHANGELOG.md) | What each version changes for integrators and operators. |
 
 ## Repository layout

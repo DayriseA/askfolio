@@ -1,0 +1,62 @@
+# The checks of this repository (AGENTS.md, "CI and workflows"), run again on a clean machine for
+# every pull request and every push to dev and main. They confirm the checks a contributor runs
+# before a commit; they do not replace them.
+# Like every workflow of this repository (D32): no secret but the run's token, no provider key, no
+# Fly or Convex credential, never `askfolio eval` (D8), the least permissions, actions pinned by commit.
+name: Checks
+
+on:
+  # Never pull_request_target: a pull request from a fork runs with a read-only token and no secret.
+  pull_request:
+  push:
+    branches: [dev, main]
+
+# A job has only the rights it declares.
+permissions: {}
+
+# A newer run of the same branch or pull request cancels the older one. The prefix keeps these
+# groups apart from release.yml's, which never cancels.
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash # bash -eo pipefail: any failing command stops the step
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false # nothing after the checkout uses git with the token
+
+      # The development container, as on a contributor's machine, so that a green run means what a
+      # green local run means. It runs as `node` (uid 1000), and the checkout belongs to the
+      # runner's user: let it write. The first check that fails stops the chain and fails the run.
+      - name: Lint, type check, test and build in the development container
+        run: |
+          chmod -R a+w .
+          node scripts/container.mjs -c 'pnpm install --frozen-lockfile && pnpm lint && pnpm typecheck && pnpm test && pnpm build'
+
+  # The generic service image, built and not pushed: its build stage refuses a version that
+  # differs between deploy/Dockerfile and any manifest of the repository (D30).
+  image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # As docs/12-operator-guide.md section 8 builds it; the image stays on this runner.
+      - name: Build the generic image
+        run: docker build -f deploy/Dockerfile --build-arg REVISION="$GITHUB_SHA" -t askfolio:checks .
