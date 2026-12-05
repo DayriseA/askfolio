@@ -1,5 +1,5 @@
 # 66 — The repository's checks run on every pull request and on every push to `dev` and `main`
-**Status:** in-progress
+**Status:** done
 **Depends on:** 65
 **Human required:** yes (the owner's decision of 2026-12-04; the owner's go for one pull request opened from the task's branch, which is how the workflow is seen running before the merge)
 **Size:** S
@@ -92,3 +92,13 @@ Then the static check of the workflow, and the pull request of criterion 2 (the 
 - **The timing note** above was corrected: the stand-in's install fetched its packages, the pnpm store being in the clone's own volume.
 - **Final verification, after the supervisor's edits:** exit 0; shared 391, state 321, widget 444, cli 891, service 951 tests; `actionlint` 1.7.12 (the pinned image), exit 0, no finding; the generic image builds.
 - **Left:** the pull request of criterion 2, with the owner's go.
+
+### 2026-12-05, the real run (criterion 2), with the owner's go
+
+- **The pull request.** https://github.com/DayriseA/askfolio/pull/1, from this branch to `dev`, opened with the owner's go; the owner also approved the merge into `dev` if the run was green.
+- **The run.** https://github.com/DayriseA/askfolio/actions/runs/47535802318 on `7954f8d`, event `pull_request`: both jobs green. It started on the pull request that adds the workflow, as GitHub's page says.
+  - `checks`: **5 minutes 13 seconds**. Biome 505 files, the one known warning; tests shared 391, state 321, widget 444, cli 891, service 951, all passed, the first time they ran on a GitHub runner; build passed. The tests are where the time goes (cli 232 seconds, service 189, widget 58), several times what they take on the supervisor's machine; the limit of 20 minutes leaves a wide margin, and no test was near its own time limit to the point of failing.
+  - `image`: **42 seconds**, base image pull included.
+- **Merged** as every task is, by a local `--no-ff` merge pushed to `dev`, which closes the pull request as merged and starts a `push` run on `dev` (its result is in the supervisor's report to the owner).
+- **The badge** of `README.md` shows no state until the workflow has run on `main`: the owner's next merge of `dev` into `main` settles it (criterion 5).
+- **Noted, for later, not acted on:** Biome's warning on `examples/portfolio-demo/headless/askfolio-assistant.js` (an unused `resetAt`) appears in every run; its fix belongs to a change of that example and of `docs/14` together. No cache was added: 5 minutes for a run a few times a week needs none.
