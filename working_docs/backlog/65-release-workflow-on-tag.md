@@ -118,3 +118,10 @@ For information, not acted on:
 - **Deleted.** `gh release delete rehearsal-0.2.0-47526035816-1 --yes`; the repository has no release and the one tag `v0.1.0` afterwards.
 - **Section 8.1** now says a run takes about one minute, instead of "a few minutes".
 - **Not shown, as planned:** the publication of a release on an existing tag. `v0.2.0` will be the first, at the next production push; the fallback of section 8.1 is there for it.
+
+### 2026-12-05, the first real release, `v0.2.0`
+
+- **The production push of 0.2.0**, with the owner's approval after the dry run: the CLI and the generic image `askfolio:0.2.0` built from `55d5bda` (`main` and `dev`); six projects unchanged, the base image's revision changed, 9.1 MiB; the Convex functions, then the image; `GET /v1/health` answers version 0.2.0, `budget: "ok"`, `state: "ok"`. No evaluation was needed: no prompt, rubric or model changed since `v0.1.0`.
+- **The tag and the run.** `v0.2.0` on `55d5bda`, pushed with the owner's approval; run 47539933055, green, 55 seconds. The release `Askfolio 0.2.0` is published (`draft: false`) with the eight files and the entry as notes.
+- **The open question is answered:** the publication of the draft on an existing tag, with the run's token, went through. `main` held the commit, as section 8.1 requires.
+- **The move of the number:** `e213518`, version 0.2.1, with the heading `## 0.2.1` and no text yet: the workflow refuses a release whose entry is empty, so the entry must be written before `v0.2.1` exists.
