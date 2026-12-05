@@ -1,6 +1,6 @@
 # D30 — The widget and the client distributed by GitHub release; the version rule
 
-- **Status:** accepted
+- **Status:** accepted, amended by D32 (the release is built and published by a workflow when its tag is pushed)
 - **Date:** 2026-12-02
 - **Amends:** D13 (its line on publication to npm and GitHub releases), D22 (the client is distributed like the widget)
 

@@ -144,6 +144,6 @@ Sizes: S fits easily in one session; M is one full session; L is one long sessio
 - No rebase or force-push on `dev` or `main`. A merged task that must be undone is reverted on `dev` with `git revert -m 1 <merge commit>`, and its status goes back to `todo`.
 - The human merges `dev` into `main` after task 28 (the production deployment that follows task 27's local acceptance checklist), or at intermediate review points they choose (natural points: after 12, after 23).
 
-Rationale: `main` keeps the reviewed specification stable while the backlog runs; a branch per task isolates unfinished or unvalidated work from `dev`, and a `--no-ff` merge keeps each validated task one reviewable, revertible unit; there is no CI in V1 (D8, `AGENTS.md`), so the branch history and the per-task verification are the review trail.
+Rationale: `main` keeps the reviewed specification stable while the backlog runs; a branch per task isolates unfinished or unvalidated work from `dev`, and a `--no-ff` merge keeps each validated task one reviewable, revertible unit; no workflow checks a change in V1 (the checks run locally before a commit, the evaluation is on demand and never part of a pipeline, D8, and the one workflow builds and publishes a release, D32; checks on pull requests are task 66, not done), so the branch history and the per-task verification are the review trail.
 
 Task 01 was committed directly on `dev`; the per-task branches apply from task 02 on.

@@ -1,0 +1,93 @@
+# The release of a version (D32, docs/12-operator-guide.md section 8.1). The push of the tag
+# v<version> builds the files of the widget and the headless client and publishes the GitHub
+# release; a run started by hand rehearses it with a draft, which publishes nothing.
+# Like every workflow of this repository: no secret but the run's token, no provider key, no Fly or
+# Convex credential, never `askfolio eval` (D8), the least permissions, actions pinned by commit.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+# A job has only the rights it declares.
+permissions: {}
+
+# One run per tag (or per branch, for a rehearsal) at a time; a second one waits, never cancels.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write # create the release and upload its files; read the code
+    defaults:
+      run:
+        shell: bash # bash -eo pipefail: any failing command stops the step
+    env:
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false # nothing after the checkout uses git with the token
+
+      # Refusals before the build, so that a wrong tag costs nothing and creates nothing.
+      - name: Check the tag, the changelog entry and that no release exists
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v=$(node -p 'require("./package.json").version')
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "v$v" ]; then
+            echo "::error::The tag $GITHUB_REF_NAME is not v$v, the version the repository states."
+            exit 1
+          fi
+          # gh release list includes drafts: a release left as a draft is never replaced either.
+          releases=$(gh release list --limit 1000 --json tagName --jq '.[].tagName')
+          if grep -qxF "v$v" <<<"$releases"; then
+            echo "::error::A release already exists for v$v; it is never overwritten."
+            exit 1
+          fi
+          notes="$RUNNER_TEMP/notes.md"
+          awk -v h="## $v" '$0 == h {f = 1; next} /^## / {f = 0} f' CHANGELOG.md > "$notes"
+          if ! grep -q '[^[:space:]]' "$notes"; then
+            echo "::error::CHANGELOG.md has no entry '## $v', or the entry is empty."
+            exit 1
+          fi
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            tag="v$v" title="Askfolio $v" mode=--verify-tag
+          else
+            # A draft's tag is created only when the draft is published, and a name outside v*
+            # would not start this workflow even then.
+            tag="rehearsal-$v-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" title="Askfolio $v (rehearsal)" mode=--draft
+          fi
+          { echo "TAG=$tag"; echo "TITLE=$title"; echo "MODE=$mode"; echo "NOTES=$notes"; } >> "$GITHUB_ENV"
+
+      # The development container, as by hand, so the files never depend on the machine. It runs
+      # as `node` (uid 1000), and the checkout belongs to the runner's user: let it write the build.
+      # This step has no token: the container and the packages it installs never see one.
+      - name: Build the files in the development container
+        run: |
+          chmod -R a+w .
+          node scripts/container.mjs -c 'pnpm install --frozen-lockfile && pnpm build'
+
+      - name: Create the release and check its eight files
+        working-directory: packages/widget/dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          files=(askfolio-chat.js askfolio-chat.js.map
+            askfolio-client.js askfolio-client.js.map askfolio-client.d.ts
+            askfolio-markdown.js askfolio-markdown.js.map askfolio-markdown.d.ts)
+          # Written first, so that a rehearsal that fails midway still names its draft.
+          if [ "$MODE" = --draft ]; then
+            echo "Rehearsal: delete the draft $TAG afterwards with: gh release delete $TAG --yes" \
+              | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+          # --verify-tag: never create the tag; --draft: publish nothing.
+          gh release create "$TAG" "$MODE" --title "$TITLE" --notes-file "$NOTES" "${files[@]}"
+          listed=$(gh release view "$TAG" --json assets --jq '.assets[].name' | sort)
+          echo "$listed"
+          test "$listed" = "$(printf '%s\n' "${files[@]}" | sort)"
