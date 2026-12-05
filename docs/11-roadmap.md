@@ -94,7 +94,7 @@ State and operations:
 - [ ] `examples/portfolio-demo/`: static page embedding the widget with buttons that call `open({ scope, draft })`.
 - [ ] Example manifest `examples/askfolio.example.yaml`.
 - [ ] `deploy/fly.toml.example`: one shared-cpu-1x machine, `primary_region = "cdg"`, 512 MB, no volume, `auto_stop_machines = "suspend"`, a single machine.
-- [ ] Workspace tooling: pnpm workspaces, TypeScript strict, Node 26, Vitest, Biome (`AGENTS.md`). No CI in V1.
+- [ ] Workspace tooling: pnpm workspaces, TypeScript strict, Node 26, Vitest, Biome (`AGENTS.md`). No workflow checks a change in V1; the one workflow builds and publishes a release when its tag is pushed (D32).
 - [ ] Automated tests use the Vercel AI SDK mock model and never call a real provider or a real Convex deployment.
 - [ ] One manual trial on Fly.io before release: suspend and resume, a deploy of a new owner image, a rollback to the previous image, the region runbook (`fly machine clone` with `cdg,eu`; the clone keeps the `fly_platform_version` metadata and a later `fly deploy` still updates it), and degraded mode with Convex unreachable.
 
@@ -134,7 +134,7 @@ Not in V1. Each item needs its own decision before implementation.
 | Item | Description |
 |---|---|
 | **URL fetching for job offers** | Accept a job-offer URL in addition to text and PDF. Requires a hardened fetcher: SSRF protection (no private or link-local addresses, DNS rebinding checks), bounded redirects, size and time limits, content-type checks, and isolation comparable to the PDF worker. Deferred by D15. |
-| **CI pipeline** | Automated lint, type check, unit tests and image build on push, and possibly automated snapshot builds later (D3 deferred CI/CD). It must not run the evaluation battery on every commit (D8). |
+| **CI pipeline** | Automated lint, type check, unit tests and image build on push, and possibly automated snapshot builds later (D3 deferred CI/CD). It must not run the evaluation battery on every commit (D8). The build and publication of a release are done (D32), with the limits every workflow keeps. |
 | **Generic fallback judge** | A judge implementation behind the OpenAI-compatible endpoint (structured output), usable when the Decisions API is unavailable or unwanted. Excluded from V1 by D14. |
 | **Postgres `StateStore`** | A third `StateStore` implementation on Postgres (for example Neon's free plan in Frankfurt), the documented fallback if Convex stops fitting. Passes the same conformance suite; needs its own retention job, since Postgres has no scheduled functions. D19. |
 | **Standby second machine** | A second stateless machine in another region. Rejected for V1 because the Fly proxy wakes the nearest machine and no automatic failover on a failed start is documented; adding one later needs no code change. D18. |

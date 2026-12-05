@@ -326,7 +326,7 @@ The counter lags the calls by a few seconds to a minute: read it again before ta
 
 `<app>` is the `app` value of `<workspace>/fly.toml`; when there is no `fly.toml` yet, the production setup is not done (section 12), and the owner names the app.
 
-1. Preconditions: `fly auth whoami` succeeds (else the owner runs `fly auth login`); `docker info` succeeds; the CLI and the generic image `askfolio:<version>` are built from the same commit of `<checkout>`, with no uncommitted change: `pnpm install --frozen-lockfile && pnpm build && docker build -f deploy/Dockerfile --build-arg REVISION="$(git rev-parse HEAD)" -t askfolio:<version> .` in `<checkout>`, run again whenever the checkout moved. `push` compares the image's `org.opencontainers.image.revision` label with the commit the CLI was built from and refuses an image built from another commit, or without the build argument (`version_mismatch`, exit 10, printing both revisions and this command); `<workspace>/fly.toml` exists and has no `[build]` section (section 11); the full eval passed if a prompt, the rubric or the model changed since the last production push (section 7); when a release will follow the push (the maintainer of the Askfolio repository, from a commit without a release, section 8.1), the commit has the entry `## <version>` in `CHANGELOG.md` and no tag `v<version>` exists on another commit.
+1. Preconditions: `fly auth whoami` succeeds (else the owner runs `fly auth login`); `docker info` succeeds; the CLI and the generic image `askfolio:<version>` are built from the same commit of `<checkout>`, with no uncommitted change: `pnpm install --frozen-lockfile && pnpm build && docker build -f deploy/Dockerfile --build-arg REVISION="$(git rev-parse HEAD)" -t askfolio:<version> .` in `<checkout>`, run again whenever the checkout moved. `push` compares the image's `org.opencontainers.image.revision` label with the commit the CLI was built from and refuses an image built from another commit, or without the build argument (`version_mismatch`, exit 10, printing both revisions and this command); `<workspace>/fly.toml` exists and has no `[build]` section (section 11); the full eval passed if a prompt, the rubric or the model changed since the last production push (section 7); when a release will follow the push (the maintainer of the Askfolio repository, from a commit without a release, section 8.1), the commit has the entry `## <version>` in `CHANGELOG.md`, no tag `v<version>` exists on another commit, and `main` holds the commit (section 8.1 step 1).
 2. `askfolio push --target fly:<app> --dry-run`: the plan (`new`, `changed`, `unchanged`, `removed` per project), the archive size and the line `Base image askfolio:<version>: version …, revision …, created …` (`docker image inspect`, read-only; a stale image fails here with exit 10); nothing is deployed, and neither flyctl nor the Convex CLI is called.
 3. Ask for approval with the plan, the card diffs, the eval scorecards and their cost. Wait for an explicit yes.
 4. With the owner's production Convex deploy key in `CONVEX_DEPLOY_KEY` for this one command (section 2.2), and `ASKFOLIO_PUBLIC_URL` set to the service's address (`https://<app>.fly.dev`, or the owner's own domain for it) for the health check:
@@ -356,34 +356,45 @@ Only the maintainer of the Askfolio repository makes a release: the person who c
 
 **The commands**, in `<checkout>` on the host, with `<version>` the version just pushed (`askfolio --version`). They are POSIX shell: run them in bash (Git Bash on Windows), not PowerShell.
 
-**An interrupted release.** When `git ls-remote origin 'refs/tags/v<version>^{}'` prints the commit of the image's revision label (`rev` of step 1), the tag is already in place: do not run step 1 again; set `v` and `rev` as step 1 does and resume at the step that failed (`gh release view v<version>` shows whether the release and its files exist). Before step 2, check that the checkout is still at that commit with no uncommitted change (`git rev-parse HEAD`, `git status --porcelain`), since the files are built from it. When the tag exists only locally, because its push failed, `git push origin v<version>` publishes it: do not create it again.
-
-1. Tag the commit the generic image was built from, and publish the tag. Nothing is tagged unless the checkout is still at that commit with no uncommitted change, since step 2 builds the files from the checkout; if nothing was tagged, find out why before going on.
+1. Tag the commit the generic image was built from, and publish the tag. First the owner merges `dev` into `main`, so that `main` holds that commit: GitHub refuses the workflow's token a release whose target changes workflow files compared with the default branch, when the release is created and when it is updated, and publishing the draft that holds the files is an update. Its documentation does not say how the target of a draft is resolved when its tag already exists, so the tag goes only on a commit `main` already holds, and the question does not arise. A `403` or a `404` at the publication, after the files were uploaded, would be this rule. Nothing is tagged unless `main` holds the commit and the checkout is still at it with no uncommitted change, since the files are built from that commit; if nothing was tagged, find out why before going on.
 
    ```sh
    v=<version>
    rev=$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "askfolio:$v")
-   test "$(git rev-parse HEAD)" = "$rev" && test -z "$(git status --porcelain)" \
+   git fetch origin main && git merge-base --is-ancestor "$rev" origin/main \
+     && test "$(git rev-parse HEAD)" = "$rev" && test -z "$(git status --porcelain)" \
      && git tag -a "v$v" "$rev" -m "Askfolio $v" && git push origin "v$v"
    ```
 
-2. Build the files from that commit in the development container, which has the toolchain every check runs with (`AGENTS.md`), so the files do not depend on the operator's machine. The build replaces `packages/widget/dist/` in the checkout.
+2. The push of the tag starts the workflow `.github/workflows/release.yml` (D32), which makes the release. On a clean GitHub machine it builds the files from the tagged commit in the development container, then creates the release with the eight files the integration guides tell an integrator to copy (`docs/13-integration-guide.md` and `docs/14-headless-client.md`, section 2), the title `Askfolio <version>` and the entry of `CHANGELOG.md` as notes. It creates nothing when the tag is not `v` followed by the version the repository states, when the entry is missing or empty, or when a release, even a draft, exists for the tag. Follow it, then check the release. The release is complete when the last command prints `draft: false` and the eight names, whatever the run says: `gh release create` uploads the files to a draft and publishes it with a second request.
 
    ```sh
-   node scripts/container.mjs -c 'pnpm install --frozen-lockfile && pnpm build'
+   gh run list --workflow release.yml --limit 3   # the run of the tag; it may take a few seconds to appear
+   gh run watch <run id> --exit-status
+   gh release view "v$v" --json isDraft,assets --jq '"draft: \(.isDraft)", .assets[].name'
    ```
 
-3. Create the release with the eight files the integration guides tell an integrator to copy (`docs/13-integration-guide.md` and `docs/14-headless-client.md`, section 2), and its notes from `CHANGELOG.md` (nothing is created when the entry is missing). The last command must list the eight names.
+   A run takes a few minutes. `gh workflow run release.yml --ref <branch>` rehearses it without publishing anything (the workflow must be on the default branch to be started by hand): the same build and checks, then a draft named `Askfolio <version> (rehearsal)`, to delete afterwards as the run says. It stops at a draft, so it does not show the publication.
+
+3. When the run fails, check the release first with the last command of step 2: `draft: false` and the eight names mean the release is complete, and a rerun would refuse it; go on to step 4. Otherwise `gh run view <run id> --log-failed` says why. A refusal of the tag or of the changelog entry means a precondition of section 8 step 1 was missed: stop and tell the owner. A failure of GitHub or of the network is retried with `gh run rerun <run id>`. A draft for the tag (`draft: true`) makes the next run refuse. It may be older than this run, so look at it (`gh release view "v$v"`) and tell the owner before deleting it with `gh release delete "v$v" --yes`, never with `--cleanup-tag`, since the tag stays. When the workflow cannot run (GitHub Actions is down, or the tagged commit has no workflow), make the release by hand. Go on only when the first command prints `at the tag, unchanged`, since the files are built from the checkout, and the second answers `release not found`:
 
    ```sh
-   notes="${TMPDIR:-/tmp}/askfolio-release-notes-$v.md"
-   awk -v h="## $v" '$0 == h {f = 1; next} /^## / {f = 0} f' CHANGELOG.md > "$notes"
-   d=packages/widget/dist
-   test -s "$notes" && gh release create "v$v" --verify-tag --title "Askfolio $v" --notes-file "$notes" \
-     "$d/askfolio-chat.js" "$d/askfolio-chat.js.map" \
-     "$d/askfolio-client.js" "$d/askfolio-client.js.map" "$d/askfolio-client.d.ts" \
-     "$d/askfolio-markdown.js" "$d/askfolio-markdown.js.map" "$d/askfolio-markdown.d.ts"
-   gh release view "v$v" --json assets --jq '.assets[].name'
+   test "$(git rev-parse HEAD)" = "$rev" && test -z "$(git status --porcelain)" && echo "at the tag, unchanged"
+   gh release view "v$v"
+   ```
+
+   Then build the files, which replaces `packages/widget/dist/` in the checkout, and create the release. Each command runs only when the one before succeeded, so a failed build never publishes the files of an earlier one, and nothing is created when the entry is missing or empty. The last command must print `draft: false` and the eight names.
+
+   ```sh
+   notes="${TMPDIR:-/tmp}/askfolio-release-notes-$v.md" d=packages/widget/dist
+   node scripts/container.mjs -c 'pnpm install --frozen-lockfile && pnpm build' \
+     && awk -v h="## $v" '$0 == h {f = 1; next} /^## / {f = 0} f' CHANGELOG.md > "$notes" \
+     && grep -q '[^[:space:]]' "$notes" \
+     && gh release create "v$v" --verify-tag --title "Askfolio $v" --notes-file "$notes" \
+       "$d/askfolio-chat.js" "$d/askfolio-chat.js.map" \
+       "$d/askfolio-client.js" "$d/askfolio-client.js.map" "$d/askfolio-client.d.ts" \
+       "$d/askfolio-markdown.js" "$d/askfolio-markdown.js.map" "$d/askfolio-markdown.d.ts"
+   gh release view "v$v" --json isDraft,assets --jq '"draft: \(.isDraft)", .assets[].name'
    ```
 
 4. Move the repository to the next number, `<next>` (the next patch), on the branch that holds the release commit, before any other change. First add the entry `## <next>` at the top of `CHANGELOG.md`, under the introduction. The block stops with an error, and commits nothing, when a file was not moved, the heading is missing or a check fails.
@@ -399,6 +410,8 @@ Only the maintainer of the Askfolio repository makes a release: the person who c
    pnpm lint && pnpm typecheck && pnpm test' \
      && git commit -am "chore: version <next>, after the release of <version>"
    ```
+
+**An interrupted release.** When `git ls-remote origin 'refs/tags/v<version>^{}'` prints the commit of the image's revision label (`rev` of step 1), the tag is already in place: do not run step 1 again; set `v` and `rev` as step 1 does and go on at step 2 (`gh release view v<version>` shows whether the release and its files exist). When the tag exists only locally, because its push failed, `git push origin v<version>` publishes it and starts the workflow: do not create it again.
 
 `v0.1.0` is the one tag without files, and its tag alone closes 0.1.0: it was set on 2026-12-02, before this procedure, on the commit production was built from that day.
 
