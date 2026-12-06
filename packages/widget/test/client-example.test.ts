@@ -1077,3 +1077,59 @@ describe("the defects found by the first real integration (task 46)", () => {
 function announceReset(): void {
   $("#askfolio-live").textContent = "";
 }
+
+describe("a response read after the 00:00 UTC that followed its send (task 67)", () => {
+  const MIDNIGHT = Date.UTC(2026, 9, 21);
+  const SENT = MIDNIGHT - 200;
+  const RECEIVED = MIDNIGHT + 100;
+
+  test("the refusal at the ceiling: the notice ends with its retryAfter, and a failed turn after it blocks nothing", async () => {
+    installTurnstile();
+    const service = fakeService({
+      chat: (_call, index) => {
+        if (index > 0) throw new TypeError("fetch failed");
+        // The refusal as the service wrote it before 00:00 UTC, read after it.
+        const refusal = jsonResponse(
+          429,
+          {
+            error: { code: "rate_limited", message: "Too many requests." },
+            limit: "visitor_daily_budget",
+            visitorShare: 100,
+            budget: "ok",
+          },
+          { "Retry-After": "1" },
+        );
+        vi.setSystemTime(RECEIVED);
+        return refusal;
+      },
+    });
+    vi.stubGlobal("fetch", service.fetch);
+    sessionStorage.clear();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(SENT - 60_000);
+      await loadPage({ buttons: false });
+      vi.setSystemTime(SENT);
+      await ask("Hello");
+      expect(noticeText()).toBe(
+        `You have reached your limit for today. You can ask again from ${localHour(nextMidnight())}.`,
+      );
+      expect($("#askfolio-usage").hidden).toBe(true);
+      expect(service.to("/v1/health")).toHaveLength(1);
+      // Past the refusal's retryAfter: the visitor's next action asks health again.
+      vi.setSystemTime(RECEIVED + 1500);
+      question().focus();
+      await vi.waitFor(() => expect(noticeText()).toBeNull());
+      expect(service.to("/v1/health")).toHaveLength(2);
+      await ask("Hello again");
+      expect($("#askfolio-live").textContent).toBe(
+        "The assistant cannot be reached. Check your connection and try again.",
+      );
+      expect(noticeText()).toBeNull();
+      expect($("#askfolio-usage").hidden).toBe(true);
+      expect($<HTMLButtonElement>("#askfolio-send").disabled).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

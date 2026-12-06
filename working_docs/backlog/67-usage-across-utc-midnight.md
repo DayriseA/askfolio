@@ -151,3 +151,55 @@ node scripts/container.mjs -c 'pnpm lint && pnpm typecheck && pnpm test && pnpm 
 - A session's creation may wait on an interactive Turnstile challenge for minutes: date the `POST`, or accept that a challenge that crosses 00:00 UTC drops the session response's fields.
 - After the correction, `afterTurn()` of the example reads 100 only from a response of the same day, which is a true limit: it needs no guard of its own. Say so in the notes if the tests show otherwise.
 ## Execution notes
+Done on 2026-12-06 on `backlog/67-usage-across-utc-midnight`, uncommitted, for the orchestrator to commit.
+
+**What was done**
+- **The rule, once.** A new client module `packages/widget/src/usage.ts` holds `nextUtcMidnight` and `DayUsage`, the one place that dates the share and the budget. `receive(usage, sentAt, now)` drops a response when `now >= nextUtcMidnight(sentAt)` (rule 2), clears what is held only when a response of a later day arrives, and never moves what is held back to an older day (a send before the held day's start is always a crossing, so the one test covers both cases). `read(now)` returns nothing once the held day has ended. Both `client.ts` and `lifecycle.ts` use it. Their own copies (`#receive`/`#receivedAt`, `#applyUsage`/`#fresh`/`#usageAt`, and the two local `nextUtcMidnight`) are removed. The module is added to `CLIENT_MODULES` in `test/client-boundary.test.ts`.
+- **The moment of the send reaches the code that keeps the values**, without changing `stream.ts`:
+  - health: `checkHealth` takes `sentAt` just before its `fetch` and returns it in `HealthResult.sentAt`;
+  - session: `Session` records `sentAt` just before its `POST /v1/sessions`, after the Turnstile challenge, and exposes it as `session.sentAt`. It dates both the session response and a refusal of that request;
+  - a refusal and a `done`: the caller takes `Date.now()` just before `post`/`postJson`. In the client that happens inside `#postWithSession`, for each attempt, resend included, and the moment is returned with the response. In the widget it happens in `#runTurn`/`#runOffer`, and is passed to `#turnFailure`/`#offerFailure` → `#applyFailure`, and to `#readTurn`/`#readOffer`.
+- **`client.ts`**: `health()`, the session creation, `#errorOf` and both `done` paths call `DayUsage.receive` with the send. `Health.retryAt` is `nextUtcMidnight(result.sentAt)`. The comments of `Usage`, `Health.retryAt` and the `limit` of an `http` error state the rule. `usage` reads `DayUsage.read`, and `resetAt` is unchanged (rule 5).
+- **`lifecycle.ts`**: `#applyHealth`, `#createSession`, `#applyFailure` and both `done` paths call `receive` with the send. `#budgetResetAt` is `nextUtcMidnight(result.sentAt)`. `#needsRecheck` falls back on `health.sentAt`. `#enterLimit`, the notice and the gauge read `DayUsage.read()`. A `503 budget_exhausted` without `Retry-After` resets at the 00:00 UTC after its request (rule 4 fallback, dated as rule 3 asks). With `Retry-After`, the widget follows it as before.
+- **The example** (`askfolio-assistant.js`, and §3.2 of `docs/14`, copied from it): `reached(until = client.usage.resetAt)`. `fail` passes `Date.now() + retryAfter * 1000` on a refusal with `limit` and a `retryAfter`, and `afterTurn` keeps `resetAt`. The notice's text still gives the local hour of `client.usage.resetAt`, as `closed` does: for a refusal at the ceiling, `retryAfter` runs to that same hour, and in the crossing case the notice lasts about a second anyway.
+- **Documents**: `docs/08` §7 (the rows `limited` and `budget-exhausted`, the paragraph "The visitor's share and the service's budget", the bullet "The hour"). `docs/14` §3.3 (the paragraph on the share and the budget, the row `rate_limited` with `limit`), §5 (the paragraph on `client.usage`, and when to call `health()` again), §10.1 (replaced by the built `askfolio-client.d.ts`). `docs/03` is not changed. `CHANGELOG.md`: one line in the 0.2.1 entry.
+- **Tests**: `test/client-midnight.test.ts` (client, node, 7 tests), `test/midnight.test.ts` (widget, 6 tests), and one test added at the end of `test/client-example.test.ts`. All use the reproduction's technique: a fake `Date` moved from `SENT` = 00:00 UTC − 200 ms to `RECEIVED` = + 100 ms inside the fake service's route handler. Coverage:
+  - the four rows of the table, in the client and in the widget; the client's `done` row also runs for a job offer;
+  - in the client, a failed turn (`network`) and a `health()` after the crossing refusal;
+  - a value of the new day held when a crossing response arrives is kept: in the client, a health sent before 00:00 UTC that answers after a turn of the new day; in the widget, a turn sent before 00:00 UTC whose `done` arrives after a health check of the new day;
+  - the waits: the widget's `limited` lasts the refusal's one second and then returns to `idle`; a crossing `done` arms no `limited`; a crossing health answer is checked again at the next `open()` (this covers the "check in the running widget" of the scope, run in happy-dom on the real element, not in a browser); `Health.retryAt` ≤ now; in the example, the notice is lifted once `retryAfter` has passed (a focus asks health again) and a failed turn afterwards blocks nothing;
+  - one same-day control each in the client and in the widget.
+- `size-budget.json`: one entry appended (37882 bytes).
+
+**Decisions taken**
+- `stream.ts`'s `Failure` and `Outcome` are not changed: the moment travels beside them. Putting `sentAt` on every `http` failure would have changed an existing equality assertion (`test/session-state.test.ts`, "a refused token is an http failure") that has nothing to do with dating.
+- `Health.budget`, the value `health()` returns, still reports what that answer said, as `status` does ("health says its `status`", rule 2). Only `client.usage` drops it. Acceptance criterion 2 concerns `client.usage`.
+- The session is dated at its `POST`, after the challenge (the notes' first option).
+- `afterTurn()` of the example needs no guard of its own: the example test ends with a failed turn after the lifted notice, and it blocks nothing.
+
+**Red evidence** (the new tests on the code before the correction, with only the test files added): `node scripts/container.mjs pnpm --filter @askfolio/widget exec vitest run test/client-midnight.test.ts test/midnight.test.ts test/client-example.test.ts`, exit 1, `Tests 12 failed | 31 passed (43)`. The 12 failures are all the new defect tests. The 2 same-day controls and the 29 existing example tests passed.
+- client, the refusal: `expected { visitorShare: 100, …(2) } to deeply equal { visitorShare: null, …(2) }` (`client-midnight.test.ts:88`);
+- client, `done` at 100 and the job offer's `done`: `expected { visitorShare: 100, …(2) } to match object { visitorShare: null, budget: null }` (lines 112 and 142);
+- client, the session: `expected { visitorShare: 80, …(2) } to match object { visitorShare: null, budget: null }` (line 154);
+- client, health: `expected { status: 'budget_exhausted', …(4) } to match object { status: 'budget_exhausted', … }`, because `retryAt` was `MIDNIGHT + 86 400 000` (line 163);
+- client, the new-day value kept: the same mismatch on `retryAt` (line 191);
+- widget, the refusal: gauge shown (`expected true to be false`, `midnight.test.ts:95`);
+- widget, `done` at 100: `expected 'limited' to be 'idle'` (line 112);
+- widget, the session: gauge shown (line 130);
+- widget, health: `expected [ { path: '/v1/health', …(6) } ] to have a length of 2 but got 1` (line 146);
+- widget, the new-day value kept: `expected 'limited' to be 'idle'` (line 176);
+- example: `#askfolio-usage` shown at 100 % after the crossing refusal (`expected false to be true`, `client-example.test.ts:1117`).
+
+After the client and widget fix and before the example was changed, the example test still failed: the notice stayed after `retryAfter` (`expected 'You have reached your limit for today…' to be null`). It passed once the example was changed.
+
+**Verification**: `node scripts/container.mjs -c 'pnpm lint && pnpm typecheck && pnpm test && pnpm build'`, exit 0.
+- Tests: shared 391/391 (18 files), state 321/321 (10 files), widget 458/458 (33 files: 444 before plus 14 new), cli 891/891 (37 files), service 951/951 (69 files).
+- Lint prints one warning that predates this task: an unused `resetAt` in `drawUsage` of the example (and so in §3.2). It is left as it is.
+
+**Sizes** (gzipped, before → after): `askfolio-chat.js` 37785 → 37882 bytes (+97; threshold entry appended, the build now reports the threshold 37882), `askfolio-client.js` 10136 → 10218 bytes (+82, not checked against a threshold), `askfolio-markdown.js` 16418, unchanged.
+
+**Existing tests changed**: none of their assertions. `test/client-boundary.test.ts` gains `"usage"` in its list of client modules, as the scope requires. `test/client-example.test.ts` gains one test at its end, and its existing tests are untouched.
+
+**Left open**
+- The service-side question of "Out" (a turn admitted before 00:00 UTC and ended after it, `turns.finish` with the salt of the day before) was not examined further. Rule 2 drops that `done`'s fields in any case.
+- No manual check in a real browser. The widget's recheck after a crossing health answer is shown by `midnight.test.ts` on the real element in happy-dom.

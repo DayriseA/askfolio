@@ -260,11 +260,13 @@ function closed(until) {
   block(TEXT.budget(hour(client.usage.resetAt)), until);
 }
 
-/** The visitor's own limit, reached: nothing can be sent until 00:00 UTC. Returns the notice. */
-function reached() {
-  const { resetAt } = client.usage;
-  const text = TEXT.reached(hour(resetAt));
-  block(text, resetAt); // with the contact link
+/**
+ * The visitor's own limit, reached: nothing can be sent until `until`, the end of the refusal's
+ * retryAfter, or else 00:00 UTC (a limit learnt from the end of a turn). Returns the notice.
+ */
+function reached(until = client.usage.resetAt) {
+  const text = TEXT.reached(hour(client.usage.resetAt));
+  block(text, until); // with the contact link
   return text;
 }
 
@@ -351,7 +353,13 @@ function fail(error, say) {
     case "stream":
       return say(TEXT.interrupted);
     case "http":
-      if (error.code === "rate_limited" && error.limit === "visitor_daily_budget") return reached();
+      if (error.code === "rate_limited" && error.limit === "visitor_daily_budget") {
+        // The service's own word on when to send again: usually 00:00 UTC, sooner when the
+        // request was sent before that hour and refused after it.
+        return reached(
+          error.retryAfter === null ? undefined : Date.now() + error.retryAfter * 1000,
+        );
+      }
       if (error.code === "rate_limited") {
         // Several causes, one code, and the response does not say which (but for the visitor's
         // daily limit, above). A Retry-After of five
