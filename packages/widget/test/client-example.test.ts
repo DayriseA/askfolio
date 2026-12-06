@@ -1111,8 +1111,9 @@ describe("a response read after the 00:00 UTC that followed its send (task 67)",
       await loadPage({ buttons: false });
       vi.setSystemTime(SENT);
       await ask("Hello");
+      // The hour of the notice's own end: the refusal's retryAfter, one second after it is read.
       expect(noticeText()).toBe(
-        `You have reached your limit for today. You can ask again from ${localHour(nextMidnight())}.`,
+        `You have reached your limit for today. You can ask again from ${localHour(RECEIVED + 1000)}.`,
       );
       expect($("#askfolio-usage").hidden).toBe(true);
       expect(service.to("/v1/health")).toHaveLength(1);

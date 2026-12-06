@@ -214,7 +214,7 @@ export interface Usage {
 export interface Health {
   status: ServiceStatus;
   /**
-   * The service's budget in three states; null when the service is unreachable. `status`
+   * The service's budget in three states; null with `unavailable`, whatever its reason. `status`
    * already says `budget_exhausted` when it is closed. It is what this answer said, even one
    * that arrived after the 00:00 UTC that followed its request, which may speak of the day
    * before: `usage.budget` keeps no such value, so draw from `usage`.

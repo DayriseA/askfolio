@@ -238,15 +238,15 @@ function drawUsage() {
     usage.querySelector("span").style.width = `${visitorShare}%`;
   }
   near.hidden = (budget !== "near_limit" && budget !== "exhausted") || blocked !== null;
-  near.textContent = near.hidden ? "" : dayLine();
+  near.textContent = near.hidden ? "" : dayLine(budget, resetAt);
 }
 
 /**
  * The line of the service's daily budget: close to its limit, or closed by the last turn. A line,
  * not a notice: only a refused request or health blocks the chat, so its answer stays reachable.
+ * Both values come from the caller's one reading of `client.usage`.
  */
-function dayLine() {
-  const { budget, resetAt } = client.usage;
+function dayLine(budget, resetAt) {
   return (budget === "exhausted" ? TEXT.budget : TEXT.near)(hour(resetAt));
 }
 
@@ -281,7 +281,7 @@ function afterTurn() {
   if (blocked !== null) return;
   const said = live.textContent;
   if (visitorShare === 100) announce(`${said} ${reached(resetAt)}`);
-  else if (budget === "exhausted") announce(`${said} ${dayLine()}`);
+  else if (budget === "exhausted") announce(`${said} ${dayLine(budget, resetAt)}`);
 }
 
 function block(text, until, withContact = true) {
