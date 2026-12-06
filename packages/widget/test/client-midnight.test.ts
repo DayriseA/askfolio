@@ -160,8 +160,10 @@ describe("a response read after the 00:00 UTC that followed its send (task 67)",
       health: crossing(() => jsonResponse(200, { ...HEALTH_OK, budget: "exhausted" })),
     });
     const health = await client.health();
+    // `Health` is what this answer said, its budget included; `usage` keeps none of it.
     expect(health).toMatchObject({
       status: "budget_exhausted",
+      budget: "exhausted",
       retryAt: MIDNIGHT,
       checkedAt: RECEIVED,
     });

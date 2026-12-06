@@ -1101,8 +1101,9 @@ export class Controller {
    * after the 00:00 UTC that followed its request (task 67), since it then says nothing.
    */
   #enterLimit(after: "answer" | "failure"): boolean {
-    if (this.#usage.read().share !== 100) return false;
+    // One reading of the clock for the share and for the wait: 00:00 UTC cannot pass between them.
     const now = Date.now();
+    if (this.#usage.read(now).share !== 100) return false;
     this.#enterLimited(Math.ceil((nextUtcMidnight(now) - now) / 1000), true, after);
     return true;
   }

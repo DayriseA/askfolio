@@ -265,7 +265,7 @@ function closed(until) {
  * retryAfter, or else 00:00 UTC (a limit learnt from the end of a turn). Returns the notice.
  */
 function reached(until = client.usage.resetAt) {
-  const text = TEXT.reached(hour(client.usage.resetAt));
+  const text = TEXT.reached(hour(until));
   block(text, until); // with the contact link
   return text;
 }
@@ -277,10 +277,10 @@ function reached(until = client.usage.resetAt) {
  * a notice already blocks.
  */
 function afterTurn() {
-  const { visitorShare, budget } = client.usage;
+  const { visitorShare, budget, resetAt } = client.usage; // one reading: the share and its hour
   if (blocked !== null) return;
   const said = live.textContent;
-  if (visitorShare === 100) announce(`${said} ${reached()}`);
+  if (visitorShare === 100) announce(`${said} ${reached(resetAt)}`);
   else if (budget === "exhausted") announce(`${said} ${dayLine()}`);
 }
 
@@ -355,7 +355,7 @@ function fail(error, say) {
     case "http":
       if (error.code === "rate_limited" && error.limit === "visitor_daily_budget") {
         // The service's own word on when to send again: usually 00:00 UTC, sooner when the
-        // request was sent before that hour and refused after it.
+        // refusal was written before that hour and is read after it.
         return reached(
           error.retryAfter === null ? undefined : Date.now() + error.retryAfter * 1000,
         );
