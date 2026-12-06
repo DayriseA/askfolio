@@ -1,5 +1,5 @@
 # 67 — What the service said of a day is kept for the day it was said
-**Status:** in-progress
+**Status:** done
 **Depends on:** 62
 **Human required:** yes (the owner's decision of 2026-12-06: a correction in the clients only, dated at the send; the owner validates before the merge)
 **Size:** M
@@ -151,7 +151,7 @@ node scripts/container.mjs -c 'pnpm lint && pnpm typecheck && pnpm test && pnpm 
 - A session's creation may wait on an interactive Turnstile challenge for minutes: date the `POST`, or accept that a challenge that crosses 00:00 UTC drops the session response's fields.
 - After the correction, `afterTurn()` of the example reads 100 only from a response of the same day, which is a true limit: it needs no guard of its own. Say so in the notes if the tests show otherwise.
 ## Execution notes
-Done on 2026-12-06 on `backlog/67-usage-across-utc-midnight`, uncommitted, for the orchestrator to commit.
+Done on 2026-12-06 on `backlog/67-usage-across-utc-midnight`: the implementation is commit `6740197`, the arbiter's corrections after each review are `cbcd9f5` and `be89053` (see "Review and arbitration" at the end of these notes, which corrects three statements below). Not merged: the task waits for the owner's validation.
 
 **What was done**
 - **The rule, once.** A new client module `packages/widget/src/usage.ts` holds `nextUtcMidnight` and `DayUsage`, the one place that dates the share and the budget. `receive(usage, sentAt, now)` drops a response when `now >= nextUtcMidnight(sentAt)` (rule 2), clears what is held only when a response of a later day arrives, and never moves what is held back to an older day (a send before the held day's start is always a crossing, so the one test covers both cases). `read(now)` returns nothing once the held day has ended. Both `client.ts` and `lifecycle.ts` use it. Their own copies (`#receive`/`#receivedAt`, `#applyUsage`/`#fresh`/`#usageAt`, and the two local `nextUtcMidnight`) are removed. The module is added to `CLIENT_MODULES` in `test/client-boundary.test.ts`.
@@ -161,7 +161,7 @@ Done on 2026-12-06 on `backlog/67-usage-across-utc-midnight`, uncommitted, for t
   - a refusal and a `done`: the caller takes `Date.now()` just before `post`/`postJson`. In the client that happens inside `#postWithSession`, for each attempt, resend included, and the moment is returned with the response. In the widget it happens in `#runTurn`/`#runOffer`, and is passed to `#turnFailure`/`#offerFailure` → `#applyFailure`, and to `#readTurn`/`#readOffer`.
 - **`client.ts`**: `health()`, the session creation, `#errorOf` and both `done` paths call `DayUsage.receive` with the send. `Health.retryAt` is `nextUtcMidnight(result.sentAt)`. The comments of `Usage`, `Health.retryAt` and the `limit` of an `http` error state the rule. `usage` reads `DayUsage.read`, and `resetAt` is unchanged (rule 5).
 - **`lifecycle.ts`**: `#applyHealth`, `#createSession`, `#applyFailure` and both `done` paths call `receive` with the send. `#budgetResetAt` is `nextUtcMidnight(result.sentAt)`. `#needsRecheck` falls back on `health.sentAt`. `#enterLimit`, the notice and the gauge read `DayUsage.read()`. A `503 budget_exhausted` without `Retry-After` resets at the 00:00 UTC after its request (rule 4 fallback, dated as rule 3 asks). With `Retry-After`, the widget follows it as before.
-- **The example** (`askfolio-assistant.js`, and §3.2 of `docs/14`, copied from it): `reached(until = client.usage.resetAt)`. `fail` passes `Date.now() + retryAfter * 1000` on a refusal with `limit` and a `retryAfter`, and `afterTurn` keeps `resetAt`. The notice's text still gives the local hour of `client.usage.resetAt`, as `closed` does: for a refusal at the ceiling, `retryAfter` runs to that same hour, and in the crossing case the notice lasts about a second anyway.
+- **The example** (`askfolio-assistant.js`, and §3.2 of `docs/14`, copied from it): `reached(until = client.usage.resetAt)`. `fail` passes `Date.now() + retryAfter * 1000` on a refusal with `limit` and a `retryAfter`, and `afterTurn` keeps `resetAt`. The notice's text gives the local hour of `until`, the moment it blocks until (changed after the first review; the implementation first kept the hour of `client.usage.resetAt`).
 - **Documents**: `docs/08` §7 (the rows `limited` and `budget-exhausted`, the paragraph "The visitor's share and the service's budget", the bullet "The hour"). `docs/14` §3.3 (the paragraph on the share and the budget, the row `rate_limited` with `limit`), §5 (the paragraph on `client.usage`, and when to call `health()` again), §10.1 (replaced by the built `askfolio-client.d.ts`). `docs/03` is not changed. `CHANGELOG.md`: one line in the 0.2.1 entry.
 - **Tests**: `test/client-midnight.test.ts` (client, node, 7 tests), `test/midnight.test.ts` (widget, 6 tests), and one test added at the end of `test/client-example.test.ts`. All use the reproduction's technique: a fake `Date` moved from `SENT` = 00:00 UTC − 200 ms to `RECEIVED` = + 100 ms inside the fake service's route handler. Coverage:
   - the four rows of the table, in the client and in the widget; the client's `done` row also runs for a job offer;
@@ -169,7 +169,7 @@ Done on 2026-12-06 on `backlog/67-usage-across-utc-midnight`, uncommitted, for t
   - a value of the new day held when a crossing response arrives is kept: in the client, a health sent before 00:00 UTC that answers after a turn of the new day; in the widget, a turn sent before 00:00 UTC whose `done` arrives after a health check of the new day;
   - the waits: the widget's `limited` lasts the refusal's one second and then returns to `idle`; a crossing `done` arms no `limited`; a crossing health answer is checked again at the next `open()` (this covers the "check in the running widget" of the scope, run in happy-dom on the real element, not in a browser); `Health.retryAt` ≤ now; in the example, the notice is lifted once `retryAfter` has passed (a focus asks health again) and a failed turn afterwards blocks nothing;
   - one same-day control each in the client and in the widget.
-- `size-budget.json`: one entry appended (37882 bytes).
+- `size-budget.json`: one entry appended (37881 bytes after the review's corrections; 37882 when first measured).
 
 **Decisions taken**
 - `stream.ts`'s `Failure` and `Outcome` are not changed: the moment travels beside them. Putting `sentAt` on every `http` failure would have changed an existing equality assertion (`test/session-state.test.ts`, "a refused token is an http failure") that has nothing to do with dating.
@@ -194,12 +194,39 @@ After the client and widget fix and before the example was changed, the example 
 
 **Verification**: `node scripts/container.mjs -c 'pnpm lint && pnpm typecheck && pnpm test && pnpm build'`, exit 0.
 - Tests: shared 391/391 (18 files), state 321/321 (10 files), widget 458/458 (33 files: 444 before plus 14 new), cli 891/891 (37 files), service 951/951 (69 files).
-- Lint prints one warning that predates this task: an unused `resetAt` in `drawUsage` of the example (and so in §3.2). It is left as it is.
+- Lint printed one warning that predates this task: an unused `resetAt` in `drawUsage` of the example (and so in §3.2). The second review's correction uses that value (`dayLine(budget, resetAt)`), and lint now prints none.
 
-**Sizes** (gzipped, before → after): `askfolio-chat.js` 37785 → 37882 bytes (+97; threshold entry appended, the build now reports the threshold 37882), `askfolio-client.js` 10136 → 10218 bytes (+82, not checked against a threshold), `askfolio-markdown.js` 16418, unchanged.
+**Sizes** (gzipped, before → after): `askfolio-chat.js` 37785 → 37881 bytes (+96; threshold entry appended, the build now reports the threshold 37881; 37882 before the review's corrections), `askfolio-client.js` 10136 → 10218 bytes (+82, not checked against a threshold), `askfolio-markdown.js` 16418, unchanged.
 
 **Existing tests changed**: none of their assertions. `test/client-boundary.test.ts` gains `"usage"` in its list of client modules, as the scope requires. `test/client-example.test.ts` gains one test at its end, and its existing tests are untouched.
 
 **Left open**
 - The service-side question of "Out" (a turn admitted before 00:00 UTC and ended after it, `turns.finish` with the salt of the day before) was not examined further. Rule 2 drops that `done`'s fields in any case.
 - No manual check in a real browser. The widget's recheck after a crossing health answer is shown by `midnight.test.ts` on the real element in happy-dom.
+
+**Review and arbitration** (2026-12-06). Implementer: Claude Opus 5.5 (high), one pass. Independent reviewer: GPT-6.2 Astra (high), one session, two passes; it wrote nothing. Arbiter: the supervising agent (Claude Fable 5.2), which wrote this task and made the corrections below itself, none being worth a pass of the implementer. After each set of corrections: `pnpm lint`, `pnpm typecheck`, `pnpm build` and the full `pnpm test` in the development container, green (2,612 tests: shared 391, state 321, widget 458, cli 891, service 951), lint without a warning.
+
+First pass, on `6740197`, five findings:
+1. *`health()` still returns the `budget` of an answer that crossed 00:00 UTC.* Kept, by a ruling on an ambiguous sentence of this task (rule 2 said only "health says its `status`"): the `Health` that `health()` returns is the record of one answer and says what it said, `status` and `budget`; only what is kept for the day drops the field. Rule 2 now says so, the comment of `Health.budget` says so and sends the integrator to `usage`, and the health test asserts the returned `budget`. **The owner may prefer `null` there: it is the one judgement call of this task, see below.**
+2. *The share and the wait read the clock twice (`#enterLimit`; `afterTurn()` then `reached()` in the example): a 00:00 UTC between the two reads still armed a day's wait.* A window of microseconds that predates the task. Fixed: one reading in each.
+3. *Refusals without `Retry-After` fall back differently (60 seconds in the widget for a `429`, one hour in the example for `budget_exhausted`).* No change: the service always sends the header on these refusals (`docs/03` section 2), the fallbacks predate the task and err on the short side. Rule 4 now says its "next 00:00 UTC" fallback is the example's for the visitor's limit.
+4. *The example's limit notice blocked until `retryAfter` but wrote the hour of `client.usage.resetAt`: an hour off on the two days a year the local offset changes.* Fixed: `reached(until)` writes `hour(until)`.
+5. *The guides said a crossing response "leaves nothing" in `client.usage` and "shows no gauge and no line", where a value of the new day already held stays.* Fixed: "adds nothing", "brings no gauge and no line of its own".
+
+Second pass, on `cbcd9f5`: the fixes confirmed (the widget's wait in the two-reads case is 1,000 ms where it was 86,400,000), no regression, five smaller findings:
+1. *`closed(health.retryAt)` writes the hour of `client.usage.resetAt`: the same hour's difference on a day the local offset changes, for a health answer that crossed 00:00 UTC.* Not changed: `closed` also receives one-hour fallbacks whose hour must not be written, so the fix would add a case to an example integrators copy, for a text an hour off twice a year in a window of milliseconds. Left as a follow-up.
+2. *The example's budget line read `client.usage` twice (`drawUsage()` or `afterTurn()`, then `dayLine()`).* Fixed: `dayLine(budget, resetAt)` takes its caller's reading, which also uses the `resetAt` lint reported unused.
+3. *The new comment of `Health.budget` said "null when the service is unreachable", which misses `unavailable` with `no_snapshot`.* Fixed: "null with `unavailable`, whatever its reason".
+4. *`docs/14` section 3.3: "a second or a few" overstates what a crossing refusal carries; "A response without a share shows no gauge" is loose when a share is already held.* The first is fixed (the number is gone). The second sentence predates the task and speaks of a service that sends no share: left.
+5. *The example test's expected hour passed with either implementation; these notes described the old notice hour and a size one byte off.* Fixed: the test expects the hour of `RECEIVED + 1000`, the notes and the size entry are corrected.
+
+The arbiter's own reading of the whole diff, once the reviews were processed, found nothing more.
+
+**For the owner, before the merge**
+- **`Health.budget` across 00:00 UTC** (first pass, finding 1): kept as the answer said it. A site that draws from `health.budget` rather than `client.usage` could show the near-limit line of the day before until its next health check; the guide's example draws from `client.usage`. Returning `null` there instead is a short change if preferred.
+- No check in a real browser: the widget and the example were run in happy-dom, against fake services.
+
+**Follow-ups, not done**
+- `closed()` in the example writes the hour of `client.usage.resetAt` whatever its deadline (second pass, finding 1).
+- The widget's waits without `Retry-After` (first pass, finding 3), should the service ever omit the header.
+- What the decision leaves, as written above: a visitor's clock that disagrees with the service's; the service-side question of "Out" (`turns.finish` and the salt of the day before).
