@@ -151,7 +151,7 @@ node scripts/container.mjs -c 'pnpm lint && pnpm typecheck && pnpm test && pnpm 
 - A session's creation may wait on an interactive Turnstile challenge for minutes: date the `POST`, or accept that a challenge that crosses 00:00 UTC drops the session response's fields.
 - After the correction, `afterTurn()` of the example reads 100 only from a response of the same day, which is a true limit: it needs no guard of its own. Say so in the notes if the tests show otherwise.
 ## Execution notes
-Done on 2026-12-06 on `backlog/67-usage-across-utc-midnight`: the implementation is commit `6740197`, the arbiter's corrections after each review are `cbcd9f5` and `be89053` (see "Review and arbitration" at the end of these notes, which corrects three statements below). Not merged: the task waits for the owner's validation.
+Done on 2026-12-06 on `backlog/67-usage-across-utc-midnight`: the implementation is commit `6740197`, the arbiter's corrections after each review are `cbcd9f5` and `be89053` (see "Review and arbitration" at the end of these notes, which corrects three statements below). The owner validated the task on 2026-12-07, and it was merged into `dev` that day.
 
 **What was done**
 - **The rule, once.** A new client module `packages/widget/src/usage.ts` holds `nextUtcMidnight` and `DayUsage`, the one place that dates the share and the budget. `receive(usage, sentAt, now)` drops a response when `now >= nextUtcMidnight(sentAt)` (rule 2), clears what is held only when a response of a later day arrives, and never moves what is held back to an older day (a send before the held day's start is always a crossing, so the one test covers both cases). `read(now)` returns nothing once the held day has ended. Both `client.ts` and `lifecycle.ts` use it. Their own copies (`#receive`/`#receivedAt`, `#applyUsage`/`#fresh`/`#usageAt`, and the two local `nextUtcMidnight`) are removed. The module is added to `CLIENT_MODULES` in `test/client-boundary.test.ts`.
@@ -206,7 +206,7 @@ After the client and widget fix and before the example was changed, the example 
 **Review and arbitration** (2026-12-06). Implementer: Claude Opus 5.5 (high), one pass. Independent reviewer: GPT-6.2 Astra (high), one session, two passes; it wrote nothing. Arbiter: the supervising agent (Claude Fable 5.2), which wrote this task and made the corrections below itself, none being worth a pass of the implementer. After each set of corrections: `pnpm lint`, `pnpm typecheck`, `pnpm build` and the full `pnpm test` in the development container, green (2,612 tests: shared 391, state 321, widget 458, cli 891, service 951), lint without a warning.
 
 First pass, on `6740197`, five findings:
-1. *`health()` still returns the `budget` of an answer that crossed 00:00 UTC.* Kept, by a ruling on an ambiguous sentence of this task (rule 2 said only "health says its `status`"): the `Health` that `health()` returns is the record of one answer and says what it said, `status` and `budget`; only what is kept for the day drops the field. Rule 2 now says so, the comment of `Health.budget` says so and sends the integrator to `usage`, and the health test asserts the returned `budget`. **The owner may prefer `null` there: it is the one judgement call of this task, see below.**
+1. *`health()` still returns the `budget` of an answer that crossed 00:00 UTC.* Kept, by a ruling on an ambiguous sentence of this task (rule 2 said only "health says its `status`"): the `Health` that `health()` returns is the record of one answer and says what it said, `status` and `budget`; only what is kept for the day drops the field. Rule 2 now says so, the comment of `Health.budget` says so and sends the integrator to `usage`, and the health test asserts the returned `budget`. It was the one judgement call of this task; the owner confirmed it on 2026-12-07 (below).
 2. *The share and the wait read the clock twice (`#enterLimit`; `afterTurn()` then `reached()` in the example): a 00:00 UTC between the two reads still armed a day's wait.* A window of microseconds that predates the task. Fixed: one reading in each.
 3. *Refusals without `Retry-After` fall back differently (60 seconds in the widget for a `429`, one hour in the example for `budget_exhausted`).* No change: the service always sends the header on these refusals (`docs/03` section 2), the fallbacks predate the task and err on the short side. Rule 4 now says its "next 00:00 UTC" fallback is the example's for the visitor's limit.
 4. *The example's limit notice blocked until `retryAfter` but wrote the hour of `client.usage.resetAt`: an hour off on the two days a year the local offset changes.* Fixed: `reached(until)` writes `hour(until)`.
@@ -221,9 +221,9 @@ Second pass, on `cbcd9f5`: the fixes confirmed (the widget's wait in the two-rea
 
 The arbiter's own reading of the whole diff, once the reviews were processed, found nothing more.
 
-**For the owner, before the merge**
-- **`Health.budget` across 00:00 UTC** (first pass, finding 1): kept as the answer said it. A site that draws from `health.budget` rather than `client.usage` could show the near-limit line of the day before until its next health check; the guide's example draws from `client.usage`. Returning `null` there instead is a short change if preferred.
-- No check in a real browser: the widget and the example were run in happy-dom, against fake services.
+**The owner's validation (2026-12-07)**
+- **`Health.budget` across 00:00 UTC** (first pass, finding 1) stays as the answer said it. Returning `null` there was considered and not chosen: `status` comes from the same field, so the object would say `budget_exhausted` with an unknown budget, `null` would mean two things, and the case is a near-limit line that blocks nothing, for a site that reads `health.budget` rather than `client.usage`, within milliseconds of 00:00 UTC.
+- No check in a real browser was made: the widget and the example were run in happy-dom, against fake services.
 
 **Follow-ups, not done**
 - `closed()` in the example writes the hour of `client.usage.resetAt` whatever its deadline (second pass, finding 1).
