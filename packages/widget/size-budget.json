@@ -29,6 +29,11 @@
       "bytes": 37787,
       "date": "2026-12-04",
       "justification": "Task 62 (D31): the visitor's share and the service's budget level read from the session response, health and every done event; the gauge from 50 percent with its sentence; the limit message at 100 with the hour of 00:00 UTC in the visitor's local time; the close-to-the-limit line and the hour in the exhausted message; a turn's outcome kept next to a limit notice (a failure line, the answer read first); English and French copy; +994 bytes (1.0 KB) from 36793. A second gauge for the service's budget was rejected by the owner (one gauge, a line for the rest); no new error text was added for a failure at 100 (the existing one is reused); the hour is computed by the browser's own date formatting, no library."
+    },
+    {
+      "bytes": 37881,
+      "date": "2026-12-06",
+      "justification": "Task 67: the visitor's share and the service's budget are dated by the moment their request was sent, in a client module shared with the headless client (usage.ts), with the moment of each send carried to the controller (health, session, turn and job-offer requests); +96 bytes (0.1 KB) from 37785. A field of the contract that says which day the service speaks of was not chosen (the owner's decision of 2026-12-06: a correction in the clients only); keeping the controller's own copy of the dating would have saved a few bytes and left the rule written twice."
     }
   ]
 }

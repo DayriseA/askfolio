@@ -12,7 +12,6 @@
 // a conversation. Neither the offer text nor the PDF is kept once the analysis is delivered, and
 // neither ever reaches an event or the console (rule 9).
 import {
-  type BudgetLevel,
   codePointLength,
   type DoneEvent,
   isScope,
@@ -49,18 +48,11 @@ import {
   isBusy,
   type OpenOptions,
 } from "./state.js";
-import {
-  type Failure,
-  isDropped,
-  post,
-  postJson,
-  readStream,
-  readUsage,
-  type Usage,
-} from "./stream.js";
+import { type Failure, isDropped, post, postJson, readStream, readUsage } from "./stream.js";
 import { STYLES } from "./styles.js";
 import { TurnstileChallenge } from "./turnstile.js";
 import { checkOfferText, checkPdf, type OfferInput, offerBody, offerLength } from "./upload.js";
+import { DayUsage, nextUtcMidnight } from "./usage.js";
 
 /** Longest delay `setTimeout` accepts. */
 const MAX_TIMEOUT_MS = 2_147_483_647;
@@ -72,11 +64,6 @@ type TurnRequest = {
   conversationId: string | undefined;
   generation: number;
 };
-
-function nextUtcMidnight(now: number): number {
-  const date = new Date(now);
-  return Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate() + 1);
-}
 
 function truncateCodePoints(text: string, max: number): string {
   return codePointLength(text) <= max ? text : Array.from(text).slice(0, max).join("");
@@ -108,10 +95,8 @@ export class Controller {
   #health: HealthResult | null = null;
   #healthCheck: Promise<void> | null = null;
   #budgetResetAt: number | null = null;
-  /** The visitor's share and the budget last received (docs/03 §2.2), and when. */
-  #share: number | null = null;
-  #level: BudgetLevel | null = null;
-  #usageAt = 0;
+  /** The visitor's share and the budget last received (docs/03 §2.2), for the day they are of. */
+  readonly #usage = new DayUsage();
   /** When the `limited` state ends, and whether the visitor's spend ceiling caused it (D31). */
   #limitedUntil = 0;
   #visitorLimited = false;
@@ -255,7 +240,7 @@ export class Controller {
     if (health === null) return true;
     if (health.state === "idle") return now - health.at > WIDGET_HEALTH_MAX_AGE_MS;
     if (health.state === "budget-exhausted") {
-      return now >= (this.#budgetResetAt ?? nextUtcMidnight(health.at));
+      return now >= (this.#budgetResetAt ?? nextUtcMidnight(health.sentAt));
     }
     return true;
   }
@@ -282,8 +267,11 @@ export class Controller {
 
   #applyHealth(result: HealthResult): void {
     this.#health = result;
-    this.#applyUsage({ share: null, level: result.level ?? null }, result.at);
-    this.#budgetResetAt = result.state === "budget-exhausted" ? nextUtcMidnight(result.at) : null;
+    this.#usage.receive({ share: null, level: result.level ?? null }, result.sentAt);
+    // The 00:00 UTC after the request: already past for an answer read after that hour, so the
+    // next `open()` asks again (task 67).
+    this.#budgetResetAt =
+      result.state === "budget-exhausted" ? nextUtcMidnight(result.sentAt) : null;
     // A turn in flight, a quota wait or a shown error keep their state; health may only end a
     // `unavailable` or `budget-exhausted` state, or start one.
     if (this.#busy || this.#state === "limited") return;
@@ -394,7 +382,7 @@ export class Controller {
                 run: () => this.#newConversation(),
               },
             }
-          : this.#fresh() && this.#level === "near_limit"
+          : this.#usage.read().level === "near_limit"
             ? {
                 label: { key: "budget.near", params: { time: this.#hour(null) } },
                 error: false,
@@ -404,7 +392,7 @@ export class Controller {
                 after: true,
               }
             : // A turn's `done` said the day closed: a line, the state unchanged (task 62, C1).
-              this.#fresh() && this.#level === "exhausted"
+              this.#usage.read().level === "exhausted"
               ? {
                   label: { key: "budget.text", params: { time: this.#hour(null) } },
                   error: false,
@@ -427,7 +415,7 @@ export class Controller {
     if (panel === null) return;
     const busy = isBusy(this.#state);
     panel.setNotice(this.#notice());
-    panel.setUsage(this.#fresh() ? this.#share : null);
+    panel.setUsage(this.#usage.read().share);
     panel.setSessionFailed(this.#sessionFailed);
     const waitingLabel: Label | null = this.#waking ? { key: "status.waking" } : this.#label;
     const sessionWaking = this.#session.pending && this.#waking;
@@ -584,7 +572,7 @@ export class Controller {
     const outcome = await creating;
     if (outcome === "aborted" || this.#destroyed) return false;
     if (outcome.ok) {
-      this.#applyUsage(this.#session.usage);
+      this.#usage.receive(this.#session.usage, this.#session.sentAt);
       this.#render();
       return true;
     }
@@ -598,7 +586,7 @@ export class Controller {
       this.#render();
       return false;
     }
-    this.#applyFailure(failure);
+    this.#applyFailure(failure, this.#session.sentAt);
     return false;
   }
 
@@ -650,6 +638,8 @@ export class Controller {
       message: request.message,
       ...(request.conversationId === undefined ? {} : { conversationId: request.conversationId }),
     };
+    // What the response says of the day's limits is of the UTC day of this moment (task 67).
+    const sentAt = Date.now();
     const pending = postJson(
       `${this.#serviceUrl}/v1/chat`,
       body,
@@ -661,13 +651,13 @@ export class Controller {
     const result = await pending;
     if (result === "aborted" || this.#destroyed) return;
     if (!result.ok) {
-      this.#turnFailure(request, retried, result.failure);
+      this.#turnFailure(request, retried, result.failure, sentAt);
       return;
     }
-    await this.#readTurn(result.value, request);
+    await this.#readTurn(result.value, request, sentAt);
   }
 
-  #turnFailure(request: TurnRequest, retried: boolean, failure: Failure): void {
+  #turnFailure(request: TurnRequest, retried: boolean, failure: Failure, sentAt: number): void {
     const plan = resendPlan(failure, {
       hasConversation: request.conversationId !== undefined,
       alreadyResent: retried,
@@ -683,7 +673,7 @@ export class Controller {
       return;
     }
     this.#busy = false;
-    this.#applyFailure(failure);
+    this.#applyFailure(failure, sentAt);
     if (this.#state !== "error") this.#panel?.setDraft(request.message);
     this.#render();
   }
@@ -694,7 +684,7 @@ export class Controller {
     this.#panel?.appendDivider({ key: "conversation.expired" });
   }
 
-  async #readTurn(response: Response, request: TurnRequest): Promise<void> {
+  async #readTurn(response: Response, request: TurnRequest, sentAt: number): Promise<void> {
     const panel = this.#ensurePanel();
     let assistant: AssistantView | null = null;
     const bubble = (): AssistantView => {
@@ -762,7 +752,7 @@ export class Controller {
       return;
     }
     // The usage of every `done`, whatever its status, before the state is chosen.
-    if (last !== null) this.#applyUsage(readUsage(last));
+    if (last !== null) this.#usage.receive(readUsage(last), sentAt);
     if (errorCode !== null || final === null || last === null) {
       if (final === null && (assistant as AssistantView | null)?.hasText === true) {
         bubble().interrupted();
@@ -864,6 +854,7 @@ export class Controller {
       else this.#render();
       return;
     }
+    const sentAt = Date.now();
     const pending = post(
       `${this.#serviceUrl}/v1/job-offer`,
       offerBody(input),
@@ -875,17 +866,17 @@ export class Controller {
     const result = await pending;
     if (result === "aborted" || this.#destroyed) return;
     if (!result.ok) {
-      this.#offerFailure(input, retried, result.failure);
+      this.#offerFailure(input, retried, result.failure, sentAt);
       return;
     }
     if (input.kind === "pdf") {
       this.#progress({ key: "status.readingOffer" }, "readingOffer");
       this.#render();
     }
-    await this.#readOffer(result.value);
+    await this.#readOffer(result.value, sentAt);
   }
 
-  #offerFailure(input: OfferInput, retried: boolean, failure: Failure): void {
+  #offerFailure(input: OfferInput, retried: boolean, failure: Failure, sentAt: number): void {
     if (resendPlan(failure, { hasConversation: false, alreadyResent: retried }) === "new_session") {
       // docs/08 §5: a new session, then the same request once.
       this.#session.discard();
@@ -920,11 +911,11 @@ export class Controller {
       this.#setState("idle");
       return;
     }
-    this.#applyFailure(failure);
+    this.#applyFailure(failure, sentAt);
     this.#render();
   }
 
-  async #readOffer(response: Response): Promise<void> {
+  async #readOffer(response: Response, sentAt: number): Promise<void> {
     const panel = this.#ensurePanel();
     const offer = panel.offer;
     let report: JobOfferReport | null = null;
@@ -978,7 +969,7 @@ export class Controller {
     const withheld = refusal as MessageEvent | null;
     const delivered = report as JobOfferReport | null;
     const last = done as DoneEvent | null;
-    if (last !== null) this.#applyUsage(readUsage(last));
+    if (last !== null) this.#usage.receive(readUsage(last), sentAt);
     if (errorCode !== null || last === null || (withheld === null && delivered === null)) {
       this.#endTurn("error.generic", errorCode ?? "internal_error");
       return;
@@ -1031,7 +1022,8 @@ export class Controller {
     );
   }
 
-  #applyFailure(failure: Failure): void {
+  /** `sentAt`: when the refused request was sent; what the refusal says is of that day. */
+  #applyFailure(failure: Failure, sentAt: number): void {
     if (failure.kind === "network") {
       this.#errorKey = "error.network";
       this.#error("network_error");
@@ -1039,7 +1031,7 @@ export class Controller {
       return;
     }
     this.#error(failure.code, failure.status);
-    if (failure.usage !== undefined) this.#applyUsage(failure.usage);
+    if (failure.usage !== undefined) this.#usage.receive(failure.usage, sentAt);
     switch (failure.code) {
       case "rate_limited":
         this.#enterLimited(failure.retryAfter, failure.limit !== undefined);
@@ -1050,10 +1042,12 @@ export class Controller {
           state: "budget-exhausted",
           siteKey: this.#health?.siteKey ?? null,
           at: now,
+          sentAt,
           reason: null,
         };
+        // The service's own word when it gave one; else the 00:00 UTC after the request.
         this.#budgetResetAt =
-          failure.retryAfter === null ? nextUtcMidnight(now) : now + failure.retryAfter * 1000;
+          failure.retryAfter === null ? nextUtcMidnight(sentAt) : now + failure.retryAfter * 1000;
         this.#setState("budget-exhausted");
         return;
       }
@@ -1062,6 +1056,7 @@ export class Controller {
           state: "unavailable",
           siteKey: this.#health?.siteKey ?? null,
           at: Date.now(),
+          sentAt,
           reason: "http_status",
         };
         this.#setState("unavailable");
@@ -1095,32 +1090,20 @@ export class Controller {
     this.#setState("limited");
   }
 
-  // The visitor's share and the service's budget (docs/08 §7, D31).
-
-  /** Keeps what a response carried; a field it did not carry keeps its last value. */
-  #applyUsage(usage: Usage, at: number = Date.now()): void {
-    if (usage.share === null && usage.level === null) return;
-    if (!this.#fresh(at)) this.#share = this.#level = null;
-    if (usage.share !== null) this.#share = usage.share;
-    if (usage.level !== null) this.#level = usage.level;
-    this.#usageAt = at;
-  }
-
-  /** Whether the share and the level are of the UTC day of `now`: both start again at 00:00 UTC. */
-  #fresh(now: number = Date.now()): boolean {
-    return now < nextUtcMidnight(this.#usageAt);
-  }
+  // The visitor's share and the service's budget (docs/08 §7, D31), kept in `#usage` (usage.ts).
 
   /**
    * After a turn, from what its `done` said: the visitor at 100 % gives `limited` until 00:00 UTC,
    * as their next request would be refused, with the turn's outcome kept (`after`). A day the
    * `done` reports closed changes no state: `idle` shows it as a line, and only a `503
    * budget_exhausted` or health moves to `budget-exhausted`, whose openers a site may hide
-   * (task 62, C1). False when the visitor's limit is not reached.
+   * (task 62, C1). False when the visitor's limit is not reached, or when the `done` was read
+   * after the 00:00 UTC that followed its request (task 67), since it then says nothing.
    */
   #enterLimit(after: "answer" | "failure"): boolean {
-    if (!this.#fresh() || this.#share !== 100) return false;
+    // One reading of the clock for the share and for the wait: 00:00 UTC cannot pass between them.
     const now = Date.now();
+    if (this.#usage.read(now).share !== 100) return false;
     this.#enterLimited(Math.ceil((nextUtcMidnight(now) - now) / 1000), true, after);
     return true;
   }

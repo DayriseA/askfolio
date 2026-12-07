@@ -238,15 +238,15 @@ function drawUsage() {
     usage.querySelector("span").style.width = `${visitorShare}%`;
   }
   near.hidden = (budget !== "near_limit" && budget !== "exhausted") || blocked !== null;
-  near.textContent = near.hidden ? "" : dayLine();
+  near.textContent = near.hidden ? "" : dayLine(budget, resetAt);
 }
 
 /**
  * The line of the service's daily budget: close to its limit, or closed by the last turn. A line,
  * not a notice: only a refused request or health blocks the chat, so its answer stays reachable.
+ * Both values come from the caller's one reading of `client.usage`.
  */
-function dayLine() {
-  const { budget, resetAt } = client.usage;
+function dayLine(budget, resetAt) {
   return (budget === "exhausted" ? TEXT.budget : TEXT.near)(hour(resetAt));
 }
 
@@ -260,11 +260,13 @@ function closed(until) {
   block(TEXT.budget(hour(client.usage.resetAt)), until);
 }
 
-/** The visitor's own limit, reached: nothing can be sent until 00:00 UTC. Returns the notice. */
-function reached() {
-  const { resetAt } = client.usage;
-  const text = TEXT.reached(hour(resetAt));
-  block(text, resetAt); // with the contact link
+/**
+ * The visitor's own limit, reached: nothing can be sent until `until`, the end of the refusal's
+ * retryAfter, or else 00:00 UTC (a limit learnt from the end of a turn). Returns the notice.
+ */
+function reached(until = client.usage.resetAt) {
+  const text = TEXT.reached(hour(until));
+  block(text, until); // with the contact link
   return text;
 }
 
@@ -275,11 +277,11 @@ function reached() {
  * a notice already blocks.
  */
 function afterTurn() {
-  const { visitorShare, budget } = client.usage;
+  const { visitorShare, budget, resetAt } = client.usage; // one reading: the share and its hour
   if (blocked !== null) return;
   const said = live.textContent;
-  if (visitorShare === 100) announce(`${said} ${reached()}`);
-  else if (budget === "exhausted") announce(`${said} ${dayLine()}`);
+  if (visitorShare === 100) announce(`${said} ${reached(resetAt)}`);
+  else if (budget === "exhausted") announce(`${said} ${dayLine(budget, resetAt)}`);
 }
 
 function block(text, until, withContact = true) {
@@ -351,7 +353,13 @@ function fail(error, say) {
     case "stream":
       return say(TEXT.interrupted);
     case "http":
-      if (error.code === "rate_limited" && error.limit === "visitor_daily_budget") return reached();
+      if (error.code === "rate_limited" && error.limit === "visitor_daily_budget") {
+        // The service's own word on when to send again: usually 00:00 UTC, sooner when the
+        // refusal was written before that hour and is read after it.
+        return reached(
+          error.retryAfter === null ? undefined : Date.now() + error.retryAfter * 1000,
+        );
+      }
       if (error.code === "rate_limited") {
         // Several causes, one code, and the response does not say which (but for the visitor's
         // daily limit, above). A Retry-After of five

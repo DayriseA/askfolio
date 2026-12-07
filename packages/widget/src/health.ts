@@ -20,6 +20,11 @@ export type HealthResult = {
   siteKey: string | null;
   /** `Date.now()` when the result arrived. */
   at: number;
+  /**
+   * `Date.now()` just before the request was made: `level` is of that moment's UTC day, and the
+   * budget it says exhausted resets at the next 00:00 UTC after it (task 67).
+   */
+  sentAt: number;
   /** With `unavailable`: why; otherwise `null`. */
   reason: HealthReason | null;
   /** `budget` of the response (docs/03 §2.2, §9); absent with `unavailable`. */
@@ -62,6 +67,7 @@ export async function checkHealth(
     timedOut = true;
     abort();
   }, timeoutMs);
+  const sentAt = Date.now();
   const unavailable = (reason: HealthReason): HealthResult | null =>
     signal.aborted
       ? null
@@ -69,6 +75,7 @@ export async function checkHealth(
           state: "unavailable",
           siteKey: null,
           at: Date.now(),
+          sentAt,
           reason: timedOut ? "timeout" : reason,
         };
   const init: RequestInit = {
@@ -92,6 +99,7 @@ export async function checkHealth(
       state,
       siteKey: body.turnstileSiteKey,
       at: Date.now(),
+      sentAt,
       reason,
       level: readBudget(body.budget) ?? "ok",
     };

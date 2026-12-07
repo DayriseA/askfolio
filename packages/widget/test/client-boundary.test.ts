@@ -19,6 +19,7 @@ const CLIENT_MODULES = [
   "service-url",
   "disclosure",
   "storage",
+  "usage",
   "client",
 ] as const;
 

@@ -68,6 +68,7 @@ export class Session {
   #limits: SessionLimits = DEFAULT_LIMITS;
   #creating: Promise<SessionOutcome> | null = null;
   #usage: Usage = { share: null, level: null };
+  #sentAt = 0;
   /**
    * Called with the new snapshot after a session is created (`null` when its expiry cannot be
    * read, so that it is not persisted), and with `null` after `discard`. Neither `restore` nor
@@ -106,6 +107,14 @@ export class Session {
   /** The visitor's share and the budget the last session response carried (docs/03 §2.2). */
   get usage(): Usage {
     return this.#usage;
+  }
+
+  /**
+   * When the last `POST /v1/sessions` was sent, after its Turnstile challenge: `usage`, and what
+   * a refusal of that request carries, are of that moment's UTC day (task 67).
+   */
+  get sentAt(): number {
+    return this.#sentAt;
   }
 
   /** `expiresAt` of the session (ISO 8601), or `null` without one or when it cannot be read. */
@@ -172,6 +181,7 @@ export class Session {
     if (typeof turnstileToken !== "string") {
       return { ok: false, failure: { kind: "turnstile", reason: turnstileToken.reason } };
     }
+    this.#sentAt = Date.now();
     const request = postJson(this.#url, { turnstileToken }, null, 201, this.#signal, this.#fetcher);
     watch(request);
     const result = await request;
