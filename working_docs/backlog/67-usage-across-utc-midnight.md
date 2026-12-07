@@ -128,7 +128,7 @@ The rule errs on the harmless side. A response dropped by rule 2 costs a gauge o
 - The visitor's clock that disagrees with the service's: left, as the decision says.
 - The owner's portfolio: it already takes `retryAfter`; replacing its client files is the owner's step after a release.
 - Persisting the share or the budget across page loads: not planned.
-- **To check, and a task of its own if it is a defect:** a turn admitted before 00:00 UTC and ended after it. `turns.finish` reads the visitor's counter with `visitorSpendRef(ipHash, now)`, where `ipHash` is the hash of admission, made with the salt of the day before, and `now` the day after. Read in `packages/state/convex/turns.ts` and `packages/state/src/rules/`, not run: the share of that `done` would count a counter the visitor's next request, hashed with the new day's salt, does not use. It concerns the service and the state store, not the clients, and rule 2 drops that `done`'s fields in any case.
+- **Known, negligible, no follow-up** (the owner's decision of 2026-12-07): a turn admitted before 00:00 UTC and ended after it keeps the IP hash of its admission, made with the salt of the day before, so what it spends after 00:00 UTC is not counted in the visitor's ceiling of the new day. It is bounded by the end of one turn, in the visitor's favour, and the service's daily budget counts it (`insertSpend` records by day, not by visitor). Read in `packages/state/convex/`, not run. Rule 2 drops that `done`'s fields in the clients.
 ## Deliverables
 The correction in both clients, the example and the guide, the documents, the tests, the changelog line, execution notes.
 ## Acceptance criteria
@@ -201,7 +201,6 @@ After the client and widget fix and before the example was changed, the example 
 **Existing tests changed**: none of their assertions. `test/client-boundary.test.ts` gains `"usage"` in its list of client modules, as the scope requires. `test/client-example.test.ts` gains one test at its end, and its existing tests are untouched.
 
 **Left open**
-- The service-side question of "Out" (a turn admitted before 00:00 UTC and ended after it, `turns.finish` with the salt of the day before) was not examined further. Rule 2 drops that `done`'s fields in any case.
 - No manual check in a real browser. The widget's recheck after a crossing health answer is shown by `midnight.test.ts` on the real element in happy-dom.
 
 **Review and arbitration** (2026-12-06). Implementer: Claude Opus 5.5 (high), one pass. Independent reviewer: GPT-6.2 Astra (high), one session, two passes; it wrote nothing. Arbiter: the supervising agent (Claude Fable 5.2), which wrote this task and made the corrections below itself, none being worth a pass of the implementer. After each set of corrections: `pnpm lint`, `pnpm typecheck`, `pnpm build` and the full `pnpm test` in the development container, green (2,612 tests: shared 391, state 321, widget 458, cli 891, service 951), lint without a warning.
@@ -229,4 +228,4 @@ The arbiter's own reading of the whole diff, once the reviews were processed, fo
 **Follow-ups, not done**
 - `closed()` in the example writes the hour of `client.usage.resetAt` whatever its deadline (second pass, finding 1).
 - The widget's waits without `Retry-After` (first pass, finding 3), should the service ever omit the header.
-- What the decision leaves, as written above: a visitor's clock that disagrees with the service's; the service-side question of "Out" (`turns.finish` and the salt of the day before).
+- None from what the decision leaves: the owner judged the visitor's clock that disagrees with the service's insignificant, and the turn across 00:00 UTC on the service's side negligible (see "Out"), on 2026-12-07.
