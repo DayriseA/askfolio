@@ -23,6 +23,8 @@ export type WorkspacePaths = {
   readonly snapshotDir: string;
   /** `.askfolio/cards/`: the prepared directories of cards written by a local agent. */
   readonly cardsDir: string;
+  /** `.askfolio/evals/`: the grading directories of `askfolio eval` (D33). */
+  readonly evalsDir: string;
 };
 
 export function workspacePaths(root: string): WorkspacePaths {
@@ -38,6 +40,7 @@ export function workspacePaths(root: string): WorkspacePaths {
     reportsDir: join(stateDir, "reports"),
     snapshotDir: join(stateDir, "snapshot"),
     cardsDir: join(stateDir, "cards"),
+    evalsDir: join(stateDir, "evals"),
   };
 }
 

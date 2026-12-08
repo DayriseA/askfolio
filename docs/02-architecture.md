@@ -87,7 +87,7 @@ flowchart LR
   RT --> LLM
   VAL --> JUDGE
   API -- "StateStore calls, secret-gated" --> CX
-  CLI -- "eval grader" --> LLM
+  CLI -. "eval, fallback grader (--grader api)" .-> LLM
   CLI -- "owner image, fly deploy" --> SS
   CLI -- "deploy functions, log export" --> CX
 ```
@@ -123,7 +123,7 @@ The service keeps nothing on local disk. It loads the snapshot once at startup f
 
 Runs on the owner's machine with the owner's normal git credentials. Commands: `init`, `project add|update|remove`, `card prepare|check` (the inputs a local agent writes each card from, and the checks of that card, D21, D23), `build`, `push`, `eval`, `log export` (reads the question log from the state store with owner-side credentials; there is no service API endpoint for it). `push --target fly` deploys the Convex functions, builds the owner image locally and deploys it with `fly deploy`. Details: `docs/07-maintainer-cli.md`.
 
-The build never runs on the host. The host never sees a git token, and the service image never contains the CLI. `askfolio guide` prints the operator guide, `docs/12-operator-guide.md`, for an owner or an agent who operates Askfolio rather than changing its code. The `eval` command ships with a built-in case set in `packages/cli/eval/cases.yaml`; `--cases` overrides it.
+The build never runs on the host. The host never sees a git token, and the service image never contains the CLI. `askfolio guide` prints the operator guide, `docs/12-operator-guide.md`, for an owner or an agent who operates Askfolio rather than changing its code. The `eval` command ships with a built-in case set in `packages/cli/eval/cases.yaml`; `--cases` overrides it. A run is graded by a local agent the owner runs, from the grading directory `eval` writes, and `eval score` completes it; the API grader is the fallback (D33).
 
 ### 3.4 Shared (`packages/shared`)
 
@@ -137,7 +137,7 @@ The two implementations of the `StateStore` interface of `@askfolio/shared` (`Co
 
 | Dependency | Role | Replaceable? |
 |---|---|---|
-| LLM provider behind an OpenAI-compatible API | The main agent model, and the grader of `askfolio eval` in the CLI; no card is written through it (D23). Default: OpenRouter with `deepseek/deepseek-v4.1-flash-1017`. | Yes, by configuration only. Any OpenAI-compatible endpoint. |
+| LLM provider behind an OpenAI-compatible API | The main agent model; in the CLI, only the fallback grader of `askfolio eval` (`--grader api`): a run is graded by the owner's local agent by default (D33), and no card is written through it (D23). Default: OpenRouter with `deepseek/deepseek-v4.1-flash-1017`. | Yes, by configuration only. Any OpenAI-compatible endpoint. |
 | OpenAI Decisions API | The judge. | Fixed in V1. A generic judge is in the backlog. |
 | Cloudflare Turnstile | Bot check at session creation. Test keys exist for development. | Not in V1. |
 | Convex | The state store: one deployment in the EU region `aws-eu-west-1` (Dublin), functions deployed from `packages/state` with `npx convex deploy`. | Behind the `StateStore` interface; a Postgres implementation is in the backlog. Degraded mode keeps the service answering without it. |

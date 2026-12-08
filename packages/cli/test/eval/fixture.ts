@@ -317,7 +317,11 @@ export type EvalRun = {
   graderConfigs: GraderLlmConfig[];
 };
 
-/** Runs `askfolio eval` in-process with the fake service, the clock and the grader model. */
+/**
+ * Runs `askfolio eval --grader api` in-process with the fake service, the clock and the grader
+ * model: the behaviour of `askfolio eval` before D33, which every test of it keeps checking
+ * (criterion 5 of task 69). `args` that name `--grader` are passed as they are.
+ */
 export async function runEval(
   ws: string,
   args: readonly string[],
@@ -325,11 +329,31 @@ export async function runEval(
   grader: MockLanguageModelV4,
   env: Record<string, string> = {},
 ): Promise<EvalRun> {
+  const graderArgs = args.includes("--grader") ? args : ["--grader", "api", ...args];
+  return runCli(ws, ["eval", ...graderArgs], service, grader, {
+    ASKFOLIO_LLM_API_KEY: "test-key-not-a-secret",
+    ...env,
+  });
+}
+
+/**
+ * Runs `askfolio <argv>` in-process with the fake service, the clock and the grader model, and
+ * exactly the variables `env` (no model key unless given).
+ */
+export async function runCli(
+  ws: string,
+  argv: readonly string[],
+  service: FakeService,
+  grader: MockLanguageModelV4,
+  env: Record<string, string> = {},
+  /** The current directory of the run; the workspace root by default. */
+  cwd: string = ws,
+): Promise<EvalRun> {
   let stdout = "";
   let stderr = "";
   const context: CliContext = {
-    env: await testEnv({ ASKFOLIO_LLM_API_KEY: "test-key-not-a-secret", ...env }),
-    cwd: ws,
+    env: await testEnv(env),
+    cwd,
     stdout: { write: (chunk: string) => (stdout += chunk) },
     stderr: { write: (chunk: string) => (stderr += chunk) },
     now: service.clock.now,
@@ -343,7 +367,7 @@ export async function runEval(
     },
     graderSleep: async () => {},
   };
-  const code = await run(["eval", ...args], context, services);
+  const code = await run(argv, context, services);
   return { code, stdout, stderr, graderConfigs };
 }
 

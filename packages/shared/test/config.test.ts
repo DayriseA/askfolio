@@ -529,7 +529,7 @@ describe("parseCliConfig (S13)", () => {
     expect(
       cliErrors({ ASKFOLIO_LLM_BASE_URL: "not a url", ASKFOLIO_LLM_TIMEOUT_MS: "soon" }, "card"),
     ).toEqual([]);
-    expect(cliErrors({ ASKFOLIO_LLM_BASE_URL: "not a url" }, "eval")).toContain(
+    expect(cliErrors({ ASKFOLIO_LLM_BASE_URL: "not a url" }, "eval --grader api")).toContain(
       "ASKFOLIO_LLM_BASE_URL",
     );
   });
@@ -556,15 +556,40 @@ describe("parseCliConfig (S13)", () => {
     expect(KNOWN_VARIABLES.filter((name) => name.includes("CARD"))).toEqual([]);
   });
 
-  test("eval requires the LLM key and reads the allowed origins (S04)", () => {
-    expect(cliErrors({}, "eval")).toEqual(["ASKFOLIO_LLM_API_KEY"]);
+  test("eval --grader api requires the LLM key and reads the allowed origins (S04, D33)", () => {
+    expect(cliErrors({}, "eval --grader api")).toEqual(["ASKFOLIO_LLM_API_KEY"]);
     const config = ok(
       parseCliConfig(
         { ASKFOLIO_LLM_API_KEY: "x", ASKFOLIO_ALLOWED_ORIGINS: "http://localhost:5173" },
-        "eval",
+        "eval --grader api",
       ),
     );
     expect(config.allowedOrigins).toEqual(["http://localhost:5173"]);
+    expect(config.llmApiKey.reveal()).toBe("x");
+    const result = parseCliConfig({}, "eval --grader api");
+    expect(result.ok ? [] : result.errors.map((e) => e.rule)).toEqual([
+      "is required by askfolio eval --grader api",
+    ]);
+  });
+
+  test("eval with the local grader reads no ASKFOLIO_LLM_* variable, only the allowed origins (D33)", () => {
+    const config = ok(
+      parseCliConfig({ ASKFOLIO_ALLOWED_ORIGINS: "http://localhost:5173" }, "eval"),
+    );
+    expect(Object.keys(config).sort()).toEqual(["allowedOrigins", "command", "env", "logLevel"]);
+    expect(config.allowedOrigins).toEqual(["http://localhost:5173"]);
+    expect(
+      cliErrors({ ASKFOLIO_LLM_BASE_URL: "not a url", ASKFOLIO_LLM_TIMEOUT_MS: "soon" }, "eval"),
+    ).toEqual([]);
+  });
+
+  test("eval score reads nothing with the local grader, the LLM variables with --grader api (D33)", () => {
+    const local = ok(parseCliConfig({ ASKFOLIO_LLM_BASE_URL: "not a url" }, "eval score"));
+    expect(Object.keys(local).sort()).toEqual(["command", "env", "logLevel"]);
+    expect(cliErrors({}, "eval score --grader api")).toEqual(["ASKFOLIO_LLM_API_KEY"]);
+    const api = ok(parseCliConfig({ ASKFOLIO_LLM_API_KEY: "x" }, "eval score --grader api"));
+    expect(Object.keys(api)).not.toContain("allowedOrigins");
+    expect(api.llmModel).toBe("deepseek/deepseek-v4.1-flash-1017");
   });
 
   test("production rules do not apply to the CLI", () => {
@@ -588,7 +613,7 @@ describe("parseCliConfig (S13)", () => {
       ["unknown_variable", "ASKFOLIO_UNKNOWN_TEST"],
     ]);
     expect(
-      cliErrors({ ASKFOLIO_LLM_API_KEY: "x", ASKFOLIO_LLM_TIMEOUT_MS: "bad" }, "eval"),
+      cliErrors({ ASKFOLIO_LLM_API_KEY: "x", ASKFOLIO_LLM_TIMEOUT_MS: "bad" }, "eval --grader api"),
     ).toEqual(["ASKFOLIO_LLM_TIMEOUT_MS"]);
   });
 

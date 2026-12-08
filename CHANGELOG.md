@@ -4,7 +4,9 @@ What each version of Askfolio changes for an integrator (the widget, the headles
 
 A version is released when its GitHub release, on the tag `v<version>`, carries its files; 0.1.0, closed before D30, is the one version its tag alone closes. The version the repository states and that has no release yet is the one in progress: the version rule and the release procedure are in `docs/12-operator-guide.md` section 8.1 (D30). The entry of a version is the notes of its GitHub release, so each entry starts with a heading `## <version>` and holds no other heading of that level.
 
-## 0.2.2
+## 0.3.0
+
+- **`askfolio eval` is graded by a local agent by default** (D33, `docs/07-maintainer-cli.md` section 2.7). `askfolio eval` replays the cases and applies the checks that need no model, then writes a grading directory `.askfolio/evals/<timestamp>/` and gives no score yet. A separate agent the operator runs (a sub-agent of their coding agent) grades its questions into `verdicts.json`, the operator's agent adds the model and effort it started that agent with (`grader`), and `askfolio eval score` checks the verdicts, prints the scorecard, writes the report and exits 0, 11 or 9 as before; while verdicts are missing or invalid it exits 6 (`verdicts_missing`, `verdicts_invalid`), naming each one. The CLI then needs no model key: it reads `ASKFOLIO_LLM_*` only with `--grader api`. **A script or an agent that ran `askfolio eval` and read its exit code must add the grading and `askfolio eval score`, or pass `--grader api`, which grades in the same run as before; `--model` is now refused without `--grader api`.** `askfolio eval score <directory> --grader api` grades a kept run with the API grader. The report's fingerprint gains `grader` (`local` or `api`), `graderAgent` and `graderInstructions`; its format stays version 1. The criteria of the grader prompt (`eval-grader@2`) are unchanged.
 
 ## 0.2.1
 

@@ -10,7 +10,7 @@ Conventions: durations in milliseconds unless the name says otherwise; sizes in 
 |---|---|---|---|---|---|
 | `ASKFOLIO_ENV` | `production` \| `development` | `production` | no | Selects validation strictness (section 7) and development conveniences (Turnstile test keys, `localhost` hostname). **Decision (this document).** | 10 |
 | `ASKFOLIO_LOG_LEVEL` | `fatal`\|`error`\|`warn`\|`info`\|`debug` | `info` | no | Log verbosity. No level ever logs message text, secrets or raw IPs; the one exception is `ASKFOLIO_DEBUG_LOG_REJECTED_CANDIDATES` (section 2.8), a development option refused in production. | 06 |
-| `ASKFOLIO_LLM_BASE_URL` | URL | `https://openrouter.ai/api/v1` | no | OpenAI-compatible endpoint for the agent (service) and the `askfolio eval` grader (CLI). | 05 |
+| `ASKFOLIO_LLM_BASE_URL` | URL | `https://openrouter.ai/api/v1` | no | OpenAI-compatible endpoint for the agent (service), and for the fallback grader of `askfolio eval` (CLI, `--grader api` only, D33). | 05 |
 | `ASKFOLIO_LLM_API_KEY` | secret | — | yes | Key for that endpoint. Use a dedicated key with a daily limit. | 05, 06 |
 | `ASKFOLIO_LLM_MODEL` | string | `deepseek/deepseek-v4.1-flash-1017` | no | Model id passed to the explicit provider instance. | 05 |
 | `ASKFOLIO_LLM_PROVIDER_OPTIONS` | JSON object | OpenRouter host: `{"provider":{"data_collection":"deny","zdr":true,"require_parameters":true}}`; other hosts: `{}` | no | Fields merged into every request body (provider routing, privacy flags, fallback `models`). | 05 |
@@ -129,7 +129,7 @@ Memory on the 512 MB VM (D18): the PDF worker at its kill ceiling takes about 20
 
 ## 3. CLI (`packages/cli`)
 
-The CLI also reads the variables of section 1, the `ASKFOLIO_LLM_*` ones for `eval` only: its grader's model is `--model`, else `ASKFOLIO_LLM_MODEL` (`07-maintainer-cli.md` section 2.7). No other command calls a model; a card is written by a local agent (`04-snapshot-and-manifest.md` section 6). For `log export` only, it reads `ASKFOLIO_STATE_URL` and `ASKFOLIO_STATE_SECRET` (section 2.7).
+The CLI also reads the variables of section 1, the `ASKFOLIO_LLM_*` ones only for the fallback grader of the evaluation, `eval --grader api` and `eval score --grader api`: its model is `--model`, else `ASKFOLIO_LLM_MODEL` (`07-maintainer-cli.md` section 2.7). By default a run is graded by the owner's local agent and the CLI reads no `ASKFOLIO_LLM_*` variable (D33). No other command calls a model; a card is written by a local agent (`04-snapshot-and-manifest.md` section 6). `eval` (either grader) also reads `ASKFOLIO_ALLOWED_ORIGINS`, for the `Origin` of its requests. For `log export` only, it reads `ASKFOLIO_STATE_URL` and `ASKFOLIO_STATE_SECRET` (section 2.7).
 
 | Name | Type | Default | Required | Description | Owner |
 |---|---|---|---|---|---|

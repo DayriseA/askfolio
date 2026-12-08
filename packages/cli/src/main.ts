@@ -7,7 +7,14 @@ import type { CliCommand, CliConfig } from "@askfolio/shared";
 import type { BuildServices } from "./build/orchestrate.js";
 import { build } from "./commands/build.js";
 import { cardCheck, cardPrepare, checkCardSelection } from "./commands/card.js";
-import { checkEvalFlags, type EvalServices, evalCommand } from "./commands/eval.js";
+import {
+  checkEvalFlags,
+  checkGraderFlags,
+  type EvalServices,
+  evalCommand,
+  evalGrader,
+} from "./commands/eval.js";
+import { evalScoreCommand } from "./commands/eval-score.js";
 import {
   guide,
   HEADLESS_GUIDE_URL,
@@ -50,6 +57,7 @@ const OPTIONS = {
   format: { type: "string" },
   cases: { type: "string" },
   only: { type: "string" },
+  grader: { type: "string" },
   model: { type: "string" },
   "service-url": { type: "string" },
   "min-score": { type: "string" },
@@ -64,8 +72,8 @@ const GLOBAL_OPTIONS: readonly OptionName[] = ["workspace", "verbose", "json", "
 
 type CommandSpec = {
   readonly name: string;
-  /** The command name of `parseCliConfig` (S13). */
-  readonly configCommand: CliCommand;
+  /** The command name of `parseCliConfig` (S13); for `eval`, it depends on `--grader` (D33). */
+  readonly configCommand: CliCommand | ((values: Values) => CliCommand);
   readonly options: readonly OptionName[];
   /** Positional arguments after the command words: names, and how many are required. */
   readonly positionals: readonly string[];
@@ -257,19 +265,19 @@ const COMMANDS: readonly CommandSpec[] = [
   },
   {
     name: "eval",
-    configCommand: "eval",
-    options: ["cases", "only", "model", "service-url", "min-score"],
+    configCommand: (values) => (evalGrader(values.grader) === "api" ? "eval --grader api" : "eval"),
+    options: ["cases", "only", "grader", "model", "service-url", "min-score"],
     positionals: [],
     required: 0,
     usage:
-      "askfolio eval [--cases <file>] [--only <ids>] [--model <id>] [--service-url <url>] [--min-score <0..1>]\n  (--only: case ids or categories, comma-separated, for example A,J4,P)\n  (against a running local service with Turnstile test keys; spends model and judge calls)",
+      "askfolio eval [--cases <file>] [--only <ids>] [--grader local|api] [--model <id>] [--service-url <url>] [--min-score <0..1>]\n  (--only: case ids or categories, comma-separated, for example A,J4,P)\n  (against a running local service with Turnstile test keys; spends model and judge calls)\n  (local grader, the default: writes .askfolio/evals/<timestamp>/ for a local agent, then askfolio eval score;\n   --grader api: graded in the same run through ASKFOLIO_LLM_*, --model only with it)",
     check: (values) => {
       checkEvalFlags(values);
     },
     run: (context, values, _positionals, output, command) =>
       evalCommand(
         context,
-        command.config as CliConfig<"eval">,
+        command.config as CliConfig<"eval"> | CliConfig<"eval --grader api">,
         {
           workspace: values.workspace,
           cases: values.cases,
@@ -278,6 +286,27 @@ const COMMANDS: readonly CommandSpec[] = [
           serviceUrl: values["service-url"],
           minScore: values["min-score"],
         },
+        output,
+        command.services,
+      ),
+  },
+  {
+    name: "eval score",
+    configCommand: (values) =>
+      evalGrader(values.grader) === "api" ? "eval score --grader api" : "eval score",
+    options: ["grader", "model"],
+    positionals: ["<directory>"],
+    required: 0,
+    usage:
+      "askfolio eval score [<directory>] [--grader local|api] [--model <id>]\n  (scores a grading directory of askfolio eval, the latest of .askfolio/evals/ by default, from its verdicts.json;\n   --grader api: asks the API grader instead, through ASKFOLIO_LLM_*; no service request)",
+    check: (values) => {
+      checkGraderFlags(values);
+    },
+    run: (context, values, positionals, output, command) =>
+      evalScoreCommand(
+        context,
+        command.config as CliConfig<"eval score"> | CliConfig<"eval score --grader api">,
+        { workspace: values.workspace, directory: positionals[0], model: values.model },
         output,
         command.services,
       ),
@@ -369,7 +398,8 @@ function wantsJson(argv: readonly string[]): boolean {
 function findCommand(positionals: readonly string[]): { spec: CommandSpec; rest: string[] } {
   const [first, second] = positionals;
   if (first === undefined) throw usageError(`missing command\n${GLOBAL_USAGE}`);
-  const words = COMMAND_GROUPS.includes(first) ? 2 : 1;
+  // `eval` is a command and `eval score` its subcommand (D33).
+  const words = COMMAND_GROUPS.includes(first) || (first === "eval" && second === "score") ? 2 : 1;
   if (first === "project" && second === undefined) {
     throw usageError("missing project subcommand: add, update or remove");
   }
@@ -467,8 +497,10 @@ async function runCommand(
     }
 
     spec.check?.(values, rest);
+    const configCommand =
+      typeof spec.configCommand === "function" ? spec.configCommand(values) : spec.configCommand;
     const config =
-      spec.configFree === true ? null : loadCliConfig(context.env, spec.configCommand, output);
+      spec.configFree === true ? null : loadCliConfig(context.env, configCommand, output);
     await spec.run(context, values, rest, output, { config, services });
     output.finish();
     return 0;

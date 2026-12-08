@@ -13,7 +13,7 @@ export const GRADER_PROVIDER_NAME = "askfolio";
 export type GraderLanguageModel = Exclude<LanguageModel, string>;
 
 /** What the grader model is built from: the endpoint of `eval`'s configuration and a model id. */
-export type GraderLlmConfig = Pick<CliConfig<"eval">, "llmBaseUrl" | "llmApiKey"> & {
+export type GraderLlmConfig = Pick<CliConfig<"eval --grader api">, "llmBaseUrl" | "llmApiKey"> & {
   readonly model: string;
 };
 

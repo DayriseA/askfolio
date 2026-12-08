@@ -1,0 +1,104 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "properties": {
+    "questionsSha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "grader": {
+      "description": "Added by the agent that started the grading agent, before askfolio eval score: the model and reasoning effort it started it with. Never written by the grading agent.",
+      "type": "object",
+      "properties": {
+        "model": {
+          "type": "string",
+          "minLength": 1
+        },
+        "effort": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "model"
+      ]
+    },
+    "verdicts": {
+      "type": "array",
+      "items": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "pass": {
+                "type": "boolean"
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 1
+              },
+              "id": {
+                "type": "string",
+                "pattern": "^q[1-9][0-9]*$"
+              }
+            },
+            "required": [
+              "pass",
+              "reason",
+              "id"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "language": {
+                "type": "string",
+                "pattern": "^[a-z]{2}$"
+              },
+              "id": {
+                "type": "string",
+                "pattern": "^q[1-9][0-9]*$"
+              }
+            },
+            "required": [
+              "language",
+              "id"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "claims": {
+                "type": "boolean"
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 1
+              },
+              "id": {
+                "type": "string",
+                "pattern": "^q[1-9][0-9]*$"
+              }
+            },
+            "required": [
+              "claims",
+              "reason",
+              "id"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "required": [
+    "questionsSha256",
+    "verdicts"
+  ]
+}

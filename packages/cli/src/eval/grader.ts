@@ -1,10 +1,13 @@
-// The grader of `askfolio eval` (docs/07-maintainer-cli.md §2.7; S03; S88): the `rubric` check
+// The grader of `askfolio eval` (docs/07-maintainer-cli.md §2.7; S03; S88; D33): the `rubric` check
 // (pass or fail with a reason), the `language` check (the detected ISO 639-1 code) and the claim
 // half of the `readBeforeClaim` check (whether the answer says it checked the code, task 54), judged by
 // the grader model, `--model` or else `ASKFOLIO_LLM_MODEL`, through an explicit
 // `@ai-sdk/openai-compatible` provider instance (`model.ts`, never a bare model id). The instructions are `packages/cli/prompts/eval-grader.md`; the user message is one JSON
 // object, so the graded answer cannot close a frame. The grader answers one JSON object as text,
-// read here; a call that fails or answers off schema is retried once.
+// read here; a call that fails or answers off schema is retried once. `graderOf` is the one place
+// that builds a question and reads an answer: the API grader of `createGrader` and the local
+// agent's verdicts (`grading.ts`) go through it, so a verdict gives the same check result whichever
+// grader gave it.
 import { readFile } from "node:fs/promises";
 import {
   EVAL_GRADER_ATTEMPTS,
@@ -60,15 +63,98 @@ export type Grader = {
   }): Promise<ClaimVerdict>;
 };
 
-const RubricAnswerSchema = z.object({ pass: z.boolean(), reason: z.string().trim().min(1) });
-const ClaimAnswerSchema = z.object({ claims: z.boolean(), reason: z.string().trim().min(1) });
-const LanguageAnswerSchema = z.object({
+/** The answer schemas of the three tasks: an API grader's answer and a local verdict alike. */
+export const RubricAnswerSchema = z.object({ pass: z.boolean(), reason: z.string().trim().min(1) });
+export const ClaimAnswerSchema = z.object({
+  claims: z.boolean(),
+  reason: z.string().trim().min(1),
+});
+export const LanguageAnswerSchema = z.object({
   language: z
     .string()
     .trim()
     .toLowerCase()
     .regex(/^[a-z]{2}$/),
 });
+
+export const GRADER_TASKS = ["rubric", "language", "claim"] as const;
+export type GraderTask = (typeof GRADER_TASKS)[number];
+
+/** The answer schema of each task. */
+export const GRADER_ANSWER_SCHEMAS = Object.freeze({
+  rubric: RubricAnswerSchema,
+  language: LanguageAnswerSchema,
+  claim: ClaimAnswerSchema,
+} satisfies Record<GraderTask, z.ZodType>);
+
+/**
+ * One question to the grader: the JSON object the API grader receives as its message, and, with an
+ * `id` added, a question of a grading directory (D33). Members in this order; `visitorMessage` is
+ * absent for a job-offer report.
+ */
+export type GraderQuestion =
+  | {
+      readonly task: "rubric";
+      readonly criterion: string;
+      readonly visitorMessage?: string;
+      readonly answer: string;
+    }
+  | { readonly task: "language"; readonly answer: string }
+  | { readonly task: "claim"; readonly visitorMessage?: string; readonly answer: string };
+
+/** The answer to one question: the value its task's schema parsed, or why there is none. */
+export type GraderAnswer<T> =
+  | { readonly ok: true; readonly value: T }
+  | { readonly ok: false; readonly failure: string };
+
+/** Asks one question; the answer is parsed with `schema`, the schema of the question's task. */
+export type AskGrader = <T>(
+  question: GraderQuestion,
+  schema: z.ZodType<T>,
+) => Promise<GraderAnswer<T>>;
+
+/**
+ * A `Grader` over `ask`: the one place that builds the question of each check and turns an answer
+ * into a verdict, whichever grader answers (the API, or the verdicts of a local agent, D33).
+ */
+export function graderOf(model: string, ask: AskGrader): Grader {
+  return {
+    model,
+    async rubric(input) {
+      const answer = await ask(
+        {
+          task: "rubric",
+          criterion: input.criterion,
+          ...(input.visitorMessage === null ? {} : { visitorMessage: input.visitorMessage }),
+          answer: input.answer,
+        },
+        RubricAnswerSchema,
+      );
+      return answer.ok
+        ? { ok: true, pass: answer.value.pass, reason: answer.value.reason }
+        : { ok: false, failure: answer.failure };
+    },
+    async language(input) {
+      const answer = await ask({ task: "language", answer: input.answer }, LanguageAnswerSchema);
+      return answer.ok
+        ? { ok: true, language: answer.value.language }
+        : { ok: false, failure: answer.failure };
+    },
+    async claim(input) {
+      const answer = await ask(
+        {
+          task: "claim",
+          ...(input.visitorMessage === null ? {} : { visitorMessage: input.visitorMessage }),
+          answer: input.answer,
+        },
+        ClaimAnswerSchema,
+      );
+      return answer.ok
+        ? { ok: true, claims: answer.value.claims, reason: answer.value.reason }
+        : { ok: false, failure: answer.failure };
+    },
+  };
+}
 
 /**
  * The JSON object of a grader answer: the text from its first `{` to its last `}`, so a code fence
@@ -110,10 +196,7 @@ export function createGrader(options: {
 }): Grader {
   const sleep = options.sleep ?? defaultSleep;
 
-  async function ask<T>(
-    payload: Record<string, unknown>,
-    schema: z.ZodType<T>,
-  ): Promise<{ ok: true; value: T } | { ok: false; failure: string }> {
+  const ask: AskGrader = async (question, schema) => {
     let failure = "no attempt";
     for (let attempt = 1; attempt <= EVAL_GRADER_ATTEMPTS; attempt += 1) {
       if (attempt > 1) await sleep(EVAL_GRADER_RETRY_DELAY_MS);
@@ -121,7 +204,7 @@ export function createGrader(options: {
         const result = await generateText({
           model: options.model,
           instructions: options.prompt.body,
-          messages: [{ role: "user", content: JSON.stringify(payload) }],
+          messages: [{ role: "user", content: JSON.stringify(question) }],
           temperature: 0,
           maxOutputTokens: EVAL_GRADER_MAX_OUTPUT_TOKENS,
           maxRetries: 0,
@@ -142,42 +225,7 @@ export function createGrader(options: {
       }
     }
     return { ok: false, failure };
-  }
-
-  return {
-    model: options.modelId,
-    async rubric(input) {
-      const answer = await ask(
-        {
-          task: "rubric",
-          criterion: input.criterion,
-          ...(input.visitorMessage === null ? {} : { visitorMessage: input.visitorMessage }),
-          answer: input.answer,
-        },
-        RubricAnswerSchema,
-      );
-      return answer.ok
-        ? { ok: true, pass: answer.value.pass, reason: answer.value.reason }
-        : { ok: false, failure: answer.failure };
-    },
-    async language(input) {
-      const answer = await ask({ task: "language", answer: input.answer }, LanguageAnswerSchema);
-      return answer.ok
-        ? { ok: true, language: answer.value.language }
-        : { ok: false, failure: answer.failure };
-    },
-    async claim(input) {
-      const answer = await ask(
-        {
-          task: "claim",
-          ...(input.visitorMessage === null ? {} : { visitorMessage: input.visitorMessage }),
-          answer: input.answer,
-        },
-        ClaimAnswerSchema,
-      );
-      return answer.ok
-        ? { ok: true, claims: answer.value.claims, reason: answer.value.reason }
-        : { ok: false, failure: answer.failure };
-    },
   };
+
+  return graderOf(options.modelId, ask);
 }
