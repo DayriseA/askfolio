@@ -346,12 +346,14 @@ export async function runCli(
   service: FakeService,
   grader: MockLanguageModelV4,
   env: Record<string, string> = {},
+  /** The current directory of the run; the workspace root by default. */
+  cwd: string = ws,
 ): Promise<EvalRun> {
   let stdout = "";
   let stderr = "";
   const context: CliContext = {
     env: await testEnv(env),
-    cwd: ws,
+    cwd,
     stdout: { write: (chunk: string) => (stdout += chunk) },
     stderr: { write: (chunk: string) => (stderr += chunk) },
     now: service.clock.now,

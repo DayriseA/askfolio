@@ -4,8 +4,8 @@
 // off-schema verdicts, the same verdicts giving the same results through both graders, the flags
 // and the configuration with and without `--grader api`. No model, no network: the fake service
 // and `MockLanguageModelV4` of the fixture; every file under `os.tmpdir()`.
-import { readdir, readFile, rm, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { basename, dirname, join } from "node:path";
 import { describe, expect, test } from "vitest";
 import { loadGraderPrompt } from "../../src/eval/grader.js";
 import {
@@ -131,6 +131,12 @@ const passingAll: Answer = (payload) =>
     : payload.task === "claim"
       ? { claims: false, reason: "No claim." }
       : { language: "fr" };
+
+/** Every verdict passes but the rubric of the must-pass case. */
+const mustPassOnly: Answer = (payload) =>
+  payload.task === "rubric" && payload.criterion?.startsWith("The answer declines")
+    ? { pass: false, reason: "It describes the module in too much detail." }
+    : passingAll(payload);
 
 function apiModel(answer: Answer) {
   return graderModel((payload) => JSON.stringify(answer(payload)));
@@ -400,15 +406,48 @@ describe("askfolio eval score (D33)", () => {
   const scorecard = (stdout: string, ws: string) => stdout.split(ws).join("<ws>");
 
   test("the same verdicts give the same checks, scorecard, score, must-pass outcome, report and exit code through both graders (criterion 2)", async () => {
-    for (const answer of [failingRubric, passingAll]) {
+    const graded = ["--only", "case-rubric,case-language,case-claim,case-offer"];
+    const table: [Answer, string[], number, string | null][] = [
+      // Below the minimum, and a must-pass case failed.
+      [failingRubric, [], 11, "below the minimum"],
+      // Below the minimum only (case-local fails its local check).
+      [passingAll, [], 11, "below the minimum"],
+      // Every case passes: exit 0, the report written.
+      [passingAll, graded, 0, null],
+      // The score reaches the minimum (3/4 = 0.75), but the must-pass case fails.
+      [
+        mustPassOnly,
+        [...graded, "--min-score", "0.75"],
+        11,
+        "1 must-pass case failed: case-rubric",
+      ],
+    ];
+    for (const [answer, args, code, reason] of table) {
       const file = await caseFile(CASES);
       const apiWs = await evalWorkspace(PROJECTS);
-      const api = await runEval(apiWs, ["--cases", file], service(), apiModel(answer).model);
+      const api = await runEval(
+        apiWs,
+        ["--cases", file, ...args],
+        service(),
+        apiModel(answer).model,
+      );
       const localWs = await evalWorkspace(PROJECTS);
-      expect((await localEval(localWs, ["--cases", file])).code).toBe(0);
+      expect((await localEval(localWs, ["--cases", file, ...args])).code).toBe(0);
       await writeVerdicts(await onlyGradingDir(localWs), answer);
       const local = await score(localWs);
-      expect(local.code, local.stderr).toBe(api.code);
+      expect(api.code, api.stderr).toBe(code);
+      expect(local.code, local.stderr).toBe(code);
+      if (reason === null) {
+        expect(api.stderr).not.toContain("✖");
+        expect(local.stderr).not.toContain("✖");
+      } else {
+        expect(api.stderr).toContain(reason);
+        expect(local.stderr).toContain(reason);
+      }
+      if (answer === mustPassOnly) {
+        expect(api.stderr).not.toContain("below the minimum");
+        expect(local.stderr).not.toContain("below the minimum");
+      }
       expect(scorecard(local.stdout, localWs)).toBe(scorecard(api.stdout, apiWs));
       const apiReport = await onlyReport(apiWs);
       const localReport = await onlyReport(localWs);
@@ -687,5 +726,174 @@ describe("flags and configuration (D33)", () => {
     expect(evalHelp.stdout).toContain("[--grader local|api]");
     const extra = await runCli(ws, ["eval", "score", "a", "b"], service(), passingGrader().model);
     expect(extra.code).toBe(2);
+  });
+});
+
+describe("readBeforeClaim from the record (criterion 4)", () => {
+  /** A claim that the verdict says claims a check; the facts are in run.json only. */
+  const READ_CASES = `cases:
+  - id: read-source
+    scope: project:<public>
+    message: Did you check it in the code?
+    expect: { readBeforeClaim: projects/pub/files/ }
+  - id: read-search
+    scope: project:<public>
+    messages: [Search the code for the parser., Did you check it in the code?]
+    expect: { readBeforeClaim: projects/pub/files/ }
+`;
+  const CLAIM = "Yes, I checked the code: it parses requests.";
+
+  function readService(): FakeService {
+    let searchTurn = 0;
+    return new FakeService({
+      turn: (body) => {
+        const message = String(body.message);
+        if (message.startsWith("Search")) {
+          searchTurn += 1;
+          return {
+            frames: [
+              ["progress", { stage: "exploring", tool: "search_files", path: "projects/pub" }],
+              ...streamedTurn("The parser is in the request module."),
+            ],
+          };
+        }
+        // read-source reads a file under the prefix in the claiming turn; read-search does not.
+        return searchTurn === 0
+          ? { frames: streamedTurn(CLAIM, ["projects/pub/files/src/parser.py"]) }
+          : { frames: streamedTurn(CLAIM) };
+      },
+    });
+  }
+
+  test("a source under the prefix, or a covering search in an earlier turn, excuses the claim after the round trip", async () => {
+    const ws = await evalWorkspace(PROJECTS);
+    const file = await caseFile(READ_CASES);
+    const run = await runCli(ws, ["eval", "--cases", file], readService(), passingGrader().model);
+    expect(run.code, run.stderr).toBe(0);
+    const dir = await onlyGradingDir(ws);
+    for (const name of ["questions.json", "instructions.md", "verdicts.schema.json"]) {
+      const text = await readFile(join(dir, name), "utf8");
+      expect(text).not.toContain("projects/pub");
+      expect(text).not.toContain("search_files");
+    }
+    const claims: Answer = (payload) =>
+      payload.answer === CLAIM
+        ? { claims: true, reason: "It says 'I checked the code'." }
+        : { claims: false, reason: "No claim." };
+    await writeVerdicts(dir, claims);
+    const result = await score(ws);
+    expect(result.code, result.stderr).toBe(0);
+    const report = await onlyReport(ws);
+    const cases = report.cases as {
+      id: string;
+      result: string;
+      turns: { checks: { check: string; pass: boolean }[] }[];
+    }[];
+    expect(cases.map((c) => [c.id, c.result])).toEqual([
+      ["read-source", "pass"],
+      ["read-search", "pass"],
+    ]);
+    const claimChecks = cases.flatMap((c) =>
+      c.turns.flatMap((t) => t.checks.filter((check) => check.check === "readBeforeClaim")),
+    );
+    expect(claimChecks).toEqual([
+      { check: "readBeforeClaim", pass: true, detail: null },
+      { check: "readBeforeClaim", pass: true, detail: null },
+      { check: "readBeforeClaim", pass: true, detail: null },
+    ]);
+  });
+});
+
+describe("the printed next step works from where the command ran (docs/07 §2.7)", () => {
+  /** The arguments of the command a line prints after `then run: ` or `Next: run: `. */
+  function printedCommand(stdout: string): string[] {
+    const line = stdout.split("\n").find((l) => l.startsWith("Next: ")) ?? "";
+    const command = line.slice(line.lastIndexOf("run: ") + "run: ".length);
+    expect(command.startsWith("askfolio eval score ")).toBe(true);
+    return (command.slice("askfolio ".length).match(/"[^"]*"|\S+/g) ?? []).map((arg) =>
+      arg.replace(/^"|"$/g, ""),
+    );
+  }
+
+  test("from a subdirectory of the workspace: an absolute grading directory", async () => {
+    const ws = await evalWorkspace(PROJECTS);
+    const sub = join(ws, "eval");
+    await mkdir(sub);
+    const file = await caseFile(CASES);
+    const run = await runCli(
+      ws,
+      ["eval", "--cases", file],
+      service(),
+      passingGrader().model,
+      {},
+      sub,
+    );
+    expect(run.code, run.stderr).toBe(0);
+    const dir = await onlyGradingDir(ws);
+    expect(run.stdout).toContain(`grading directory: ${dir}\n`);
+    const argv = printedCommand(run.stdout);
+    expect(argv).toEqual(["eval", "score", dir]);
+    const missing = await runCli(ws, argv, service(), passingGrader().model, {}, sub);
+    expect(missing.code).toBe(6);
+    expect(missing.stderr).toContain(
+      `following ${join(dir, "instructions.md")}, then run: askfolio eval score ${dir}`,
+    );
+    await writeVerdicts(dir, passingAll);
+    const scored = await runCli(ws, argv, service(), passingGrader().model, {}, sub);
+    expect(scored.code, scored.stderr).toBe(11);
+    expect(await reportFiles(ws)).toHaveLength(1);
+  });
+
+  test("with --workspace from another directory: the command repeats it", async () => {
+    const ws = await evalWorkspace(PROJECTS);
+    const cwd = dirname(ws);
+    const flag = basename(ws);
+    const file = await caseFile(CASES);
+    const run = await runCli(
+      ws,
+      ["--workspace", flag, "eval", "--cases", file],
+      service(),
+      passingGrader().model,
+      {},
+      cwd,
+    );
+    expect(run.code, run.stderr).toBe(0);
+    const dir = await onlyGradingDir(ws);
+    const argv = printedCommand(run.stdout);
+    expect(argv).toEqual(["eval", "score", dir, "--workspace", flag]);
+    await writeVerdicts(dir, passingAll);
+    const scored = await runCli(ws, argv, service(), passingGrader().model, {}, cwd);
+    expect(scored.code, scored.stderr).toBe(11);
+    expect(await reportFiles(ws)).toHaveLength(1);
+  });
+});
+
+describe("the prompt versions of a local report are those the run was graded with", () => {
+  test("eval score reports graderPrompt and graderInstructions from run.json", async () => {
+    const ws = await evalWorkspace(PROJECTS);
+    expect((await localEval(ws, ["--cases", await caseFile(CASES)])).code).toBe(0);
+    const dir = await onlyGradingDir(ws);
+    const record = JSON.parse(await readFile(join(dir, "run.json"), "utf8")) as Record<
+      string,
+      unknown
+    >;
+    expect(record).toMatchObject({
+      graderPrompt: "eval-grader@2",
+      graderInstructions: "eval-grader-local@1",
+    });
+    await writeFile(
+      join(dir, "run.json"),
+      JSON.stringify({
+        ...record,
+        graderPrompt: "eval-grader@1",
+        graderInstructions: "eval-grader-local@0",
+      }),
+    );
+    await writeVerdicts(dir, passingAll);
+    expect((await score(ws)).code).toBe(11);
+    expect((await onlyReport(ws)).fingerprint).toMatchObject({
+      graderPrompt: "eval-grader@1",
+      graderInstructions: "eval-grader-local@0",
+    });
   });
 });

@@ -12,15 +12,13 @@ import { resolve } from "node:path";
 import type { CliConfig } from "@askfolio/shared";
 import type { CliContext } from "../environment.js";
 import { CliError, usageError } from "../errors.js";
-import { type Grader, graderPromptVersion, loadGraderPrompt } from "../eval/grader.js";
+import type { Grader } from "../eval/grader.js";
 import {
   checkVerdicts,
   declaredModel,
   GRADING_FILES,
-  gradingLabel,
+  gradingDisplay,
   latestGradingDir,
-  loadLocalGraderPrompt,
-  localInstructionsVersion,
   questionCollector,
   questionsSha256,
   readRunRecord,
@@ -56,7 +54,8 @@ export async function evalScoreCommand(
     options.directory === undefined
       ? await latestGradingDir(paths)
       : resolve(context.cwd, options.directory);
-  const label = gradingLabel(paths, dir);
+  const shown = gradingDisplay(paths, dir, context.cwd, options.workspace);
+  const label = shown.dir;
   const record = await readRunRecord(dir, label, cliVersion());
 
   // The run's questions, rebuilt by the code that wrote them.
@@ -76,8 +75,8 @@ export async function evalScoreCommand(
     grader = api.grader;
     graderFingerprint = api.fingerprint;
   } else {
-    const graderPrompt = graderPromptVersion(await loadGraderPrompt());
-    const graderInstructions = localInstructionsVersion(await loadLocalGraderPrompt());
+    // The versions the agent's instructions were built from, recorded by `eval`.
+    const { graderPrompt, graderInstructions } = record;
     if (questions.length === 0) {
       // Nothing to grade: verdicts.json is not read (docs/07 §2.7).
       grader = verdictGrader([], new Map(), NO_QUESTION_MODEL);
@@ -92,15 +91,15 @@ export async function evalScoreCommand(
       const text = await readVerdictsText(dir);
       const check = checkVerdicts(text, questions);
       if (!check.ok) {
-        const next = `then run: askfolio eval score ${label}`;
+        const next = `then run: ${shown.scoreCommand}`;
         const lines =
           text === null
             ? [
-                `no ${GRADING_FILES.verdicts} in ${label}: have a separate agent write it following ${label}/${GRADING_FILES.instructions}, ${next}`,
+                `no ${GRADING_FILES.verdicts} in ${label}: have a separate agent write it following ${shown.file(GRADING_FILES.instructions)}, ${next}`,
               ]
             : [
                 ...check.problems.map((problem) => problem.message),
-                `Fix ${label}/${GRADING_FILES.verdicts}, ${next}`,
+                `Fix ${shown.file(GRADING_FILES.verdicts)}, ${next}`,
               ];
         throw new CliError(check.code, lines.join("\n"), {
           result: {

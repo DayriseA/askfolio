@@ -49,9 +49,10 @@ import {
 } from "../eval/grader.js";
 import {
   type GradedExpect,
-  gradingLabel,
+  gradingDisplay,
   loadLocalGraderPrompt,
   localInstructions,
+  localInstructionsVersion,
   questionCollector,
   questionsSha256,
   type RecordedCase,
@@ -369,8 +370,9 @@ export async function evalCommand(
       ? await apiGrader(config, options.model, services)
       : null;
   const collector = questionCollector();
-  const instructions =
-    api === null ? localInstructions(await loadLocalGraderPrompt(), await loadGraderPrompt()) : "";
+  const localPrompt = await loadLocalGraderPrompt();
+  const graderPrompt = await loadGraderPrompt();
+  const instructions = api === null ? localInstructions(localPrompt, graderPrompt) : "";
 
   const origin = config.allowedOrigins?.[0] ?? EVAL_DEFAULT_ORIGIN;
   const client = new ServiceClient({
@@ -484,25 +486,27 @@ export async function evalCommand(
     minScore,
     sessionFailures,
     questionsSha256: questionsSha256(questions),
+    graderPrompt: graderPromptVersion(graderPrompt),
+    graderInstructions: localInstructionsVersion(localPrompt),
     fingerprint,
     cases: recorded,
   };
   const dir = await writeGradingDir(paths, startedAt, { instructions, questions, record }, output);
-  const label = gradingLabel(paths, dir);
+  const shown = gradingDisplay(paths, dir, context.cwd, options.workspace);
   const tasks = taskCounts(questions);
   const failed = local.filter((c) => c.result === "fail").map((c) => c.id);
-  const next = `askfolio eval score ${label}`;
-  output.line(`grading directory: ${label}`);
+  const next = shown.scoreCommand;
+  output.line(`grading directory: ${shown.dir}`);
   output.line(
     `${questions.length === 0 ? "no question waits" : `${questions.length} question${questions.length === 1 ? " waits" : "s wait"}`} for a verdict (rubric ${tasks.rubric}, language ${tasks.language}, claim ${tasks.claim}); already failed: ${failed.length === 0 ? "none" : failed.join(", ")}`,
   );
   output.line(
     questions.length === 0
       ? `Next: run: ${next}`
-      : `Next: have a separate agent grade the questions of ${label} following its instructions.md, then run: ${next}`,
+      : `Next: have a separate agent grade the questions of ${shown.dir} following its instructions.md, then run: ${next}`,
   );
   const result = {
-    gradingDir: label,
+    gradingDir: shown.dir,
     questions: questions.length,
     tasks,
     cases: local,

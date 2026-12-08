@@ -76,6 +76,9 @@ export type RunRecord = {
   /** The cases whose session creation failed. */
   readonly sessionFailures: number;
   readonly questionsSha256: string;
+  /** The versions of `eval-grader.md` and `eval-grader-local.md` the instructions were built from. */
+  readonly graderPrompt: string;
+  readonly graderInstructions: string;
   readonly fingerprint: RecordedFingerprint;
   readonly cases: readonly RecordedCase[];
 };
@@ -90,6 +93,8 @@ const RunRecordSchema = z.object({
   minScore: z.number().min(0).max(1),
   sessionFailures: z.number().int().min(0),
   questionsSha256: Sha256Schema,
+  graderPrompt: z.string().min(1),
+  graderInstructions: z.string().min(1),
   fingerprint: z.object({ serviceUrl: z.string(), origin: z.string() }).loose(),
   cases: z.array(
     z.object({
@@ -407,11 +412,40 @@ export function declaredModel(agent: GraderAgentDeclaration): string {
 
 const DIR_NAME = /^[0-9]{8}T[0-9]{6}Z(?:-[1-9][0-9]*)?$/;
 
-/** A grading directory as printed: `.askfolio/evals/<name>` when it is one of the workspace's. */
-export function gradingLabel(paths: WorkspacePaths, dir: string): string {
-  return resolve(dirname(dir)) === resolve(paths.evalsDir)
-    ? `${STATE_DIR}/evals/${basename(dir)}`
-    : dir;
+/** A grading directory as printed, its files, and the command that scores it. */
+export type GradingDisplay = {
+  readonly dir: string;
+  file(name: string): string;
+  /** `askfolio eval score <dir>`, with `--workspace <value>` when the command was given it. */
+  readonly scoreCommand: string;
+};
+
+/** A command argument as printed: quoted when it holds a space or a shell character. */
+function shellArg(value: string): string {
+  return /[\s"'$`&|;<>()*?!#~]/.test(value) ? `"${value}"` : value;
+}
+
+/**
+ * How a grading directory is printed so that it works when pasted from the same current directory
+ * with the same `--workspace` (docs/07 §2.7): `.askfolio/evals/<name>` when the current directory
+ * is the workspace root and the directory is one of its runs, its absolute path otherwise; the
+ * score command repeats `--workspace <value>` when it was given.
+ */
+export function gradingDisplay(
+  paths: WorkspacePaths,
+  dir: string,
+  cwd: string,
+  workspaceFlag: string | undefined,
+): GradingDisplay {
+  const short =
+    resolve(cwd) === resolve(paths.root) && resolve(dirname(dir)) === resolve(paths.evalsDir);
+  const shown = short ? `${STATE_DIR}/evals/${basename(dir)}` : resolve(dir);
+  const workspace = workspaceFlag === undefined ? "" : ` --workspace ${shellArg(workspaceFlag)}`;
+  return {
+    dir: shown,
+    file: (name) => (short ? `${shown}/${name}` : join(shown, name)),
+    scoreCommand: `askfolio eval score ${shellArg(shown)}${workspace}`,
+  };
 }
 
 /**
