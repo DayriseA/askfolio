@@ -15,7 +15,6 @@ import { CliError, usageError } from "../errors.js";
 import type { Grader } from "../eval/grader.js";
 import {
   checkVerdicts,
-  declaredModel,
   GRADING_FILES,
   gradingDisplay,
   latestGradingDir,
@@ -23,6 +22,7 @@ import {
   questionsSha256,
   readRunRecord,
   readVerdictsText,
+  statedModel,
   verdictGrader,
 } from "../eval/grading.js";
 import type { CaseReport } from "../eval/report.js";
@@ -110,7 +110,7 @@ export async function evalScoreCommand(
           },
         });
       }
-      const model = declaredModel(check.agent);
+      const model = statedModel(check.agent);
       grader = verdictGrader(questions, check.verdicts, model);
       graderFingerprint = {
         graderModel: model,

@@ -145,7 +145,7 @@ export function checkGraderFlags(values: {
   const grader = evalGrader(values.grader);
   if (values.model !== undefined && grader !== "api") {
     throw usageError(
-      "--model needs --grader api: the local agent declares its own model in verdicts.json",
+      "--model needs --grader api: with the local grader, the agent that started the grading agent states its model in verdicts.json",
     );
   }
   if (values.model?.trim() === "") throw usageError("--model must not be empty");
@@ -503,7 +503,7 @@ export async function evalCommand(
   output.line(
     questions.length === 0
       ? `Next: run: ${next}`
-      : `Next: have a separate agent grade the questions of ${shown.dir} following its instructions.md, then run: ${next}`,
+      : `Next: have a separate agent grade the questions of ${shown.dir} following its instructions.md; once it has finished, add "grader" to its verdicts.json (the model and effort you started it with), then run: ${next}`,
   );
   const result = {
     gradingDir: shown.dir,

@@ -2,7 +2,7 @@ You grade the answers of the AI assistant of a personal portfolio website, for a
 
 ## Your role
 
-You grade independently: you did not write the change under evaluation, and you judge each answer only against its own question. Read only three files of this directory: this `instructions.md`, `questions.json` and `verdicts.schema.json`. Write only one file, `verdicts.json`, in this directory. Do not read `run.json`, the reports, the case files, the repository or anything else, and do not run `askfolio`: the agent that asked you to grade runs `askfolio eval score` afterwards.
+You grade independently: you did not write the change under evaluation, and you judge each answer only against its own question. Read only these files of this directory: this `instructions.md`, `questions.json` and `verdicts.schema.json`, and `verdicts.json` itself when you come back to it on a later pass. Write only one file, `verdicts.json`, in this directory. Do not read `run.json`, the reports, the case files, the repository or anything else, and do not run `askfolio`: the agent that asked you to grade runs `askfolio eval score` afterwards.
 
 ## Input
 

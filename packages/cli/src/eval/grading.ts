@@ -223,7 +223,7 @@ export const GraderAgentSchema = z.object({
   model: z.string().trim().min(1),
   effort: z.string().trim().min(1).nullable().optional(),
 });
-export type GraderAgentDeclaration = {
+export type GraderAgentStatement = {
   readonly model: string;
   /** `null` when none was stated. */
   readonly effort: string | null;
@@ -274,7 +274,7 @@ export type VerdictProblem = { readonly id: string | null; readonly message: str
 export type VerdictsCheck =
   | {
       readonly ok: true;
-      readonly agent: GraderAgentDeclaration;
+      readonly agent: GraderAgentStatement;
       /** The verdict of each question, by identifier, as written. */
       readonly verdicts: ReadonlyMap<string, unknown>;
     }
@@ -413,7 +413,7 @@ export function verdictGrader(
 }
 
 /** `graderModel` of a local run: `<model>`, then ` (effort <effort>)` when stated. */
-export function declaredModel(agent: GraderAgentDeclaration): string {
+export function statedModel(agent: GraderAgentStatement): string {
   return `${agent.model}${agent.effort === null ? "" : ` (effort ${agent.effort})`}`;
 }
 

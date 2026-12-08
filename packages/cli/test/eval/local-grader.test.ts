@@ -231,7 +231,7 @@ describe("askfolio eval with the local grader (D33)", () => {
       [
         "grading directory: .askfolio/evals/20261027T101500Z",
         "5 questions wait for a verdict (rubric 2, language 1, claim 2); already failed: case-local",
-        "Next: have a separate agent grade the questions of .askfolio/evals/20261027T101500Z following its instructions.md, then run: askfolio eval score .askfolio/evals/20261027T101500Z",
+        'Next: have a separate agent grade the questions of .askfolio/evals/20261027T101500Z following its instructions.md; once it has finished, add "grader" to its verdicts.json (the model and effort you started it with), then run: askfolio eval score .askfolio/evals/20261027T101500Z',
         "",
       ].join("\n"),
     );
@@ -341,7 +341,9 @@ describe("askfolio eval with the local grader (D33)", () => {
     expect(instructions).not.toContain('"grader": {');
     // Only the delivery differs: no single message, the files instead; confined and independent.
     expect(instructions).not.toContain("The user message is one JSON object");
-    expect(instructions).toContain("Read only three files of this directory");
+    expect(instructions).toContain(
+      "and `verdicts.json` itself when you come back to it on a later pass",
+    );
     expect(instructions).toContain("Write only one file, `verdicts.json`");
     expect(instructions).toContain("you did not write the change under evaluation");
     const local = await loadLocalGraderPrompt();

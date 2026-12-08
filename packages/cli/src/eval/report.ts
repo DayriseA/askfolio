@@ -51,7 +51,7 @@ export type Fingerprint = {
   readonly serviceBudget: string | null;
   /** `snapshotVersion` of the workspace's built manifest, `null` without one. */
   readonly workspaceSnapshotVersion: string | null;
-  /** The API grader's model; for a local run, the agent's declaration as one string (D33). */
+  /** The API grader's model; for a local run, the statement of the agent that started the grading agent as one string (D33). */
   readonly graderModel: string;
   /** The version of `eval-grader.md` whose criteria the grader followed. */
   readonly graderPrompt: string;
