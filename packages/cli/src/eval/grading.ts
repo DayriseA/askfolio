@@ -420,9 +420,12 @@ export type GradingDisplay = {
   readonly scoreCommand: string;
 };
 
-/** A command argument as printed: quoted when it holds a space or a shell character. */
+/**
+ * A command argument as printed: quoted when it holds a space, a shell character or a backslash
+ * (a Windows path pasted unquoted into Git Bash loses its backslashes).
+ */
 function shellArg(value: string): string {
-  return /[\s"'$`&|;<>()*?!#~]/.test(value) ? `"${value}"` : value;
+  return /[\s"'$`&|;<>()*?!#~\\]/.test(value) ? `"${value}"` : value;
 }
 
 /**
