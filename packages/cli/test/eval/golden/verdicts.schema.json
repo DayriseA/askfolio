@@ -7,12 +7,9 @@
       "pattern": "^[0-9a-f]{64}$"
     },
     "grader": {
+      "description": "Added by the agent that started the grading agent, before askfolio eval score: the model and reasoning effort it started it with. Never written by the grading agent.",
       "type": "object",
       "properties": {
-        "tool": {
-          "type": "string",
-          "minLength": 1
-        },
         "model": {
           "type": "string",
           "minLength": 1
@@ -30,7 +27,6 @@
         }
       },
       "required": [
-        "tool",
         "model"
       ]
     },
@@ -103,7 +99,6 @@
   },
   "required": [
     "questionsSha256",
-    "grader",
     "verdicts"
   ]
 }

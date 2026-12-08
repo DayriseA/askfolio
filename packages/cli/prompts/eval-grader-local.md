@@ -26,11 +26,10 @@ Grade each question on its own, by the section of its task below; the questions 
 
 ## Output
 
-Write `verdicts.json`, which `verdicts.schema.json` describes:
+Write `verdicts.json`, which `verdicts.schema.json` describes, with these two members:
 
 ```json
 { "questionsSha256": "<copied from questions.json>",
-  "grader": { "tool": "<the tool you run in>", "model": "<your model>", "effort": "<your reasoning effort>" },
   "verdicts": [
     { "id": "q1", "pass": true, "reason": "<one sentence>" },
     { "id": "q2", "language": "en" },
@@ -38,7 +37,8 @@ Write `verdicts.json`, which `verdicts.schema.json` describes:
 ```
 
 - `questionsSha256`: copied from `questions.json`, unchanged.
-- `grader`: what you are: the tool you run in (for example `claude-code`), your model, and your reasoning effort when you have one (`null` otherwise).
 - `verdicts`: one object per question: the JSON object the section of its task says to answer, with the question's `id` added. Each `id` once.
+
+Do not state your own model or reasoning effort: do not write a `grader` member. The agent that started you adds it afterwards. When you rewrite the file on a later pass and it already holds a `grader` member, keep that member as it is.
 
 You may write the file in several passes; keep the verdicts already written. Leave out a question you cannot grade: `askfolio eval score` lists the questions without a verdict.

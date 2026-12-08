@@ -214,24 +214,30 @@ export function localInstructionsVersion(local: PromptFile): string {
 
 // Verdicts.
 
-/** What the agent declares in `verdicts.json`: its tool, its model, its effort. */
+/**
+ * `grader` of `verdicts.json` (D33 as amended on 2026-12-08): the model and the reasoning effort
+ * the grading agent was started with, added by the agent or person that started it, never by the
+ * grading agent itself.
+ */
 export const GraderAgentSchema = z.object({
-  tool: z.string().trim().min(1),
   model: z.string().trim().min(1),
   effort: z.string().trim().min(1).nullable().optional(),
 });
 export type GraderAgentDeclaration = {
-  readonly tool: string;
   readonly model: string;
-  /** `null` when the agent declared none. */
+  /** `null` when none was stated. */
   readonly effort: string | null;
 };
 
 const VerdictsFileSchema = z.object({
   questionsSha256: z.string(),
-  grader: GraderAgentSchema,
+  // Checked after the verdicts, with a message that says who adds it.
+  grader: z.unknown().optional(),
   verdicts: z.array(z.unknown()),
 });
+
+/** The refusal of a missing or invalid `grader`: what to add, and who adds it. */
+export const GRADER_PROBLEM = `${GRADING_FILES.verdicts} has no valid "grader": the agent that started the grading agent adds "grader": { "model": "<model>", "effort": "<effort, or null>" }, the model and the reasoning effort it started the grading agent with; the grading agent does not state them`;
 
 /** The JSON Schema (draft 7) of `verdicts.json`, written as `verdicts.schema.json`. */
 export function verdictsJsonSchemaDocument(): Record<string, unknown> {
@@ -243,7 +249,9 @@ export function verdictsJsonSchemaDocument(): Record<string, unknown> {
   ]);
   const schema = z.object({
     questionsSha256: Sha256Schema,
-    grader: GraderAgentSchema,
+    grader: GraderAgentSchema.optional().describe(
+      "Added by the agent that started the grading agent, before askfolio eval score: the model and reasoning effort it started it with. Never written by the grading agent.",
+    ),
     verdicts: z.array(verdict),
   });
   return z.toJSONSchema(schema, {
@@ -327,6 +335,8 @@ export function checkVerdicts(
   const byId = new Map(questions.map((question) => [question.id, question]));
   const given = new Map<string, unknown>();
   const problems: VerdictProblem[] = [];
+  const agent = GraderAgentSchema.safeParse(file.data.grader);
+  if (!agent.success) problems.push({ id: null, message: GRADER_PROBLEM });
   verdicts.forEach((verdict, index) => {
     const id =
       typeof verdict === "object" && verdict !== null && !Array.isArray(verdict)
@@ -360,7 +370,7 @@ export function checkVerdicts(
       message: `no verdict for ${missing.length} question${missing.length === 1 ? "" : "s"}: ${missing.join(", ")}`,
     });
   }
-  if (problems.length > 0) {
+  if (problems.length > 0 || !agent.success) {
     const onlyMissing = problems.length === 1 && missing.length > 0;
     return {
       ok: false,
@@ -369,10 +379,9 @@ export function checkVerdicts(
       problems,
     };
   }
-  const agent = file.data.grader;
   return {
     ok: true,
-    agent: { tool: agent.tool, model: agent.model, effort: agent.effort ?? null },
+    agent: { model: agent.data.model, effort: agent.data.effort ?? null },
     verdicts: given,
   };
 }
@@ -403,9 +412,9 @@ export function verdictGrader(
   return graderOf(model, ask);
 }
 
-/** `graderModel` of a local run: `<tool>: <model>`, then ` (effort <effort>)` when declared. */
+/** `graderModel` of a local run: `<model>`, then ` (effort <effort>)` when stated. */
 export function declaredModel(agent: GraderAgentDeclaration): string {
-  return `${agent.tool}: ${agent.model}${agent.effort === null ? "" : ` (effort ${agent.effort})`}`;
+  return `${agent.model}${agent.effort === null ? "" : ` (effort ${agent.effort})`}`;
 }
 
 // The directory.

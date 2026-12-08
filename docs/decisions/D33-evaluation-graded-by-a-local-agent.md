@@ -20,7 +20,7 @@ Rejected alternatives:
 - **The agent receives exactly what the API grader receives**, per question: an identifier, `task`, `criterion`, `visitorMessage` and `answer`. Its verdict has the shape the API grader answers. One code path turns a verdict into a check result, whichever grader gave it.
 - **The criteria stay word for word.** The instructions of the local agent take the three tasks and the paragraph on data from `eval-grader.md`; only the delivery differs (a file of questions and a file of verdicts instead of one JSON message and one JSON answer).
 - **The grading agent is independent and confined**: it did not write the change under evaluation, reads only the grading directory and writes only `verdicts.json`. The instructions and the operator guide say so; the CLI cannot enforce it, as D23 says of the agent that writes a card.
-- **Who graded is in the report**: `grader` (`local` or `api`) and, for a local run, what the agent declared in `verdicts.json` (tool, model, effort). The CLI cannot verify the declaration. Two runs compare only when the same grader graded both.
+- **Who graded is in the report**: `grader` (`local` or `api`) and, for a local run, the model and reasoning effort the agent that started the grading agent states in `verdicts.json`: those it started it with, as given to its harness. The grading agent does not state them, since it may not know them. The CLI cannot verify the statement. Two runs compare only when the same grader graded both.
 - **The API grader is the fallback**, unchanged: `askfolio eval --grader api` grades in the same run with `eval-grader.md`, `--model` and `ASKFOLIO_LLM_*`, and `askfolio eval score <directory> --grader api` grades a kept run with it. The CLI reads `ASKFOLIO_LLM_*` only with `--grader api`.
 - The configured LLM provider serves the service, and the evaluation only through the fallback grader. This replaces the last line of D23's decision.
 
@@ -35,7 +35,7 @@ Rejected alternatives:
 
 - Two steps instead of one, and an agent pass per run.
 - The answers of the attack cases may hold private code the assistant should not have given; what the grading agent reads goes to the provider of the owner's agent, as D23 already accepts for the cards. The grading directory stays under `.askfolio/` on the owner's machine, like the reports.
-- The CLI cannot verify who graded or that the agent stayed confined.
+- The CLI cannot verify who graded, which is the statement of the agent that started the grading agent, nor that the grading agent stayed confined.
 
 ### Follow-ups
 

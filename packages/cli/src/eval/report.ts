@@ -57,9 +57,11 @@ export type Fingerprint = {
   readonly graderPrompt: string;
   /** Who graded (D33): the local agent or the API grader. */
   readonly grader: "local" | "api";
-  /** What the local agent declared in `verdicts.json`; `null` for the API grader (D33). */
+  /**
+   * The model and effort the local grading agent was started with, as the agent that started it
+   * stated them in `verdicts.json`; `null` for the API grader (D33).
+   */
   readonly graderAgent: {
-    readonly tool: string;
     readonly model: string;
     readonly effort: string | null;
   } | null;

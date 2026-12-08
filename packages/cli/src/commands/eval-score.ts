@@ -95,7 +95,7 @@ export async function evalScoreCommand(
         const lines =
           text === null
             ? [
-                `no ${GRADING_FILES.verdicts} in ${label}: have a separate agent write it following ${shown.file(GRADING_FILES.instructions)}, ${next}`,
+                `no ${GRADING_FILES.verdicts} in ${label}: have a separate agent write it following ${shown.file(GRADING_FILES.instructions)}, add its "grader" (the model and effort you started it with), ${next}`,
               ]
             : [
                 ...check.problems.map((problem) => problem.message),
