@@ -4,6 +4,8 @@ What each version of Askfolio changes for an integrator (the widget, the headles
 
 A version is released when its GitHub release, on the tag `v<version>`, carries its files; 0.1.0, closed before D30, is the one version its tag alone closes. The version the repository states and that has no release yet is the one in progress: the version rule and the release procedure are in `docs/12-operator-guide.md` section 8.1 (D30). The entry of a version is the notes of its GitHub release, so each entry starts with a heading `## <version>` and holds no other heading of that level.
 
+## 0.2.2
+
 ## 0.2.1
 
 - **A share or a budget received across 00:00 UTC is no longer kept for the new day** (the widget and the headless client). Both kept the last `visitorShare` and `budget` for the UTC day they received them, so a response the service wrote just before 00:00 UTC and the page read just after it counted for the whole new day: a visitor at their limit could stay blocked, or see a gauge at 100 %, for up to a day, and a budget exhausted could keep the chat closed with no new health check before the next 00:00 UTC. Both now date what a response says by the moment its request was sent: a response to a request sent before 00:00 UTC and read after it leaves `client.usage` and the widget's gauge as they were, and `Health.retryAt` is the first 00:00 UTC after the request. **A site built on the guide's example should take the refusal's `retryAfter` for the notice of the visitor's limit, as the new example does (`docs/14-headless-client.md` section 3.2), rather than `client.usage.resetAt`, and replace `askfolio-client.js`.** An integrator of the widget replaces `askfolio-chat.js`. The API contract and the service do not change.

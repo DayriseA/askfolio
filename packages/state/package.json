@@ -1,6 +1,6 @@
 {
   "name": "@askfolio/state",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "StateStore implementations, their conformance suite and the Convex backend of Askfolio.",
   "license": "MIT",
   "type": "module",
