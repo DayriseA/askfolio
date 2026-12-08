@@ -1,5 +1,5 @@
 # 55 — The owner's actions outside this repository
-**Status:** in-progress (two items of three done; open: the production chat turn, which waits for the portfolio's publication)
+**Status:** done
 **Depends on:** 50
 **Human required:** yes (every item is the owner's to do; an agent can only record the result)
 **Size:** S
@@ -32,7 +32,7 @@ curl -s https://redacted-fly-app.fly.dev/v1/health   # version, snapshot, state:
 | Item | State |
 |---|---|
 | The prewritten question of the portfolio | Done: the owner reworded it in the portfolio's repository (the new wording was not given here) |
-| One chat turn against production | **Open**: waits for the portfolio's publication with the assistant |
+| One chat turn against production | Done on 2026-12-08 at the latest: see the note of that day below |
 | Scanners on the machine that builds the snapshot | Done for `gitleaks`; `trufflehog` not installed, the owner's decision |
 
 **Scanners.** The owner's decision: `gitleaks` only. It is light, runs entirely on the machine and knows many more key formats than the built-in scan, which is most of the gain; `trufflehog` on top would add little at this scale and is heavier. The agent agrees, and adds that what `trufflehog` brings beyond patterns is the verification of a credential against its provider, a network call this workspace has no use for.
@@ -43,3 +43,5 @@ curl -s https://redacted-fly-app.fly.dev/v1/health   # version, snapshot, state:
 - Decided by the owner the same day and applied to `askfolio.yaml` (two lines, nothing else): the allow entry for that finding, which the owner confirms is a test value; and `scan.tools: { gitleaks: auto, trufflehog: off }`. The agent had proposed `gitleaks: required`, so that a machine without it fails the build instead of scanning less without a sign; the owner prefers `auto`.
 - Checked: `askfolio card prepare epicevents-crm` now passes with `gitleaks` (`scanners: gitleaks ran, trufflehog off`, 72 findings allowed, none left); its card was put back unchanged (SHA-256 equal) and `card check --all` passes for the six. `askfolio build` then reused the six projects (`0 cards changed`) and recorded the new configuration; only `builtAt` of `manifest.json` moved, so the workspace's snapshot is `20261129T200801Z` with the content production serves as `20261129T190958Z`. No push is needed for it; the next push carries it.
 - Not done, and not needed now: the directories the build keeps were scanned without `gitleaks` and `lock.json` says so (`not-installed`); each is scanned with it the next time its files stage runs. The preview above found nothing else in them.
+
+**2026-12-08, recorded by the supervising agent from what the owner said in chat.** The last item is done, and the task is closed. The portfolio is published with the assistant, built on the headless client. The owner asked two questions on it, against production, and both were answered: "it works". The owner did not give the questions or the answers and judged the details unnecessary, so the deliverable "what the production turn answered" is recorded as that. The verification command, run that day before the push of 0.2.1: `GET https://redacted-fly-app.fly.dev/v1/health` answered version 0.2.0, snapshot `20261129T200801Z`, `budget: "ok"`, `state: "ok"`.

@@ -229,3 +229,10 @@ The arbiter's own reading of the whole diff, once the reviews were processed, fo
 - `closed()` in the example writes the hour of `client.usage.resetAt` whatever its deadline (second pass, finding 1).
 - The widget's waits without `Retry-After` (first pass, finding 3), should the service ever omit the header.
 - None from what the decision leaves: the owner judged the visitor's clock that disagrees with the service's insignificant, and the turn across 00:00 UTC on the service's side negligible (see "Out"), on 2026-12-07.
+
+**Pushed to production and released on 2026-12-08, as 0.2.1**, with the owner's approval after the dry run (`docs/12-operator-guide.md` sections 8 and 8.1).
+- Pushed to `dev` and `main` by the owner on 2026-12-07 (merge commit `3c443ad`); the workflow `checks.yml` was green on both, its two jobs.
+- The CLI and the generic image `askfolio:0.2.1` built on the host from `3c443ad`. The dry run: six projects unchanged, snapshot `20261129T200801Z`, 9.1 MiB, "base image revision changed since the last push" (`55d5bda` to `3c443ad`). No evaluation was needed: no prompt, rubric or model changed since `v0.2.0`, and the service's code is that of 0.2.0 but for its version number.
+- `askfolio push --target fly:redacted-fly-app`: the Convex functions, then the owner image, then health. `GET /v1/health` answers version 0.2.1, the same snapshot, `budget: "ok"`, `state: "ok"`.
+- The tag `v0.2.1` on `3c443ad`; the workflow `release.yml` published the release `Askfolio 0.2.1` (not a draft) with its eight files. The repository then moved to 0.2.2 (`540d1e2`).
+- Left to the owner: replacing the client files of the portfolio with those of the release `v0.2.1`. Its own handling of the refusal's `retryAfter` already covers the reported case meanwhile.
