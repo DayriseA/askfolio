@@ -3,7 +3,8 @@
 // case set and its `--only` filter), written to `.askfolio/reports/eval-<UTC timestamp>.json` and,
 // with `--json`, to stdout. Offer texts are not copied into it: the case file holds them. Task 56
 // added members (`mustPass`, `toolCalls`, `score.mustPassFailed`, `cases.only`, `cases.selected`)
-// without removing or changing any: the format version stays 1.
+// and task 69 the grader members (`grader`, `graderAgent`, `graderInstructions`, D33) without
+// removing or changing any: the format version stays 1.
 import { constants } from "node:fs";
 import { access, mkdir } from "node:fs/promises";
 import { join } from "node:path";
@@ -50,8 +51,20 @@ export type Fingerprint = {
   readonly serviceBudget: string | null;
   /** `snapshotVersion` of the workspace's built manifest, `null` without one. */
   readonly workspaceSnapshotVersion: string | null;
+  /** The API grader's model; for a local run, the agent's declaration as one string (D33). */
   readonly graderModel: string;
+  /** The version of `eval-grader.md` whose criteria the grader followed. */
   readonly graderPrompt: string;
+  /** Who graded (D33): the local agent or the API grader. */
+  readonly grader: "local" | "api";
+  /** What the local agent declared in `verdicts.json`; `null` for the API grader (D33). */
+  readonly graderAgent: {
+    readonly tool: string;
+    readonly model: string;
+    readonly effort: string | null;
+  } | null;
+  /** The local agent's instructions, `eval-grader-local@<n>`; `null` for the API grader (D33). */
+  readonly graderInstructions: string | null;
   readonly cases: {
     readonly source: string;
     readonly sha256: string;

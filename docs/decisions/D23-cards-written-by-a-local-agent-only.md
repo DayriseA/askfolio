@@ -1,6 +1,6 @@
 # D23 — Cards written by a local agent only
 
-- **Status:** accepted
+- **Status:** accepted, amended by D33 (the evaluation is graded by a local agent; the configured provider serves it only through the fallback grader)
 - **Date:** 2026-11-24
 - **Amends:** D21 (the two card writers)
 

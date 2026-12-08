@@ -36,7 +36,7 @@ askfolio/
     service/                     @askfolio/service  the HTTP service
       prompts/                   system prompt and judge rubric, versioned text files
     cli/                         @askfolio/cli      the askfolio command
-      prompts/                   card generation prompts, versioned, public
+      prompts/                   card prompts and the eval grader's prompts, versioned, public
       eval/cases.yaml            built-in evaluation and attack cases
       guide/                     docs/12, docs/13 and docs/14 copied by the build for askfolio guide (git-ignored)
     widget/                      @askfolio/widget   <askfolio-chat>, and the headless client: dist/ also holds
@@ -121,7 +121,7 @@ These turn the eight principles of `docs/02-architecture.md` and its decisions i
 3. Change the Zod schema in `@askfolio/shared` before the code that uses it.
 4. Write or update tests: unit tests for logic, contract tests against the shared schemas, and path-resolution and validation-policy tests for anything touching tools or the validation layer.
 5. Run `pnpm lint`, `pnpm typecheck` and `pnpm test`; all must pass.
-6. If you changed the system prompt, a card prompt or the judge rubric, bump its version and run `askfolio eval` against a test snapshot; report the result in the change description.
+6. If you changed the system prompt, a card prompt or the judge rubric, bump its version and run `askfolio eval` against a test snapshot, graded by a separate agent that did not write the change and scored with `askfolio eval score` (D33; `--grader api` is the fallback); report the result, and which grader graded it, in the change description.
 7. Commit with a Conventional Commit message.
 
 ## Definition of done for V1

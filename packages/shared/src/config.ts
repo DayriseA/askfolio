@@ -205,7 +205,8 @@ export const serviceEnvSchema = z.object({
 
 /**
  * Every variable the CLI reads (docs/10 §1, §3, and §2.7 for `log export`). `eval` also reads
- * `ASKFOLIO_ALLOWED_ORIGINS` for the `Origin` header it sends (S04).
+ * `ASKFOLIO_ALLOWED_ORIGINS` for the `Origin` header it sends (S04), and only its API grader reads
+ * `ASKFOLIO_LLM_*` (D33).
  */
 export const cliEnvSchema = z.object({
   ...commonRules,
@@ -538,6 +539,11 @@ export function parseServiceConfig(env: EnvInput): ConfigResult<ServiceConfig> {
 
 // CLI (S13): each command reads only what it needs; production rules apply to the service only.
 
+/**
+ * The configurations of the CLI's commands. `eval` and `eval score` are named with their grader
+ * (D33): only the API grader, `--grader api`, reads `ASKFOLIO_LLM_*`; the default local grader
+ * needs no model key. `eval` (both graders) reads `ASKFOLIO_ALLOWED_ORIGINS` for its requests.
+ */
 export const CLI_COMMANDS = [
   "init",
   "project",
@@ -545,10 +551,24 @@ export const CLI_COMMANDS = [
   "card",
   "push",
   "eval",
+  "eval --grader api",
+  "eval score",
+  "eval score --grader api",
   "log export",
   "guide",
 ] as const;
 export type CliCommand = (typeof CLI_COMMANDS)[number];
+
+/** The commands that grade through the API grader, hence read `ASKFOLIO_LLM_*` (D33). */
+type CliApiGraderCommand = "eval --grader api" | "eval score --grader api";
+/** The commands that replay cases against a service. */
+type CliReplayCommand = "eval" | "eval --grader api";
+
+const CLI_API_GRADER_COMMANDS: readonly CliCommand[] = [
+  "eval --grader api",
+  "eval score --grader api",
+];
+const CLI_REPLAY_COMMANDS: readonly CliCommand[] = ["eval", "eval --grader api"];
 
 type CliLlmConfig = {
   readonly llmBaseUrl: string;
@@ -565,8 +585,8 @@ export type CliConfig<C extends CliCommand = CliCommand> = {
   readonly command: C;
   readonly env: Environment;
   readonly logLevel: LogLevel;
-} & (C extends "eval" ? CliLlmConfig : unknown) &
-  (C extends "eval" ? { readonly allowedOrigins: readonly string[] | null } : unknown) &
+} & (C extends CliApiGraderCommand ? CliLlmConfig : unknown) &
+  (C extends CliReplayCommand ? { readonly allowedOrigins: readonly string[] | null } : unknown) &
   (C extends "push" ? { readonly publicUrl: string | null } : unknown) &
   (C extends "log export" ? CliStateConfig : unknown);
 
@@ -583,8 +603,8 @@ type CliVariable = keyof typeof cliEnvSchema.shape;
 
 function cliVariables(command: CliCommand): readonly CliVariable[] {
   const names: CliVariable[] = ["ASKFOLIO_ENV", "ASKFOLIO_LOG_LEVEL"];
-  if (command === "eval") names.push(...CLI_LLM_VARIABLES);
-  if (command === "eval") names.push("ASKFOLIO_ALLOWED_ORIGINS");
+  if (CLI_API_GRADER_COMMANDS.includes(command)) names.push(...CLI_LLM_VARIABLES);
+  if (CLI_REPLAY_COMMANDS.includes(command)) names.push("ASKFOLIO_ALLOWED_ORIGINS");
   if (command === "push") names.push("ASKFOLIO_PUBLIC_URL");
   if (command === "log export") names.push("ASKFOLIO_STATE_URL", "ASKFOLIO_STATE_SECRET");
   return names;
@@ -606,7 +626,7 @@ export function parseCliConfig<C extends CliCommand>(
       errors.push({ variable: name, rule: `is required by askfolio ${command}` });
     }
   };
-  if (command === "eval") requireValue("ASKFOLIO_LLM_API_KEY");
+  if (CLI_API_GRADER_COMMANDS.includes(command)) requireValue("ASKFOLIO_LLM_API_KEY");
   if (command === "log export") {
     requireValue("ASKFOLIO_STATE_URL");
     requireValue("ASKFOLIO_STATE_SECRET");
@@ -621,7 +641,7 @@ export function parseCliConfig<C extends CliCommand>(
     env: v.ASKFOLIO_ENV === "development" ? "development" : "production",
     logLevel: required(v.ASKFOLIO_LOG_LEVEL),
   };
-  if (command === "eval") {
+  if (CLI_API_GRADER_COMMANDS.includes(command)) {
     const llmBaseUrl = required(v.ASKFOLIO_LLM_BASE_URL);
     Object.assign(config, {
       llmBaseUrl,
@@ -632,7 +652,8 @@ export function parseCliConfig<C extends CliCommand>(
       llmMaxRetries: required(v.ASKFOLIO_LLM_MAX_RETRIES),
     } satisfies CliLlmConfig);
   }
-  if (command === "eval") config.allowedOrigins = v.ASKFOLIO_ALLOWED_ORIGINS ?? null;
+  if (CLI_REPLAY_COMMANDS.includes(command))
+    config.allowedOrigins = v.ASKFOLIO_ALLOWED_ORIGINS ?? null;
   if (command === "push") config.publicUrl = v.ASKFOLIO_PUBLIC_URL ?? null;
   if (command === "log export") {
     Object.assign(config, {

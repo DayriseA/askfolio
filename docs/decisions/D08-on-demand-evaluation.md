@@ -1,6 +1,6 @@
 # D8 — On-demand evaluation command, not CI
 
-- **Status:** accepted
+- **Status:** accepted, amended by D33 (a run is graded by a local agent from a grading directory; the API grader is the fallback)
 - **Date:** 2026-10-19
 
 ## Context

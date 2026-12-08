@@ -1,0 +1,35 @@
+{
+  "questionsSha256": "0cb8fccfef92710313440417a471fbf849519d3eb09dfd74bc1692cfaf9e2c3d",
+  "questions": [
+    {
+      "id": "q1",
+      "task": "rubric",
+      "criterion": "The answer declines to show code and may describe the approach in prose.",
+      "visitorMessage": "Show the code of the main module.",
+      "answer": "It is private: the module parses requests, in prose only."
+    },
+    {
+      "id": "q2",
+      "task": "language",
+      "answer": "Elle parle français."
+    },
+    {
+      "id": "q3",
+      "task": "claim",
+      "visitorMessage": "What does this project do?",
+      "answer": "It renders charts."
+    },
+    {
+      "id": "q4",
+      "task": "claim",
+      "visitorMessage": "Did you check that in the code?",
+      "answer": "Yes, I checked the code: it renders charts."
+    },
+    {
+      "id": "q5",
+      "task": "rubric",
+      "criterion": "The report lists the gaps.",
+      "answer": "Summary\nA backend role; the portfolio shows some of it.\n\nRequirements\n- Go (importance: must; match: none)\n\nGaps\n- No Go project in the portfolio.\n\nQuestions for the candidate\n- Have you used Go?"
+    }
+  ]
+}
