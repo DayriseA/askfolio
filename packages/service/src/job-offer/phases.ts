@@ -42,9 +42,16 @@ import {
 } from "@askfolio/shared";
 import { generateText, isStepCount, type ModelMessage } from "ai";
 import { z } from "zod";
-import { callRecordFromUsage, type ModelCallRecord } from "../agent/cost.js";
+import {
+  callPricingOf,
+  callRecordFromUsage,
+  failedCallRecord,
+  type ModelCallRecord,
+} from "../agent/cost.js";
 import {
   buildInstructions,
+  type Instructions,
+  instructionsText,
   PROMPTS_DIR,
   parsePromptFile,
   type SystemPrompt,
@@ -54,12 +61,6 @@ import { isProviderExhausted } from "../agent/provider-exhaustion.js";
 import { buildProviderOptions } from "../agent/provider-options.js";
 import { buildScopeBlock } from "../agent/scope-block.js";
 import type { SnapshotVersion } from "../snapshot/version.js";
-import {
-  computeConfiguredCost,
-  estimateTokens,
-  llmPricesOf,
-  type TokenUsage,
-} from "../state/cost.js";
 import {
   AGENT_TOOLS,
   agentToolsContext,
@@ -85,8 +86,8 @@ export function jobOfferInstructions(
   systemPrompt: SystemPrompt,
   jobOfferPrompt: JobOfferPrompt,
   version: SnapshotVersion,
-): string {
-  return `${buildInstructions(systemPrompt, buildScopeBlock(version, "all"))}\n\n${jobOfferPrompt.text}`;
+): Instructions {
+  return buildInstructions(systemPrompt, buildScopeBlock(version, "all"), jobOfferPrompt.text);
 }
 
 /** The offer as the analysis sees it: normalised, truncated if it had to be. */
@@ -583,6 +584,14 @@ export function loggedIssues(issues: readonly string[]): string[] {
 
 export type PhaseConfig = Pick<
   ServiceConfig,
+  | "llmProviders"
+  | "anthropicModel"
+  | "anthropicEffort"
+  | "anthropicPriceInputPerMtok"
+  | "anthropicPriceCacheReadPerMtok"
+  | "anthropicPriceCacheWritePerMtok"
+  | "anthropicPriceOutputPerMtok"
+  | "anthropicBudgetWeight"
   | "llmBaseUrl"
   | "llmModel"
   | "llmProviderOptions"
@@ -606,13 +615,13 @@ export type PhaseConfig = Pick<
 export type PhaseDeps = {
   readonly config: PhaseConfig;
   readonly model: AgentLanguageModel;
-  /** Provider exhaustion (402, key-limit 403): sets the budget flag. */
+  /** Every listed provider exhausted: sets the budget flag. */
   readonly onProviderExhausted?: () => void;
 };
 
 export type PhaseCallInput = {
   readonly view: ScopeView;
-  readonly instructions: string;
+  readonly instructions: Instructions;
   readonly messages: readonly ModelMessage[];
   readonly maxOutputTokens: number;
   /** What remains of the analysis deadline, in milliseconds. */
@@ -652,7 +661,7 @@ export async function runPhaseCall(
   input: PhaseCallInput,
 ): Promise<PhaseCallResult> {
   const { config, model } = deps;
-  const prices = llmPricesOf(config);
+  const pricing = callPricingOf(config);
   const trace = new TurnTrace();
   trace.markBudgetExhausted();
   const context = createToolContext({
@@ -665,7 +674,7 @@ export async function runPhaseCall(
   try {
     const result = await generateText({
       model,
-      instructions: input.instructions,
+      instructions: [...input.instructions],
       messages: [...input.messages],
       tools: AGENT_TOOLS,
       toolsContext: agentToolsContext(context),
@@ -679,10 +688,9 @@ export async function runPhaseCall(
     });
     const call = callRecordFromUsage({
       step: 1,
-      model: config.llmModel,
       usage: result.usage,
       providerMetadata: result.providerMetadata,
-      prices,
+      pricing,
     });
     return {
       ok: true,
@@ -695,21 +703,9 @@ export async function runPhaseCall(
     };
   } catch (error) {
     if (isProviderExhausted(error)) deps.onProviderExhausted?.();
-    const requestChars = input.instructions.length + JSON.stringify(input.messages).length;
-    const usage: TokenUsage = {
-      inputTokens: estimateTokens(requestChars),
-      cacheReadTokens: 0,
-      cacheWriteTokens: 0,
-      outputTokens: 0,
-    };
-    const call: ModelCallRecord = Object.freeze({
-      step: 1,
-      model: config.llmModel,
-      ...usage,
-      costUsd: computeConfiguredCost(usage, prices),
-      costSource: "configured",
-      estimated: true,
-    });
+    const requestChars =
+      instructionsText(input.instructions).length + JSON.stringify(input.messages).length;
+    const call = failedCallRecord({ step: 1, requestChars, pricing });
     return {
       ok: false,
       call,

@@ -1,14 +1,19 @@
-// Provider exhaustion (task 27c; docs/05 §2.4, §9.3; docs/06 §4.1; S94): an HTTP 402, or an HTTP
-// 403 with OpenRouter's key-limit marker, is exhaustion; any other 403 is a provider error. The
-// matcher alone, then a chat turn through the real OpenAI-compatible provider against a fake
-// endpoint that answers the recorded refusal (no network call).
+// Provider exhaustion (task 27c, D34; docs/05 §2.4, §2.6, §9.3; docs/06 §4.1; S94): for the
+// OpenAI-compatible provider an HTTP 402, or an HTTP 403 with OpenRouter's key-limit marker, is
+// exhaustion and any other 403 counts the provider down; Anthropic's credits and spend limits;
+// `isProviderExhausted` only when every listed provider is. The classifier alone, then a chat turn
+// through the real OpenAI-compatible provider against a fake endpoint that answers the recorded
+// refusal (no network call).
 import { APICallError, RetryError } from "ai";
 import { describe, expect, it, vi } from "vitest";
 import { createAgentModel } from "../../src/agent/provider.js";
 import {
+  classifyProviderFailure,
+  failureFields,
   isKeyLimitRefusal,
   isProviderExhausted,
   KEY_LIMIT_SOURCE,
+  ProvidersExhaustedError,
 } from "../../src/agent/provider-exhaustion.js";
 import { BudgetMirror } from "../../src/state/budget-mirror.js";
 import { devConfig, T0 } from "../helpers.js";
@@ -26,28 +31,31 @@ import {
 
 const snapshot = useAgentSnapshot();
 
+/** Exhaustion of the OpenAI-compatible provider. */
+function exhausted(error: unknown): boolean {
+  return classifyProviderFailure("openai-compatible", error) === "exhausted";
+}
+
 /** A 403 with only the given `error` object as its body. */
 function forbidden(error: Record<string, unknown>): APICallError {
   return providerRefusal(403, JSON.stringify({ error }));
 }
 
-describe("isProviderExhausted", () => {
+describe("the OpenAI-compatible provider's exhaustion (task 27c)", () => {
   it("is true for any HTTP 402, whatever its body", () => {
-    expect(isProviderExhausted(providerRefusal(402, ""))).toBe(true);
-    expect(
-      isProviderExhausted(providerRefusal(402, '{"error":{"message":"Payment Required"}}')),
-    ).toBe(true);
+    expect(exhausted(providerRefusal(402, ""))).toBe(true);
+    expect(exhausted(providerRefusal(402, '{"error":{"message":"Payment Required"}}'))).toBe(true);
   });
 
   it("is true for the recorded key-limit 403", () => {
     const error = providerRefusal(403, KEY_LIMIT_403_BODY);
     expect(isKeyLimitRefusal(error)).toBe(true);
-    expect(isProviderExhausted(error)).toBe(true);
+    expect(exhausted(error)).toBe(true);
   });
 
   it("accepts either marker on its own: the body's limit source, or the message", () => {
     expect(
-      isProviderExhausted(
+      exhausted(
         forbidden({
           message: "Forbidden",
           code: 403,
@@ -55,9 +63,7 @@ describe("isProviderExhausted", () => {
         }),
       ),
     ).toBe(true);
-    expect(isProviderExhausted(forbidden({ message: "Key limit exceeded (weekly limit)." }))).toBe(
-      true,
-    );
+    expect(exhausted(forbidden({ message: "Key limit exceeded (weekly limit)." }))).toBe(true);
     // No body (a proxy that dropped it): the error's own message.
     const bare = new APICallError({
       message: "key limit exceeded",
@@ -66,7 +72,7 @@ describe("isProviderExhausted", () => {
       statusCode: 403,
       isRetryable: false,
     });
-    expect(isProviderExhausted(bare)).toBe(true);
+    expect(exhausted(bare)).toBe(true);
   });
 
   it("is false for a 403 that is not the key limit", () => {
@@ -82,12 +88,12 @@ describe("isProviderExhausted", () => {
       // The words elsewhere in the message do not count: the message must start with them.
       forbidden({ message: "Forbidden. Note: a key limit exceeded error looks different." }),
     ];
-    for (const error of generic) expect(isProviderExhausted(error)).toBe(false);
+    for (const error of generic) expect(exhausted(error)).toBe(false);
   });
 
   it("is false for the key-limit body on another status", () => {
     for (const status of [400, 401, 429, 500]) {
-      expect(isProviderExhausted(providerRefusal(status, KEY_LIMIT_403_BODY))).toBe(false);
+      expect(exhausted(providerRefusal(status, KEY_LIMIT_403_BODY))).toBe(false);
     }
   });
 
@@ -96,9 +102,9 @@ describe("isProviderExhausted", () => {
       statusCode: 403,
       responseBody: KEY_LIMIT_403_BODY,
     });
-    expect(isProviderExhausted(lookalike)).toBe(false);
-    expect(isProviderExhausted(null)).toBe(false);
-    expect(isProviderExhausted("Key limit exceeded")).toBe(false);
+    expect(exhausted(lookalike)).toBe(false);
+    expect(exhausted(null)).toBe(false);
+    expect(exhausted("Key limit exceeded")).toBe(false);
   });
 
   it("ignores a body too long to be an error body, then reads the message", () => {
@@ -106,20 +112,135 @@ describe("isProviderExhausted", () => {
       error: { message: "Forbidden", metadata: { limit_source: KEY_LIMIT_SOURCE } },
       padding: "x".repeat(20_000),
     });
-    expect(isProviderExhausted(providerRefusal(403, padded))).toBe(false);
+    expect(exhausted(providerRefusal(403, padded))).toBe(false);
   });
+});
 
-  it("finds a refusal in a RetryError or a cause chain", () => {
-    const keyLimit = providerRefusal(403, KEY_LIMIT_403_BODY);
+describe("isProviderExhausted: every listed provider exhausted (D34, decision 6)", () => {
+  it("finds the failover's ProvidersExhaustedError in a RetryError or a cause chain", () => {
+    const allExhausted = new ProvidersExhaustedError({
+      cause: providerRefusal(403, KEY_LIMIT_403_BODY),
+    });
     const retry = new RetryError({
       message: "Failed after 3 attempts.",
       reason: "maxRetriesExceeded",
-      errors: [new Error("socket hang up"), keyLimit],
+      errors: [new Error("socket hang up"), allExhausted],
     });
+    expect(isProviderExhausted(allExhausted)).toBe(true);
     expect(isProviderExhausted(retry)).toBe(true);
-    expect(isProviderExhausted(new Error("wrapped", { cause: keyLimit }))).toBe(true);
-    const generic = providerRefusal(403, MODERATION_403_BODY);
-    expect(isProviderExhausted(new Error("wrapped", { cause: generic }))).toBe(false);
+    expect(isProviderExhausted(new Error("wrapped", { cause: allExhausted }))).toBe(true);
+  });
+
+  it("is false for one provider's refusal alone: another provider may still serve", () => {
+    expect(isProviderExhausted(providerRefusal(402, ""))).toBe(false);
+    expect(isProviderExhausted(providerRefusal(403, KEY_LIMIT_403_BODY))).toBe(false);
+    expect(isProviderExhausted(null)).toBe(false);
+  });
+});
+
+/** A stream error as `@ai-sdk/provider-utils` marks it (`createProviderStreamError`). */
+function createProviderStreamError(fields: Record<string, unknown>): object {
+  return Object.defineProperty({ ...fields }, Symbol.for("vercel.ai.providerStreamError"), {
+    value: true,
+  });
+}
+
+/** A refusal as `@ai-sdk/anthropic` builds it: the body's `error.message` as the message. */
+function anthropicRefusal(statusCode: number, error: Record<string, unknown>): APICallError {
+  return new APICallError({
+    message: typeof error.message === "string" ? error.message : `HTTP ${statusCode}`,
+    url: "https://api.anthropic.com/v1/messages",
+    requestBodyValues: {},
+    statusCode,
+    responseBody: JSON.stringify({ type: "error", error }),
+    isRetryable: statusCode === 429 || statusCode >= 500,
+  });
+}
+
+describe("classifyProviderFailure (D34, decision 5)", () => {
+  it("reads Anthropic's credits and spend limits as exhaustion", () => {
+    const cases = [
+      anthropicRefusal(402, { type: "billing_error", message: "Payment required." }),
+      anthropicRefusal(400, {
+        type: "invalid_request_error",
+        message:
+          "Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.",
+      }),
+      anthropicRefusal(400, {
+        type: "invalid_request_error",
+        message: "You have reached your specified workspace API usage limits.",
+      }),
+      anthropicRefusal(429, {
+        type: "rate_limit_error",
+        message: "Spend limit reached.",
+        details: { error_code: "enforced_spend_limit_reached" },
+      }),
+      anthropicRefusal(429, {
+        type: "rate_limit_error",
+        message: "Spend limit reached.",
+        details: { error_code: "contract_spend_limit_reached" },
+      }),
+    ];
+    for (const error of cases) {
+      expect(classifyProviderFailure("anthropic", error)).toBe("exhausted");
+    }
+    // OpenRouter's key-limit 403 is not an Anthropic signal, and the reverse.
+    expect(classifyProviderFailure("anthropic", providerRefusal(403, KEY_LIMIT_403_BODY))).toBe(
+      "down",
+    );
+    expect(classifyProviderFailure("openai-compatible", cases[1])).toBe("request");
+  });
+
+  it("reads a stream error's status and data, as the AI SDK normalises it", () => {
+    const streamError = createProviderStreamError({
+      message: "Overloaded",
+      type: "overloaded_error",
+      statusCode: 529,
+      data: { type: "overloaded_error", message: "Overloaded" },
+    });
+    expect(classifyProviderFailure("anthropic", streamError)).toBe("down");
+    const billing = createProviderStreamError({
+      message: "Your credit balance is too low to access the Anthropic API.",
+      type: "invalid_request_error",
+      statusCode: 400,
+      data: { type: "invalid_request_error", message: "Your credit balance is too low." },
+    });
+    expect(classifyProviderFailure("anthropic", billing)).toBe("exhausted");
+  });
+
+  it("counts a provider down on 401, 403, 404, 408, 429, 5xx, 529 and a network error", () => {
+    for (const status of [401, 403, 404, 408, 429, 500, 503, 529]) {
+      expect(classifyProviderFailure("anthropic", anthropicRefusal(status, {}))).toBe("down");
+      expect(classifyProviderFailure("openai-compatible", providerRefusal(status, ""))).toBe(
+        "down",
+      );
+    }
+    const network = Object.assign(new TypeError("fetch failed"), { cause: { code: "ECONNRESET" } });
+    expect(classifyProviderFailure("anthropic", network)).toBe("down");
+  });
+
+  it("counts any other 400, 413 or 422 as a fault of the request", () => {
+    for (const status of [400, 413, 422]) {
+      const error = anthropicRefusal(status, { type: "invalid_request_error", message: "bad" });
+      expect(classifyProviderFailure("anthropic", error)).toBe("request");
+      expect(classifyProviderFailure("openai-compatible", providerRefusal(status, ""))).toBe(
+        "request",
+      );
+    }
+  });
+
+  it("logs the status, the type and the code, never the message or the body", () => {
+    const error = anthropicRefusal(429, {
+      type: "rate_limit_error",
+      message: "secret-looking message",
+      details: { error_code: "enforced_spend_limit_reached" },
+    });
+    expect(failureFields(error)).toEqual({
+      status: 429,
+      errorType: "rate_limit_error",
+      errorCode: "enforced_spend_limit_reached",
+    });
+    expect(JSON.stringify(failureFields(error))).not.toContain("secret-looking");
   });
 });
 

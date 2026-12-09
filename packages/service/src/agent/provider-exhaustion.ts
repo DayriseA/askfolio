@@ -1,26 +1,27 @@
-// Provider exhaustion (docs/05-agent-runtime.md §2.4, §9.3; docs/06-security-and-abuse.md §4.1):
-// the provider refused a call because the key's credit limit or the account's balance is spent.
-// The caller then sets the service-wide exhausted flag (`BudgetMirror.setProviderExhausted`), so
-// sessions, chat and job offers get `budget_exhausted` and health reports it until 00:00 UTC.
+// What the service remembers of a provider's failure (D34; docs/05-agent-runtime.md §2.4, §2.6,
+// §9.3; docs/06-security-and-abuse.md §4.1), per provider, in memory:
 //
-// Two refusals count, anywhere in the error, a `RetryError`'s errors or a `cause` chain:
+// - `exhausted` until the next 00:00 UTC: the provider refuses the service (its key's limit, its
+//   credits). An exhausted provider is skipped. When every listed provider is exhausted the
+//   failover model throws `ProvidersExhaustedError`, and the caller sets the service-wide flag
+//   (`BudgetMirror.setProviderExhausted`): sessions, chat and job offers get `budget_exhausted`.
+//     openai-compatible: an HTTP 402, whatever its body; an HTTP 403 with OpenRouter's key-limit
+//       marker (`error.metadata.limit_source === "openrouter_key_limit"`, or a message that starts
+//       with "Key limit exceeded", recorded live in task 27c).
+//     anthropic: an HTTP 402; a 400 whose message contains "credit balance" or starts with "You
+//       have reached your specified"; a 429 whose `error.details.error_code` is
+//       `enforced_spend_limit_reached` or `contract_spend_limit_reached`.
+// - `down` for `LLM_PROVIDER_COOLDOWN_MS`: 401, 403, 404, 408, 429, 5xx, 529, a network error, no
+//   first part in time. A provider that is down is tried after the others, never skipped.
+// - `request`: any other 400, 413 or 422, probably a fault of the request for that provider (task
+//   61). The call fails over, the provider stays first, and the failure is logged as an error.
 //
-// - an HTTP 402 (prepaid balance or credits exhausted), whatever its body;
-// - an HTTP 403 with the key-limit marker: OpenRouter answers a key past its credit limit with
-//   `403 Forbidden` and `{"error":{"message":"Key limit exceeded (daily limit). …","code":403,
-//   "metadata":{"limit_source":"openrouter_key_limit","scope":"key_limit",…}}}` (recorded live
-//   in task 27c). The marker is `error.metadata.limit_source === "openrouter_key_limit"` in the
-//   response body, or an error message (the body's `error.message` or the `APICallError`'s) that
-//   starts with "Key limit exceeded".
-//
-// Any other 403 (an invalid or disabled key, a forbidden model, a moderation refusal) is not
-// exhaustion: it stays a provider error. Nothing here logs or returns the body or the message.
-//
-// Decision (S94): see `working_docs/backlog/00-spec-feedback.md`.
+// The status and the body are read from an `APICallError` (`responseBody`) or a
+// `ProviderStreamError` (`statusCode`, `data`) alike. Nothing here logs or returns a provider's
+// body or message: `failureFields` gives the status, the error type and the error code only.
+import { LLM_PROVIDER_COOLDOWN_MS, type LlmProviderKind } from "@askfolio/shared";
 import { APICallError } from "ai";
-
-/** Error causes inspected below an error. */
-const MAX_CAUSE_DEPTH = 6;
+import { nextUtcMidnight } from "../state/clock.js";
 
 /** Response bodies longer than this are not parsed (an error body is a few hundred bytes). */
 const MAX_BODY_CHARS = 16_384;
@@ -31,50 +32,156 @@ export const KEY_LIMIT_SOURCE = "openrouter_key_limit";
 /** The start of the key-limit refusal's message, compared case-insensitively. */
 const KEY_LIMIT_MESSAGE = /^\s*key limit exceeded\b/i;
 
-type ErrorLike = { cause?: unknown; errors?: unknown; lastError?: unknown };
+/** Anthropic's refusals once the credits or a spend limit are spent (D34, decision 5). */
+const ANTHROPIC_CREDIT_MESSAGE = /credit balance/i;
+const ANTHROPIC_SPEND_LIMIT_MESSAGE = /^\s*you have reached your specified/i;
+const ANTHROPIC_SPEND_LIMIT_CODES: ReadonlySet<string> = new Set([
+  "enforced_spend_limit_reached",
+  "contract_spend_limit_reached",
+]);
+
+/** Statuses of a request the provider refused as such: the provider stays first. */
+const REQUEST_STATUSES: ReadonlySet<number> = new Set([400, 413, 422]);
+
+export type ProviderFailure = "exhausted" | "down" | "request";
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
 
+/** The marker of the AI SDK's `ProviderStreamError` (`@ai-sdk/provider-utils`). */
+const STREAM_ERROR_MARKER = Symbol.for("vercel.ai.providerStreamError");
+
+type StreamError = { message?: unknown; statusCode?: unknown; data?: unknown };
+
+function isStreamError(value: unknown): value is StreamError {
+  return isObject(value) && (value as Record<symbol, unknown>)[STREAM_ERROR_MARKER] === true;
+}
+
 /** The `error` object of a JSON error body, or `null`. */
-function bodyErrorOf(responseBody: string | undefined): Record<string, unknown> | null {
-  if (responseBody === undefined || responseBody.length > MAX_BODY_CHARS) return null;
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(responseBody);
-  } catch {
-    return null;
+function bodyErrorOf(body: unknown): Record<string, unknown> | null {
+  let parsed: unknown = body;
+  if (typeof body === "string") {
+    if (body.length > MAX_BODY_CHARS) return null;
+    try {
+      parsed = JSON.parse(body);
+    } catch {
+      return null;
+    }
   }
-  return isObject(parsed) && isObject(parsed.error) ? parsed.error : null;
+  if (!isObject(parsed)) return null;
+  if (isObject(parsed.error)) return parsed.error;
+  // A stream error's `data` may be the `error` object itself.
+  return typeof parsed.type === "string" ? parsed : null;
 }
 
-/** `true` for an HTTP 403 that carries the provider's key-limit marker. */
-export function isKeyLimitRefusal(error: APICallError): boolean {
-  if (error.statusCode !== 403) return false;
-  const body = bodyErrorOf(error.responseBody);
-  const metadata = body?.metadata;
+/** What a failure tells: its status, the body's `error` object, and the messages it carries. */
+type FailureView = {
+  readonly status: number | undefined;
+  readonly body: Record<string, unknown> | null;
+  readonly messages: readonly unknown[];
+};
+
+function viewOf(error: unknown): FailureView | null {
+  if (APICallError.isInstance(error)) {
+    const body = bodyErrorOf(error.responseBody);
+    return { status: error.statusCode, body, messages: [error.message, body?.message] };
+  }
+  if (isStreamError(error)) {
+    const body = bodyErrorOf(error.data);
+    const status = typeof error.statusCode === "number" ? error.statusCode : undefined;
+    return { status, body, messages: [error.message, body?.message] };
+  }
+  return null;
+}
+
+function someMessage(view: FailureView, pattern: RegExp): boolean {
+  return view.messages.some((message) => typeof message === "string" && pattern.test(message));
+}
+
+function isKeyLimitView(view: FailureView): boolean {
+  if (view.status !== 403) return false;
+  const metadata = view.body?.metadata;
   if (isObject(metadata) && metadata.limit_source === KEY_LIMIT_SOURCE) return true;
-  const messages = [error.message, body?.message];
-  return messages.some((message) => typeof message === "string" && KEY_LIMIT_MESSAGE.test(message));
+  return someMessage(view, KEY_LIMIT_MESSAGE);
 }
 
-/** `true` for one provider refusal that means exhaustion: a 402, or a key-limit 403. */
-function isExhaustionRefusal(value: unknown): boolean {
-  if (!APICallError.isInstance(value)) return false;
-  return value.statusCode === 402 || isKeyLimitRefusal(value);
+/** `true` for an HTTP 403 that carries OpenRouter's key-limit marker. */
+export function isKeyLimitRefusal(error: APICallError): boolean {
+  const view = viewOf(error);
+  return view !== null && isKeyLimitView(view);
+}
+
+function anthropicErrorCode(view: FailureView): string | undefined {
+  const details = view.body?.details;
+  const code = isObject(details) ? details.error_code : undefined;
+  return typeof code === "string" ? code : undefined;
+}
+
+function isExhaustion(kind: LlmProviderKind, view: FailureView): boolean {
+  if (view.status === 402) return true;
+  if (kind === "openai-compatible") return isKeyLimitView(view);
+  if (view.status === 400) {
+    return (
+      someMessage(view, ANTHROPIC_CREDIT_MESSAGE) ||
+      someMessage(view, ANTHROPIC_SPEND_LIMIT_MESSAGE)
+    );
+  }
+  if (view.status === 429) return ANTHROPIC_SPEND_LIMIT_CODES.has(anthropicErrorCode(view) ?? "");
+  return false;
+}
+
+/** How a provider's failure counts (decision 5 of D34); anything unknown counts as `down`. */
+export function classifyProviderFailure(kind: LlmProviderKind, error: unknown): ProviderFailure {
+  const view = viewOf(error);
+  if (view === null || view.status === undefined) return "down";
+  if (isExhaustion(kind, view)) return "exhausted";
+  // 401, 403, 404, 408, 429, 5xx, 529 and anything else unknown: down.
+  return REQUEST_STATUSES.has(view.status) ? "request" : "down";
+}
+
+/** The fields a failure may log: never the body or the message (docs/06 §4.1). */
+export function failureFields(error: unknown): {
+  status: number | null;
+  errorType: string | null;
+  errorCode: string | null;
+} {
+  const view = viewOf(error);
+  const type = view?.body?.type;
+  const code = view === null ? undefined : (anthropicErrorCode(view) ?? view.body?.code);
+  return {
+    status: view?.status ?? null,
+    errorType: typeof type === "string" ? type : error instanceof Error ? error.name : null,
+    errorCode: typeof code === "string" || typeof code === "number" ? String(code) : null,
+  };
 }
 
 /**
- * `true` when an exhaustion refusal (an HTTP 402, or an HTTP 403 with the key-limit marker) is
- * in `error`, a `RetryError`'s errors or a `cause` chain.
+ * Every listed provider is exhausted (decision 6 of D34): the call was not served, and the
+ * service-wide `budget_exhausted` flag applies. `cause` is the last refusal, when one was met.
+ */
+export class ProvidersExhaustedError extends Error {
+  override readonly name = "ProvidersExhaustedError";
+  constructor(options: { cause?: unknown } = {}) {
+    super("every listed provider is exhausted", options);
+  }
+}
+
+/** Error causes inspected below an error. */
+const MAX_CAUSE_DEPTH = 6;
+
+type ErrorLike = { cause?: unknown; errors?: unknown; lastError?: unknown };
+
+/**
+ * `true` when a `ProvidersExhaustedError` is in `error`, a `RetryError`'s errors or a `cause`
+ * chain: every listed provider refused the service, and the caller sets the budget flag.
  */
 export function isProviderExhausted(error: unknown): boolean {
   const pending: { value: unknown; depth: number }[] = [{ value: error, depth: 0 }];
   while (pending.length > 0) {
     const { value, depth } = pending.pop() as { value: unknown; depth: number };
     if (!isObject(value) || depth > MAX_CAUSE_DEPTH) continue;
-    if (isExhaustionRefusal(value)) return true;
+    if (value instanceof ProvidersExhaustedError) return true;
     const candidate = value as ErrorLike;
     for (const inner of [candidate.cause, candidate.lastError]) {
       if (inner !== undefined) pending.push({ value: inner, depth: depth + 1 });
@@ -84,4 +191,46 @@ export function isProviderExhausted(error: unknown): boolean {
     }
   }
   return false;
+}
+
+/** The state of decision 5, per provider, shared by every call of the process. */
+export class ProviderHealth {
+  readonly #providers: readonly LlmProviderKind[];
+  readonly #clock: () => number;
+  readonly #exhaustedUntil = new Map<LlmProviderKind, number>();
+  readonly #downUntil = new Map<LlmProviderKind, number>();
+
+  constructor(providers: readonly LlmProviderKind[], clock: () => number = Date.now) {
+    this.#providers = providers;
+    this.#clock = clock;
+  }
+
+  #exhausted(kind: LlmProviderKind, now: number): boolean {
+    return (this.#exhaustedUntil.get(kind) ?? 0) > now;
+  }
+
+  /** The providers to try, in order: exhausted ones left out, those down after the others. */
+  order(): LlmProviderKind[] {
+    const now = this.#clock();
+    const usable = this.#providers.filter((kind) => !this.#exhausted(kind, now));
+    const down = (kind: LlmProviderKind) => (this.#downUntil.get(kind) ?? 0) > now;
+    return [...usable.filter((kind) => !down(kind)), ...usable.filter(down)];
+  }
+
+  /** `true` when every listed provider is exhausted. */
+  allExhausted(): boolean {
+    const now = this.#clock();
+    return this.#providers.every((kind) => this.#exhausted(kind, now));
+  }
+
+  record(kind: LlmProviderKind, failure: ProviderFailure): void {
+    const now = this.#clock();
+    if (failure === "exhausted") this.#exhaustedUntil.set(kind, nextUtcMidnight(now));
+    else if (failure === "down") this.#downUntil.set(kind, now + LLM_PROVIDER_COOLDOWN_MS);
+  }
+
+  /** A provider that served a call is no longer down. */
+  served(kind: LlmProviderKind): void {
+    this.#downUntil.delete(kind);
+  }
 }

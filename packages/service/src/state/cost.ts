@@ -93,6 +93,11 @@ export type SpendRowInput = {
   readonly usage: TokenUsage;
   readonly costUsd: number;
   readonly costSource: SpendRow["cost_source"];
+  /**
+   * What the call counts against the daily budget and the visitor's ceiling, per USD (D34):
+   * written as `budget_weight` only when it is not 1, so the rows of weight 1 are those of before.
+   */
+  readonly budgetWeight?: number;
 };
 
 /** One `spend_ledger` row, checked against the shared schema (`day` is the UTC day of `at`). */
@@ -109,6 +114,9 @@ export function spendRow(input: SpendRowInput): SpendRow {
     output_tokens: input.usage.outputTokens,
     cost_usd: input.costUsd,
     cost_source: input.costSource,
+    ...(input.budgetWeight === undefined || input.budgetWeight === 1
+      ? {}
+      : { budget_weight: input.budgetWeight }),
   } satisfies z.input<typeof SpendRowSchema>);
 }
 

@@ -220,6 +220,141 @@ describe("parseServiceConfig: development", () => {
   });
 });
 
+describe("parseServiceConfig: the providers and their order (D34)", () => {
+  const ANTHROPIC_KEY = "sk-ant-api03-test-key-0123456789";
+
+  test("the default is one OpenAI-compatible provider, and nothing Anthropic is required", () => {
+    const config = ok(parseServiceConfig(DEVELOPMENT));
+    expect(config.llmProviders).toEqual(["openai-compatible"]);
+    expect(config.anthropicApiKey).toBeNull();
+    expect(config.anthropicModel).toBe("claude-haiku-5-5");
+    expect(config.anthropicEffort).toBeNull();
+    expect(config.anthropicBaseUrl).toBe("https://api.anthropic.com/v1");
+    expect(config.anthropicBudgetWeight).toBe(1);
+    expect(config.anthropicPriceInputPerMtok).toBe(0.1);
+    expect(config.anthropicPriceCacheReadPerMtok).toBe(0.01);
+    expect(config.anthropicPriceCacheWritePerMtok).toBe(0.125);
+    expect(config.anthropicPriceOutputPerMtok).toBe(0.5);
+  });
+
+  test("parses an order of one or two providers, each with its key", () => {
+    const both = ok(
+      parseServiceConfig({
+        ...DEVELOPMENT,
+        ASKFOLIO_LLM_PROVIDERS: "anthropic,openai-compatible",
+        ASKFOLIO_ANTHROPIC_API_KEY: ANTHROPIC_KEY,
+        ASKFOLIO_ANTHROPIC_EFFORT: "high",
+        ASKFOLIO_ANTHROPIC_BUDGET_WEIGHT: "0.15",
+      }),
+    );
+    expect(both.llmProviders).toEqual(["anthropic", "openai-compatible"]);
+    expect(both.anthropicApiKey?.reveal()).toBe(ANTHROPIC_KEY);
+    expect(both.anthropicEffort).toBe("high");
+    expect(both.anthropicBudgetWeight).toBe(0.15);
+    // Anthropic alone needs no OpenAI-compatible key.
+    const alone = ok(
+      parseServiceConfig({
+        ASKFOLIO_ENV: "development",
+        ASKFOLIO_LLM_PROVIDERS: "anthropic",
+        ASKFOLIO_ANTHROPIC_API_KEY: ANTHROPIC_KEY,
+      }),
+    );
+    expect(alone.llmApiKey).toBeNull();
+  });
+
+  test.each([
+    ["an unknown provider", "openai-compatible,mistral"],
+    ["a provider twice", "anthropic,anthropic"],
+    ["more than two", "anthropic,openai-compatible,anthropic"],
+    ["spaces", "anthropic, openai-compatible"],
+  ])("refuses %s", (_, order) => {
+    expect(
+      errorVariables({
+        ...DEVELOPMENT,
+        ASKFOLIO_LLM_PROVIDERS: order,
+        ASKFOLIO_ANTHROPIC_API_KEY: ANTHROPIC_KEY,
+      }),
+    ).toEqual(["ASKFOLIO_LLM_PROVIDERS"]);
+  });
+
+  test("refuses a listed provider without its key", () => {
+    expect(
+      errorVariables({ ...DEVELOPMENT, ASKFOLIO_LLM_PROVIDERS: "openai-compatible,anthropic" }),
+    ).toEqual(["ASKFOLIO_ANTHROPIC_API_KEY"]);
+    expect(
+      errorVariables({
+        ASKFOLIO_ENV: "development",
+        ASKFOLIO_LLM_PROVIDERS: "anthropic,openai-compatible",
+        ASKFOLIO_ANTHROPIC_API_KEY: ANTHROPIC_KEY,
+      }),
+    ).toEqual(["ASKFOLIO_LLM_API_KEY"]);
+  });
+
+  test.each([
+    ["ASKFOLIO_ANTHROPIC_EFFORT", "none"],
+    ["ASKFOLIO_ANTHROPIC_EFFORT", "Medium"],
+    ["ASKFOLIO_ANTHROPIC_BUDGET_WEIGHT", "1.5"],
+    ["ASKFOLIO_ANTHROPIC_BUDGET_WEIGHT", "-0.1"],
+    ["ASKFOLIO_ANTHROPIC_PRICE_OUTPUT_PER_MTOK", "-1"],
+    ["ASKFOLIO_ANTHROPIC_BASE_URL", "not a url"],
+  ])("refuses %s=%s", (name, value) => {
+    expect(errorVariables({ ...DEVELOPMENT, [name]: value })).toEqual([name]);
+  });
+
+  test("another Anthropic model takes the pessimistic defaults for its unset prices, with a warning", () => {
+    const result = parseServiceConfig({
+      ...DEVELOPMENT,
+      ASKFOLIO_LLM_PROVIDERS: "anthropic,openai-compatible",
+      ASKFOLIO_ANTHROPIC_API_KEY: ANTHROPIC_KEY,
+      ASKFOLIO_ANTHROPIC_MODEL: "claude-sonnet-5-5",
+      ASKFOLIO_ANTHROPIC_PRICE_OUTPUT_PER_MTOK: "15",
+    });
+    const config = ok(result);
+    expect(config.anthropicPriceInputPerMtok).toBe(
+      LIMIT_DEFAULTS.ASKFOLIO_LLM_PRICE_INPUT_PER_MTOK,
+    );
+    expect(config.anthropicPriceCacheReadPerMtok).toBe(
+      LIMIT_DEFAULTS.ASKFOLIO_LLM_PRICE_CACHE_READ_PER_MTOK,
+    );
+    expect(config.anthropicPriceCacheWritePerMtok).toBe(
+      LIMIT_DEFAULTS.ASKFOLIO_LLM_PRICE_CACHE_WRITE_PER_MTOK,
+    );
+    expect(config.anthropicPriceOutputPerMtok).toBe(15);
+    const warning = result.warnings.find((w) => w.code === "default_llm_prices");
+    expect(warning?.variables).toEqual([
+      "ASKFOLIO_ANTHROPIC_PRICE_INPUT_PER_MTOK",
+      "ASKFOLIO_ANTHROPIC_PRICE_CACHE_READ_PER_MTOK",
+      "ASKFOLIO_ANTHROPIC_PRICE_CACHE_WRITE_PER_MTOK",
+    ]);
+  });
+
+  test("an http Anthropic base URL fails in production", () => {
+    expect(
+      errorVariables({
+        ...PRODUCTION,
+        ASKFOLIO_ANTHROPIC_BASE_URL: "http://api.anthropic.com/v1",
+      }),
+    ).toEqual(["ASKFOLIO_ANTHROPIC_BASE_URL"]);
+  });
+
+  test("the Anthropic key never appears in JSON, string or inspect output", () => {
+    const config = ok(
+      parseServiceConfig({
+        ...DEVELOPMENT,
+        ASKFOLIO_LLM_PROVIDERS: "anthropic",
+        ASKFOLIO_ANTHROPIC_API_KEY: ANTHROPIC_KEY,
+      }),
+    );
+    for (const output of [
+      JSON.stringify(config),
+      String(config.anthropicApiKey),
+      inspect(config),
+    ]) {
+      expect(output).not.toContain(ANTHROPIC_KEY);
+    }
+  });
+});
+
 describe("parseServiceConfig: production", () => {
   test("a complete production env parses without warnings", () => {
     const result = parseServiceConfig(PRODUCTION);
@@ -462,7 +597,7 @@ describe("secrets", () => {
     }
     expect(String(config.llmApiKey)).toBe("[redacted]");
     expect(JSON.parse(JSON.stringify(config)).judgeApiKey).toBe("[redacted]");
-    expect(config.llmApiKey.reveal()).toBe(SECRETS.ASKFOLIO_LLM_API_KEY);
+    expect(config.llmApiKey?.reveal()).toBe(SECRETS.ASKFOLIO_LLM_API_KEY);
   });
 
   test("the result is frozen", () => {

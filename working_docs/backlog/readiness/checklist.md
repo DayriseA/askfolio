@@ -24,6 +24,7 @@ The snapshot ships inside an image, the Fly machine has **no volume**, and the s
 - [R4. Fly.io account and app, no volume](#r4-flyio-account-and-app-no-volume)
 - [R5. Owner workspace](#r5-owner-workspace)
 - [R8. Convex state store](#r8-convex-state-store)
+- [R9. Anthropic Console API key (task 68, optional)](#r9-anthropic-console-api-key-task-68-optional)
 - [Templates](#templates)
 - [Final run and hand-back](#final-run-and-hand-back)
 - [Troubleshooting](#troubleshooting)
@@ -55,7 +56,7 @@ The snapshot ships inside an image, the Fly machine has **no volume**, and the s
 3. **Both files are sourced by bash** (`set -a; . ./.env; . ./.env.backlog; set +a`) and `.env` is also read by docker compose. Therefore: one `KEY=VALUE` per line, no spaces around `=`, LF line endings, UTF-8 without BOM, and any value containing spaces, quotes, braces or `$` (for example JSON) wrapped in **single quotes**. Windows paths are written with forward slashes (`C:/Users/you/askfolio-owner`), never backslashes. The script rejects lines that bash would silently alter (check `env/.env`, `env/.env.backlog`).
 4. **Variables prefixed `BACKLOG_`** are backlog tooling only, not product configuration. They go in `.env.backlog`, never in `.env`, and product code never reads them.
 5. **Commands** in this file are for Git Bash on the Windows host, unless marked PowerShell. Run them from the repository root unless stated otherwise (S01, Part 1).
-6. You can re-run the check at any time, and limit it to some groups to avoid paid calls while you work: `node working_docs/backlog/readiness/check.mjs tools env R3 R4 R5 R8 hygiene`. Default groups (run when no group is named, task 02): `tools`, `env`, `R1`, `R2`, `R3` (local test keys only), `R4`, `R5`, `R8`, `hygiene`. Opt-in group (run only when named, task 24): `prod`, which holds the production checks `R3/prod-site-key`, `R3/siteverify-prod` and `R6/allowed-origins`. Only `R1` and `R2` cost money (fractions of a cent); `R4` runs read-only `fly` commands and `R8` read-only calls to your Convex deployments (free, nothing is deployed).
+6. You can re-run the check at any time, and limit it to some groups to avoid paid calls while you work: `node working_docs/backlog/readiness/check.mjs tools env R3 R4 R5 R8 hygiene`. Default groups (run when no group is named, task 02): `tools`, `env`, `R1`, `R2`, `R3` (local test keys only), `R4`, `R5`, `R8`, `hygiene`. Opt-in groups (run only when named): `prod` (task 24), which holds the production checks `R3/prod-site-key`, `R3/siteverify-prod` and `R6/allowed-origins`, and `R9` (task 68), the Anthropic key. Only `R1`, `R2` and `R9` cost money (fractions of a cent); `R4` runs read-only `fly` commands and `R8` read-only calls to your Convex deployments (free, nothing is deployed).
 
 ## Part 1. S01 is answered: where agents run
 
@@ -398,6 +399,28 @@ A deployment's region is fixed at creation (moving means an export and an import
 - `R8/local-env`: `.env` leaves `ASKFOLIO_STATE_URL` empty (or names the development deployment with its secret), never the production one.
 - Not checkable by the script, confirmed by you (step 10): the region of both deployments (EU West, Ireland) and the Free plan. No read-only endpoint reachable with a deploy key reports the region.
 
+## R9. Anthropic Console API key (task 68, optional)
+
+Only for a deployment that lists `anthropic` in `ASKFOLIO_LLM_PROVIDERS` (D34, `docs/12-operator-guide.md` section 12). Not part of the default run: checked by the opt-in group `R9`.
+
+**What to obtain:** a Console API key of the Anthropic organisation your Claude plan's API credits arrive in. Never a subscription OAuth token (`sk-ant-oat…`): a third-party application must not use one.
+
+**Steps:**
+
+1. In the Anthropic Console (https://platform.claude.com), open the organisation linked to your plan. Under Billing, keep auto-reload **off** and add no payment method nor purchased credit: calls then stop when the included credits are spent, which is the backstop (`docs/06` §4.1).
+2. If the credits are shared with other applications, create a workspace `askfolio` and set its monthly spend limit.
+3. Create an API key in that workspace (it starts with `sk-ant-`), named `askfolio`. It is shown once.
+4. Paste it in `.env` as `ASKFOLIO_ANTHROPIC_API_KEY=sk-ant-…` (in the editor, not in the terminal). Leave `ASKFOLIO_LLM_PROVIDERS` commented out unless the local stack should use Anthropic.
+5. Run `node working_docs/backlog/readiness/check.mjs R9`.
+
+**Where it goes:** `.env`; in production, `fly secrets`.
+
+**Variables:** `ASKFOLIO_ANTHROPIC_API_KEY`; optional `ASKFOLIO_ANTHROPIC_MODEL` (default `claude-haiku-5-5`), `ASKFOLIO_ANTHROPIC_BASE_URL`, `ASKFOLIO_LLM_PROVIDERS`.
+
+**Never commit:** the key. Never put it in `.env.backlog`, a task file or a chat.
+
+**How it is verified:** `R9/anthropic-model` refuses a subscription OAuth token (`sk-ant-oat…`) before any call, then sends `POST {ASKFOLIO_ANTHROPIC_BASE_URL}/messages` with the model, `max_tokens: 64`, one trivial tool and no sampling parameter, and requires HTTP 200 with a `content` array. Cost: a fraction of a cent.
+
 ## Templates
 
 Placeholders only. Every `replace-me` must be replaced (the script reports any left). Values shown without `replace-me` are the required ones: keep them.
@@ -420,6 +443,8 @@ ASKFOLIO_LLM_MODEL=deepseek/deepseek-v4.1-flash-1017
 #ASKFOLIO_CARD_MODEL=replace-me
 # Only if R1 fails with "No endpoints found" (S37, step 1):
 #ASKFOLIO_LLM_PROVIDER_OPTIONS='{"provider":{"data_collection":"deny","require_parameters":true}}'
+# R9 (optional, task 68): Anthropic Console API key, checked only by `check.mjs R9`
+#ASKFOLIO_ANTHROPIC_API_KEY=replace-me
 
 # R2: OpenAI project key with Decisions API access (judge)
 ASKFOLIO_JUDGE_API_KEY=replace-me

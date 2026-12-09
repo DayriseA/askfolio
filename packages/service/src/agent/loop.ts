@@ -22,11 +22,14 @@
 //   (`finishReason: "length"`) gets a trailing ` …`; a final step with no text is replaced by the
 //   fixed sentence (`finish = 'error'`), in the language of the visitor's message; both are
 //   emitted as text deltas too, so the final text equals the concatenated deltas (S22).
-// - Retries: request failures are retried by the AI SDK (`maxRetries`, 429 and 5xx); the
-//   dead-socket retry is `resilientFetch`'s. A step whose response stream fails before it produced
-//   any output is retried once (`streamRetries: 0` with `onError`), never once text was produced.
-// - Provider exhaustion (an HTTP 402, or a 403 with the key-limit marker, `provider-exhaustion.ts`)
-//   sets the provider-exhaustion budget flag (task 15) and ends the turn.
+// - The model is the failover model (`failover.ts`, D34): each step goes to the first provider
+//   that can serve it, and to the next one when it fails before its first content part.
+// - Retries: request failures are retried by the AI SDK (`maxRetries`, 429 and 5xx) when one
+//   provider was tried; the dead-socket retry is `resilientFetch`'s. A step whose response stream
+//   fails before it produced any output is retried once (`streamRetries: 0` with `onError`), never
+//   once text was produced, and never after two providers failed (`ProvidersFailedError`).
+// - Every listed provider exhausted (`ProvidersExhaustedError`, `provider-exhaustion.ts`) sets the
+//   provider-exhaustion budget flag (task 15) and ends the turn.
 // - Aborting the signal stops the stream; the turn ends with `client_abort` and the calls seen so
 //   far, the interrupted one estimated from its streamed characters (§9.1). A timeout ends it with
 //   `error` (`timeout`).
@@ -53,7 +56,6 @@ import {
 } from "ai";
 import type { Logger } from "../logger.js";
 import type { SnapshotVersion } from "../snapshot/version.js";
-import { llmPricesOf } from "../state/cost.js";
 import {
   AGENT_TOOLS,
   agentToolsContext,
@@ -67,6 +69,7 @@ import {
 import { parseVirtualPath } from "../tools/resolve.js";
 import { place } from "../tools/scope-view.js";
 import {
+  callPricingOf,
   callRecordFromUsage,
   estimatedCallRecord,
   isEmptyUsage,
@@ -74,12 +77,14 @@ import {
   sumCalls,
 } from "./cost.js";
 import type { RuntimeError, RuntimeEvent, RuntimeFinish, TurnResult } from "./events.js";
+import { ProvidersFailedError } from "./failover.js";
 import { conversationMessages } from "./history.js";
 import { fixedLanguageOf } from "./language.js";
 import {
   buildInstructions,
   EMPTY_ANSWER_SENTENCES,
   FORCE_ANSWER_NOTE,
+  type Instructions,
   LENGTH_SUFFIX,
   type SystemPrompt,
 } from "./prompts.js";
@@ -96,6 +101,14 @@ const STREAM_RETRIES = 1;
 
 export type AgentRuntimeConfig = Pick<
   ServiceConfig,
+  | "llmProviders"
+  | "anthropicModel"
+  | "anthropicEffort"
+  | "anthropicPriceInputPerMtok"
+  | "anthropicPriceCacheReadPerMtok"
+  | "anthropicPriceCacheWritePerMtok"
+  | "anthropicPriceOutputPerMtok"
+  | "anthropicBudgetWeight"
   | "llmBaseUrl"
   | "llmModel"
   | "llmProviderOptions"
@@ -117,7 +130,7 @@ export type AgentRuntimeConfig = Pick<
 
 /** The request of a turn before the tool loop appends to it (docs/05 §1.3). */
 export type AgentRequest = {
-  readonly instructions: string;
+  readonly instructions: Instructions;
   readonly messages: readonly ModelMessage[];
   readonly tools: typeof AGENT_TOOLS;
 };
@@ -188,7 +201,7 @@ export type AgentRuntimeDeps = {
   /** The explicit provider model (`createAgentModel`), or the AI SDK mock model in tests. */
   readonly model: AgentLanguageModel;
   readonly systemPrompt: SystemPrompt;
-  /** Provider exhaustion (402, key-limit 403): sets the budget flag (`BudgetMirror`). */
+  /** Every listed provider exhausted: sets the budget flag (`BudgetMirror`). */
   readonly onProviderExhausted?: () => void;
   readonly logger?: Pick<Logger, "warn">;
 };
@@ -205,7 +218,7 @@ function errorClassOf(error: unknown): string {
 
 /** `true` for an error the AI SDK already retried, or one no retry can fix. */
 function isFinalError(error: unknown): boolean {
-  if (isProviderExhausted(error)) return true;
+  if (isProviderExhausted(error) || error instanceof ProvidersFailedError) return true;
   if (typeof error === "object" && error !== null && "lastError" in error) return true;
   return APICallError.isInstance(error) && !error.isRetryable;
 }
@@ -233,7 +246,7 @@ export function toolCallPath(view: ScopeView, input: unknown): string | null {
 
 export function createAgentRuntime(deps: AgentRuntimeDeps): AgentRuntime {
   const { config, model, systemPrompt } = deps;
-  const prices = llmPricesOf(config);
+  const pricing = callPricingOf(config);
 
   const buildRequest: AgentRuntime["buildRequest"] = (input) =>
     Object.freeze({
@@ -310,17 +323,11 @@ export function createAgentRuntime(deps: AgentRuntimeDeps): AgentRuntime {
           usage === undefined || isEmptyUsage(usage)
             ? estimatedCallRecord({
                 step: index + 1,
-                model: config.llmModel,
                 streamedChars: charsByStep.get(index) ?? 0,
-                prices,
-              })
-            : callRecordFromUsage({
-                step: index + 1,
-                model: config.llmModel,
-                usage,
+                pricing,
                 providerMetadata,
-                prices,
-              });
+              })
+            : callRecordFromUsage({ step: index + 1, usage, providerMetadata, pricing });
         recordsByStep.set(index, record);
         return record;
       };
@@ -357,7 +364,7 @@ export function createAgentRuntime(deps: AgentRuntimeDeps): AgentRuntime {
 
       const stream = streamText({
         model,
-        instructions: request.instructions,
+        instructions: [...request.instructions],
         messages: [...request.messages],
         tools: AGENT_TOOLS,
         toolsContext: agentToolsContext(context),

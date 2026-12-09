@@ -292,6 +292,7 @@ function rewriteLedgerCall(at: number, call: ModelCallRecord): ValidationCall {
     }),
     costUsd: call.costUsd,
     costSource: call.costSource,
+    budgetWeight: call.budgetWeight,
   });
 }
 

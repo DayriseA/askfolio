@@ -5,7 +5,8 @@
 # and set `app` and the [env] values. `askfolio push --target fly:<app>` reads it from there
 # (`--fly-config` to use another path). Secrets never go in this file: set them with
 # `fly secrets set` (ASKFOLIO_LLM_API_KEY, ASKFOLIO_JUDGE_API_KEY, ASKFOLIO_TURNSTILE_SECRET,
-# ASKFOLIO_SESSION_SECRET, ASKFOLIO_STATE_SECRET).
+# ASKFOLIO_SESSION_SECRET, ASKFOLIO_STATE_SECRET, and ASKFOLIO_ANTHROPIC_API_KEY with Anthropic as a
+# provider).
 #
 # Exactly one machine, stateless: `askfolio push` deploys with `fly deploy --ha=false`, and the
 # first push of the app creates the machine in `primary_region`. There is no [[mounts]] section:
@@ -36,6 +37,12 @@ kill_timeout = 300
   ASKFOLIO_DAILY_BUDGET_USD = "4.00"
   ASKFOLIO_VISITOR_DAILY_BUDGET_USD = "1.00"
   ASKFOLIO_LLM_PROVIDER_OPTIONS = '{"provider":{"order":["deepinfra","fireworks","parasail"],"allow_fallbacks":true,"data_collection":"deny","zdr":true,"require_parameters":true}}'
+  # Anthropic's Messages API first, the OpenAI-compatible endpoint as the fallback (D34,
+  # docs/12-operator-guide.md section 12). Unset: the OpenAI-compatible endpoint alone.
+  # ASKFOLIO_LLM_PROVIDERS = "anthropic,openai-compatible"
+  # ASKFOLIO_ANTHROPIC_EFFORT = "medium"
+  # A weight below 1 only when the included credits are all that can be spent (docs/06 section 4.1).
+  # ASKFOLIO_ANTHROPIC_BUDGET_WEIGHT = "0.15"
 
 [http_service]
   internal_port = 8787

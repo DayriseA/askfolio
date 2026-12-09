@@ -6,10 +6,14 @@
 // authoritative for the version, which the question log records; `SYSTEM_PROMPT_VERSION` of
 // `@askfolio/shared` mirrors it (S41).
 //
-// `instructions` (AI SDK 7) is `segment1 + "\n\n" + segment2`, so nothing variable can precede the
-// scope block; the conversation follows as messages. The runtime texts the loop adds as user-role
+// `instructions` (AI SDK 7) are system blocks: segment 1, then segment 2, each with the Anthropic
+// provider's cache breakpoint (D34), so nothing variable can precede the scope block; the
+// conversation follows as messages. The OpenAI-compatible provider receives them joined into one
+// string, `segment1 + "\n\n" + segment2` (`provider.ts`), byte for byte its system prompt of before. The runtime texts the loop adds as user-role
 // messages (the forced answer) and the fixed sentences it delivers are defined here too.
 import { readFile } from "node:fs/promises";
+import type { SystemModelMessage } from "ai";
+import { ANTHROPIC_CACHE_CONTROL, ANTHROPIC_PROVIDER_NAME } from "./provider-options.js";
 
 /** `packages/service/prompts/`, from `src/agent/` and from `dist/agent/` alike. */
 export const PROMPTS_DIR = new URL("../../prompts/", import.meta.url);
@@ -50,9 +54,42 @@ export async function loadSystemPrompt(dir: URL = PROMPTS_DIR): Promise<SystemPr
   return parsePromptFile(SYSTEM_PROMPT_FILE, raw);
 }
 
-/** The AI SDK `instructions`: segment 1, a blank line, segment 2 (docs/05 §1). */
-export function buildInstructions(systemPrompt: SystemPrompt, scopeBlock: string): string {
-  return `${systemPrompt.text}\n\n${scopeBlock}`;
+/** Separates the system blocks when they are joined into one string (docs/05 §1). */
+export const SYSTEM_BLOCK_SEPARATOR = "\n\n";
+
+/** The AI SDK `instructions`: system blocks, segment 1 first. */
+export type Instructions = readonly SystemModelMessage[];
+
+/** A system block that ends at an Anthropic cache breakpoint (D34, decision 8). */
+function breakpoint(content: string): SystemModelMessage {
+  return {
+    role: "system",
+    content,
+    providerOptions: {
+      [ANTHROPIC_PROVIDER_NAME]: { cacheControl: { ...ANTHROPIC_CACHE_CONTROL } },
+    },
+  };
+}
+
+/**
+ * The AI SDK `instructions` (docs/05 §1): segment 1, then segment 2, each ending at a cache
+ * breakpoint, then any further block (the job-offer prompt) without one.
+ */
+export function buildInstructions(
+  systemPrompt: SystemPrompt,
+  scopeBlock: string,
+  ...rest: readonly string[]
+): Instructions {
+  return Object.freeze([
+    breakpoint(systemPrompt.text),
+    breakpoint(scopeBlock),
+    ...rest.map((content): SystemModelMessage => ({ role: "system", content })),
+  ]);
+}
+
+/** The instructions as one string: what the OpenAI-compatible provider receives. */
+export function instructionsText(instructions: Instructions): string {
+  return instructions.map((block) => block.content).join(SYSTEM_BLOCK_SEPARATOR);
 }
 
 /**

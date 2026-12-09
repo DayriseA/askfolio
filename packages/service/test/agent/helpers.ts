@@ -1,7 +1,7 @@
 // Fixtures of the agent runtime tests: a scripted `MockLanguageModelV4` (the only model the
 // automated tests use, AGENTS.md), the runtime built over it, and helpers to run a turn to its end.
 // Snapshots come from the tool fixtures (`../tools/helpers.ts`), under os.tmpdir().
-import type { Scope } from "@askfolio/shared";
+import type { Scope, ServiceConfig } from "@askfolio/shared";
 import { FIXTURE_PROJECTS } from "@askfolio/shared/node";
 import { APICallError, simulateReadableStream } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
@@ -9,6 +9,7 @@ import { beforeAll } from "vitest";
 import type { RuntimeEvent, TurnResult } from "../../src/agent/events.js";
 import { type AgentRuntimeDeps, type AgentTurn, createAgentRuntime } from "../../src/agent/loop.js";
 import { loadSystemPrompt, type SystemPrompt } from "../../src/agent/prompts.js";
+import { type AgentLanguageModel, createAgentModel } from "../../src/agent/provider.js";
 import type { SnapshotVersion } from "../../src/snapshot/version.js";
 import { devConfig } from "../helpers.js";
 import { toolSnapshot, viewOf } from "../tools/helpers.js";
@@ -164,14 +165,38 @@ export async function testSystemPrompt(): Promise<SystemPrompt> {
   return systemPrompt;
 }
 
+/** A `fetch` that no test reaches: the providers it would serve are mock models. */
+const unusedFetch: typeof globalThis.fetch = async () => {
+  throw new Error("a mock provider made an HTTP request");
+};
+
+/**
+ * A mock model as the service uses a provider's model: inside the failover model, as the first
+ * listed provider (D34). Any other model (the failover model already) is returned as it is.
+ */
+export function asAgentModel(
+  model: AgentLanguageModel,
+  config: ServiceConfig = devConfig(),
+  clock?: () => number,
+): AgentLanguageModel {
+  if (!(model instanceof MockLanguageModelV4)) return model;
+  const first = config.llmProviders[0] ?? "openai-compatible";
+  return createAgentModel(config, {
+    fetch: unusedFetch,
+    models: { [first]: model },
+    ...(clock === undefined ? {} : { clock }),
+  });
+}
+
 export async function runtimeOf(
   model: AgentRuntimeDeps["model"],
   overrides: Record<string, string | undefined> = {},
   deps: Partial<Pick<AgentRuntimeDeps, "onProviderExhausted" | "logger">> = {},
 ) {
+  const config = devConfig(overrides);
   return createAgentRuntime({
-    config: devConfig(overrides),
-    model,
+    config,
+    model: asAgentModel(model, config),
     systemPrompt: await testSystemPrompt(),
     ...deps,
   });

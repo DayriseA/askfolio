@@ -1,6 +1,6 @@
 # D19 — State in Convex, behind a `StateStore` interface
 
-- **Status:** accepted
+- **Status:** accepted, amended by D35 (compatibility of the functions with the running image is preferred, not required)
 - **Date:** 2026-10-21
 
 ## Context

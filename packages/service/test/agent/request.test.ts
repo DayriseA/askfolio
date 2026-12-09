@@ -4,6 +4,7 @@
 // `instructions` and tool JSON, in the runtime and in the HTTP request the provider sends.
 import { asSchema } from "ai";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { instructionsText } from "../../src/agent/prompts.js";
 import { createAgentModel } from "../../src/agent/provider.js";
 import { buildScopeBlock } from "../../src/agent/scope-block.js";
 import { devConfig } from "../helpers.js";
@@ -57,7 +58,12 @@ describe("the request of a turn", () => {
       const first = runtime.buildRequest(input);
       snapshot().scopeBlockCache.clear();
       const second = runtime.buildRequest(input);
-      expect(Buffer.from(second.instructions).equals(Buffer.from(first.instructions))).toBe(true);
+      expect(JSON.stringify(second.instructions)).toBe(JSON.stringify(first.instructions));
+      expect(
+        Buffer.from(instructionsText(second.instructions)).equals(
+          Buffer.from(instructionsText(first.instructions)),
+        ),
+      ).toBe(true);
       expect(JSON.stringify(second.messages)).toBe(JSON.stringify(first.messages));
       expect(await toolJson(second.tools)).toBe(await toolJson(first.tools));
     }
@@ -68,12 +74,10 @@ describe("the request of a turn", () => {
     const runtime = await runtimeOf(model);
     const segment1 = (await testSystemPrompt()).text;
     for (const scope of SCOPES) {
-      const { instructions } = runtime.buildRequest({
-        version: snapshot(),
-        scope,
-        history: [],
-        message: "Hi",
-      });
+      const instructions = instructionsText(
+        runtime.buildRequest({ version: snapshot(), scope, history: [], message: "Hi" })
+          .instructions,
+      );
       expect(instructions.slice(0, segment1.length)).toBe(segment1);
       expect(instructions).toBe(`${segment1}\n\n${buildScopeBlock(snapshot(), scope)}`);
       expect(instructions.slice(segment1.length, segment1.length + 9)).toBe("\n\n<scope ");

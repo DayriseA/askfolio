@@ -63,6 +63,17 @@ export const LLM_REASONING_EFFORT_VALUES = [
 ] as const;
 export type LlmReasoningEffort = (typeof LLM_REASONING_EFFORT_VALUES)[number];
 
+/**
+ * `ASKFOLIO_LLM_PROVIDERS` (D34, docs/05 §2.1, docs/10 §2.2): the kinds of provider the agent can
+ * call, each an explicit AI SDK provider instance built from configuration.
+ */
+export const LLM_PROVIDER_KINDS = ["openai-compatible", "anthropic"] as const;
+export type LlmProviderKind = (typeof LLM_PROVIDER_KINDS)[number];
+
+/** `ASKFOLIO_ANTHROPIC_EFFORT` (D34): the levels of the Messages API's `output_config.effort`. */
+export const ANTHROPIC_EFFORT_VALUES = ["low", "medium", "high", "xhigh", "max"] as const;
+export type AnthropicEffort = (typeof ANTHROPIC_EFFORT_VALUES)[number];
+
 export const CONFIG_DEFAULTS = Object.freeze({
   ASKFOLIO_ENV: "production",
   ASKFOLIO_LOG_LEVEL: "info",
@@ -70,6 +81,9 @@ export const CONFIG_DEFAULTS = Object.freeze({
   ASKFOLIO_LLM_MODEL: "deepseek/deepseek-v4.1-flash-1017",
   ASKFOLIO_CLIENT_IP_HEADER: "fly-client-ip",
   ASKFOLIO_LLM_CACHE_CONTROL: "auto",
+  ASKFOLIO_LLM_PROVIDERS: "openai-compatible",
+  ASKFOLIO_ANTHROPIC_MODEL: "claude-haiku-5-5",
+  ASKFOLIO_ANTHROPIC_BASE_URL: "https://api.anthropic.com/v1",
   ASKFOLIO_JUDGE_BASE_URL: "https://api.openai.com/v1",
   ASKFOLIO_JUDGE_MODEL: "gpt-6-luna",
   ASKFOLIO_JUDGE_OBSERVE_PUBLIC: "false",
@@ -142,6 +156,29 @@ const reasoningEffortRule = rule<LlmReasoningEffort | null>((raw) => {
     : invalid(`must be one of ${LLM_REASONING_EFFORT_VALUES.join(", ")}, or unset`);
 });
 
+/** One of `ANTHROPIC_EFFORT_VALUES`, or `null` when unset: the model's default applies. */
+const anthropicEffortRule = rule<AnthropicEffort | null>((raw) => {
+  if (raw === undefined) return null;
+  return (ANTHROPIC_EFFORT_VALUES as readonly string[]).includes(raw)
+    ? (raw as AnthropicEffort)
+    : invalid(`must be one of ${ANTHROPIC_EFFORT_VALUES.join(", ")}, or unset`);
+});
+
+/** The order of the providers: one or two known kinds, each at most once (D34). */
+const providersRule = rule<readonly LlmProviderKind[]>((raw) => {
+  const names = (raw ?? CONFIG_DEFAULTS.ASKFOLIO_LLM_PROVIDERS).split(",");
+  if (names.length > LLM_PROVIDER_KINDS.length) {
+    return invalid(`must list at most ${LLM_PROVIDER_KINDS.length} providers`);
+  }
+  for (const name of names) {
+    if (!(LLM_PROVIDER_KINDS as readonly string[]).includes(name)) {
+      return invalid(`must list only ${LLM_PROVIDER_KINDS.join(", ")}, comma-separated`);
+    }
+  }
+  if (new Set(names).size !== names.length) return invalid("must not list a provider twice");
+  return Object.freeze(names as LlmProviderKind[]);
+});
+
 /** Header name (lowercased); empty means the socket address (`null`). */
 const HEADER_NAME = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
 const clientIpHeaderRule = rule<string | null>((raw) => {
@@ -191,6 +228,11 @@ export const serviceEnvSchema = z.object({
     CONFIG_DEFAULTS.ASKFOLIO_LLM_CACHE_CONTROL,
   ),
   ASKFOLIO_LLM_REASONING_EFFORT: reasoningEffortRule,
+  ASKFOLIO_LLM_PROVIDERS: providersRule,
+  ASKFOLIO_ANTHROPIC_API_KEY: secretRule(),
+  ASKFOLIO_ANTHROPIC_MODEL: stringRule(CONFIG_DEFAULTS.ASKFOLIO_ANTHROPIC_MODEL),
+  ASKFOLIO_ANTHROPIC_EFFORT: anthropicEffortRule,
+  ASKFOLIO_ANTHROPIC_BASE_URL: urlRule(CONFIG_DEFAULTS.ASKFOLIO_ANTHROPIC_BASE_URL),
   ASKFOLIO_JUDGE_API_KEY: secretRule(),
   ASKFOLIO_JUDGE_BASE_URL: urlRule(CONFIG_DEFAULTS.ASKFOLIO_JUDGE_BASE_URL),
   ASKFOLIO_JUDGE_MODEL: stringRule(CONFIG_DEFAULTS.ASKFOLIO_JUDGE_MODEL),
@@ -273,14 +315,23 @@ export type StateStoreConfig =
 export type ServiceConfig = { readonly [N in ServiceLimitName as ConfigKey<N>]: number } & {
   readonly env: Environment;
   readonly logLevel: LogLevel;
+  /** `ASKFOLIO_LLM_PROVIDERS`: the failover order, the main provider first (D34). */
+  readonly llmProviders: readonly LlmProviderKind[];
   readonly llmBaseUrl: string;
-  readonly llmApiKey: RedactedString;
+  /** `ASKFOLIO_LLM_API_KEY`; `null` only when `openai-compatible` is not listed. */
+  readonly llmApiKey: RedactedString | null;
   readonly llmModel: string;
   /** `ASKFOLIO_LLM_PROVIDER_OPTIONS`, or `defaultProviderOptions(llmBaseUrl)` when unset. */
   readonly llmProviderOptions: Readonly<Record<string, unknown>>;
   readonly llmCacheControl: LlmCacheControl;
   /** `ASKFOLIO_LLM_REASONING_EFFORT`; `null` when unset (nothing is sent, the provider's default). */
   readonly llmReasoningEffort: LlmReasoningEffort | null;
+  /** `ASKFOLIO_ANTHROPIC_API_KEY`; `null` only when `anthropic` is not listed. */
+  readonly anthropicApiKey: RedactedString | null;
+  readonly anthropicModel: string;
+  /** `ASKFOLIO_ANTHROPIC_EFFORT`; `null` when unset (nothing is sent, the model's default). */
+  readonly anthropicEffort: AnthropicEffort | null;
+  readonly anthropicBaseUrl: string;
   readonly allowedOrigins: readonly string[];
   /** Lowercased header name, or `null` for the socket address. */
   readonly clientIpHeader: string | null;
@@ -371,6 +422,7 @@ const PRODUCTION_REQUIRED = [
 
 const PRODUCTION_HTTPS = [
   "ASKFOLIO_LLM_BASE_URL",
+  "ASKFOLIO_ANTHROPIC_BASE_URL",
   "ASKFOLIO_JUDGE_BASE_URL",
   "ASKFOLIO_STATE_URL",
 ] as const;
@@ -380,6 +432,14 @@ const LLM_PRICE_VARIABLES = [
   "ASKFOLIO_LLM_PRICE_CACHE_READ_PER_MTOK",
   "ASKFOLIO_LLM_PRICE_CACHE_WRITE_PER_MTOK",
   "ASKFOLIO_LLM_PRICE_OUTPUT_PER_MTOK",
+] as const;
+
+/** The Anthropic prices, each with the `ASKFOLIO_LLM_PRICE_*` whose default it falls back to. */
+const ANTHROPIC_PRICE_VARIABLES = [
+  ["ASKFOLIO_ANTHROPIC_PRICE_INPUT_PER_MTOK", "ASKFOLIO_LLM_PRICE_INPUT_PER_MTOK"],
+  ["ASKFOLIO_ANTHROPIC_PRICE_CACHE_READ_PER_MTOK", "ASKFOLIO_LLM_PRICE_CACHE_READ_PER_MTOK"],
+  ["ASKFOLIO_ANTHROPIC_PRICE_CACHE_WRITE_PER_MTOK", "ASKFOLIO_LLM_PRICE_CACHE_WRITE_PER_MTOK"],
+  ["ASKFOLIO_ANTHROPIC_PRICE_OUTPUT_PER_MTOK", "ASKFOLIO_LLM_PRICE_OUTPUT_PER_MTOK"],
 ] as const;
 
 function isUnset(env: EnvInput, name: string): boolean {
@@ -407,7 +467,14 @@ export function parseServiceConfig(env: EnvInput): ConfigResult<ServiceConfig> {
   // An invalid ASKFOLIO_ENV is reported and the strict rules apply.
   const production = v.ASKFOLIO_ENV !== "development";
 
-  if (v.ASKFOLIO_LLM_API_KEY === undefined) fail("ASKFOLIO_LLM_API_KEY", "is required");
+  // Each listed provider needs its key (D34); an invalid order is reported and the default applies.
+  const providers = v.ASKFOLIO_LLM_PROVIDERS ?? ["openai-compatible"];
+  if (providers.includes("openai-compatible") && v.ASKFOLIO_LLM_API_KEY === undefined) {
+    fail("ASKFOLIO_LLM_API_KEY", "is required when ASKFOLIO_LLM_PROVIDERS lists openai-compatible");
+  }
+  if (providers.includes("anthropic") && v.ASKFOLIO_ANTHROPIC_API_KEY === undefined) {
+    fail("ASKFOLIO_ANTHROPIC_API_KEY", "is required when ASKFOLIO_LLM_PROVIDERS lists anthropic");
+  }
   if (production) {
     for (const name of PRODUCTION_REQUIRED) {
       if (v[name] === undefined) fail(name, "is required in production");
@@ -483,15 +550,37 @@ export function parseServiceConfig(env: EnvInput): ConfigResult<ServiceConfig> {
       message: "ASKFOLIO_STATE_URL is empty: state is kept in memory for the life of the process",
     });
   }
+  const llmProviders = required(v.ASKFOLIO_LLM_PROVIDERS);
   const llmBaseUrl = required(v.ASKFOLIO_LLM_BASE_URL);
   const defaultPrices = LLM_PRICE_VARIABLES.filter((name) => isUnset(env, name));
-  if (!isOpenRouterBaseUrl(llmBaseUrl) && defaultPrices.length > 0) {
+  if (
+    llmProviders.includes("openai-compatible") &&
+    !isOpenRouterBaseUrl(llmBaseUrl) &&
+    defaultPrices.length > 0
+  ) {
     warnings.push({
       code: "default_llm_prices",
       variables: defaultPrices,
       message:
         "ASKFOLIO_LLM_BASE_URL is not OpenRouter and some ASKFOLIO_LLM_PRICE_* variables keep their pessimistic defaults",
     });
+  }
+
+  // Haiku 5.5's list prices are the defaults only while the model is the default one (D34).
+  const anthropicModel = required(v.ASKFOLIO_ANTHROPIC_MODEL);
+  const anthropicPrices: Partial<Record<(typeof ANTHROPIC_PRICE_VARIABLES)[number][0], number>> =
+    {};
+  if (anthropicModel !== CONFIG_DEFAULTS.ASKFOLIO_ANTHROPIC_MODEL) {
+    const unset = ANTHROPIC_PRICE_VARIABLES.filter(([name]) => isUnset(env, name));
+    for (const [name, fallback] of unset) anthropicPrices[name] = LIMIT_SPECS[fallback].default;
+    if (llmProviders.includes("anthropic") && unset.length > 0) {
+      warnings.push({
+        code: "default_llm_prices",
+        variables: unset.map(([name]) => name),
+        message:
+          "ASKFOLIO_ANTHROPIC_MODEL is not the default model and some ASKFOLIO_ANTHROPIC_PRICE_* variables are unset: the pessimistic defaults of ASKFOLIO_LLM_PRICE_* apply",
+      });
+    }
   }
 
   const debugLogRejectedCandidates = required(v.ASKFOLIO_DEBUG_LOG_REJECTED_CANDIDATES);
@@ -507,17 +596,25 @@ export function parseServiceConfig(env: EnvInput): ConfigResult<ServiceConfig> {
   const limits = Object.fromEntries(
     SERVICE_LIMIT_NAMES.map((name) => [configKey(name), required(v[name])]),
   ) as { [N in ServiceLimitName as ConfigKey<N>]: number };
+  for (const [name, price] of Object.entries(anthropicPrices)) {
+    limits[configKey(name as ServiceLimitName)] = price;
+  }
 
   const config: ServiceConfig = {
     ...limits,
     env: production ? "production" : "development",
     logLevel: required(v.ASKFOLIO_LOG_LEVEL),
+    llmProviders,
     llmBaseUrl,
-    llmApiKey: required(v.ASKFOLIO_LLM_API_KEY),
+    llmApiKey: v.ASKFOLIO_LLM_API_KEY ?? null,
     llmModel: required(v.ASKFOLIO_LLM_MODEL),
     llmProviderOptions: v.ASKFOLIO_LLM_PROVIDER_OPTIONS ?? defaultProviderOptions(llmBaseUrl),
     llmCacheControl: required(v.ASKFOLIO_LLM_CACHE_CONTROL),
     llmReasoningEffort: v.ASKFOLIO_LLM_REASONING_EFFORT ?? null,
+    anthropicApiKey: v.ASKFOLIO_ANTHROPIC_API_KEY ?? null,
+    anthropicModel,
+    anthropicEffort: v.ASKFOLIO_ANTHROPIC_EFFORT ?? null,
+    anthropicBaseUrl: required(v.ASKFOLIO_ANTHROPIC_BASE_URL),
     allowedOrigins:
       v.ASKFOLIO_ALLOWED_ORIGINS ?? Object.freeze([DEVELOPMENT_DEFAULTS.ASKFOLIO_ALLOWED_ORIGINS]),
     clientIpHeader: required(v.ASKFOLIO_CLIENT_IP_HEADER),

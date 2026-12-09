@@ -22,6 +22,7 @@ import {
   type ValidationLayer,
 } from "../../src/validation/index.js";
 import {
+  asAgentModel,
   drain,
   type RecordedCall,
   runtimeOf,
@@ -279,9 +280,10 @@ export function layerOf(
   overrides: Record<string, string | undefined> = {},
 ): { layer: ValidationLayer; logs: LogCapture } {
   const logs = new LogCapture();
+  const config = devConfig(overrides);
   const layer = createValidationLayer({
-    config: devConfig(overrides),
-    model,
+    config,
+    model: asAgentModel(model, config),
     judge,
     clock: () => Date.UTC(2026, 9, 22, 10, 0, 0),
     logger: createLogger("debug", logs),

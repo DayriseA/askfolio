@@ -8,6 +8,7 @@ import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import {
+  callPricingOf,
   callRecordFromUsage,
   openRouterCostExtractor,
   openRouterUsage,
@@ -321,7 +322,6 @@ describe("usage and cost (docs/05 §2.3, §9.1)", () => {
   it("prefers a reported cost of zero to the configured prices", () => {
     const record = callRecordFromUsage({
       step: 1,
-      model: "m",
       usage: {
         inputTokens: 10,
         inputTokenDetails: { noCacheTokens: 10, cacheReadTokens: 0, cacheWriteTokens: 0 },
@@ -330,7 +330,7 @@ describe("usage and cost (docs/05 §2.3, §9.1)", () => {
         totalTokens: 11,
       },
       providerMetadata: { askfolio: { costUsd: 0 } },
-      prices: llmPricesOf(devConfig()),
+      pricing: callPricingOf(devConfig()),
     });
     expect(record).toMatchObject({ costUsd: 0, costSource: "provider" });
   });

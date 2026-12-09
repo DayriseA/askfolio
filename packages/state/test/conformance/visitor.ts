@@ -68,6 +68,23 @@ export function visitorScenarios(make: MakeHarness): void {
       );
     });
 
+    test("a weighted row adds its cost times its weight; one counter whatever the provider (D34)", async () => {
+      const harness = await make();
+      // An Anthropic call of 1.00 USD at weight 0.15, then an OpenAI-compatible call of 0.25.
+      const anthropic = spendRow(T0, 1, { model: "claude-haiku-5-5", budget_weight: 0.15 });
+      expect(
+        (await harness.store.finishTurn(finishInput({ now: T0, spend: [anthropic] }))).visitorSpend,
+      ).toEqual(spendCounter(1, T0_DAY, 150_000));
+      expect((await spend(harness, 0.25, { at: T0 + 1 })).visitorSpend).toEqual(
+        spendCounter(1, T0_DAY, 400_000),
+      );
+      const tables = await read(harness);
+      expect(tables.spend_ledger).toContainEqual(anthropic);
+      expect(tables.daily_spend).toEqual([
+        { day: utcDayOf(T0), total_usd: 0.4, exhausted_at: null },
+      ]);
+    });
+
     test("a turn without cost writes no counter and returns the counter at zero", async () => {
       const harness = await make();
       const result = await harness.store.finishTurn(finishInput({ now: T0 }));

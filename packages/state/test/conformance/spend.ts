@@ -44,6 +44,27 @@ export function spendScenarios(make: MakeHarness): void {
       ]);
     });
 
+    test("a row counts its cost times its budget weight; the ledger keeps the real cost (D34)", async () => {
+      const harness = await make();
+      const weighted = spendRow(T0, 1, { model: "claude-haiku-5-5", budget_weight: 0.15 });
+      expect(await harness.store.recordSpend({ now: T0, rows: [weighted] })).toMatchObject({
+        totalUsd: 0.15,
+      });
+      // A row without a weight, or with weight 1, counts its whole cost, as before the weight.
+      expect(
+        await harness.store.recordSpend({
+          now: T0,
+          rows: [spendRow(T0, 0.25), spendRow(T0, 0.5, { budget_weight: 1 })],
+        }),
+      ).toMatchObject({ totalUsd: 0.9 });
+      const tables = await read(harness);
+      expect(tables.spend_ledger.map((row) => row.cost_usd).sort()).toEqual([0.25, 0.5, 1]);
+      expect(tables.spend_ledger).toContainEqual(weighted);
+      expect(tables.daily_spend).toEqual([
+        { day: utcDayOf(T0), total_usd: 0.9, exhausted_at: null },
+      ]);
+    });
+
     test("no rows returns the budget state", async () => {
       const harness = await make();
       expect(await harness.store.recordSpend({ now: T0, rows: [] })).toEqual({
@@ -92,6 +113,20 @@ export function spendScenarios(make: MakeHarness): void {
       });
       expect(budget).toEqual({ day: utcDayOf(T0), totalUsd: 0.875, exhausted: false });
       expect((await read(harness)).spend_ledger).toHaveLength(3);
+    });
+
+    test("a replayed row counts its cost times its budget weight (D34)", async () => {
+      const harness = await make();
+      const budget = await harness.store.replayDegraded({
+        now: T0 + HOUR,
+        spend: [spendRow(T0 + 1, 1, { budget_weight: 0.15 }), spendRow(T0 + 2, 0.25)],
+        counters: [],
+        revokedSessions: [],
+      });
+      expect(budget).toMatchObject({ totalUsd: 0.4 });
+      expect((await read(harness)).spend_ledger.map((row) => row.cost_usd).sort()).toEqual([
+        0.25, 1,
+      ]);
     });
 
     test("raises each counter to at least the memory value, never lowers one", async () => {

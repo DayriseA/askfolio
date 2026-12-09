@@ -1,6 +1,6 @@
 // End-of-turn and replay rules (docs/05 §8.1, §8.2 `turns.finish`, `spend.replayDegraded`, §8.5).
 // Pure: also used by the Convex functions (task 06).
-import { LIMIT_SPECS, type SpendRow, spendMicroUsd } from "@askfolio/shared";
+import { countedUsd, LIMIT_SPECS, type SpendRow, spendMicroUsd } from "@askfolio/shared";
 import { type CounterRef, visitorSpendRef } from "./admission.js";
 import { counterKeys } from "./keys.js";
 import type { ConversationDoc, SessionDoc } from "./records.js";
@@ -55,7 +55,7 @@ export function visitorSpendIncrements(
   for (const row of rows) {
     const ref = visitorSpendRef(ipHash, row.at);
     const entry = byDay.get(ref.windowStart) ?? { ref, usd: 0 };
-    entry.usd += row.cost_usd;
+    entry.usd += countedUsd(row);
     byDay.set(ref.windowStart, entry);
   }
   return [...byDay.values()]

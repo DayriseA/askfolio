@@ -168,6 +168,27 @@ describe("the image of v0.1.0 against the functions of task 62", () => {
     });
   });
 
+  test("a row without budget_weight, as the image of 0.2.1 sends it, counts its cost (D34, D35)", async () => {
+    const t = makeConvex();
+    await t.mutation(api.turns.finish, {
+      ...finishInput({ now: T0, spend: [spendRow(T0, 1, { budget_weight: 0.15 })] }),
+      secret: SECRET,
+    });
+    const finished = await t.mutation(api.turns.finish, {
+      ...finishInput({ now: T0 + 1, spend: [spendRow(T0 + 1, 0.25)] }),
+      secret: SECRET,
+    });
+    expect(V010FinishTurnResult.parse(finished)).toMatchObject({
+      budget: { day: utcDayOf(T0), totalUsd: 0.4, exhausted: false },
+    });
+    await expect(
+      t.mutation(api.turns.finish, {
+        ...finishInput({ now: T0 + 2, spend: [spendRow(T0 + 2, 1, { budget_weight: 1.5 })] }),
+        secret: SECRET,
+      }),
+    ).rejects.toThrow();
+  });
+
   test("the new argument is optional, typed, and behind the service secret", async () => {
     const t = makeConvex();
     const withoutSecret = t.mutation(api.turns.admit, {

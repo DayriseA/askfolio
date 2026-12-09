@@ -43,7 +43,7 @@ import {
 } from "@askfolio/shared";
 import type { ModelMessage } from "ai";
 import type { z } from "zod";
-import type { ModelCallRecord } from "../agent/cost.js";
+import { callPricingOf, type ModelCallRecord } from "../agent/cost.js";
 import type { TurnResult } from "../agent/events.js";
 import type { AgentTurn } from "../agent/loop.js";
 import { spendTotal, turnSpendRows } from "../chat/persist.js";
@@ -532,6 +532,7 @@ export async function runJobOffer(
             usage: call,
             costUsd: call.costUsd,
             costSource: call.costSource,
+            budgetWeight: call.budgetWeight,
           }),
         ),
         ...turnSpendRows({ requestId: input.requestId, agentCalls: [], validationCalls }),
@@ -556,7 +557,7 @@ export async function runJobOffer(
           outcome,
           finish,
           costUsd,
-          model: config.llmModel,
+          model: modelCalls.at(-1)?.call.model ?? callPricingOf(config).unknown.model,
           systemPromptVersion: engine.agent.systemPrompt.version,
           rubricVersion: engine.rubricVersion,
           snapshotVersion: view.version.name,
