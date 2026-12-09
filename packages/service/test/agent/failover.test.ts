@@ -3,7 +3,7 @@
 // the first fails before its first content part; never after it, never after an abort. Exhausted
 // providers are skipped until 00:00 UTC, providers that are down are tried last, and
 // `budget_exhausted` only when every listed provider is exhausted. Mock models only.
-import { APICallError } from "ai";
+import { APICallError, simulateReadableStream } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import { describe, expect, it, vi } from "vitest";
 import type { LanguageModelV4CallOptions } from "../../src/agent/failover.js";
@@ -154,6 +154,40 @@ describe("a call that fails before its first content part goes to the next provi
       }),
       expect.any(String),
     );
+  });
+
+  it("a stream closed before any content part or finish is not an answer: the next provider serves", async () => {
+    const empty = new MockLanguageModelV4({
+      doStream: async () => ({
+        stream: simulateReadableStream({
+          chunks: [{ type: "stream-start" as const, warnings: [] }],
+        }),
+      }),
+    });
+    const openai = scriptedModel([{ text: "Served by the fallback." }]);
+    const logger = { warn: vi.fn(), error: vi.fn() };
+    const config = devConfig(ANTHROPIC_FIRST);
+    const health = new ProviderHealth(config.llmProviders, () => T0);
+    const model = createAgentModel(config, {
+      fetch: unusedFetch,
+      models: { anthropic: empty, "openai-compatible": openai.model },
+      health,
+      logger,
+    });
+    const runtime = await runtimeOf(model, ANTHROPIC_FIRST);
+    const { result } = await drain(runtime.runTurn(turnInput(snapshot(), "profile")));
+    expect(result).toMatchObject({ finish: "ok", text: "Served by the fallback." });
+    expect(openai.calls).toHaveLength(1);
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        provider: "anthropic",
+        failure: "down",
+        errorType: "StreamEndedEarlyError",
+      }),
+      expect.any(String),
+    );
+    // The provider is down, not cleared by a success: the next call tries it last.
+    expect(health.order()).toEqual(["openai-compatible", "anthropic"]);
   });
 
   it("each provider is tried once: two providers do not multiply the attempts of a failing call", async () => {

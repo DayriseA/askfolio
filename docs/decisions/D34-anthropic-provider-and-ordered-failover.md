@@ -41,7 +41,7 @@ An OpenAI-compatible interface cannot do it well. Anthropic's OpenAI-compatible 
 
 ### Negative
 
-- No EU inference at Anthropic (`global` or `us` only), accepted by the owner.
+- No EU inference at Anthropic (`global` or `us` only), accepted by the owner. Listing Anthropic, first or as the fallback, means accepting its inference regions: a failover sends the prompt and the tool results to it whatever its place in the order. An operator who cannot accept them does not list it.
 - No program can read Anthropic's remaining balance: an exhausted Anthropic provider costs one refused call per UTC day until the credits come back.
 - A silent main provider in a single call of `generateText` (the rewrite, job-offer phases A and C) is bounded by the call's timeout, without failing over.
 

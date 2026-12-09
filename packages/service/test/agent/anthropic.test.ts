@@ -3,17 +3,22 @@
 // automatic caching, adaptive thinking with its text omitted, the configured effort or none, no
 // sampling parameter, the three tools), the cost of a call by Anthropic's rule, and the default
 // configuration's request to the OpenAI-compatible provider, unchanged. No network call.
-import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
-import { streamText } from "ai";
-import { MockLanguageModelV4 } from "ai/test";
+import { SEARCH_GLOB_PATTERN } from "@askfolio/shared";
+import { asSchema } from "ai";
 import { describe, expect, it } from "vitest";
 import { callPricingOf, callRecordFromUsage } from "../../src/agent/cost.js";
-import type { LanguageModelV4CallOptions } from "../../src/agent/failover.js";
-import { instructionsText } from "../../src/agent/prompts.js";
-import { createAgentModel, prepareOpenAICompatible } from "../../src/agent/provider.js";
-import { buildProviderOptions } from "../../src/agent/provider-options.js";
+import { createAgentModel } from "../../src/agent/provider.js";
+import { buildScopeBlock } from "../../src/agent/scope-block.js";
+import {
+  jobOfferInstructions,
+  loadJobOfferPrompt,
+  runPhaseCall,
+} from "../../src/job-offer/phases.js";
 import { computeConfiguredCost } from "../../src/state/cost.js";
+import { AGENT_TOOLS } from "../../src/tools/index.js";
+import { runRewrite } from "../../src/validation/rewrite.js";
 import { devConfig } from "../helpers.js";
+import { viewOf } from "../tools/helpers.js";
 import {
   type CapturedRequest,
   completionStream,
@@ -107,11 +112,23 @@ describe("the request Anthropic receives (criterion 7)", () => {
     expect(body).not.toHaveProperty("output_config");
     for (const field of ["temperature", "top_p", "top_k"]) expect(body).not.toHaveProperty(field);
     expect(body.tool_choice).toEqual({ type: "auto" });
+    // The three tools, each with the input schema the shared definitions produce (task 61);
+    // `eager_input_streaming` is what `@ai-sdk/anthropic` 4.0.85 adds to every tool it streams.
+    const expectedTools = await Promise.all(
+      Object.entries(AGENT_TOOLS).map(async ([name, tool]) => ({
+        name,
+        description: tool.description,
+        eager_input_streaming: true,
+        input_schema: await asSchema(tool.inputSchema as Parameters<typeof asSchema>[0]).jsonSchema,
+      })),
+    );
     expect(body.tools.map((tool: { name: string }) => tool.name)).toEqual([
       "list_files",
       "search_files",
       "read_file",
     ]);
+    expect(body.tools).toEqual(expectedTools);
+    expect(body.tools[1].input_schema.properties.glob.pattern).toBe(SEARCH_GLOB_PATTERN.source);
     // The messages: the visitor's message only, no session id or OpenRouter field anywhere.
     expect(body.messages).toEqual([
       { role: "user", content: [{ type: "text", text: "What does the owner do?" }] },
@@ -222,61 +239,101 @@ describe("the cost of an Anthropic call (criterion 5)", () => {
 });
 
 describe("the default configuration (criterion 1)", () => {
-  it("sends the OpenAI-compatible provider the request it sent before D34, byte for byte", async () => {
-    const config = devConfig({ ASKFOLIO_LLM_BASE_URL: "https://openrouter.ai/api/v1" });
-    const runtime = await runtimeOf(new MockLanguageModelV4(), {
-      ASKFOLIO_LLM_BASE_URL: "https://openrouter.ai/api/v1",
-    });
+  // Through the production entry points, the default configuration and a fake `fetch`: one system
+  // message whose content is the one string the service sent before D34, and no field of D34.
+  const D34_FIELDS = ["anthropic", "cache_control", "cacheControl", "thinking", "output_config"];
+
+  /** One non-streamed chat completion, the answer of a `generateText` call. */
+  function completion(text: string): Response {
+    return new Response(
+      JSON.stringify({
+        id: "gen-1",
+        object: "chat.completion",
+        created: 1,
+        model: "fixture/model",
+        choices: [
+          { index: 0, message: { role: "assistant", content: text }, finish_reason: "stop" },
+        ],
+        usage: { prompt_tokens: 10, completion_tokens: 2 },
+      }),
+      { status: 200, headers: { "content-type": "application/json" } },
+    );
+  }
+
+  function expectDefaultBody(request: CapturedRequest | undefined, system: string) {
+    expect(request?.url).toBe(`${devConfig().llmBaseUrl}/chat/completions`);
+    const messages = request?.body.messages as { role: string; content: unknown }[];
+    expect(messages.filter((message) => message.role === "system")).toEqual([
+      { role: "system", content: system },
+    ]);
+    expect(messages[0]).toEqual({ role: "system", content: system });
+    for (const field of D34_FIELDS) expect(request?.rawBody).not.toContain(field);
+    expect(
+      request?.body.tools.map((tool: { function: { name: string } }) => tool.function.name),
+    ).toEqual(["list_files", "search_files", "read_file"]);
+  }
+
+  it("the tool loop: segment 1, a blank line, the scope block, and the three tools", async () => {
+    const provider = fakeProvider(() => completionStream("Hi."));
+    const model = createAgentModel(devConfig(), { fetch: provider.fetch });
+    const runtime = await runtimeOf(model);
+    const { result } = await drain(runtime.runTurn(turnInput(snapshot(), "project:demo-public")));
+    expect(result).toMatchObject({ finish: "ok", text: "Hi." });
+    const segment1 = (await testSystemPrompt()).text;
+    expectDefaultBody(
+      provider.requests[0],
+      `${segment1}\n\n${buildScopeBlock(snapshot(), "project:demo-public")}`,
+    );
+  });
+
+  it("the rewrite: the turn's instructions as one string", async () => {
+    const provider = fakeProvider(() => completion("Rewritten."));
+    const config = devConfig();
+    const model = createAgentModel(config, { fetch: provider.fetch });
+    const runtime = await runtimeOf(model);
     const request = runtime.buildRequest({
       version: snapshot(),
-      scope: "all",
+      scope: "profile",
       history: [],
       message: "Hi",
     });
-    const providerOptions = buildProviderOptions(config, "c_fixture");
-    expect(Object.keys(providerOptions)).toEqual(["askfolio"]);
+    const result = await runRewrite(
+      { config, model },
+      {
+        request,
+        view: viewOf(snapshot(), "profile"),
+        conversationId: null,
+        messages: request.messages,
+      },
+    );
+    expect(result).toMatchObject({ ok: true, text: "Rewritten." });
+    const segment1 = (await testSystemPrompt()).text;
+    expectDefaultBody(
+      provider.requests[0],
+      `${segment1}\n\n${buildScopeBlock(snapshot(), "profile")}`,
+    );
+  });
 
-    // What the AI SDK hands a model for the same call: before D34 the instructions were one string.
-    const recorded = async (instructions: string | typeof request.instructions) => {
-      let options: LanguageModelV4CallOptions | undefined;
-      const recorder = new MockLanguageModelV4({
-        doStream: async (given) => {
-          options = given;
-          throw new Error("recorded");
-        },
-      });
-      const stream = streamText({
-        model: recorder,
-        instructions: typeof instructions === "string" ? instructions : [...instructions],
-        messages: [...request.messages],
-        maxOutputTokens: config.maxOutputTokens,
-        providerOptions,
-        maxRetries: 0,
-        onError: () => undefined,
-      });
-      for await (const _ of stream.fullStream) {
-        // drained
-      }
-      return options as LanguageModelV4CallOptions;
-    };
-    const before = await recorded(instructionsText(request.instructions));
-    const now = prepareOpenAICompatible(await recorded(request.instructions));
-
-    const bodyOf = async (options: LanguageModelV4CallOptions) => {
-      const provider = fakeProvider(() => completionStream("Hi."));
-      const model = createOpenAICompatible({
-        name: "askfolio",
-        baseURL: config.llmBaseUrl,
-        apiKey: "k",
-        includeUsage: true,
-        fetch: provider.fetch,
-      })(config.llmModel);
-      const { stream } = await model.doStream({ ...options, abortSignal: undefined });
-      await stream.pipeTo(new WritableStream());
-      return provider.requests[0]?.rawBody;
-    };
-    const expected = await bodyOf(before);
-    expect(expected).toContain('"role":"system"');
-    expect(await bodyOf(now)).toBe(expected);
+  it("a job-offer phase call: segment 1, the scope block of all, the job-offer prompt", async () => {
+    const provider = fakeProvider(() => completion("{}"));
+    const config = devConfig();
+    const model = createAgentModel(config, { fetch: provider.fetch });
+    const systemPrompt = await testSystemPrompt();
+    const jobOfferPrompt = await loadJobOfferPrompt();
+    const result = await runPhaseCall(
+      { config, model },
+      {
+        view: viewOf(snapshot(), "all"),
+        instructions: jobOfferInstructions(systemPrompt, jobOfferPrompt, snapshot()),
+        messages: [{ role: "user", content: "The offer." }],
+        maxOutputTokens: 4000,
+        totalMs: 10_000,
+      },
+    );
+    expect(result).toMatchObject({ ok: true, text: "{}" });
+    expectDefaultBody(
+      provider.requests[0],
+      `${systemPrompt.text}\n\n${buildScopeBlock(snapshot(), "all")}\n\n${jobOfferPrompt.text}`,
+    );
   });
 });

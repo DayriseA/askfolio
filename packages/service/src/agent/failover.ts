@@ -66,6 +66,14 @@ export class FirstPartTimeoutError extends Error {
   }
 }
 
+/** A provider that is not the last of the order closed its stream before any content or finish. */
+export class StreamEndedEarlyError extends Error {
+  override readonly name = "StreamEndedEarlyError";
+  constructor() {
+    super("the provider closed its stream before any content part");
+  }
+}
+
 /** Parts that are not content: a provider that sent only these has produced nothing yet. */
 const NOT_CONTENT: ReadonlySet<string> = new Set(["stream-start", "response-metadata", "raw"]);
 
@@ -214,7 +222,8 @@ export function createFailoverModel(deps: FailoverModelDeps): LanguageModelV4 {
       try {
         for (;;) {
           const next = await readWithin(reader, signal);
-          if (next.done) break;
+          // Closed with no content part and no finish: no answer, the next provider is tried.
+          if (next.done) throw new StreamEndedEarlyError();
           if (next.value.type === "error") throw next.value.error;
           buffered.push(next.value);
           if (!NOT_CONTENT.has(next.value.type)) break;
