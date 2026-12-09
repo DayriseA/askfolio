@@ -15,18 +15,17 @@
 // Per provider (D34, §9.1): a call is priced by the rule of the provider that served it, named by
 // the failover model (`servedProviderOf`). The OpenAI-compatible provider: as above, at budget
 // weight 1. The Anthropic provider reports no cost: `configured`, from the usage and the
-// `ASKFOLIO_ANTHROPIC_PRICE_*` prices, times `ANTHROPIC_LONG_PROMPT_PRICE_FACTOR` when the
-// request's prompt (input, cache reads and cache writes) exceeds
+// `ASKFOLIO_ANTHROPIC_PRICE_*` prices, times `ASKFOLIO_ANTHROPIC_LONG_PROMPT_PRICE_FACTOR` (D36) when
+// the request's prompt (input, cache reads and cache writes) exceeds
 // `ANTHROPIC_LONG_PROMPT_THRESHOLD_TOKENS`, at the budget weight `ASKFOLIO_ANTHROPIC_BUDGET_WEIGHT`.
 // A call whose provider is unknown (no usage came back, or every provider failed) is priced
 // against the visitor: the first listed provider's model, the dearest of the listed prices, the
-// long-prompt tier when Anthropic is listed, weight 1.
+// configured long-prompt factor when Anthropic is listed, weight 1.
 import type {
   MetadataExtractor,
   OpenAICompatibleProviderSettings,
 } from "@ai-sdk/openai-compatible";
 import {
-  ANTHROPIC_LONG_PROMPT_PRICE_FACTOR,
   ANTHROPIC_LONG_PROMPT_THRESHOLD_TOKENS,
   type LlmProviderKind,
   type ServiceConfig,
@@ -143,8 +142,8 @@ export type ProviderPricing = {
   readonly prices: LlmPrices;
   /** The provider's own cost is used when it reports one (the OpenAI-compatible provider). */
   readonly reportsCost: boolean;
-  /** Anthropic's long-prompt tier applies. */
-  readonly longPrompt: boolean;
+  /** The multiple of the prices above the long-prompt threshold; 1 when there is no tier (D36). */
+  readonly longPromptFactor: number;
   readonly budgetWeight: number;
 };
 
@@ -167,6 +166,7 @@ export type CallPricingConfig = Pick<
   | "anthropicPriceCacheReadPerMtok"
   | "anthropicPriceCacheWritePerMtok"
   | "anthropicPriceOutputPerMtok"
+  | "anthropicLongPromptPriceFactor"
   | "anthropicBudgetWeight"
 >;
 
@@ -176,7 +176,7 @@ function providerPricing(kind: LlmProviderKind, config: CallPricingConfig): Prov
       model: config.llmModel,
       prices: llmPricesOf(config),
       reportsCost: true,
-      longPrompt: false,
+      longPromptFactor: 1,
       budgetWeight: 1,
     };
   }
@@ -189,7 +189,7 @@ function providerPricing(kind: LlmProviderKind, config: CallPricingConfig): Prov
       outputPerMtok: config.anthropicPriceOutputPerMtok,
     },
     reportsCost: false,
-    longPrompt: true,
+    longPromptFactor: config.anthropicLongPromptPriceFactor,
     budgetWeight: config.anthropicBudgetWeight,
   };
 }
@@ -212,7 +212,7 @@ export function callPricingOf(config: CallPricingConfig): CallPricing {
             outputPerMtok: dearest("outputPerMtok"),
           },
           reportsCost: false,
-          longPrompt: listed.some((p) => p.longPrompt),
+          longPromptFactor: Math.max(...listed.map((p) => p.longPromptFactor)),
           budgetWeight: 1,
         };
   return Object.freeze({
@@ -243,10 +243,8 @@ function recordOf(
     provider.prices,
   );
   const factor =
-    cost.costSource === "configured" &&
-    provider.longPrompt &&
-    tokens.inputTokens > ANTHROPIC_LONG_PROMPT_THRESHOLD_TOKENS
-      ? ANTHROPIC_LONG_PROMPT_PRICE_FACTOR
+    cost.costSource === "configured" && tokens.inputTokens > ANTHROPIC_LONG_PROMPT_THRESHOLD_TOKENS
+      ? provider.longPromptFactor
       : 1;
   return Object.freeze({
     step,

@@ -1,6 +1,6 @@
 # D34 — A native Anthropic provider and an ordered failover
 
-- **Status:** accepted
+- **Status:** accepted, amended by D36 (the long-prompt price of an Anthropic model is configuration)
 - **Date:** 2026-12-09
 - **Amends:** D2 (the interface is no longer only OpenAI-compatible)
 

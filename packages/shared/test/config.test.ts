@@ -235,6 +235,7 @@ describe("parseServiceConfig: the providers and their order (D34)", () => {
     expect(config.anthropicPriceCacheReadPerMtok).toBe(0.01);
     expect(config.anthropicPriceCacheWritePerMtok).toBe(0.125);
     expect(config.anthropicPriceOutputPerMtok).toBe(0.5);
+    expect(config.anthropicLongPromptPriceFactor).toBe(5);
   });
 
   test("parses an order of one or two providers, each with its key", () => {
@@ -295,6 +296,10 @@ describe("parseServiceConfig: the providers and their order (D34)", () => {
     ["ASKFOLIO_ANTHROPIC_EFFORT", "Medium"],
     ["ASKFOLIO_ANTHROPIC_BUDGET_WEIGHT", "1.5"],
     ["ASKFOLIO_ANTHROPIC_BUDGET_WEIGHT", "-0.1"],
+    ["ASKFOLIO_ANTHROPIC_LONG_PROMPT_PRICE_FACTOR", "0.99"],
+    ["ASKFOLIO_ANTHROPIC_LONG_PROMPT_PRICE_FACTOR", "0"],
+    ["ASKFOLIO_ANTHROPIC_LONG_PROMPT_PRICE_FACTOR", "five"],
+    ["ASKFOLIO_ANTHROPIC_LONG_PROMPT_PRICE_FACTOR", "5x"],
     ["ASKFOLIO_ANTHROPIC_PRICE_OUTPUT_PER_MTOK", "-1"],
     ["ASKFOLIO_ANTHROPIC_BASE_URL", "not a url"],
   ])("refuses %s=%s", (name, value) => {
@@ -325,7 +330,74 @@ describe("parseServiceConfig: the providers and their order (D34)", () => {
       "ASKFOLIO_ANTHROPIC_PRICE_INPUT_PER_MTOK",
       "ASKFOLIO_ANTHROPIC_PRICE_CACHE_READ_PER_MTOK",
       "ASKFOLIO_ANTHROPIC_PRICE_CACHE_WRITE_PER_MTOK",
+      "ASKFOLIO_ANTHROPIC_LONG_PROMPT_PRICE_FACTOR",
     ]);
+  });
+
+  test("accepts a long-prompt factor of 1 or more, the same default for every model (D36)", () => {
+    for (const value of ["1", "1.0", "2.5", "5", "10"]) {
+      expect(
+        ok(
+          parseServiceConfig({
+            ...DEVELOPMENT,
+            ASKFOLIO_ANTHROPIC_LONG_PROMPT_PRICE_FACTOR: value,
+          }),
+        ).anthropicLongPromptPriceFactor,
+      ).toBe(Number(value));
+    }
+    const other = ok(
+      parseServiceConfig({
+        ...DEVELOPMENT,
+        ASKFOLIO_LLM_PROVIDERS: "anthropic",
+        ASKFOLIO_ANTHROPIC_API_KEY: ANTHROPIC_KEY,
+        ASKFOLIO_ANTHROPIC_MODEL: "claude-sonnet-5-5",
+      }),
+    );
+    expect(other.anthropicLongPromptPriceFactor).toBe(5);
+  });
+
+  describe("the warning on an unset long-prompt factor (D36)", () => {
+    const SONNET_PRICES = {
+      ASKFOLIO_ANTHROPIC_MODEL: "claude-sonnet-5-5",
+      ASKFOLIO_ANTHROPIC_PRICE_INPUT_PER_MTOK: "2",
+      ASKFOLIO_ANTHROPIC_PRICE_CACHE_READ_PER_MTOK: "0.1",
+      ASKFOLIO_ANTHROPIC_PRICE_CACHE_WRITE_PER_MTOK: "2.5",
+      ASKFOLIO_ANTHROPIC_PRICE_OUTPUT_PER_MTOK: "10",
+    };
+    const LISTED = {
+      ...DEVELOPMENT,
+      ASKFOLIO_LLM_PROVIDERS: "anthropic,openai-compatible",
+      ASKFOLIO_ANTHROPIC_API_KEY: ANTHROPIC_KEY,
+    };
+    const priceWarnings = (env: Record<string, string | undefined>) =>
+      parseServiceConfig(env).warnings.filter((w) => w.code === "default_llm_prices");
+
+    test("is raised when anthropic is listed, the model is another one and the factor is unset", () => {
+      for (const factor of [{}, { ASKFOLIO_ANTHROPIC_LONG_PROMPT_PRICE_FACTOR: "" }]) {
+        const warnings = priceWarnings({ ...LISTED, ...SONNET_PRICES, ...factor });
+        expect(warnings).toHaveLength(1);
+        expect(warnings[0]?.variables).toEqual(["ASKFOLIO_ANTHROPIC_LONG_PROMPT_PRICE_FACTOR"]);
+        expect(warnings[0]?.message).toContain("ASKFOLIO_ANTHROPIC_LONG_PROMPT_PRICE_FACTOR");
+      }
+    });
+
+    test("is not raised when the factor is set", () => {
+      expect(
+        priceWarnings({
+          ...LISTED,
+          ...SONNET_PRICES,
+          ASKFOLIO_ANTHROPIC_LONG_PROMPT_PRICE_FACTOR: "1",
+        }),
+      ).toEqual([]);
+    });
+
+    test("is not raised for the default model", () => {
+      expect(priceWarnings(LISTED)).toEqual([]);
+    });
+
+    test("is not raised when anthropic is not listed", () => {
+      expect(priceWarnings({ ...DEVELOPMENT, ...SONNET_PRICES })).toEqual([]);
+    });
   });
 
   test("an http Anthropic base URL fails in production", () => {
