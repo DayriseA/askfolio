@@ -41,14 +41,13 @@ kill_timeout = 300
   # docs/12-operator-guide.md section 12). Unset: the OpenAI-compatible endpoint alone.
   # ASKFOLIO_LLM_PROVIDERS = "anthropic,openai-compatible"
   # ASKFOLIO_ANTHROPIC_EFFORT = "medium"
-  # With a model other than Claude Haiku 5.5, its price list (D36, docs/10 section 2.2): the four
-  # prices and the long-prompt factor, 1 for a model without a long-prompt tier such as this one.
+  # With a model other than Claude Haiku 5.5, its four prices (docs/10 section 2.2). The long-prompt
+  # factor is then 1 when unset (D37), right for a model without that tier such as this one.
   # ASKFOLIO_ANTHROPIC_MODEL = "claude-sonnet-5-5"
   # ASKFOLIO_ANTHROPIC_PRICE_INPUT_PER_MTOK = "2.00"
   # ASKFOLIO_ANTHROPIC_PRICE_CACHE_READ_PER_MTOK = "0.10"
   # ASKFOLIO_ANTHROPIC_PRICE_CACHE_WRITE_PER_MTOK = "2.50"
   # ASKFOLIO_ANTHROPIC_PRICE_OUTPUT_PER_MTOK = "10.00"
-  # ASKFOLIO_ANTHROPIC_LONG_PROMPT_PRICE_FACTOR = "1"
   # A weight below 1 only when the included credits are all that can be spent (docs/06 section 4.1).
   # ASKFOLIO_ANTHROPIC_BUDGET_WEIGHT = "0.15"
 

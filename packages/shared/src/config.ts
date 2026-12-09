@@ -566,24 +566,27 @@ export function parseServiceConfig(env: EnvInput): ConfigResult<ServiceConfig> {
     });
   }
 
-  // Haiku 5.5's list prices are the defaults only while the model is the default one (D34). The
-  // long-prompt factor keeps its pessimistic default for every model, and another model's
-  // operator states it with the prices (D36).
+  // Haiku 5.5's list prices, its long-prompt factor included, are the defaults only while the
+  // model is the default one (D34, D37). Another model's unset factor is 1: no tier.
   const anthropicModel = required(v.ASKFOLIO_ANTHROPIC_MODEL);
-  const anthropicPrices: Partial<Record<(typeof ANTHROPIC_PRICE_VARIABLES)[number][0], number>> =
-    {};
+  const anthropicPrices: Partial<
+    Record<
+      (typeof ANTHROPIC_PRICE_VARIABLES)[number][0] | "ASKFOLIO_ANTHROPIC_LONG_PROMPT_PRICE_FACTOR",
+      number
+    >
+  > = {};
   if (anthropicModel !== CONFIG_DEFAULTS.ASKFOLIO_ANTHROPIC_MODEL) {
     const unset = ANTHROPIC_PRICE_VARIABLES.filter(([name]) => isUnset(env, name));
     for (const [name, fallback] of unset) anthropicPrices[name] = LIMIT_SPECS[fallback].default;
-    const unsetFactor = isUnset(env, "ASKFOLIO_ANTHROPIC_LONG_PROMPT_PRICE_FACTOR");
-    if (llmProviders.includes("anthropic") && (unset.length > 0 || unsetFactor)) {
+    if (isUnset(env, "ASKFOLIO_ANTHROPIC_LONG_PROMPT_PRICE_FACTOR")) {
+      anthropicPrices.ASKFOLIO_ANTHROPIC_LONG_PROMPT_PRICE_FACTOR = 1;
+    }
+    if (llmProviders.includes("anthropic") && unset.length > 0) {
       warnings.push({
         code: "default_llm_prices",
-        variables: [
-          ...unset.map(([name]) => name),
-          ...(unsetFactor ? ["ASKFOLIO_ANTHROPIC_LONG_PROMPT_PRICE_FACTOR"] : []),
-        ],
-        message: `ASKFOLIO_ANTHROPIC_MODEL is not the default model and part of its price list is unset: each unset ASKFOLIO_ANTHROPIC_PRICE_* takes the pessimistic default of ASKFOLIO_LLM_PRICE_*, and an unset ASKFOLIO_ANTHROPIC_LONG_PROMPT_PRICE_FACTOR stays ${LIMIT_SPECS.ASKFOLIO_ANTHROPIC_LONG_PROMPT_PRICE_FACTOR.default}`,
+        variables: unset.map(([name]) => name),
+        message:
+          "ASKFOLIO_ANTHROPIC_MODEL is not the default model and some ASKFOLIO_ANTHROPIC_PRICE_* variables are unset: the pessimistic defaults of ASKFOLIO_LLM_PRICE_* apply",
       });
     }
   }

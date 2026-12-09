@@ -47,9 +47,9 @@ export const LIMIT_SPECS = Object.freeze({
   ASKFOLIO_ANTHROPIC_PRICE_CACHE_WRITE_PER_MTOK: decimal(0.125, 0),
   ASKFOLIO_ANTHROPIC_PRICE_OUTPUT_PER_MTOK: decimal(0.5, 0),
   // What an Anthropic call whose prompt exceeds `ANTHROPIC_LONG_PROMPT_THRESHOLD_TOKENS` costs, as
-  // a multiple of the four prices above (D36): Claude Haiku 5.5's tier by default, whatever the
-  // model, so that a model whose price list is not stated is over-counted, never under-counted
-  // (AGENTS.md rule 12). 1 says the model has no such tier.
+  // a multiple of the four prices above (D36, D37): Claude Haiku 5.5's tier, the default model's.
+  // With another `ASKFOLIO_ANTHROPIC_MODEL`, the factor left unset is 1 instead, no tier (docs/10
+  // §2.2).
   ASKFOLIO_ANTHROPIC_LONG_PROMPT_PRICE_FACTOR: decimal(5, 1),
   // What an Anthropic call counts against the daily budget and the visitor's ceiling, as a
   // fraction of its cost (D34): 1 counts it whole; the recorded cost and the spend net of a turn

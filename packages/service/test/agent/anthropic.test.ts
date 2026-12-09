@@ -238,7 +238,7 @@ describe("the cost of an Anthropic call (criterion 5)", () => {
   });
 });
 
-describe("the long-prompt factor of an Anthropic model (D36)", () => {
+describe("the long-prompt factor of an Anthropic model (D36, D37)", () => {
   const served = { askfolioServedBy: { provider: "anthropic" } };
   const SONNET = {
     ...ANTHROPIC_ONLY,
@@ -295,8 +295,15 @@ describe("the long-prompt factor of an Anthropic model (D36)", () => {
     expect(call).toMatchObject({ model: "claude-sonnet-5-5", costSource: "configured" });
   });
 
-  it("at the default, records the same call at five times the configured prices, as before", () => {
+  it("unset with another model, records the same call at the configured prices, once (D37)", () => {
     const { call, listPrice } = record(SONNET, 150_000);
+    expect(call.costUsd).toBeCloseTo(listPrice, 12);
+    expect(call).toMatchObject({ model: "claude-sonnet-5-5", costSource: "configured" });
+  });
+
+  it("with the default model and nothing set, records it at five times the configured prices, as before", () => {
+    const { call, listPrice } = record(ANTHROPIC_ONLY, 150_000);
+    expect(call.model).toBe("claude-haiku-5-5");
     expect(call.costUsd).toBeCloseTo(listPrice * 5, 12);
   });
 
@@ -322,14 +329,15 @@ describe("the long-prompt factor of an Anthropic model (D36)", () => {
   });
 
   it("prices a call whose provider is unknown with the configured factor when Anthropic is listed", () => {
-    // In either order: the factor is Anthropic's, wherever Anthropic is listed.
-    for (const [order, factor, expected] of [
-      ["anthropic,openai-compatible", undefined, 5],
-      ["anthropic,openai-compatible", "1", 1],
-      ["anthropic,openai-compatible", "3", 3],
-      ["openai-compatible,anthropic", "3", 3],
+    // In either order: the factor is Anthropic's, wherever Anthropic is listed; unset, the model's.
+    for (const [model, order, factor, expected] of [
+      [ANTHROPIC_ONLY, "anthropic,openai-compatible", undefined, 5],
+      [SONNET, "anthropic,openai-compatible", undefined, 1],
+      [SONNET, "anthropic,openai-compatible", "1", 1],
+      [SONNET, "anthropic,openai-compatible", "3", 3],
+      [SONNET, "openai-compatible,anthropic", "3", 3],
     ] as const) {
-      const both = { ...SONNET, ASKFOLIO_LLM_PROVIDERS: order, ASKFOLIO_LLM_API_KEY: "k" };
+      const both = { ...model, ASKFOLIO_LLM_PROVIDERS: order, ASKFOLIO_LLM_API_KEY: "k" };
       const env =
         factor === undefined
           ? both
