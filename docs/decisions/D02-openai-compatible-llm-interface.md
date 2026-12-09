@@ -1,6 +1,6 @@
 # D2 — OpenAI-compatible LLM interface; the provider is configuration
 
-- **Status:** accepted
+- **Status:** accepted, amended by D34 (a native Anthropic provider and an ordered failover)
 - **Date:** 2026-10-19
 
 ## Context

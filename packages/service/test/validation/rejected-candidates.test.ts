@@ -8,7 +8,7 @@ import type { Scope } from "@askfolio/shared";
 import { describe, expect, it } from "vitest";
 import { createLogger, REDACTED } from "../../src/logger.js";
 import { createValidationLayer, REFUSAL_TEXTS } from "../../src/validation/index.js";
-import { useAgentSnapshot } from "../agent/helpers.js";
+import { asAgentModel, useAgentSnapshot } from "../agent/helpers.js";
 import { chatHarness, eventOf, postChat } from "../chat/helpers.js";
 import { devConfig, LogCapture } from "../helpers.js";
 import {
@@ -256,7 +256,7 @@ describe("on, in development", () => {
     const layer = createValidationLayer({
       // The configuration refuses this pair; the layer checks the environment again.
       config: { ...devConfig(ON), env: "production" },
-      model: turn.model,
+      model: asAgentModel(turn.model),
       judge: fakeJudge([0.05]).client,
       clock: () => 0,
       logger: createLogger("debug", logs),

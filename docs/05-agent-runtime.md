@@ -95,15 +95,16 @@ The `## Project` summary is serialised from `meta.json` with a fixed key order, 
 ### 1.4 Cache control per provider
 
 - **Implicit caching** (DeepSeek, OpenAI, Z.AI, most third-party hosts behind OpenRouter): nothing to send. Byte stability is enough.
+- **The Anthropic provider** (D34, section 2.5): the instructions are sent as separate system blocks, with a breakpoint (`cache_control: { "type": "ephemeral" }`, 5-minute lifetime) at the end of segment 1 and another at the end of the scope block, plus the API's automatic caching for the conversation (a top-level `cache_control`). Always on, no variable: at most 4 breakpoints are allowed and these use three. The OpenAI-compatible provider ignores the blocks' markers and receives the one system string it always did.
 - **Anthropic through OpenRouter**: Anthropic caches only with an explicit marker. OpenRouter accepts a top-level request field `cache_control: { "type": "ephemeral" }` that places and moves the breakpoint automatically (OpenRouter prompt caching guide). The runtime adds this field to the request body through `providerOptions` (section 2.2) when `ASKFOLIO_LLM_CACHE_CONTROL=auto` and `ASKFOLIO_LLM_MODEL` starts with `anthropic/`, unless `ASKFOLIO_LLM_PROVIDER_OPTIONS` already contains `cache_control`. `ASKFOLIO_LLM_CACHE_CONTROL=off` disables it. **Decision (this document):** top-level automatic caching instead of per-block breakpoints, because the OpenAI-compatible provider passes system content as a plain string and cannot carry a per-block marker on it.
 - **Sticky routing**: the runtime sends `session_id` (OpenRouter body field) set to the conversation id hashed with SHA-256 (first 32 hex characters), only when the base URL host is `openrouter.ai`. This keeps follow-up calls on the same upstream host and its cache. It is disabled by OpenRouter when `provider.order` is set; that is the integrator's choice in `ASKFOLIO_LLM_PROVIDER_OPTIONS`.
 - Cache reads are observed through `usage.inputTokenDetails.cacheReadTokens` and `cacheWriteTokens` (AI SDK 7 names) and logged per call.
 
 ## 2. LLM client
 
-### 2.1 Provider instance
+### 2.1 Provider instances
 
-The service never passes a bare model string to the AI SDK (a bare string routes through the Vercel AI Gateway). It builds one explicit provider instance at startup:
+The service never passes a bare model string to the AI SDK (a bare string routes through the Vercel AI Gateway). It builds one explicit provider instance per provider listed in `ASKFOLIO_LLM_PROVIDERS` (D34), in that order, and puts them behind the failover model of section 2.6, which every model call of the service uses. The OpenAI-compatible instance, the default and only provider unless configured otherwise:
 
 ```ts
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
@@ -119,11 +120,26 @@ const llm = createOpenAICompatible({
 const model = llm(env.ASKFOLIO_LLM_MODEL); // default deepseek/deepseek-v4.1-flash-1017
 ```
 
-Packages: `ai@^7`, `@ai-sdk/openai-compatible`, `zod@^4`. Versions are pinned exactly in the lockfile. The OpenRouter-specific provider package is optional and not the default; the explicit `@ai-sdk/openai-compatible` instance is what makes any OpenAI-compatible endpoint work by configuration only (`02-architecture.md` section 2).
+The Anthropic instance, when `anthropic` is listed:
+
+```ts
+import { createAnthropic } from "@ai-sdk/anthropic";
+
+const anthropic = createAnthropic({          // provider name "anthropic.messages": providerOptions.anthropic
+  baseURL: env.ASKFOLIO_ANTHROPIC_BASE_URL,  // default https://api.anthropic.com/v1
+  apiKey: env.ASKFOLIO_ANTHROPIC_API_KEY,
+  fetch: resilientFetch,
+});
+const model = anthropic(env.ASKFOLIO_ANTHROPIC_MODEL); // default claude-haiku-5-5
+```
+
+The Anthropic instance is never named `askfolio`: the OpenAI-compatible provider copies the fields of `providerOptions.askfolio` into its body, and each provider reads only its own key, so `providerOptions.askfolio` and `providerOptions.anthropic` travel in one call and each reaches only its provider.
+
+Packages: `ai@^7`, `@ai-sdk/openai-compatible`, `@ai-sdk/anthropic`, `zod@^4`. Versions are pinned exactly, and the three `@ai-sdk` packages move together: `@ai-sdk/anthropic` 4.0.85 shares `@ai-sdk/provider` and `@ai-sdk/provider-utils` with `ai` 7.0.148. The OpenRouter-specific provider package is optional and not the default; the explicit `@ai-sdk/openai-compatible` instance is what makes any OpenAI-compatible endpoint work by configuration only (`02-architecture.md` section 2).
 
 ### 2.2 Provider options passthrough
 
-`ASKFOLIO_LLM_PROVIDER_OPTIONS` is a JSON object, validated as an object at startup. The OpenAI-compatible provider copies the fields of `providerOptions.askfolio` into the request body. The runtime builds, per call:
+This section is the OpenAI-compatible provider's; the Anthropic provider's options are in section 2.5. `ASKFOLIO_LLM_PROVIDER_OPTIONS` is a JSON object, validated as an object at startup. The OpenAI-compatible provider copies the fields of `providerOptions.askfolio` into the request body. The runtime builds, per call:
 
 ```ts
 providerOptions: {
@@ -146,17 +162,50 @@ When `ASKFOLIO_LLM_PROVIDER_OPTIONS` is unset and the base URL host is `openrout
 
 ### 2.3 Usage and provider-reported cost
 
-OpenRouter returns a `usage` object on every response, including `usage.cost` (credits, which OpenRouter denominates in USD) and `prompt_tokens_details.cached_tokens`; in streaming mode it is in the last SSE chunk. `openRouterCostExtractor` is the provider's `metadataExtractor`: it reads `usage.cost` from the final response body or the last stream chunk and exposes it as `providerMetadata.askfolio.costUsd`. When absent (other providers), cost is computed from configured prices (section 9). Per call, the runtime records input tokens, cache read tokens, cache write tokens, output tokens, `costUsd` and `costSource` (`provider` or `configured`).
+OpenRouter returns a `usage` object on every response, including `usage.cost` (credits, which OpenRouter denominates in USD) and `prompt_tokens_details.cached_tokens`; in streaming mode it is in the last SSE chunk. `openRouterCostExtractor` is the provider's `metadataExtractor`: it reads `usage.cost` from the final response body or the last stream chunk and exposes it as `providerMetadata.askfolio.costUsd`. When absent (other providers), cost is computed from configured prices (section 9). The Anthropic API returns token counts and no cost: an Anthropic call is always priced from its usage with the `ASKFOLIO_ANTHROPIC_PRICE_*` prices (section 9.1). Per call, the runtime records input tokens, cache read tokens, cache write tokens, output tokens, `costUsd` and `costSource` (`provider` or `configured`).
 
 ### 2.4 Retries and timeouts
 
 - `maxRetries: ASKFOLIO_LLM_MAX_RETRIES` (default 2) on every `streamText`/`generateText` call. The AI SDK retries retryable API errors (429, 5xx).
+- **Retries over the failover** (D34, decision of task 68). The AI SDK's retry wraps the failover model of section 2.6, not each provider: one attempt of the AI SDK tries each provider of the order at most once. A retryable failure of the main provider therefore goes to the fallback at once instead of waiting on the same provider. When the attempt tried one provider only (the configuration lists one, or the other is exhausted), its error is passed on unchanged and the AI SDK retries it as before the task: with one provider nothing changes. When it tried two and both failed, the error is final and not retried, so a failing turn makes at most two calls per step, not two times `ASKFOLIO_LLM_MAX_RETRIES + 1`. The dead-socket retry of `resilientFetch` stays below, per HTTP request.
 - **Dead keepalive after Fly resume.** After a suspend, pooled outbound sockets to the provider may be dead while still looking open. `resilientFetch` wraps the global `fetch` with a dedicated undici `Agent` (`keepAliveTimeout: 10_000`). Decision (this document): the agent speaks HTTP/1.1 only (`allowH2: false`): closing an agent right after a completed HTTP/2 call can make an internal undici stream emit `ClientDestroyedError` with no listener, which crashes the process, and the provider and the Decisions API both serve HTTP/1.1. A replaced or stopped agent is closed gracefully, then destroyed silently if the close fails. If a request fails with a connection-level error (`ECONNRESET`, `EPIPE`, `UND_ERR_SOCKET`, `UND_ERR_CLOSED`, `ETIMEDOUT` during connect) before any response byte, it is retried once immediately on a fresh connection, outside the `maxRetries` count. A wall-clock gap detector (a 5-second interval timer that sees more than 30 seconds elapsed) also closes and recreates the agent proactively, which catches resumes before the first request. The state store client uses the same `resilientFetch` (the `fetch` option of `ConvexHttpClient`), so its sockets get the same treatment.
 - No retry happens once deltas have been sent to the visitor. A failure mid-stream ends the turn with an SSE `error` event (`service_unavailable`). In buffered mode the failing step is retried as above, since nothing was sent.
 - Timeouts (AI SDK 7 `timeout` object): `stepMs = ASKFOLIO_LLM_TIMEOUT_MS` (default 180 000: a step of 8 192 output tokens at 60 to 120 tokens per second takes 70 to 140 s, and a silent provider is caught by `firstChunkMs` and `chunkMs`, so the total per step can be generous, D29), `firstChunkMs = 20 000`, `chunkMs = 15 000`, `totalMs = ASKFOLIO_TURN_TIMEOUT_MS` (default 300 000: a safety net against a runaway turn, well above the 30 to 70 seconds the longest legitimate investigation measured took, D29). `abortSignal` is tied to the client connection: when the visitor disconnects, the upstream call is aborted (tokens already produced are still accounted). Decision (task 43, D29): the rewrite (section 5.5) and job-offer phases A and C are single `generateText` calls, without the chunk timeouts of a stream, bounded by `ASKFOLIO_LLM_TIMEOUT_MS` and by the deadline of their turn or analysis, whichever comes first: a rewrite never outlives the turn's `ASKFOLIO_TURN_TIMEOUT_MS`, and a phase call never outlives what remains of `ASKFOLIO_JOB_OFFER_TIMEOUT_MS` (150 000, kept: the analyses measured on 2026-12-01 took 14 to 31 s). The analysis's deadline is therefore what bounds its calls, not the step timeout, and needs no change: its phases A and C cap output at 4 000 tokens (8 000 on the one length retry).
-- Provider exhaustion sets the service-wide `budget_exhausted` state until the next 00:00 UTC (section 9.3): an HTTP 402 (prepaid balance exhausted), or an HTTP 403 with the key-limit marker, which is how OpenRouter refuses a key past its credit limit (`{"error":{"message":"Key limit exceeded (daily limit). …","code":403,"metadata":{"limit_source":"openrouter_key_limit",…}}}`). Decision (this document): the marker is `error.metadata.limit_source` equal to `openrouter_key_limit` in the response body, or an error message that starts with `Key limit exceeded`; any other 403 is a provider error like any other (`06-security-and-abuse.md` section 4.1). Every model call of the service checks it: the tool loop (chat, job-offer phase B), the rewrite (section 5.5) and job-offer phases A and C. The call is not retried, the turn that meets the refusal ends as that call's failure does (SSE `error` `service_unavailable`, `03-api-contract.md` section 8.3; a failed rewrite ends the turn with that error too, section 5.6), and the next request is refused with `budget_exhausted` before any provider call, chat and job offers alike.
+- Provider exhaustion marks that provider exhausted until the next 00:00 UTC (section 2.6), and sets the service-wide `budget_exhausted` state (section 9.3) once every listed provider is exhausted; with one provider, as before D34. For the OpenAI-compatible provider: an HTTP 402 (prepaid balance exhausted), or an HTTP 403 with the key-limit marker, which is how OpenRouter refuses a key past its credit limit (`{"error":{"message":"Key limit exceeded (daily limit). …","code":403,"metadata":{"limit_source":"openrouter_key_limit",…}}}`). Decision (this document): the marker is `error.metadata.limit_source` equal to `openrouter_key_limit` in the response body, or an error message that starts with `Key limit exceeded`; any other 403 is a provider error like any other (`06-security-and-abuse.md` section 4.1). For the Anthropic provider (D34): any 402; a 400 whose message contains `credit balance` (the credits are spent) or starts with `You have reached your specified` (a spend limit the operator set); a 429 whose `error.details.error_code` is `enforced_spend_limit_reached` or `contract_spend_limit_reached`. Every model call of the service checks it: the tool loop (chat, job-offer phase B), the rewrite (section 5.5) and job-offer phases A and C. With a second provider not exhausted, the call goes to it (section 2.6). Otherwise the call is not retried, the turn that meets the refusal ends as that call's failure does (SSE `error` `service_unavailable`, `03-api-contract.md` section 8.3; a failed rewrite ends the turn with that error too, section 5.6), and the next request is refused with `budget_exhausted` before any provider call, chat and job offers alike.
 
-### 2.5 Tests
+### 2.5 The Anthropic provider
+
+Anthropic's Messages API (`POST /v1/messages`) through the explicit instance of section 2.1, and nothing else (D34). Per call, the runtime sends `providerOptions.anthropic`:
+
+```ts
+providerOptions: {
+  anthropic: {
+    thinking: { type: "adaptive", display: "omitted" },
+    ...(effort ? { effort } : {}),          // ASKFOLIO_ANTHROPIC_EFFORT: output_config.effort; unset: the model's default
+    cacheControl: { type: "ephemeral" },     // the API's automatic caching (top-level cache_control)
+  },
+}
+```
+
+- **Thinking** is adaptive, with its display omitted: no reasoning text reaches the logs, the judge or the other provider. Thinking tokens are inside `output_tokens` and count toward `ASKFOLIO_MAX_OUTPUT_TOKENS`. Inside a tool loop the (signed, empty) thinking blocks are sent back unchanged, as the API requires. The thinking of an earlier turn, before the last user message, is not sent: the API ignores it, and refuses a block whose signature was bound to another prefix, which a call that replays the loop's messages after a new note has (job-offer phase C, the rewrite; found by the live check of task 68).
+- **No sampling parameter**: the runtime sets no `temperature`, `top_p` or `top_k` on any agent call, which the API refuses with thinking on, and no assistant prefill.
+- **Instructions per provider.** The runtime builds the instructions as an array of system blocks: segment 1 and the scope block, each with a breakpoint (section 1.4), then any further block (the job-offer prompt) without one. The failover model shapes the call for the provider that receives it: the Anthropic provider receives the blocks and their breakpoints; the OpenAI-compatible provider receives the blocks joined with a blank line into the single system string it always received, so its request stays byte for byte what it was before D34. Rule 10 holds for both: the bytes depend only on the scope, the history and the code.
+- **A refusal** (`stop_reason: "refusal"`, possibly after partial output) is the finish reason `content-filter`: not a failure, never a reason to fail over (section 2.6).
+- **Errors**: HTTP errors and an `error` event that opens the stream are `APICallError`s; a later `error` event is a `ProviderStreamError`. Both are classified by status and body (section 2.6); no log carries the provider's message or body, only the provider, the status, the error type and the error code.
+
+### 2.6 Failover
+
+With two providers listed, every model call of the service (the tool loop of chat and of job-offer phase B, the rewrite, job-offer phases A and C) goes through one `LanguageModelV4` of the repository's own (`packages/service/src/agent/failover.ts`), over the two provider models. AI SDK 7 has no failover primitive. With one provider the same model is used, over one entry.
+
+- **Order.** A call goes to the first provider of the order that can serve it. Each provider has a state, in memory, per process: *exhausted* (the signals of section 2.4) until the next 00:00 UTC, skipped meanwhile; *down* for `LLM_PROVIDER_COOLDOWN_MS` (60 000, `@askfolio/shared`) after a 401, 403, 404, 408, 429, 5xx, 529, a network error or no first part in time, tried after the others, not skipped, so that when every provider is down the order applies again; *nothing* after any other 400, 413 or 422: the call goes to the next provider, the provider stays first, and the failure is logged as an error (`llm_provider_failed`, level `error`), since it is probably a fault of the request for that provider (task 61). A served call clears a provider's down state.
+- **When a call fails over.** Any failure of a provider before its first content part (text, reasoning, a tool call) sends the same call to the next provider: an HTTP error, an error event that opens the stream, an error part before the first content part, or no first content part within `LLM_PROVIDER_FIRST_PART_TIMEOUT_MS` (10 000). Never after an abort: when the visitor's connection closed or the turn's deadline passed, nobody waits for the answer and no other provider is called. After the first content part nothing changes: the stream is the provider's, and a later failure follows the path of section 2.4. A refusal (`content-filter`) is an answer, not a failure.
+- **The first part.** A provider that is not the last of the order is read until its first content part, the parts before it buffered and replayed once it arrives; the first-part time is counted from the call, before the AI SDK's `firstChunkMs` (20 000) starts, so a silent main provider leaves the fallback 10 seconds plus its own full first-chunk time. The last provider of the order is passed through unbuffered: there is no one after it to fail over to. Decision (task 68): the single calls of `generateText` (the rewrite, job-offer phases A and C) have no first-part timer, since they have no part before their whole answer; a silent provider there is bounded by the call's timeout, which is an abort and does not fail over. A deployment meets it only when the main provider accepts the request and then never answers; the tool loop, where nearly all calls are, has the timer.
+- **What the call carries.** Each provider receives the call shaped for it (section 2.5): its own provider options only; no reasoning part another provider produced (the Anthropic provider receives only the reasoning it signed, the OpenAI-compatible provider none of Anthropic's); tool-call identifiers it accepts (the Anthropic API takes `[A-Za-z0-9_-]` only, other characters become `_`). A turn whose steps are served by different providers therefore completes.
+- **What the result carries.** The usage and the provider metadata of the provider that served, and the provider's kind under `providerMetadata.askfolioServedBy`, from which the call's ledger row takes its model and its price (section 9.1).
+- **Logs.** Each failure is logged as `llm_provider_failed` with the provider, its state (`exhausted`, `down`, `request`), whether the call failed over, the status, the error type and the error code; never a message or a body.
+- **The service-wide state.** `budget_exhausted` is reported only once every listed provider is exhausted (section 9.3). A visitor has one ceiling and one share whatever provider served them (section 9.2).
+
+### 2.7 Tests
 
 Unit and integration tests use `MockLanguageModelV4` from `ai/test` and `simulateReadableStream` from `ai`; no network call is made in the test suite. The judge client is an interface with an in-memory fake, and service tests use `MemoryStateStore` (section 8); no test calls a real Convex deployment.
 
@@ -482,6 +531,7 @@ export default defineSchema({
     cache_read_tokens: v.number(), cache_write_tokens: v.number(), output_tokens: v.number(),
     cost_usd: v.number(),
     cost_source: v.string(),            // "provider" | "configured" | "estimated"
+    budget_weight: v.optional(v.number()), // 0–1; absent counts as 1 (D34, section 9.2)
   }).index("by_day", ["day"]).index("by_at", ["at"]),
   daily_spend: defineTable({
     day: v.string(),
@@ -592,6 +642,7 @@ Applies D20.
 ### 9.1 Per call
 
 ```
+OpenAI-compatible provider:
 if provider reported costUsd:                       cost = costUsd                   (source 'provider')
 else:                                                                                  (source 'configured')
   uncached = input_tokens - cache_read_tokens - cache_write_tokens
@@ -599,10 +650,13 @@ else:                                                                           
          + cache_read_tokens  × ASKFOLIO_LLM_PRICE_CACHE_READ_PER_MTOK
          + cache_write_tokens × ASKFOLIO_LLM_PRICE_CACHE_WRITE_PER_MTOK
          + output_tokens      × ASKFOLIO_LLM_PRICE_OUTPUT_PER_MTOK ) / 1e6
+Anthropic provider (D34), always:                                                      (source 'configured')
+  cost = the same formula with ASKFOLIO_ANTHROPIC_PRICE_*,
+         × ANTHROPIC_LONG_PROMPT_PRICE_FACTOR (5) when input_tokens > ANTHROPIC_LONG_PROMPT_THRESHOLD_TOKENS (100 000)
 judge:  cost = ceil(chars(input + rubric) / 3) × ASKFOLIO_JUDGE_PRICE_INPUT_PER_MTOK / 1e6   (source 'estimated')
 ```
 
-Default prices are deliberately pessimistic (input 1.00, cache read 0.10, cache write 1.25, output 5.00 USD per million tokens), so the budget trips early rather than late when a provider reports no cost. The service logs a startup warning when the base URL is not OpenRouter and prices are left at their defaults. Calls aborted by a client disconnect are recorded with whatever usage was returned, or with an estimate from streamed characters (`ceil(chars / 3)` output tokens) when none was.
+Default prices are deliberately pessimistic (input 1.00, cache read 0.10, cache write 1.25, output 5.00 USD per million tokens), so the budget trips early rather than late when a provider reports no cost. The service logs a startup warning when the base URL is not OpenRouter and prices are left at their defaults. The record of a call names the model of the provider that served it (section 2.6) and is priced by that provider's rule. The long-prompt tier is Anthropic's billing of a request whose prompt, cache reads and writes included, exceeds 100 000 tokens, at five times every price of that request; it applies per call, and only to Anthropic models whose prices are the configured ones. Calls aborted by a client disconnect are recorded with whatever usage was returned, or with an estimate from streamed characters (`ceil(chars / 3)` output tokens) when none was. When no provider served the call (both failed, or the call failed before any answer) and the record must be estimated, it is priced at the first provider's model with the dearest of the listed providers' prices, so an unknown provider is never priced below what it bills.
 
 ### 9.2 Daily ledger and kill switch
 
@@ -628,9 +682,11 @@ A budget of 4.00 closes at 3.95 spent, a budget of 0.40 at 0.35.
 
 **The visitor's spend ceiling** (task 62, D31) uses the same function with no reservation: a visitor whose counter `ip:<hash>:spend` of the day reached `ASKFOLIO_VISITOR_DAILY_BUDGET_USD` is refused, `spendReaches(spent, 0, ceiling)` (section 8.2). No reservation per visitor: the reservations above protect the day's budget from the turns in flight, and a visitor's own turns in flight are bounded by the concurrency caps and the spend net; reserving per visitor would refuse a visitor below their ceiling for a turn that may cost nothing. The share the clients receive, `visitorSharePercent(spent, ceiling)` of `money.ts`, is 100 exactly when `spendReaches(spent, 0, ceiling)` says reached, and otherwise the share rounded down, at most 99, so that a share of 100 always means the next request is refused and a share below it never does (`03-api-contract.md` section 2.2). The `budget` value `near_limit` is `spendReaches(total_usd, 0, budget × BUDGET_NEAR_LIMIT_FRACTION)`, against the budget in use (the degraded allowance in degraded mode). Turns already running finish; overshoot is bounded by `ASKFOLIO_MAX_CONCURRENT_STREAMS` × one turn's cost. In degraded mode the same check runs in memory against the degraded budget (section 8.5).
 
+**What a call counts** (decision 12 of task 68, D34). The ledger row records the call's real cost. What it adds to `daily_spend.total_usd` and to the visitor's counter `ip:<hash>:spend` is its cost times its provider's weight: `ASKFOLIO_ANTHROPIC_BUDGET_WEIGHT` (default 1) for an Anthropic call, 1 for every other call (the OpenAI-compatible provider, the judge). The service sends the weight on the ledger row as `budget_weight`, only when it is not 1; a row without it counts at its cost, which is what the image before D34 sends, so the functions stay compatible with it, and a weight of 1 gives byte for byte the counters of before. Both state stores, the degraded mode and its replay (section 8.5) apply the same rule (`countedUsd` of `@askfolio/shared`), so the daily budget, the visitor's ceiling, the share a client receives and `near_limit` read weighted spend with no change of their own. The spend net of a turn (`ASKFOLIO_MAX_TURN_COST_USD`, section 4) compares real cost: it is the guard against a runaway turn. A visitor has one counter and one share whatever provider served them: one who reached their ceiling is refused, with no second allowance on the other provider.
+
 ### 9.3 When exhausted
 
-Once the day is closed (section 9.2), session creation, chat and job-offer requests return `budget_exhausted` until 00:00 UTC (`03-api-contract.md` section 2), when the new day's row starts at zero. Provider exhaustion (a 402 or a key-limit 403, section 2.4) sets an in-memory exhausted flag with the same effect until 00:00 UTC; restarting the service clears it. Decision (this document): the flag clears at the next 00:00 UTC, the reset of the recommended daily key limit (`06-security-and-abuse.md` section 4.1), and not when the provider accepts again: the service does not probe the provider meanwhile, and does not read the refusal's `resets_at`. A key whose limit resets later (weekly, monthly, or a raised limit not yet applied) costs one refused call on the next UTC day, which sets the flag again. Observation-mode judge calls stop at 90 % of the budget (section 5.7).
+Once the day is closed (section 9.2), session creation, chat and job-offer requests return `budget_exhausted` until 00:00 UTC (`03-api-contract.md` section 2), when the new day's row starts at zero. Provider exhaustion (section 2.4) marks the provider exhausted in memory until 00:00 UTC; once every listed provider is exhausted, the service-wide flag has the same effect as a closed day until 00:00 UTC (with one provider, its first exhaustion, as before D34); restarting the service clears it. Anthropic's credits come back on the plan's billing date, which the service cannot know: like a key whose limit resets later, the cost is one refused call per UTC day. Decision (this document): the flag clears at the next 00:00 UTC, the reset of the recommended daily key limit (`06-security-and-abuse.md` section 4.1), and not when the provider accepts again: the service does not probe the provider meanwhile, and does not read the refusal's `resets_at`. A key whose limit resets later (weekly, monthly, or a raised limit not yet applied) costs one refused call on the next UTC day, which sets the flag again. Observation-mode judge calls stop at 90 % of the budget (section 5.7).
 
 ## 10. Snapshot loading
 

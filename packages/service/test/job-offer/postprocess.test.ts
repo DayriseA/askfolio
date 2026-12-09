@@ -9,7 +9,7 @@ import {
   type Tier,
 } from "@askfolio/shared";
 import { describe, expect, it } from "vitest";
-import { buildInstructions } from "../../src/agent/prompts.js";
+import { buildInstructions, instructionsText } from "../../src/agent/prompts.js";
 import { buildScopeBlock } from "../../src/agent/scope-block.js";
 import {
   jobOfferInstructions,
@@ -177,12 +177,14 @@ describe("prompt and framing", () => {
   it("builds a byte-identical prefix: segment 1, the scope block of all, segment 3, nothing variable", async () => {
     const systemPrompt = await testSystemPrompt();
     const prompt = await loadJobOfferPrompt();
-    const instructions = jobOfferInstructions(systemPrompt, prompt, version());
+    const instructions = instructionsText(jobOfferInstructions(systemPrompt, prompt, version()));
     expect(instructions).toBe(
-      `${buildInstructions(systemPrompt, buildScopeBlock(version(), "all"))}\n\n${prompt.text}`,
+      `${instructionsText(buildInstructions(systemPrompt, buildScopeBlock(version(), "all")))}\n\n${prompt.text}`,
     );
     expect(instructions.startsWith(systemPrompt.text)).toBe(true);
-    expect(jobOfferInstructions(systemPrompt, prompt, version())).toBe(instructions);
+    expect(instructionsText(jobOfferInstructions(systemPrompt, prompt, version()))).toBe(
+      instructions,
+    );
   });
 
   it("frames the offer as one untrusted JSON object the text cannot close", () => {

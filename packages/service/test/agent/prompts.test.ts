@@ -8,6 +8,7 @@ import {
   buildInstructions,
   EMPTY_ANSWER_SENTENCES,
   FORCE_ANSWER_NOTE,
+  instructionsText,
   LENGTH_SUFFIX,
   loadSystemPrompt,
   parsePromptFile,
@@ -190,7 +191,17 @@ describe("parsePromptFile", () => {
 
 describe("runtime texts", () => {
   it("joins segment 1 and segment 2 with one blank line", () => {
-    expect(buildInstructions({ version: "v", text: "S1" }, "<scope>")).toBe("S1\n\n<scope>");
+    const instructions = buildInstructions({ version: "v", text: "S1" }, "<scope>", "S3");
+    expect(instructionsText(instructions)).toBe("S1\n\n<scope>\n\nS3");
+  });
+
+  it("ends segment 1 and the scope block at an Anthropic cache breakpoint, nothing else (D34)", () => {
+    const breakpoint = { anthropic: { cacheControl: { type: "ephemeral" } } };
+    expect(buildInstructions({ version: "v", text: "S1" }, "<scope>", "S3")).toEqual([
+      { role: "system", content: "S1", providerOptions: breakpoint },
+      { role: "system", content: "<scope>", providerOptions: breakpoint },
+      { role: "system", content: "S3" },
+    ]);
   });
 
   it("are the exact texts of docs/05 §4", () => {

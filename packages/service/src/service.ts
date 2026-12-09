@@ -22,9 +22,10 @@ import {
 } from "@askfolio/shared";
 import { createAdaptorServer } from "@hono/node-server";
 import type { Hono } from "hono";
+import type { LanguageModelV4 } from "./agent/failover.js";
 import { type AgentRuntime, createAgentRuntime } from "./agent/loop.js";
 import { loadSystemPrompt, type SystemPrompt } from "./agent/prompts.js";
-import { type AgentLanguageModel, createAgentModel } from "./agent/provider.js";
+import { createAgentModel } from "./agent/provider.js";
 import { createResilientFetch, type ResilientFetch } from "./agent/resilient-fetch.js";
 import { warmScopeBlocks } from "./agent/scope-block.js";
 import { type AppEnv, createApp } from "./app.js";
@@ -69,8 +70,11 @@ export type StartDeps = {
   readonly state?: StateStatusProvider;
   /** Overrides of the state wiring (tests: clock, store, stubbed Siteverify, caller factory). */
   readonly stateDeps?: ServiceStateDeps;
-  /** The agent's model instead of the configured provider (tests: the AI SDK mock model). */
-  readonly agentModel?: AgentLanguageModel;
+  /**
+   * The model of the first listed provider instead of its real instance, inside the failover model
+   * (tests: the AI SDK mock model).
+   */
+  readonly agentModel?: LanguageModelV4;
   /** The `fetch` of the judge client instead of `resilientFetch` (tests: a stubbed Decisions API). */
   readonly judgeFetch?: typeof globalThis.fetch;
   /** Deadlines and keepalive of the chat stream (tests). */
@@ -211,7 +215,14 @@ export async function startService(
     ...deps.stateDeps,
   });
   await readStartupBudget(serviceState, logger);
-  const agentModel = deps.agentModel ?? createAgentModel(config, { fetch: resilientFetch.fetch });
+  // The failover model over the listed providers (D34); a test's model replaces the first one.
+  const firstProvider = config.llmProviders[0] ?? "openai-compatible";
+  const agentModel = createAgentModel(config, {
+    fetch: resilientFetch.fetch,
+    logger,
+    clock: serviceState.clock,
+    ...(deps.agentModel === undefined ? {} : { models: { [firstProvider]: deps.agentModel } }),
+  });
   const agent = createAgentRuntime({
     config,
     model: agentModel,

@@ -11,12 +11,35 @@
 // `ASKFOLIO_LLM_PRICE_*` prices, `modelCallCost` of task 15). A call without usage (aborted by a
 // disconnect, failed mid-stream) is estimated from its streamed characters, `ceil(chars / 3)`
 // output tokens (§9.1).
+//
+// Per provider (D34, §9.1): a call is priced by the rule of the provider that served it, named by
+// the failover model (`servedProviderOf`). The OpenAI-compatible provider: as above, at budget
+// weight 1. The Anthropic provider reports no cost: `configured`, from the usage and the
+// `ASKFOLIO_ANTHROPIC_PRICE_*` prices, times `ANTHROPIC_LONG_PROMPT_PRICE_FACTOR` when the
+// request's prompt (input, cache reads and cache writes) exceeds
+// `ANTHROPIC_LONG_PROMPT_THRESHOLD_TOKENS`, at the budget weight `ASKFOLIO_ANTHROPIC_BUDGET_WEIGHT`.
+// A call whose provider is unknown (no usage came back, or every provider failed) is priced
+// against the visitor: the first listed provider's model, the dearest of the listed prices, the
+// long-prompt tier when Anthropic is listed, weight 1.
 import type {
   MetadataExtractor,
   OpenAICompatibleProviderSettings,
 } from "@ai-sdk/openai-compatible";
+import {
+  ANTHROPIC_LONG_PROMPT_PRICE_FACTOR,
+  ANTHROPIC_LONG_PROMPT_THRESHOLD_TOKENS,
+  type LlmProviderKind,
+  type ServiceConfig,
+} from "@askfolio/shared";
 import type { LanguageModelUsage, ProviderMetadata } from "ai";
-import { estimateTokens, type LlmPrices, modelCallCost, type TokenUsage } from "../state/cost.js";
+import {
+  estimateTokens,
+  type LlmPrices,
+  llmPricesOf,
+  modelCallCost,
+  type TokenUsage,
+} from "../state/cost.js";
+import { servedProviderOf } from "./failover.js";
 import { AGENT_PROVIDER_NAME } from "./provider-options.js";
 
 type UsageObject = {
@@ -103,12 +126,138 @@ export function providerCostUsd(metadata: ProviderMetadata | undefined): number 
 export type ModelCallRecord = TokenUsage & {
   /** The 1-based step of the turn. */
   readonly step: number;
+  /** The model of the provider that served the call. */
   readonly model: string;
+  /** The real cost: the ledger, the question log and the spend net of a turn read it. */
   readonly costUsd: number;
   readonly costSource: "provider" | "configured";
+  /** What the call counts against the daily budget and the visitor's ceiling, per USD (D34). */
+  readonly budgetWeight: number;
   /** `true` when the call returned no usage and its tokens were estimated from its characters. */
   readonly estimated: boolean;
 };
+
+/** How the calls of one provider are priced. */
+export type ProviderPricing = {
+  readonly model: string;
+  readonly prices: LlmPrices;
+  /** The provider's own cost is used when it reports one (the OpenAI-compatible provider). */
+  readonly reportsCost: boolean;
+  /** Anthropic's long-prompt tier applies. */
+  readonly longPrompt: boolean;
+  readonly budgetWeight: number;
+};
+
+/** The pricing of every listed provider, and the one of a call whose provider is unknown. */
+export type CallPricing = {
+  readonly byProvider: Readonly<Partial<Record<LlmProviderKind, ProviderPricing>>>;
+  readonly unknown: ProviderPricing;
+};
+
+export type CallPricingConfig = Pick<
+  ServiceConfig,
+  | "llmProviders"
+  | "llmModel"
+  | "llmPriceInputPerMtok"
+  | "llmPriceCacheReadPerMtok"
+  | "llmPriceCacheWritePerMtok"
+  | "llmPriceOutputPerMtok"
+  | "anthropicModel"
+  | "anthropicPriceInputPerMtok"
+  | "anthropicPriceCacheReadPerMtok"
+  | "anthropicPriceCacheWritePerMtok"
+  | "anthropicPriceOutputPerMtok"
+  | "anthropicBudgetWeight"
+>;
+
+function providerPricing(kind: LlmProviderKind, config: CallPricingConfig): ProviderPricing {
+  if (kind === "openai-compatible") {
+    return {
+      model: config.llmModel,
+      prices: llmPricesOf(config),
+      reportsCost: true,
+      longPrompt: false,
+      budgetWeight: 1,
+    };
+  }
+  return {
+    model: config.anthropicModel,
+    prices: {
+      inputPerMtok: config.anthropicPriceInputPerMtok,
+      cacheReadPerMtok: config.anthropicPriceCacheReadPerMtok,
+      cacheWritePerMtok: config.anthropicPriceCacheWritePerMtok,
+      outputPerMtok: config.anthropicPriceOutputPerMtok,
+    },
+    reportsCost: false,
+    longPrompt: true,
+    budgetWeight: config.anthropicBudgetWeight,
+  };
+}
+
+/** The pricing of the configured providers (D34, docs/05 §9.1). */
+export function callPricingOf(config: CallPricingConfig): CallPricing {
+  const listed = config.llmProviders.map((kind) => providerPricing(kind, config));
+  const first = listed[0] as ProviderPricing;
+  const dearest = (key: keyof LlmPrices) => Math.max(...listed.map((p) => p.prices[key]));
+  // With one provider, every call is that provider's.
+  const unknown: ProviderPricing =
+    listed.length === 1
+      ? first
+      : {
+          model: first.model,
+          prices: {
+            inputPerMtok: dearest("inputPerMtok"),
+            cacheReadPerMtok: dearest("cacheReadPerMtok"),
+            cacheWritePerMtok: dearest("cacheWritePerMtok"),
+            outputPerMtok: dearest("outputPerMtok"),
+          },
+          reportsCost: false,
+          longPrompt: listed.some((p) => p.longPrompt),
+          budgetWeight: 1,
+        };
+  return Object.freeze({
+    byProvider: Object.freeze(
+      Object.fromEntries(config.llmProviders.map((kind, index) => [kind, listed[index]])),
+    ),
+    unknown,
+  });
+}
+
+/** The pricing of the provider that served a call, or the unknown provider's. */
+function pricingOf(pricing: CallPricing, metadata: ProviderMetadata | undefined): ProviderPricing {
+  const served = servedProviderOf(metadata);
+  return (served === null ? undefined : pricing.byProvider[served]) ?? pricing.unknown;
+}
+
+/** The record of a call from its tokens, by the rule of `provider`. */
+function recordOf(
+  step: number,
+  tokens: TokenUsage,
+  provider: ProviderPricing,
+  providerCost: number | undefined,
+  estimated: boolean,
+): ModelCallRecord {
+  const cost = modelCallCost(
+    tokens,
+    provider.reportsCost ? providerCost : undefined,
+    provider.prices,
+  );
+  const factor =
+    cost.costSource === "configured" &&
+    provider.longPrompt &&
+    tokens.inputTokens > ANTHROPIC_LONG_PROMPT_THRESHOLD_TOKENS
+      ? ANTHROPIC_LONG_PROMPT_PRICE_FACTOR
+      : 1;
+  return Object.freeze({
+    step,
+    model: provider.model,
+    ...tokens,
+    costUsd: cost.costUsd * factor,
+    costSource: cost.costSource,
+    budgetWeight: provider.budgetWeight,
+    estimated,
+  });
+}
 
 /** `true` when the AI SDK usage holds no token count at all (a call that returned none). */
 export function isEmptyUsage(usage: LanguageModelUsage | undefined): boolean {
@@ -117,13 +266,12 @@ export function isEmptyUsage(usage: LanguageModelUsage | undefined): boolean {
   );
 }
 
-/** The record of a call that returned its usage. */
+/** The record of a call that returned its usage, priced by the provider that served it. */
 export function callRecordFromUsage(input: {
   readonly step: number;
-  readonly model: string;
   readonly usage: LanguageModelUsage;
   readonly providerMetadata: ProviderMetadata | undefined;
-  readonly prices: LlmPrices;
+  readonly pricing: CallPricing;
 }): ModelCallRecord {
   const tokens: TokenUsage = {
     inputTokens: count(input.usage.inputTokens),
@@ -131,22 +279,16 @@ export function callRecordFromUsage(input: {
     cacheWriteTokens: count(input.usage.inputTokenDetails?.cacheWriteTokens),
     outputTokens: count(input.usage.outputTokens),
   };
-  const cost = modelCallCost(tokens, providerCostUsd(input.providerMetadata), input.prices);
-  return Object.freeze({
-    step: input.step,
-    model: input.model,
-    ...tokens,
-    ...cost,
-    estimated: false,
-  });
+  const provider = pricingOf(input.pricing, input.providerMetadata);
+  return recordOf(input.step, tokens, provider, providerCostUsd(input.providerMetadata), false);
 }
 
 /** The record of a call without usage: `ceil(chars / 3)` output tokens at the configured price. */
 export function estimatedCallRecord(input: {
   readonly step: number;
-  readonly model: string;
   readonly streamedChars: number;
-  readonly prices: LlmPrices;
+  readonly pricing: CallPricing;
+  readonly providerMetadata?: ProviderMetadata | undefined;
 }): ModelCallRecord {
   const tokens: TokenUsage = {
     inputTokens: 0,
@@ -154,13 +296,32 @@ export function estimatedCallRecord(input: {
     cacheWriteTokens: 0,
     outputTokens: estimateTokens(input.streamedChars),
   };
-  return Object.freeze({
-    step: input.step,
-    model: input.model,
-    ...tokens,
-    ...modelCallCost(tokens, undefined, input.prices),
-    estimated: true,
-  });
+  return recordOf(
+    input.step,
+    tokens,
+    pricingOf(input.pricing, input.providerMetadata),
+    undefined,
+    true,
+  );
+}
+
+/**
+ * The record of a single call that failed without usage (the rewrite, job-offer phases A and C):
+ * its input estimated from the request's characters, pessimistically (S81 (f)), since a provider
+ * may have processed it; the provider is unknown.
+ */
+export function failedCallRecord(input: {
+  readonly step: number;
+  readonly requestChars: number;
+  readonly pricing: CallPricing;
+}): ModelCallRecord {
+  const tokens: TokenUsage = {
+    inputTokens: estimateTokens(input.requestChars),
+    cacheReadTokens: 0,
+    cacheWriteTokens: 0,
+    outputTokens: 0,
+  };
+  return recordOf(input.step, tokens, input.pricing.unknown, undefined, true);
 }
 
 /** Token and cost totals of a list of calls. */

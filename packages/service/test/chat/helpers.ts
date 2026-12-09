@@ -23,6 +23,7 @@ import { issueSessionToken, newSessionId } from "../../src/state/token.js";
 import type { ServiceState } from "../../src/state/wiring.js";
 import { createValidationLayer, type JudgeClient } from "../../src/validation/index.js";
 import {
+  asAgentModel,
   type RecordedCall,
   type StepScript,
   testSystemPrompt,
@@ -103,16 +104,17 @@ export async function chatEngineOf(
   onProviderExhausted?: () => void,
   logger?: Logger,
 ): Promise<ChatEngine> {
+  const agentModel = asAgentModel(model, config, clock);
   return {
     agent: createAgentRuntime({
       config,
-      model,
+      model: agentModel,
       systemPrompt: await testSystemPrompt(),
       ...(onProviderExhausted === undefined ? {} : { onProviderExhausted }),
     }),
     validation: createValidationLayer({
       config,
-      model,
+      model: agentModel,
       judge,
       clock,
       ...(onProviderExhausted === undefined ? {} : { onProviderExhausted }),

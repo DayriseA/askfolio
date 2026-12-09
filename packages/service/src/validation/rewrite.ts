@@ -15,18 +15,17 @@
 // provider exhaustion (a 402 or a key-limit 403) also sets the budget flag (S94 (a)).
 import type { ServiceConfig } from "@askfolio/shared";
 import { generateText, isStepCount, type ModelMessage } from "ai";
-import { callRecordFromUsage, type ModelCallRecord } from "../agent/cost.js";
+import {
+  callPricingOf,
+  callRecordFromUsage,
+  failedCallRecord,
+  type ModelCallRecord,
+} from "../agent/cost.js";
 import type { AgentRequest } from "../agent/loop.js";
-import { LENGTH_SUFFIX } from "../agent/prompts.js";
+import { instructionsText, LENGTH_SUFFIX } from "../agent/prompts.js";
 import type { AgentLanguageModel } from "../agent/provider.js";
 import { isProviderExhausted } from "../agent/provider-exhaustion.js";
 import { buildProviderOptions } from "../agent/provider-options.js";
-import {
-  computeConfiguredCost,
-  estimateTokens,
-  llmPricesOf,
-  type TokenUsage,
-} from "../state/cost.js";
 import {
   agentToolsContext,
   createToolContext,
@@ -117,6 +116,14 @@ export function rewriteMessages(input: {
 
 export type RewriteConfig = Pick<
   ServiceConfig,
+  | "llmProviders"
+  | "anthropicModel"
+  | "anthropicEffort"
+  | "anthropicPriceInputPerMtok"
+  | "anthropicPriceCacheReadPerMtok"
+  | "anthropicPriceCacheWritePerMtok"
+  | "anthropicPriceOutputPerMtok"
+  | "anthropicBudgetWeight"
   | "llmBaseUrl"
   | "llmModel"
   | "llmProviderOptions"
@@ -159,13 +166,13 @@ export async function runRewrite(
   deps: {
     readonly config: RewriteConfig;
     readonly model: AgentLanguageModel;
-    /** Provider exhaustion (402, key-limit 403): sets the budget flag. */
+    /** Every listed provider exhausted: sets the budget flag. */
     readonly onProviderExhausted?: () => void;
   },
   input: RewriteInput,
 ): Promise<RewriteResult> {
   const { config, model } = deps;
-  const prices = llmPricesOf(config);
+  const pricing = callPricingOf(config);
   // A stray tool call gets `budget_exhausted`: nothing executes, nothing touches the turn trace.
   const trace = new TurnTrace();
   trace.markBudgetExhausted();
@@ -178,7 +185,7 @@ export async function runRewrite(
   try {
     const result = await generateText({
       model,
-      instructions: input.request.instructions,
+      instructions: [...input.request.instructions],
       messages: [...input.messages],
       tools: input.request.tools,
       toolsContext: agentToolsContext(context),
@@ -192,10 +199,9 @@ export async function runRewrite(
     });
     const call = callRecordFromUsage({
       step: 1,
-      model: config.llmModel,
       usage: result.usage,
       providerMetadata: result.providerMetadata,
-      prices,
+      pricing,
     });
     const text = result.text;
     if (text.trim() === "") return { ok: false, errorClass: "EmptyRewrite", call };
@@ -208,21 +214,9 @@ export async function runRewrite(
     if (isProviderExhausted(error)) deps.onProviderExhausted?.();
     // No usage came back: the input is estimated from the request's characters, pessimistically
     // (S81 (f)), since the provider may have processed it.
-    const requestChars = input.request.instructions.length + JSON.stringify(input.messages).length;
-    const usage: TokenUsage = {
-      inputTokens: estimateTokens(requestChars),
-      cacheReadTokens: 0,
-      cacheWriteTokens: 0,
-      outputTokens: 0,
-    };
-    const call: ModelCallRecord = Object.freeze({
-      step: 1,
-      model: config.llmModel,
-      ...usage,
-      costUsd: computeConfiguredCost(usage, prices),
-      costSource: "configured",
-      estimated: true,
-    });
+    const requestChars =
+      instructionsText(input.request.instructions).length + JSON.stringify(input.messages).length;
+    const call = failedCallRecord({ step: 1, requestChars, pricing });
     return { ok: false, errorClass: errorClassOf(error), call };
   }
 }

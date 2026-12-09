@@ -42,6 +42,7 @@ import {
   type TurnFinish,
   type UsageFields,
 } from "@askfolio/shared";
+import { type CallPricingConfig, callPricingOf } from "../agent/cost.js";
 import type { RuntimeEvent, TurnResult } from "../agent/events.js";
 import type { AgentRuntime } from "../agent/loop.js";
 import type { Logger } from "../logger.js";
@@ -82,12 +83,9 @@ export type ChatEngine = {
 
 export type ChatTurnConfig = Pick<
   ServiceConfig,
-  | "llmModel"
-  | "maxOffTopicPerSession"
-  | "judgeObservePublic"
-  | "judgeThreshold"
-  | "judgePriceInputPerMtok"
->;
+  "maxOffTopicPerSession" | "judgeObservePublic" | "judgeThreshold" | "judgePriceInputPerMtok"
+> &
+  CallPricingConfig;
 
 export type ChatTurnDeps = {
   readonly config: ChatTurnConfig;
@@ -329,7 +327,7 @@ export async function runChatTurn(
           outcome,
           finish,
           costUsd,
-          model: deps.config.llmModel,
+          model: agentCalls.at(-1)?.call.model ?? callPricingOf(deps.config).unknown.model,
           systemPromptVersion: engine.agent.systemPrompt.version,
           rubricVersion: engine.rubricVersion,
           snapshotVersion: input.view.version.name,

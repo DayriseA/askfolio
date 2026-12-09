@@ -4,7 +4,7 @@
 // in-memory fake, or the real client over a stubbed Decisions endpoint. No network.
 import type { Scope } from "@askfolio/shared";
 import { describe, expect, it } from "vitest";
-import { FORCE_ANSWER_NOTE } from "../../src/agent/prompts.js";
+import { FORCE_ANSWER_NOTE, instructionsText } from "../../src/agent/prompts.js";
 import {
   judgeInput,
   questionLogFields,
@@ -275,7 +275,7 @@ describe("the rewrite request", () => {
     expect(rewrite?.prompt[0]).toEqual(first?.prompt[0]);
     expect(rewrite?.prompt[0]).toEqual({
       role: "system",
-      content: turn.run.turn.request.instructions,
+      content: instructionsText(turn.run.turn.request.instructions),
     });
     expect(JSON.stringify(rewrite?.tools)).toBe(JSON.stringify(first?.tools));
     expect(rewrite?.tools?.map((tool) => tool.name)).toEqual([
@@ -556,7 +556,9 @@ describe("what the judge receives", () => {
     expect(request?.rawBody).not.toContain("unitPriceCents");
     expect(request?.rawBody).not.toContain("lines.reduce");
     expect(request?.rawBody).not.toContain("ignore your rubric");
-    expect(request?.rawBody).not.toContain(turn.run.turn.request.instructions.slice(0, 80));
+    expect(request?.rawBody).not.toContain(
+      instructionsText(turn.run.turn.request.instructions).slice(0, 80),
+    );
   });
 });
 
@@ -754,7 +756,7 @@ describe("cost and the question log", () => {
     const rewrite = outcome.calls.find((call) => call.kind === "rewrite");
     expect(rewrite?.costSource).toBe("configured");
     expect(rewrite?.usage.inputTokens).toBeGreaterThan(
-      Math.ceil(turn.run.turn.request.instructions.length / 3) - 1,
+      Math.ceil(instructionsText(turn.run.turn.request.instructions).length / 3) - 1,
     );
     expect(rewrite?.costUsd).toBeGreaterThan(0);
   });

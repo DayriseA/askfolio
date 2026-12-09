@@ -349,12 +349,26 @@ export const SpendRowSchema = z
     output_tokens: countSchema,
     cost_usd: UsdSchema,
     cost_source: CostSourceSchema,
+    /**
+     * What the row counts against the daily budget and the visitor's ceiling, as a fraction of
+     * `cost_usd` (D34, `ASKFOLIO_ANTHROPIC_BUDGET_WEIGHT`). Absent counts the whole cost: the
+     * service leaves it out at weight 1, and the images before task 68 never send it.
+     */
+    budget_weight: z.number().min(0).max(1).optional(),
   })
   .refine((row) => row.day === utcDayOf(row.at), {
     message: "day must be the UTC day of at",
     path: ["day"],
   });
 export type SpendRow = z.infer<typeof SpendRowSchema>;
+
+/**
+ * What a ledger row adds to the day's total and to its visitor's spend counter (D34): its cost
+ * times its `budget_weight`, or its cost when the row has none (bit for bit the cost of before).
+ */
+export function countedUsd(row: Pick<SpendRow, "cost_usd" | "budget_weight">): number {
+  return row.budget_weight === undefined ? row.cost_usd : row.cost_usd * row.budget_weight;
+}
 
 export const JUDGE_VERDICTS = [
   "not_applied",

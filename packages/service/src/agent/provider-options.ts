@@ -20,6 +20,13 @@
 // `session_id` is a routing field of the request body, never part of the prompt, so it does not
 // break the byte-stable prefix (rule 10). Decision (S80 (c)): a turn without a conversation id
 // sends no `session_id`.
+//
+// The Anthropic provider (D34, docs/05 §2.1) reads `providerOptions.anthropic`, only when
+// `anthropic` is listed: adaptive thinking with its text omitted (no reasoning text reaches the
+// logs, the judge or the other provider), `ASKFOLIO_ANTHROPIC_EFFORT` when set, and the call-level
+// `cacheControl`, the API's automatic caching of the conversation (5-minute lifetime). The two
+// breakpoints of segment 1 and of the scope block are on the instructions (`prompts.ts`). Each
+// provider receives only its own key (`provider.ts`).
 import { createHash } from "node:crypto";
 import { isOpenRouterBaseUrl, type ServiceConfig } from "@askfolio/shared";
 import type { JSONValue } from "ai";
@@ -29,12 +36,27 @@ type JSONObject = Record<string, JSONValue>;
 /** The provider name: `providerOptions.askfolio` carries the request fields. */
 export const AGENT_PROVIDER_NAME = "askfolio";
 
+/**
+ * The provider options key of the Anthropic provider. Never `askfolio`: the OpenAI-compatible
+ * provider copies every field under its own name into the request body.
+ */
+export const ANTHROPIC_PROVIDER_NAME = "anthropic";
+
+/** The prompt-cache marker of the Anthropic provider: 5 minutes, the API's default lifetime. */
+export const ANTHROPIC_CACHE_CONTROL = Object.freeze({ type: "ephemeral" });
+
 /** Characters of the SHA-256 hex digest sent as OpenRouter `session_id`. */
 export const STICKY_KEY_HEX_CHARS = 32;
 
 export type ProviderOptionsConfig = Pick<
   ServiceConfig,
-  "llmBaseUrl" | "llmModel" | "llmProviderOptions" | "llmCacheControl" | "llmReasoningEffort"
+  | "llmProviders"
+  | "llmBaseUrl"
+  | "llmModel"
+  | "llmProviderOptions"
+  | "llmCacheControl"
+  | "llmReasoningEffort"
+  | "anthropicEffort"
 >;
 
 /** Integrator fields that set the reasoning effort; any of them wins over the variable. */
@@ -67,11 +89,20 @@ export function stickyKey(conversationId: string): string {
     .slice(0, STICKY_KEY_HEX_CHARS);
 }
 
-/** The request fields of one call, under the provider name. */
+/** The Anthropic provider's options of every call (D34, decisions 7 and 8). */
+export function anthropicProviderOptions(effort: ServiceConfig["anthropicEffort"]): JSONObject {
+  return {
+    thinking: { type: "adaptive", display: "omitted" },
+    ...(effort === null ? {} : { effort }),
+    cacheControl: { ...ANTHROPIC_CACHE_CONTROL },
+  };
+}
+
+/** The request fields of one call, under each listed provider's name. */
 export function buildProviderOptions(
   config: ProviderOptionsConfig,
   conversationId: string | null,
-): { [AGENT_PROVIDER_NAME]: JSONObject } {
+): { [AGENT_PROVIDER_NAME]: JSONObject; [ANTHROPIC_PROVIDER_NAME]?: JSONObject } {
   // Validated as a JSON object by the configuration schema.
   const integrator = config.llmProviderOptions as JSONObject;
   const anthropicAuto =
@@ -87,5 +118,8 @@ export function buildProviderOptions(
       ...(anthropicAuto ? { cache_control: { type: "ephemeral" } } : {}),
       ...(isOpenRouter && conversationId !== null ? { session_id: stickyKey(conversationId) } : {}),
     },
+    ...(config.llmProviders.includes("anthropic")
+      ? { [ANTHROPIC_PROVIDER_NAME]: anthropicProviderOptions(config.anthropicEffort) }
+      : {}),
   };
 }

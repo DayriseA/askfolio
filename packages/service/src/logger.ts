@@ -24,6 +24,7 @@ const SECRET_FIELDS = [
   "apiKey",
   "llmApiKey",
   "judgeApiKey",
+  "anthropicApiKey",
   "sessionSecret",
   "turnstileSecret",
   "stateSecret",

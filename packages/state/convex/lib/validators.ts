@@ -91,6 +91,8 @@ export const spendRowFields = {
   output_tokens: v.number(),
   cost_usd: v.number(),
   cost_source: costSource,
+  // Additive (docs/05 §8.3, D34): absent counts the whole cost (`countedUsd`).
+  budget_weight: v.optional(v.number()),
 };
 
 export const dailySpendFields = {

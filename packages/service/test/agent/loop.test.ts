@@ -82,7 +82,7 @@ describe("the streamText call", () => {
     });
     expect(typeof options?.model).toBe("object");
     expect(Object.keys(options?.tools ?? {})).toEqual(["list_files", "search_files", "read_file"]);
-    expect(options?.instructions).toBe(runtime.buildRequest({ ...turnRequest() }).instructions);
+    expect(options?.instructions).toEqual(runtime.buildRequest({ ...turnRequest() }).instructions);
     // Rule 2: the model is offered the three tools and nothing else.
     expect(calls[0]?.tools?.map((tool) => tool.name)).toEqual([
       "list_files",
@@ -460,6 +460,7 @@ describe("events", () => {
         outputTokens: 50,
         costUsd: configured,
         costSource: "configured",
+        budgetWeight: 1,
         estimated: false,
       },
       {
@@ -471,6 +472,7 @@ describe("events", () => {
         outputTokens: 30,
         costUsd: 0.0123,
         costSource: "provider",
+        budgetWeight: 1,
         estimated: false,
       },
     ]);

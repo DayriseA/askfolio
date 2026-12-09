@@ -13,7 +13,9 @@
 // these; R3 is then the local part only (test keys in .env, Siteverify with the test secret).
 // Opt-in group (task 24): prod, the production checks R3/prod-site-key, R3/siteverify-prod and
 // R6/allowed-origins. It runs only when named, for example `check.mjs R4 R8 prod`.
-// Live paid calls happen only in R1 (LLM endpoint) and R2 (Decisions API). R4 runs read-only
+// Opt-in group (task 68): R9, the Anthropic Console API key (D34), for a deployment that lists
+// `anthropic` in ASKFOLIO_LLM_PROVIDERS; one paid call of a few tokens, only when named.
+// Live paid calls happen only in R1 (LLM endpoint), R2 (Decisions API) and R9 (Anthropic). R4 runs read-only
 // flyctl commands; R8 makes read-only GET calls to the Convex deployment API (free, never deploys).
 
 import { spawnSync } from "node:child_process";
@@ -35,6 +37,8 @@ const COMMAND_TIMEOUT_MS = 60_000;
 // docs/10 section 1 and 2.3 defaults.
 const DEFAULT_LLM_BASE_URL = "https://openrouter.ai/api/v1";
 const DEFAULT_LLM_MODEL = "deepseek/deepseek-v4.1-flash-1017";
+const DEFAULT_ANTHROPIC_BASE_URL = "https://api.anthropic.com/v1"; // docs/10 section 2.2
+const DEFAULT_ANTHROPIC_MODEL = "claude-haiku-5-5";
 const DEFAULT_OPENROUTER_PROVIDER_OPTIONS = {
   provider: { data_collection: "deny", zdr: true, require_parameters: true },
 };
@@ -81,7 +85,7 @@ function documentedVariables() {
 // Run without arguments (task 02). The production resources (R3 production part and R6) are
 // provided in task 24, so their checks live in the opt-in group `prod`, run only when named.
 const DEFAULT_GROUPS = ["tools", "env", "R1", "R2", "R3", "R4", "R5", "R8", "hygiene"];
-const OPT_IN_GROUPS = ["prod"];
+const OPT_IN_GROUPS = ["prod", "R9"];
 const GROUPS = [...DEFAULT_GROUPS, ...OPT_IN_GROUPS];
 
 // ---------------------------------------------------------------------------------------------
@@ -710,6 +714,62 @@ async function llmCall(name, { baseUrl, apiKey, model, providerOptions, note }) 
   } else if (result.status === 401) hint = " (key rejected)";
   else if (result.status === 402) hint = " (no credits left or key limit reached)";
   fail(name, `${model}: ${apiError(result)}${hint}`);
+}
+
+// R9 (task 68, D34): the Anthropic Console API key, one Messages API call of a few tokens with
+// one trivial tool and no sampling parameter, as the service sends them. A subscription OAuth
+// token (`sk-ant-oat…`) must never be used by a third-party application: refused before any call.
+async function checkAnthropic() {
+  const apiKey = get(".env", "ASKFOLIO_ANTHROPIC_API_KEY");
+  if (!apiKey) {
+    fail("R9/anthropic-model", missing(".env", "ASKFOLIO_ANTHROPIC_API_KEY"));
+    return;
+  }
+  if (apiKey.startsWith("sk-ant-oat")) {
+    fail(
+      "R9/anthropic-model",
+      "ASKFOLIO_ANTHROPIC_API_KEY is a subscription OAuth token (sk-ant-oat…): use a Console API key",
+    );
+    return;
+  }
+  const baseUrl = trimSlash(
+    get(".env", "ASKFOLIO_ANTHROPIC_BASE_URL") ?? DEFAULT_ANTHROPIC_BASE_URL,
+  );
+  const model = get(".env", "ASKFOLIO_ANTHROPIC_MODEL") ?? DEFAULT_ANTHROPIC_MODEL;
+  const result = await postJson(`${baseUrl}/messages`, {
+    headers: { "x-api-key": apiKey, "anthropic-version": "2023-06-01" },
+    body: {
+      model,
+      max_tokens: 64,
+      messages: [{ role: "user", content: "Reply with the single word OK." }],
+      tools: [
+        {
+          name: "ping",
+          description: "Returns pong. Never needed for this request.",
+          input_schema: { type: "object", properties: {}, additionalProperties: false },
+        },
+      ],
+    },
+    timeoutMs: LLM_TIMEOUT_MS,
+  });
+  if (!result.ok) {
+    fail("R9/anthropic-model", `${model}: ${result.reason}`);
+    return;
+  }
+  if (result.status === 200 && Array.isArray(result.json?.content)) {
+    const usage = result.json.usage ?? {};
+    pass(
+      "R9/anthropic-model",
+      `${model}: HTTP 200, stop_reason ${result.json.stop_reason ?? "(none)"}, ${usage.input_tokens ?? "?"} input and ${usage.output_tokens ?? "?"} output tokens`,
+    );
+    return;
+  }
+  let hint = "";
+  const text = `${result.json?.error?.message ?? ""}`;
+  if (/credit balance/i.test(text)) hint = " (no credit left in the organisation)";
+  else if (/^you have reached your specified/i.test(text)) hint = " (a spend limit was reached)";
+  else if (result.status === 401) hint = " (key rejected)";
+  fail("R9/anthropic-model", `${model}: ${apiError(result)}${hint}`);
 }
 
 async function checkJudge() {
@@ -1610,6 +1670,7 @@ async function main() {
     ["R4", checkFly],
     ["R5", checkWorkspace],
     ["R8", checkConvex],
+    ["R9", checkAnthropic],
     ["prod", checkProduction],
     ["hygiene", checkHygiene],
   ];

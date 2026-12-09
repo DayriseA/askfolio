@@ -22,7 +22,7 @@ Three properties shape everything:
 | **Visitor** | Anonymous user of the portfolio who talks to the agent. | visiteur, recruteur |
 | **Integrator** | Whoever embeds the widget in a site, or builds the site's own chat interface on the headless client. Usually the owner. | intégrateur |
 | **Service** | The HTTP server (`packages/service`). Runs the API, the agent runtime and the validation layer, and keeps its state through the state store. | service, harnais |
-| **Agent runtime** | The loop inside the service that calls the LLM with tools until it produces an answer. Built on the Vercel AI SDK with an explicit `@ai-sdk/openai-compatible` provider instance; a bare model string is never used, because it would route through the Vercel AI Gateway. | boucle d'agent, runner |
+| **Agent runtime** | The loop inside the service that calls the LLM with tools until it produces an answer. Built on the Vercel AI SDK with explicit provider instances, `@ai-sdk/openai-compatible` and, when configured, `@ai-sdk/anthropic`, in the order of `ASKFOLIO_LLM_PROVIDERS` (D34); a bare model string is never used, because it would route through the Vercel AI Gateway. | boucle d'agent, runner |
 | **Widget** | The `<askfolio-chat>` web component (`packages/widget`) embedded in the portfolio. | widget |
 | **Headless client** | A client of the API with no visuals (`packages/widget`, a second build output), for an integrator who builds their own chat interface (D22). | client sans interface |
 | **CLI** | The `askfolio` command (`packages/cli`) the owner runs on their own machine to build and ship the snapshot and to export the question log. Nothing of it runs on the host. | commande du mainteneur |
@@ -67,7 +67,7 @@ flowchart LR
   end
 
   subgraph External["External services"]
-    LLM["LLM provider\n(OpenAI-compatible API, OpenRouter by default)"]
+    LLM["LLM provider(s)\n(OpenAI-compatible API, OpenRouter by default;\nAnthropic Messages API by configuration)"]
     JUDGE["Judge\n(OpenAI Decisions API)"]
     TS["Cloudflare Turnstile"]
     CX[("State store\n(Convex, EU)")]
@@ -113,7 +113,7 @@ Details: `docs/08-widget.md`.
 One Node.js process, one container. Four internal parts:
 
 - **HTTP API.** Sessions, chat, job-offer, health. Listens on `ASKFOLIO_PORT` (default 8787). CORS restricted to an allowlist of exact origins. Streams with Server-Sent Events. Conversations are stored server-side, bounded, keyed by a `conversationId` that belongs to one session and one scope; the client sends only the new message. `GET /v1/health` is public and returns the service version, the loaded snapshot version and `formatVersion`, the budget state (never amounts), the state store state (`ok` or `degraded`) and the Turnstile site key. Contract: `docs/03-api-contract.md`.
-- **Agent runtime.** Builds the prompt for the scope, runs the tool loop with the LLM, collects which files were read. Built on the Vercel AI SDK with an OpenAI-compatible provider. Details: `docs/05-agent-runtime.md`.
+- **Agent runtime.** Builds the prompt for the scope, runs the tool loop with the LLM, collects which files were read. Built on the Vercel AI SDK with one or two providers, OpenAI-compatible and Anthropic, and an ordered failover between them (D34). Details: `docs/05-agent-runtime.md`.
 - **Validation layer.** Decides whether an answer must be checked, runs the deterministic pre-check and the judge, drives the rewrite loop, and decides between streaming and buffering. Details: `docs/05-agent-runtime.md` and `docs/06-security-and-abuse.md`.
 - **State store client.** Everything that outlives a request goes through the `StateStore` interface (defined in `@askfolio/shared`, implemented in `@askfolio/state`): daily IP salts, sessions, conversations, rate counters, spend ledger and daily spend, question log. Production uses `ConvexStateStore` (section 3.5); the check-and-increment before an LLM call and the end-of-turn writes are each one atomic Convex mutation. When Convex is unreachable, the service switches to `MemoryStateStore` in degraded mode, under a reduced daily budget, and reports it in `GET /v1/health`. Details: `docs/05-agent-runtime.md` section 8.
 
@@ -137,7 +137,7 @@ The two implementations of the `StateStore` interface of `@askfolio/shared` (`Co
 
 | Dependency | Role | Replaceable? |
 |---|---|---|
-| LLM provider behind an OpenAI-compatible API | The main agent model; in the CLI, only the fallback grader of `askfolio eval` (`--grader api`): a run is graded by the owner's local agent by default (D33), and no card is written through it (D23). Default: OpenRouter with `deepseek/deepseek-v4.1-flash-1017`. | Yes, by configuration only. Any OpenAI-compatible endpoint. |
+| LLM provider: an OpenAI-compatible API, and Anthropic's Messages API (D34) | The main agent model, one or two providers in the configured order, the second the fallback; in the CLI, only the fallback grader of `askfolio eval` (`--grader api`): a run is graded by the owner's local agent by default (D33), and no card is written through it (D23). Default: OpenRouter with `deepseek/deepseek-v4.1-flash-1017`, one provider. | Yes, by configuration only. Any OpenAI-compatible endpoint, Anthropic, or both in either order. |
 | OpenAI Decisions API | The judge. | Fixed in V1. A generic judge is in the backlog. |
 | Cloudflare Turnstile | Bot check at session creation. Test keys exist for development. | Not in V1. |
 | Convex | The state store: one deployment in the EU region `aws-eu-west-1` (Dublin), functions deployed from `packages/state` with `npx convex deploy`. | Behind the `StateStore` interface; a Postgres implementation is in the backlog. Degraded mode keeps the service answering without it. |
@@ -354,7 +354,7 @@ Rules:
 | Boundary | What crosses it | Guarantees |
 |---|---|---|
 | Visitor ↔ service | Messages, scope, session token, PDF | Turnstile at session creation, origin allowlist, size limits, rate limits, the visitor's ceiling, daily budget. Everything from the visitor is untrusted input. |
-| Service ↔ LLM provider | Prompts, tool results, answers | The provider sees snapshot content the agent reads. Choose provider and data policy accordingly. The service holds one API key, nothing else. |
+| Service ↔ LLM provider | Prompts, tool results, answers | The provider sees snapshot content the agent reads. Choose provider and data policy accordingly. The service holds one API key per configured provider, nothing else. |
 | Service ↔ state store | Session and conversation records, visitor messages and delivered answers, counters, spend, question log, IP hashes | Every call carries the shared secret; no Convex function is callable anonymously. Raw IPs never cross: they are hashed with the daily salt first. The state store never sees the snapshot. |
 | Service ↔ judge | The candidate answer and the rubric | The judge sees answers, never the snapshot. |
 | Owner's machine ↔ host | The owner image, through the deployment's private registry | One-way. The host never holds git credentials, a Fly token or the Convex deploy key. Secrets are scanned before anything leaves the owner's machine. |
@@ -363,12 +363,12 @@ Rules:
 Principles that every document must respect:
 
 1. **Static first.** The portfolio never depends on the service being up.
-2. **Least privilege, by construction.** The service has no shell, no code execution, no git, no write access to the snapshot, one LLM key, one judge key, one Turnstile secret, one state store secret.
+2. **Least privilege, by construction.** The service has no shell, no code execution, no git, no write access to the snapshot, one LLM key per configured provider (at most two), one judge key, one Turnstile secret, one state store secret.
 3. **Public tier content is public.** Anything the agent can quote, a visitor can obtain. The pipeline, not the model, keeps private things out.
 4. **Private tier is a calculated risk.** No code that can be copied, raw or disguised, reaches visitors, enforced by the validation layer. Logic, architecture and technical vocabulary can be described (D27). The owner accepts the residual risk; perfect secrecy is what `summary-only` is for.
 5. **Transparency.** Cards are generated by public prompts; the AI nature of the assistant is disclosed; answers cite the files they used.
-6. **Cost is the first threat.** Hard ceilings exist at four levels: provider key limit, service daily budget, the spend ceiling per visitor (D31), per-session and per-IP quotas. Defaults are generous for humans and hostile to scripts.
-7. **Provider-agnostic agent, fixed judge.** The main model is any OpenAI-compatible endpoint, chosen by configuration. The judge is the OpenAI Decisions API in V1.
+6. **Cost is the first threat.** Hard ceilings exist at four levels: the provider's limit outside the code (a key's daily limit, or Anthropic's included credits, D34), service daily budget, the spend ceiling per visitor (D31), per-session and per-IP quotas. Defaults are generous for humans and hostile to scripts.
+7. **Provider-agnostic agent, fixed judge.** The main model is any OpenAI-compatible endpoint or Anthropic's Messages API, one or two in an order chosen by configuration (D34). The judge is the OpenAI Decisions API in V1.
 8. **Local first.** Everything runs with docker compose on a laptop, the state store included (in memory in development). Fly.io is only the deployment target: the only Fly-specific code path is the image deploy step of `askfolio push --target fly`.
 
 ## 12. Cross-cutting conventions

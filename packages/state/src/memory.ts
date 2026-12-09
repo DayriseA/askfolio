@@ -13,6 +13,7 @@ import {
   type CounterValue,
   type CreateSessionInput,
   CreateSessionInputSchema,
+  countedUsd,
   DailySaltSchema,
   EpochMsSchema,
   type FinishTurnInput,
@@ -564,7 +565,7 @@ export class MemoryStateStore implements StateStore {
       this.#ledger.push({ ...row });
       this.#dailySpend.set(
         row.day,
-        addSpend(row.day, this.#dailySpend.get(row.day) ?? null, row.cost_usd),
+        addSpend(row.day, this.#dailySpend.get(row.day) ?? null, countedUsd(row)),
       );
     }
   }

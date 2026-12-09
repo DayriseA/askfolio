@@ -62,6 +62,7 @@ export function turnSpendRows(input: {
       usage: call,
       costUsd: call.costUsd,
       costSource: call.costSource,
+      budgetWeight: call.budgetWeight,
     }),
   );
   for (const call of input.validationCalls) {

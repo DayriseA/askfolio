@@ -112,4 +112,22 @@ describe("cost", () => {
       cost_source: "configured",
     });
   });
+
+  it("writes budget_weight only when it is not 1 (D34)", () => {
+    const base = {
+      at: Date.UTC(2026, 9, 22),
+      kind: "agent",
+      requestId: "req-3",
+      model: "claude-haiku-5-5",
+      usage,
+      costUsd: 1,
+      costSource: "configured",
+    } as const;
+    expect(spendRow(base)).not.toHaveProperty("budget_weight");
+    expect(spendRow({ ...base, budgetWeight: 1 })).not.toHaveProperty("budget_weight");
+    expect(spendRow({ ...base, budgetWeight: 0.15 })).toMatchObject({
+      cost_usd: 1,
+      budget_weight: 0.15,
+    });
+  });
 });

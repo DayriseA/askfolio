@@ -1,7 +1,14 @@
 // Reads and writes shared by the functions, one index lookup each. The decisions come from the
 // pure rules of `src/rules/` (task 05), which MemoryStateStore applies to the same documents; this
 // module only moves documents between the tables and those rules.
-import type { BudgetState, CounterValue, CounterWindow, Scope, SpendRow } from "@askfolio/shared";
+import {
+  type BudgetState,
+  type CounterValue,
+  type CounterWindow,
+  countedUsd,
+  type Scope,
+  type SpendRow,
+} from "@askfolio/shared";
 import {
   type AdmissionRefusalDecision,
   addSpend,
@@ -133,7 +140,7 @@ export async function insertSpend(db: Writer, rows: readonly SpendRow[]): Promis
   for (const row of rows) {
     await db.insert("spend_ledger", { ...row });
     const doc = await dailySpendDoc(db, row.day);
-    const next = addSpend(row.day, toDailySpend(doc), row.cost_usd);
+    const next = addSpend(row.day, toDailySpend(doc), countedUsd(row));
     if (doc === null) await db.insert("daily_spend", next);
     else await db.patch(doc._id, { total_usd: next.total_usd });
   }
