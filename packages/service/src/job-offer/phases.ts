@@ -591,6 +591,7 @@ export type PhaseConfig = Pick<
   | "anthropicPriceCacheReadPerMtok"
   | "anthropicPriceCacheWritePerMtok"
   | "anthropicPriceOutputPerMtok"
+  | "anthropicLongPromptPriceFactor"
   | "anthropicBudgetWeight"
   | "llmBaseUrl"
   | "llmModel"

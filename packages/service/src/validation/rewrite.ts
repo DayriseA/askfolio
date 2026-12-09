@@ -123,6 +123,7 @@ export type RewriteConfig = Pick<
   | "anthropicPriceCacheReadPerMtok"
   | "anthropicPriceCacheWritePerMtok"
   | "anthropicPriceOutputPerMtok"
+  | "anthropicLongPromptPriceFactor"
   | "anthropicBudgetWeight"
   | "llmBaseUrl"
   | "llmModel"

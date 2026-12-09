@@ -46,6 +46,11 @@ export const LIMIT_SPECS = Object.freeze({
   ASKFOLIO_ANTHROPIC_PRICE_CACHE_READ_PER_MTOK: decimal(0.01, 0),
   ASKFOLIO_ANTHROPIC_PRICE_CACHE_WRITE_PER_MTOK: decimal(0.125, 0),
   ASKFOLIO_ANTHROPIC_PRICE_OUTPUT_PER_MTOK: decimal(0.5, 0),
+  // What an Anthropic call whose prompt exceeds `ANTHROPIC_LONG_PROMPT_THRESHOLD_TOKENS` costs, as
+  // a multiple of the four prices above (D36): Claude Haiku 5.5's tier by default, whatever the
+  // model, so that a model whose price list is not stated is over-counted, never under-counted
+  // (AGENTS.md rule 12). 1 says the model has no such tier.
+  ASKFOLIO_ANTHROPIC_LONG_PROMPT_PRICE_FACTOR: decimal(5, 1),
   // What an Anthropic call counts against the daily budget and the visitor's ceiling, as a
   // fraction of its cost (D34): 1 counts it whole; the recorded cost and the spend net of a turn
   // stay the real cost.
@@ -188,12 +193,11 @@ export const LLM_PROVIDER_FIRST_PART_TIMEOUT_MS = 10_000;
 /** How long a provider that failed as "down" is tried after the others (D34, docs/05 §2.6). */
 export const LLM_PROVIDER_COOLDOWN_MS = 60_000;
 /**
- * Anthropic's long-prompt tier (D34, docs/05 §9.1): a request whose prompt (input, cache reads and
- * cache writes) exceeds this many tokens is billed at `ANTHROPIC_LONG_PROMPT_PRICE_FACTOR` times
- * the configured prices, the whole request.
+ * The long-prompt tier of an Anthropic model (D34, D36, docs/05 §9.1): a request whose prompt
+ * (input, cache reads and cache writes) exceeds this many tokens is billed at
+ * `ASKFOLIO_ANTHROPIC_LONG_PROMPT_PRICE_FACTOR` times the configured prices, the whole request.
  */
 export const ANTHROPIC_LONG_PROMPT_THRESHOLD_TOKENS = 100_000;
-export const ANTHROPIC_LONG_PROMPT_PRICE_FACTOR = 5;
 /** `keepAliveTimeout` of the dedicated undici `Agent` of `resilientFetch` (docs/05 §2.4). */
 export const FETCH_KEEP_ALIVE_TIMEOUT_MS = 10_000;
 /** Interval of the wall-clock gap detector of `resilientFetch` (docs/05 §2.4). */

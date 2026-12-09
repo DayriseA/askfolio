@@ -6,7 +6,7 @@
 import { SEARCH_GLOB_PATTERN } from "@askfolio/shared";
 import { asSchema } from "ai";
 import { describe, expect, it } from "vitest";
-import { callPricingOf, callRecordFromUsage } from "../../src/agent/cost.js";
+import { callPricingOf, callRecordFromUsage, failedCallRecord } from "../../src/agent/cost.js";
 import { createAgentModel } from "../../src/agent/provider.js";
 import { buildScopeBlock } from "../../src/agent/scope-block.js";
 import {
@@ -233,8 +233,132 @@ describe("the cost of an Anthropic call (criterion 5)", () => {
   });
 
   it("prices a call whose provider is unknown against the visitor: the dearest prices, weight 1", () => {
-    expect(pricing.unknown).toMatchObject({ budgetWeight: 1, longPrompt: true });
+    expect(pricing.unknown).toMatchObject({ budgetWeight: 1, longPromptFactor: 5 });
     expect(pricing.unknown.prices.outputPerMtok).toBe(5);
+  });
+});
+
+describe("the long-prompt factor of an Anthropic model (D36)", () => {
+  const served = { askfolioServedBy: { provider: "anthropic" } };
+  const SONNET = {
+    ...ANTHROPIC_ONLY,
+    ASKFOLIO_ANTHROPIC_MODEL: "claude-sonnet-5-5",
+    ASKFOLIO_ANTHROPIC_PRICE_INPUT_PER_MTOK: "2",
+    ASKFOLIO_ANTHROPIC_PRICE_CACHE_READ_PER_MTOK: "0.1",
+    ASKFOLIO_ANTHROPIC_PRICE_CACHE_WRITE_PER_MTOK: "2.5",
+    ASKFOLIO_ANTHROPIC_PRICE_OUTPUT_PER_MTOK: "10",
+  };
+  // A prompt of `input` tokens: 30 000 uncached, 20 000 written to the cache, the rest read from it.
+  const tokens = (input: number) => ({
+    inputTokens: input,
+    cacheReadTokens: input - 50_000,
+    cacheWriteTokens: 20_000,
+    outputTokens: 3000,
+  });
+  const usage = (input: number) => {
+    const t = tokens(input);
+    return {
+      inputTokens: t.inputTokens,
+      inputTokenDetails: {
+        noCacheTokens: t.inputTokens - t.cacheReadTokens - t.cacheWriteTokens,
+        cacheReadTokens: t.cacheReadTokens,
+        cacheWriteTokens: t.cacheWriteTokens,
+      },
+      outputTokens: t.outputTokens,
+      outputTokenDetails: { textTokens: t.outputTokens, reasoningTokens: 0 },
+      totalTokens: t.inputTokens + t.outputTokens,
+    };
+  };
+  const record = (env: Record<string, string | undefined>, input: number) => {
+    const pricing = callPricingOf(devConfig(env));
+    const call = callRecordFromUsage({
+      step: 1,
+      usage: usage(input),
+      providerMetadata: served,
+      pricing,
+    });
+    const listPrice = computeConfiguredCost(
+      tokens(input),
+      pricing.byProvider.anthropic?.prices as never,
+    );
+    return { call, listPrice };
+  };
+
+  it("at 1, records a call of 150 000 prompt tokens at the configured prices, once", () => {
+    const { call, listPrice } = record(
+      { ...SONNET, ASKFOLIO_ANTHROPIC_LONG_PROMPT_PRICE_FACTOR: "1" },
+      150_000,
+    );
+    // 30 000 uncached × 2 + 100 000 × 0.10 + 20 000 × 2.50 + 3 000 × 10, per million.
+    expect(listPrice).toBeCloseTo((60_000 + 10_000 + 50_000 + 30_000) / 1e6, 12);
+    expect(call.costUsd).toBeCloseTo(listPrice, 12);
+    expect(call).toMatchObject({ model: "claude-sonnet-5-5", costSource: "configured" });
+  });
+
+  it("at the default, records the same call at five times the configured prices, as before", () => {
+    const { call, listPrice } = record(SONNET, 150_000);
+    expect(call.costUsd).toBeCloseTo(listPrice * 5, 12);
+  });
+
+  it("follows a factor set between the two", () => {
+    const { call, listPrice } = record(
+      { ...SONNET, ASKFOLIO_ANTHROPIC_LONG_PROMPT_PRICE_FACTOR: "2.5" },
+      150_000,
+    );
+    expect(call.costUsd).toBeCloseTo(listPrice * 2.5, 12);
+  });
+
+  it("changes nothing at or under the threshold", () => {
+    for (const factor of ["1", "5", "10"]) {
+      for (const input of [80_000, 100_000]) {
+        const { call, listPrice } = record(
+          { ...SONNET, ASKFOLIO_ANTHROPIC_LONG_PROMPT_PRICE_FACTOR: factor },
+          input,
+        );
+        expect(listPrice).toBeGreaterThan(0);
+        expect(call.costUsd).toBeCloseTo(listPrice, 12);
+      }
+    }
+  });
+
+  it("prices a call whose provider is unknown with the configured factor when Anthropic is listed", () => {
+    // In either order: the factor is Anthropic's, wherever Anthropic is listed.
+    for (const [order, factor, expected] of [
+      ["anthropic,openai-compatible", undefined, 5],
+      ["anthropic,openai-compatible", "1", 1],
+      ["anthropic,openai-compatible", "3", 3],
+      ["openai-compatible,anthropic", "3", 3],
+    ] as const) {
+      const both = { ...SONNET, ASKFOLIO_LLM_PROVIDERS: order, ASKFOLIO_LLM_API_KEY: "k" };
+      const env =
+        factor === undefined
+          ? both
+          : { ...both, ASKFOLIO_ANTHROPIC_LONG_PROMPT_PRICE_FACTOR: factor };
+      const pricing = callPricingOf(devConfig(env));
+      expect(pricing.unknown.longPromptFactor).toBe(expected);
+      const failed = failedCallRecord({ step: 1, requestChars: 3 * 150_000, pricing });
+      expect(failed.inputTokens).toBe(150_000);
+      expect(failed.costUsd).toBeCloseTo(
+        computeConfiguredCost(
+          { inputTokens: 150_000, cacheReadTokens: 0, cacheWriteTokens: 0, outputTokens: 0 },
+          pricing.unknown.prices,
+        ) * expected,
+        12,
+      );
+    }
+  });
+
+  it("never applies to the OpenAI-compatible provider, whatever the factor", () => {
+    const pricing = callPricingOf(
+      devConfig({
+        ...SONNET,
+        ASKFOLIO_LLM_PROVIDERS: "openai-compatible",
+        ASKFOLIO_LLM_API_KEY: "k",
+        ASKFOLIO_ANTHROPIC_LONG_PROMPT_PRICE_FACTOR: "10",
+      }),
+    );
+    expect(pricing.unknown.longPromptFactor).toBe(1);
+    expect(pricing.byProvider["openai-compatible"]?.longPromptFactor).toBe(1);
   });
 });
 

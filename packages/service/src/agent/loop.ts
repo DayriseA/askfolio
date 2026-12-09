@@ -108,6 +108,7 @@ export type AgentRuntimeConfig = Pick<
   | "anthropicPriceCacheReadPerMtok"
   | "anthropicPriceCacheWritePerMtok"
   | "anthropicPriceOutputPerMtok"
+  | "anthropicLongPromptPriceFactor"
   | "anthropicBudgetWeight"
   | "llmBaseUrl"
   | "llmModel"
