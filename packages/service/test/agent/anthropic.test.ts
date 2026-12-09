@@ -260,7 +260,7 @@ describe("the default configuration (criterion 1)", () => {
     );
   }
 
-  function expectDefaultBody(request: CapturedRequest | undefined, system: string) {
+  async function expectDefaultBody(request: CapturedRequest | undefined, system: string) {
     expect(request?.url).toBe(`${devConfig().llmBaseUrl}/chat/completions`);
     const messages = request?.body.messages as { role: string; content: unknown }[];
     expect(messages.filter((message) => message.role === "system")).toEqual([
@@ -268,9 +268,24 @@ describe("the default configuration (criterion 1)", () => {
     ]);
     expect(messages[0]).toEqual({ role: "system", content: system });
     for (const field of D34_FIELDS) expect(request?.rawBody).not.toContain(field);
+    // The three tools as the shared definitions produce them (task 61), the glob pattern included.
+    const expectedTools = await Promise.all(
+      Object.entries(AGENT_TOOLS).map(async ([name, tool]) => ({
+        type: "function",
+        function: {
+          name,
+          description: tool.description,
+          parameters: await asSchema(tool.inputSchema as Parameters<typeof asSchema>[0]).jsonSchema,
+        },
+      })),
+    );
     expect(
       request?.body.tools.map((tool: { function: { name: string } }) => tool.function.name),
     ).toEqual(["list_files", "search_files", "read_file"]);
+    expect(request?.body.tools).toEqual(expectedTools);
+    expect(request?.body.tools[1].function.parameters.properties.glob.pattern).toBe(
+      SEARCH_GLOB_PATTERN.source,
+    );
   }
 
   it("the tool loop: segment 1, a blank line, the scope block, and the three tools", async () => {
@@ -280,7 +295,7 @@ describe("the default configuration (criterion 1)", () => {
     const { result } = await drain(runtime.runTurn(turnInput(snapshot(), "project:demo-public")));
     expect(result).toMatchObject({ finish: "ok", text: "Hi." });
     const segment1 = (await testSystemPrompt()).text;
-    expectDefaultBody(
+    await expectDefaultBody(
       provider.requests[0],
       `${segment1}\n\n${buildScopeBlock(snapshot(), "project:demo-public")}`,
     );
@@ -308,7 +323,7 @@ describe("the default configuration (criterion 1)", () => {
     );
     expect(result).toMatchObject({ ok: true, text: "Rewritten." });
     const segment1 = (await testSystemPrompt()).text;
-    expectDefaultBody(
+    await expectDefaultBody(
       provider.requests[0],
       `${segment1}\n\n${buildScopeBlock(snapshot(), "profile")}`,
     );
@@ -331,7 +346,7 @@ describe("the default configuration (criterion 1)", () => {
       },
     );
     expect(result).toMatchObject({ ok: true, text: "{}" });
-    expectDefaultBody(
+    await expectDefaultBody(
       provider.requests[0],
       `${systemPrompt.text}\n\n${buildScopeBlock(snapshot(), "all")}\n\n${jobOfferPrompt.text}`,
     );
