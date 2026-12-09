@@ -330,33 +330,13 @@ describe("parseServiceConfig: the providers and their order (D34)", () => {
       "ASKFOLIO_ANTHROPIC_PRICE_INPUT_PER_MTOK",
       "ASKFOLIO_ANTHROPIC_PRICE_CACHE_READ_PER_MTOK",
       "ASKFOLIO_ANTHROPIC_PRICE_CACHE_WRITE_PER_MTOK",
-      "ASKFOLIO_ANTHROPIC_LONG_PROMPT_PRICE_FACTOR",
     ]);
-  });
-
-  test("accepts a long-prompt factor of 1 or more, the same default for every model (D36)", () => {
-    for (const value of ["1", "1.0", "2.5", "5", "10"]) {
-      expect(
-        ok(
-          parseServiceConfig({
-            ...DEVELOPMENT,
-            ASKFOLIO_ANTHROPIC_LONG_PROMPT_PRICE_FACTOR: value,
-          }),
-        ).anthropicLongPromptPriceFactor,
-      ).toBe(Number(value));
-    }
-    const other = ok(
-      parseServiceConfig({
-        ...DEVELOPMENT,
-        ASKFOLIO_LLM_PROVIDERS: "anthropic",
-        ASKFOLIO_ANTHROPIC_API_KEY: ANTHROPIC_KEY,
-        ASKFOLIO_ANTHROPIC_MODEL: "claude-sonnet-5-5",
-      }),
+    expect(warning?.message).toBe(
+      "ASKFOLIO_ANTHROPIC_MODEL is not the default model and some ASKFOLIO_ANTHROPIC_PRICE_* variables are unset: the pessimistic defaults of ASKFOLIO_LLM_PRICE_* apply",
     );
-    expect(other.anthropicLongPromptPriceFactor).toBe(5);
   });
 
-  describe("the warning on an unset long-prompt factor (D36)", () => {
+  describe("the long-prompt factor follows the model (D37)", () => {
     const SONNET_PRICES = {
       ASKFOLIO_ANTHROPIC_MODEL: "claude-sonnet-5-5",
       ASKFOLIO_ANTHROPIC_PRICE_INPUT_PER_MTOK: "2",
@@ -369,34 +349,54 @@ describe("parseServiceConfig: the providers and their order (D34)", () => {
       ASKFOLIO_LLM_PROVIDERS: "anthropic,openai-compatible",
       ASKFOLIO_ANTHROPIC_API_KEY: ANTHROPIC_KEY,
     };
-    const priceWarnings = (env: Record<string, string | undefined>) =>
-      parseServiceConfig(env).warnings.filter((w) => w.code === "default_llm_prices");
+    const factorOf = (env: Record<string, string | undefined>) =>
+      ok(parseServiceConfig(env)).anthropicLongPromptPriceFactor;
 
-    test("is raised when anthropic is listed, the model is another one and the factor is unset", () => {
-      for (const factor of [{}, { ASKFOLIO_ANTHROPIC_LONG_PROMPT_PRICE_FACTOR: "" }]) {
-        const warnings = priceWarnings({ ...LISTED, ...SONNET_PRICES, ...factor });
-        expect(warnings).toHaveLength(1);
-        expect(warnings[0]?.variables).toEqual(["ASKFOLIO_ANTHROPIC_LONG_PROMPT_PRICE_FACTOR"]);
-        expect(warnings[0]?.message).toContain("ASKFOLIO_ANTHROPIC_LONG_PROMPT_PRICE_FACTOR");
+    test("unset, it is 5 with the default model, Claude Haiku 5.5", () => {
+      expect(factorOf(DEVELOPMENT)).toBe(5);
+      expect(factorOf(LISTED)).toBe(5);
+      expect(factorOf({ ...LISTED, ASKFOLIO_ANTHROPIC_LONG_PROMPT_PRICE_FACTOR: "" })).toBe(5);
+    });
+
+    test("unset, it is 1 with any other model, listed or not, its prices set or not", () => {
+      for (const env of [
+        { ...LISTED, ...SONNET_PRICES },
+        { ...LISTED, ...SONNET_PRICES, ASKFOLIO_ANTHROPIC_LONG_PROMPT_PRICE_FACTOR: "" },
+        { ...LISTED, ASKFOLIO_ANTHROPIC_MODEL: "claude-opus-5-5" },
+        { ...DEVELOPMENT, ...SONNET_PRICES },
+      ]) {
+        expect(factorOf(env)).toBe(1);
       }
     });
 
-    test("is not raised when the factor is set", () => {
+    test("set, it is taken as it is with either model", () => {
+      for (const value of ["1", "1.0", "2.5", "5", "10"]) {
+        for (const model of [{}, SONNET_PRICES]) {
+          expect(
+            factorOf({ ...LISTED, ...model, ASKFOLIO_ANTHROPIC_LONG_PROMPT_PRICE_FACTOR: value }),
+          ).toBe(Number(value));
+        }
+      }
+    });
+
+    test("no warning names it, whatever the model and whether it is set", () => {
+      for (const env of [
+        DEVELOPMENT,
+        LISTED,
+        { ...LISTED, ...SONNET_PRICES },
+        { ...LISTED, ...SONNET_PRICES, ASKFOLIO_ANTHROPIC_LONG_PROMPT_PRICE_FACTOR: "1" },
+        { ...LISTED, ASKFOLIO_ANTHROPIC_MODEL: "claude-sonnet-5-5" },
+        { ...DEVELOPMENT, ...SONNET_PRICES },
+      ]) {
+        for (const warning of parseServiceConfig(env).warnings) {
+          expect(warning.variables).not.toContain("ASKFOLIO_ANTHROPIC_LONG_PROMPT_PRICE_FACTOR");
+          expect(warning.message).not.toContain("ASKFOLIO_ANTHROPIC_LONG_PROMPT_PRICE_FACTOR");
+        }
+      }
+      // Another model with its four prices set and no factor: no price warning at all.
       expect(
-        priceWarnings({
-          ...LISTED,
-          ...SONNET_PRICES,
-          ASKFOLIO_ANTHROPIC_LONG_PROMPT_PRICE_FACTOR: "1",
-        }),
-      ).toEqual([]);
-    });
-
-    test("is not raised for the default model", () => {
-      expect(priceWarnings(LISTED)).toEqual([]);
-    });
-
-    test("is not raised when anthropic is not listed", () => {
-      expect(priceWarnings({ ...DEVELOPMENT, ...SONNET_PRICES })).toEqual([]);
+        parseServiceConfig({ ...LISTED, ...SONNET_PRICES }).warnings.map((w) => w.code),
+      ).not.toContain("default_llm_prices");
     });
   });
 

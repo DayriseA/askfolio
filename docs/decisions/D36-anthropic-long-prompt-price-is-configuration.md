@@ -1,6 +1,6 @@
 # D36 — The long-prompt price of an Anthropic model is configuration
 
-- **Status:** accepted
+- **Status:** accepted, amended by D37 (the long-prompt factor follows the model)
 - **Date:** 2026-12-09
 - **Amends:** D34 (its line "five times above Anthropic's long-prompt threshold")
 
