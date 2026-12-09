@@ -1,5 +1,5 @@
 # 70 — The long-prompt price of an Anthropic model is configuration
-**Status:** todo
+**Status:** in-progress
 **Depends on:** 68
 **Human required:** no (the owner approved the correction on 2026-12-09, after the comparison of models of the same day; no production push in this task)
 **Size:** S
@@ -23,7 +23,7 @@ It errs on the dear side, so nothing is under-counted (rule 12 holds). It is sti
 ## What was measured (2026-12-09, the supervisor)
 The comparison of models asked by the owner ran the built-in set, the owner's targeted cases and eight questions on the local stack, with a pass-through relay that recorded the usage Anthropic returns for each call (a scratch harness, gone).
 - **Haiku 5.5.** The service's cost of a job-offer analysis matches Anthropic's list prices to the token when every prompt stays under the threshold (seven calls, largest prompt 58 000 tokens, 0.0215 USD). The same analysis recorded 0.14 to 0.21 USD in three runs with more tool calls: consistent with prompts above the threshold at five times the prices. The tier is real for this model.
-- **Sonnet 5.5** (prices 2.00, 0.10, 2.50 and 10.00 USD per million tokens, set in the local environment). 290 calls over six runs; the largest prompt was 88 957 tokens, so no call met the tier and every recorded cost was the real one. The defect was not met in these runs. It is met by the first job-offer analysis or demanding question whose prompt passes 100 000 tokens, which Haiku's runs reached on this very snapshot.
+- **Sonnet 5.5** (prices 2.00, 0.10, 2.50 and 10.00 USD per million tokens, set in the local environment). 293 calls over six runs; the largest prompt was 88 957 tokens, so no call met the tier and every recorded cost was the real one. The defect was not met in these runs. It is met by the first job-offer analysis or demanding question whose prompt passes 100 000 tokens, which Haiku's runs reached on this very snapshot.
 - **The price lists.** Anthropic's model reference gives Haiku 5.5 "0.10 / 0.50 USD per MTok for prompts up to 100K tokens (0.50 / 2.50 beyond)", and gives Sonnet 5.5 one rate (2 / 10, cache reads 0.10, 5-minute cache writes 2.50) with no tier. Read on 2026-12-09 in the reference bundled with the supervisor's tools; the implementer checks the live pricing page when it can and writes what it found, and a page it cannot reach is not a blocker.
 
 ## The decision (the supervisor, within the owner's approval of 2026-12-09)
