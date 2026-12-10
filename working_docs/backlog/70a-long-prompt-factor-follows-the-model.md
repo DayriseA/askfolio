@@ -53,3 +53,4 @@ After this task the factor's default follows the model, as the four prices alrea
   - *The supervisor's own review* of the change: nothing to correct. The row of D36 in the index keeps its text, as the rows of the other amended decisions do.
   - *Verification after the corrections*: `node scripts/container.mjs -c 'pnpm lint && pnpm typecheck && pnpm test && pnpm build'`: exit 0; shared 417, state 328, widget 458, CLI 916, service 998 tests passed.
   - *Noted, not this task*: the defaults of `ASKFOLIO_LLM_PRICE_*` are called pessimistic in the documents and are below the prices of the dearer Anthropic models; the startup warning names the unset prices, and the owner's deployment sets them.
+- 2026-12-10. Pushed to production and released as 0.3.0 with tasks 68, 69 and 70 (the note of that day in task 68).
