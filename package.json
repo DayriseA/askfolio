@@ -1,6 +1,6 @@
 {
   "name": "askfolio",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "private": true,
   "description": "Self-hostable AI agent for portfolio websites: pnpm workspace root. Typechecking works without a build because @askfolio/* packages export their TypeScript sources under the custom `askfolio-source` condition (see tsconfig.base.json).",
   "license": "MIT",
