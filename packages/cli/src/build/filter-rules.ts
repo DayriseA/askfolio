@@ -4,7 +4,7 @@
 // re-filtered (docs/04 §4.3).
 import picomatch from "picomatch";
 
-/** Version of the default lists below (docs/04 §4.3). V1 starts at 1. */
+/** Version of the default lists below (docs/04 §4.3), counted from 1. */
 export const FILTER_RULES_VERSION = 1;
 
 /**
