@@ -1,5 +1,5 @@
 // Snapshot loading at startup (docs/05-agent-runtime.md §10, docs/04-snapshot-and-manifest.md
-// §3.3, docs/02-architecture.md §5.3, D3). `ASKFOLIO_SNAPSHOT_DIR` is read once, validated with
+// §3.3, docs/02-architecture.md §5.3, D4). `ASKFOLIO_SNAPSHOT_DIR` is read once, validated with
 // the shared validator and turned into an immutable `SnapshotVersion`. The directory is never
 // written, watched or polled: it is root-owned and read-only in the owner image (files 0444,
 // directories 0555), and a new snapshot arrives only with a restart. Files are opened read-only

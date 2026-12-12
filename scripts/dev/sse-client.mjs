@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Development SSE client of the chat and job-offer endpoints (tasks 20 and 21,
-// docs/03-api-contract.md §4.1, §6, §7, §8): creates a session with Cloudflare's dummy Turnstile
+// Development SSE client of the chat and job-offer endpoints
+// (docs/03-api-contract.md §4.1, §6, §7, §8): creates a session with Cloudflare's dummy Turnstile
 // token (accepted by the test secret only), posts one chat message or one job offer (a text file
 // as pasted text, or a PDF file as a multipart upload), and prints one JSON line per event of the
 // stream, decoded with the shared `SseParser` and checked against the shared event schemas. A

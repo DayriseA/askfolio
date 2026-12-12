@@ -1,8 +1,8 @@
 # The checks of this repository (AGENTS.md, "CI and workflows"), run again on a clean machine for
 # every pull request and every push to dev and main. They confirm the checks a contributor runs
 # before a commit; they do not replace them.
-# Like every workflow of this repository (D32): no secret but the run's token, no provider key, no
-# Fly or Convex credential, never `askfolio eval` (D8), the least permissions, actions pinned by commit.
+# Like every workflow of this repository (D14): no secret but the run's token, no provider key, no
+# Fly or Convex credential, never `askfolio eval` (D10), the least permissions, actions pinned by commit.
 name: Checks
 
 on:
@@ -43,7 +43,7 @@ jobs:
           node scripts/container.mjs -c 'pnpm install --frozen-lockfile && pnpm lint && pnpm typecheck && pnpm test && pnpm build'
 
   # The generic service image, built and not pushed: its build stage refuses a version that
-  # differs between deploy/Dockerfile and any manifest of the repository (D30).
+  # differs between deploy/Dockerfile and any manifest of the repository (D14).
   image:
     runs-on: ubuntu-24.04
     timeout-minutes: 15

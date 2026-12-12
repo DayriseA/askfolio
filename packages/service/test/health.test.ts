@@ -1,4 +1,4 @@
-// GET /v1/health (docs/03-api-contract.md §9; acceptance criteria 2 and 3).
+// GET /v1/health (docs/03-api-contract.md §9).
 import { mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { HealthResponseSchema } from "@askfolio/shared";

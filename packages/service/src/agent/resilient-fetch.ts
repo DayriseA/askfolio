@@ -12,9 +12,9 @@
 // - A wall-clock gap detector (a 5 s interval timer, unref'd) that sees more than 30 s between two
 //   ticks replaces the agent proactively and emits `resumed`: the machine was suspended.
 //
-// Decision (S80 (e)): a request whose body cannot be sent twice (a stream), or whose signal is
+// A request whose body cannot be sent twice (a stream), or whose signal is
 // already aborted, is not retried; a replaced agent is closed gracefully, so requests still in
-// flight on it finish there. Decision (S80 (m)): a dead pooled socket fails at once, so a
+// flight on it finish there. A dead pooled socket fails at once, so a
 // connection error is retried only when it comes within `FETCH_RETRY_WINDOW_MS` of the start of
 // the request; a later one may have reached an upstream that is already processing (and billing)
 // it, and is never resent. A connect timeout is exempt: the request was never sent.
@@ -127,9 +127,9 @@ export type ResilientFetch = {
 };
 
 /**
- * The dedicated agent: HTTP/1.1 only. Decision (S80 (n)): undici negotiates HTTP/2 by default,
+ * The dedicated agent: HTTP/1.1 only. undici negotiates HTTP/2 by default,
  * and closing an agent right after a completed HTTP/2 call can make an internal stream emit
- * `ClientDestroyedError` with no listener, which crashes the process (task 19 review); the
+ * `ClientDestroyedError` with no listener, which crashes the process; the
  * providers and the Decisions API serve HTTP/1.1, so the dedicated agent never opens HTTP/2.
  */
 function defaultAgent(): Dispatcher {

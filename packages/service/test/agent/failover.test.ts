@@ -1,4 +1,4 @@
-// The failover model (D34; docs/05 §2.4, §2.6, §9.3; task 68 acceptance criteria 2, 3, 4, 6): every
+// The failover model (D3; docs/05 §2.4, §2.6, §9.3): every
 // model call goes to the first provider of the order that can serve it, and to the next one when
 // the first fails before its first content part; never after it, never after an abort. Exhausted
 // providers are skipped until 00:00 UTC, providers that are down are tried last, and
@@ -202,7 +202,7 @@ describe("a call that fails before its first content part goes to the next provi
   });
 });
 
-describe("no failover after the first content part, nor after an abort (criterion 3)", () => {
+describe("no failover after the first content part, nor after an abort", () => {
   it("an error after the first content part follows the present path", async () => {
     const t = await twoProviders(ANTHROPIC_FIRST, {
       anthropic: [{ text: "Partial answer", error: refusal(529) }],
@@ -236,7 +236,7 @@ describe("no failover after the first content part, nor after an abort (criterio
   });
 });
 
-describe("what the service remembers of a failure (criterion 4)", () => {
+describe("what the service remembers of a failure", () => {
   it("skips an exhausted provider until 00:00 UTC, without the service-wide flag", async () => {
     const t = await twoProviders(ANTHROPIC_FIRST, {
       anthropic: [{ throws: refusal(402) }, { text: "Credits back." }],
@@ -304,7 +304,7 @@ describe("what the service remembers of a failure (criterion 4)", () => {
   });
 });
 
-describe("a turn whose steps are served by two providers (criterion 6)", () => {
+describe("a turn whose steps are served by two providers", () => {
   it.each([
     ["anthropic, then the OpenAI-compatible provider", ANTHROPIC_FIRST],
     ["the OpenAI-compatible provider, then anthropic", OPENAI_FIRST],
@@ -431,7 +431,7 @@ describe("the call each provider receives", () => {
   });
 });
 
-describe("the single calls: the rewrite and job-offer phases A and C (criterion 2)", () => {
+describe("the single calls: the rewrite and job-offer phases A and C", () => {
   function generating(answer: { throws: unknown } | { text: string }) {
     const calls: LanguageModelV4CallOptions[] = [];
     const model = new MockLanguageModelV4({

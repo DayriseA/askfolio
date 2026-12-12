@@ -1,5 +1,4 @@
-// `askfolio push` preconditions and the `local:` target (docs/07-maintainer-cli.md §2.6, task 12
-// criteria 1, 4 and 8): exit 10 and 8 before anything is written, the validated copy, the refusal
+// `askfolio push` preconditions and the `local:` target (docs/07-maintainer-cli.md §2.6): exit 10 and 8 before anything is written, the validated copy, the refusal
 // of a directory that holds no snapshot, `nothing to push` and `--force`, `--dry-run`, and no
 // request to the service even when ASKFOLIO_PUBLIC_URL is set.
 import { existsSync } from "node:fs";
@@ -50,7 +49,7 @@ describe("preconditions", () => {
     expect(result.stdout).toContain("askfolio.yaml changed");
   });
 
-  test("a pin moved after the build (S62) → exit 10 build_stale", async () => {
+  test("a pin moved after the build → exit 10 build_stale", async () => {
     const ws = await pushWorkspace();
     const lock = await readLock(ws.paths);
     const entry = lock.projects["demo-public"];

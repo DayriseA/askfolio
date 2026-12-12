@@ -1,4 +1,4 @@
-// Packaging (docs/04-snapshot-and-manifest.md §9.1, task 12 criteria 2 and 3): the archive is
+// Packaging (docs/04-snapshot-and-manifest.md §9.1): the archive is
 // reproducible and carries only regular files and directories with fixed metadata; the outgoing
 // directory holds exactly the archive, the Dockerfile and push.json; a summary-only project
 // contributes no `files/`.

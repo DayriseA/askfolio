@@ -10,7 +10,7 @@
 # service then reports `snapshot: null`). `../.env` is the repository's development environment
 # (template: deploy/.env.example); with `ASKFOLIO_STATE_URL` empty the service keeps its state in
 # memory. The demo page loads the widget from examples/portfolio-demo/assets/, written by
-# `pnpm --filter ./examples/portfolio-demo prepare-assets` after `pnpm build` (S17).
+# `pnpm --filter ./examples/portfolio-demo prepare-assets` after `pnpm build`.
 services:
   askfolio:
     build: { context: .., dockerfile: deploy/Dockerfile }

@@ -1,5 +1,5 @@
 // @vitest-environment node
-// Acceptance criterion 2 of task 44: the headless client's bundle and its Markdown bundle are each
+// The headless client's bundle and its Markdown bundle are each
 // one ES module with no import, hold no zod and no custom element, and import under Node without
 // throwing and without a request or a storage access. The build is the package's own
 // (scripts/build.mjs, scripts/build-types.mjs), run into a directory under os.tmpdir(); the
@@ -22,8 +22,8 @@ const MARKDOWN = join(outDir, "askfolio-markdown.js");
 const ZOD = /ZodError|\$ZodType|zod\.dev/;
 
 /**
- * The names of section 1.3 of the approved API draft, `OFFER_NOTICE` (task 46), and `BudgetLevel`
- * and `Usage`, the day's limits as the service says them (task 62, D31).
+ * The names of section 1.3 of the approved API draft, `OFFER_NOTICE`, and `BudgetLevel`
+ * and `Usage`, the day's limits as the service says them (D9).
  */
 const CLIENT_VALUES = [
   "AI_DISCLOSURE",
@@ -145,7 +145,7 @@ console.log(JSON.stringify({
 }));
 `;
 
-describe("the client bundles (criterion 2)", () => {
+describe("the client bundles", () => {
   test("the build writes the three bundles, their maps and the two declarations, nothing else", () => {
     expect(readdirSync(outDir).sort()).toEqual(
       [

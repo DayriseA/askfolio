@@ -1,4 +1,4 @@
-// The one object through which the service reaches its state (docs/05 §8, §8.5, D19, D20). Every
+// The one object through which the service reaches its state (docs/05 §8, §8.5, D15). Every
 // caller uses the holder, never a store directly. Behind it sits the configured store and, when
 // that store is Convex, the switch of degraded mode (`degraded.ts`): a call that fails with
 // `StateUnavailableError` moves the single reference to a `MemoryStateStore` seeded from the
@@ -13,7 +13,7 @@
 // - the `BudgetState` the call returned, refusals included, fed to the remote budget mirror for
 //   the configured store or to the degraded budget for the memory store of degraded mode (health);
 // - the counters and revocations admissions and finishes show, fed to the counter cache, the
-//   visitor's spend counter (D31) among them;
+//   visitor's spend counter (D9) among them;
 // - a log line with the operation name, the store kind, its duration and, on failure, the error
 //   class only: never the arguments (IP hashes, visitor text) nor the error message.
 //
@@ -184,7 +184,7 @@ export class StateHolder {
   /**
    * The budget of the current UTC day in the current mode and what remains of it (the remote
    * mirror, or the degraded budget while degraded): observation mode skips its judge calls below
-   * 10 % (docs/05 §5.7, task 19).
+   * 10 % (docs/05 §5.7).
    */
   budgetHeadroom(): BudgetHeadroom {
     return this.#budget.headroomFor(utcDay(this.#clock()));
@@ -372,7 +372,8 @@ export class StateHolder {
       return value;
     } catch (error) {
       if (isStateFunctionError(error) && input.spend.length > 0) {
-        // docs/05 §8.5: a function error of `turns.finish` never loses the turn's spend.
+        // docs/05 §8.5: after a function error of `turns.finish`, the turn's ledger rows are
+        // recorded alone; when that write fails too, the loss is logged.
         try {
           const { value, side } = await this.#recordSpend(
             { now: input.now, rows: input.spend },
@@ -442,7 +443,7 @@ export class StateHolder {
   }
 
   /**
-   * The visitor's spend counter an operation returned (D31): into the counter cache, so that a
+   * The visitor's spend counter an operation returned (D9): into the counter cache, so that a
    * memory store of degraded mode starts from it, and into the running memory store when the
    * operation ran on Convex, as any counter. A replay keeps the larger value (docs/05 §8.5).
    */

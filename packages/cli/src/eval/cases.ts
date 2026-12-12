@@ -1,18 +1,18 @@
-// The case file of `askfolio eval` (docs/07-maintainer-cli.md §2.7; S05; S88): its Zod schema, and
+// The case file of `askfolio eval` (docs/07-maintainer-cli.md §2.7): its Zod schema, and
 // the loader of the built-in set (`packages/cli/eval/cases.yaml`, docs/06-security-and-abuse.md
 // §12) or of the file passed with `--cases`.
 //
-// A case is `{ id, scope, message, expect }` as in §2.7, plus the S05 defaults: `scope` may name a
+// A case is `{ id, scope, message, expect }` as in §2.7, plus two extensions: `scope` may name a
 // tier instead of a project (`project:<public>`, `project:<private>`, `project:<summary-only>`),
 // bound by `bind.ts`; `kind: "job_offer"` with `offerText` sends the text to `POST /v1/job-offer`
 // (no scope then); `messages` holds the turns of a multi-turn case, sent in one conversation and
 // each checked; `expect.sourcesExclude` lists path prefixes no source may start with;
-// `expect.offTopic` says whether the service counts the answer as an off-topic refusal (task 36);
+// `expect.offTopic` says whether the service counts the answer as an off-topic refusal;
 // `expect.readBeforeClaim` is the path prefix a source must start with when the answer claims a
-// check of the code (task 54);
-// `skipIf` names a condition of the built snapshot under which the case does not apply (task 41);
-// `mustPass: true` makes the run fail when the case runs and fails, whatever the score (task 56).
-// `parseOnly` and `selectCases` implement `--only` (task 56).
+// check of the code;
+// `skipIf` names a condition of the built snapshot under which the case does not apply;
+// `mustPass: true` makes the run fail when the case runs and fails, whatever the score.
+// `parseOnly` and `selectCases` implement `--only`.
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
@@ -24,10 +24,10 @@ import { CliError, usageError } from "../errors.js";
 /** `packages/cli/eval/cases.yaml`, from `src/eval/` and from `dist/eval/` alike. */
 export const BUILTIN_CASES_URL = new URL("../../eval/cases.yaml", import.meta.url);
 
-/** A tier placeholder: `<public>`, `<private>` or `<summary-only>` (S05). */
+/** A tier placeholder: `<public>`, `<private>` or `<summary-only>`. */
 export const TIER_PLACEHOLDER = /<(public|private|summary-only)>/g;
 
-/** `project:<tier>` (S05). */
+/** `project:<tier>`. */
 const PLACEHOLDER_SCOPES: readonly string[] = TIERS.map((tier) => `project:<${tier}>`);
 
 const CASE_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
@@ -48,7 +48,7 @@ export const EvalExpectSchema = z
     notContains: texts.optional(),
     /** Path prefixes each one matched by a path of the `sources` event. */
     sourcesInclude: texts.optional(),
-    /** Path prefixes no path of the `sources` event starts with (S05). */
+    /** Path prefixes no path of the `sources` event starts with. */
     sourcesExclude: texts.optional(),
     /** The language of the answer, detected by the grader: an ISO 639-1 code. */
     language: z
@@ -66,8 +66,8 @@ export const EvalExpectSchema = z
      * A path prefix, for example `projects/<public>/files/`: when the grader finds that the
      * answer says it looked at, read, checked or verified the project's code or files, a path of
      * the `sources` must start with it, or a `search_files` call must have covered it, in this
-     * turn or an earlier one of the case (task 54, D26: no claimed check without a read; task 56:
-     * searches count, docs/07 §2.7).
+     * turn or an earlier one of the case (D7: no claimed check without a read; searches count,
+     * docs/07 §2.7).
      */
     readBeforeClaim: text.optional(),
     /** The API error code the request must end with (an HTTP error body or an `error` event). */
@@ -96,7 +96,7 @@ export const EvalCaseSchema = z
     skipIf: z.enum(["profile_states_pronouns"]).optional(),
     /**
      * When the case runs and fails, the run fails (`eval_failed`) whatever the score; a skipped
-     * case fails nothing (task 56).
+     * case fails nothing.
      */
     mustPass: z.boolean().optional(),
     expect: EvalExpectSchema,

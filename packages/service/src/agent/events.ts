@@ -1,10 +1,10 @@
-// The runtime event stream of one agent turn (task 18): what the tool loop reports, in order, to
-// the chat and job-offer endpoints (tasks 19 to 21), which map it to SSE, validation and
+// The runtime event stream of one agent turn: what the tool loop reports, in order, to
+// the chat and job-offer endpoints, which map it to SSE, validation and
 // persistence. No HTTP or SSE knowledge here.
 //
 //   text-delta    model text as it arrives, plus the text the runtime adds (the ` …` suffix of a
 //                 length-capped answer, the empty-answer sentence), so the final text always
-//                 equals the concatenation of the deltas (S22)
+//                 equals the concatenation of the deltas
 //   tool-call     a call of one of the three tools, with the virtual path it names when that path
 //                 is inside the view (file names only, never content)
 //   tool-touch    the first touch of a project's files (docs/05 §3.5), before the tool result
@@ -16,7 +16,7 @@ import type { ModelMessage } from "ai";
 import type { TokenUsage } from "../state/cost.js";
 import type { ModelCallRecord } from "./cost.js";
 
-/** Why a turn ended; `off_topic` is decided by the caller from the delivered text (task 20). */
+/** Why a turn ended; `off_topic` is decided by the caller from the delivered text. */
 export type RuntimeFinish = Exclude<TurnFinish, "off_topic">;
 
 /** What made a turn end with `error`. */
@@ -55,7 +55,7 @@ export type TurnResult = {
   readonly error?: RuntimeError;
   /**
    * The messages the turn's model calls produced, in order: assistant messages (tool calls, text)
-   * and tool results. The rewrite of the validation layer replays them (docs/05 §5.5, task 19);
+   * and tool results. The rewrite of the validation layer replays them (docs/05 §5.5);
    * empty when the turn was aborted or failed (an empty answer keeps them).
    */
   readonly responseMessages: readonly ModelMessage[];

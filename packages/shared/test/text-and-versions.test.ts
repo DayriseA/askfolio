@@ -14,7 +14,7 @@ import {
   TIERS,
 } from "../src/index.js";
 
-describe("caselessText (docs/04 §6.3, D25)", () => {
+describe("caselessText (docs/04 §6.3, D6)", () => {
   const same = (a: string, b: string) => expect(caselessText(a)).toBe(caselessText(b));
 
   test("folds case, locale-independent, full case folding of ß and final sigma", () => {
@@ -49,7 +49,7 @@ describe("caselessText (docs/04 §6.3, D25)", () => {
   });
 });
 
-describe("forbiddenTermRegExp: whole words on the folded text (docs/04 §6.3, D25)", () => {
+describe("forbiddenTermRegExp: whole words on the folded text (docs/04 §6.3, D6)", () => {
   const finds = (term: string, text: string) => {
     const regexp = forbiddenTermRegExp(term);
     if (regexp === null) throw new Error("blank term");
@@ -101,7 +101,7 @@ describe("forbiddenTermRegExp: whole words on the folded text (docs/04 §6.3, D2
   });
 });
 
-describe("forbiddenPatternRegExp: flags i and u (docs/04 §6.3, D25)", () => {
+describe("forbiddenPatternRegExp: flags i and u (docs/04 §6.3, D6)", () => {
   const matches = (pattern: string, text: string) => {
     const regexp = forbiddenPatternRegExp(pattern);
     if (regexp === null) throw new Error("invalid pattern");

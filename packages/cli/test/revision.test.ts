@@ -1,4 +1,4 @@
-// The CLI revision (docs/07 §2.6 step 1, task 37): `scripts/embed-revision.mjs` records it at
+// The CLI revision (docs/07 §2.6 step 1): `scripts/embed-revision.mjs` records it at
 // build time, `REVISION` first, else git, else `unknown`; `readRevision` reads it back, and a
 // missing or unreadable file is `unknown`, which `push` treats as a missing revision. Git counts
 // only when the top of its work tree is the workspace root. The build's first step, which deletes

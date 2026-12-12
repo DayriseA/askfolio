@@ -1,6 +1,6 @@
-// The Turnstile challenge as a client module (task 44): it renders into a child it adds to the
+// The Turnstile challenge as a client module: it renders into a child it adds to the
 // parent it is given and removes only that child; `token` resolves to a token or to a failure
-// reason. The fix left by task 45's review: a challenge removed, or whose signal aborted, while the
+// reason. A challenge removed, or whose signal aborted, while the
 // script loads never renders afterwards, in the module and through the element.
 import { afterEach, describe, expect, test, vi } from "vitest";
 import "../src/index.js";
@@ -116,7 +116,7 @@ describe("TurnstileChallenge", () => {
   });
 });
 
-describe("removed while the script loads (task 45's review)", () => {
+describe("removed while the script loads", () => {
   test("remove() before the script loads: no render afterwards, no child left", async () => {
     const appended = captureScripts();
     const parent = parentElement();

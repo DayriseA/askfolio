@@ -1,4 +1,4 @@
-// gitleaks and trufflehog (docs/04 §5.2, task 09 criteria 5, 6, 8 and 9): the exact command lines,
+// gitleaks and trufflehog (docs/04 §5.2): the exact command lines,
 // exit codes, tool modes, report parsing, fingerprints of external findings, and the default
 // runner with a missing binary and with stand-in executables first on PATH. No test needs the
 // real scanners: the stand-ins are copies (or links) of the node binary that run a preloaded
@@ -85,7 +85,7 @@ async function failure(promise: Promise<unknown>): Promise<CliError> {
 }
 
 describe("command lines", () => {
-  test("gitleaks: config, empty ignore file and --ignore-gitleaks-allow (criterion 6)", async () => {
+  test("gitleaks: config, empty ignore file and --ignore-gitleaks-allow", async () => {
     const root = await projectTree();
     let config = "";
     let ignoreSize = -1;
@@ -163,7 +163,7 @@ describe("command lines", () => {
   });
 });
 
-describe("exit codes and modes (criteria 5 and 9)", () => {
+describe("exit codes and modes", () => {
   const report = JSON.stringify([gitleaksFinding("src/aws.ts", "aws-access-token", AWS_AT)]);
   const line = `${trufflehogLine("src/aws.ts", 3, "AWS", AWS)}\n`;
 
@@ -295,7 +295,7 @@ describe("exit codes and modes (criteria 5 and 9)", () => {
   });
 });
 
-describe("fingerprints of external findings (criterion 8)", () => {
+describe("fingerprints of external findings", () => {
   test("gitleaks (redacted) and trufflehog give the built-in fingerprint", async () => {
     const root = await projectTree();
     const report = JSON.stringify([

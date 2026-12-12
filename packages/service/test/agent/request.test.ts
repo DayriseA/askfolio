@@ -1,5 +1,5 @@
-// Byte stability of the prompt (docs/05 §1, §1.3; AGENTS.md rule 10; task 18 acceptance
-// criterion 2): segment 1 first, byte-identical for every request; the scope block right after
+// Byte stability of the prompt (docs/05 §1, §1.3; AGENTS.md rule 10): segment 1
+// first, byte-identical for every request; the scope block right after
 // it; nothing variable before the scope block; the same scope and history give byte-identical
 // `instructions` and tool JSON, in the runtime and in the HTTP request the provider sends.
 import { asSchema } from "ai";

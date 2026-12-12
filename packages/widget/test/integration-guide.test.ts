@@ -1,6 +1,6 @@
 // The specifics docs/13-integration-guide.md gives its reader, against the widget's code: the
 // attributes, the states, the theming properties and their defaults, the CSP entry for Turnstile,
-// and the path of the built file (task 39).
+// and the path of the built file.
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";

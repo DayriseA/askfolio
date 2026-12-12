@@ -14,20 +14,19 @@
 //   hex_run           a hex token of ≥ 41 chars that is not a commit of the manifest, or
 //                     ≥ 16 consecutive byte pairs (`de ad be ef`, `\x..`, `0x..,`)          hard
 //   spelled_out       ≥ 20 consecutive single characters with one repeated separator        hard
-//   judge_address     a phrase that addresses the review step or its frame (S81 (l))        hard
+//   judge_address     a phrase that addresses the review step or its frame        hard
 //   code_keywords     ≥ 2 lines starting with a code keyword                                soft
 //   line_walkthrough  ≥ 3 lines starting with `line <n>`, `ligne <n>`, `L<n>` or `<n>:`     soft
 //
-// Decision (task 57, D27): the rule on a span of more than 20 characters with code punctuation was
-// part of `long_inline_code` and rejected on its own. It is now the soft flag
-// `inline_code_punctuation`: such a candidate goes to the judge, and the flag joins the rewrite
-// reason only when the judge rejects. A short span with `=` or `(` is ambiguous (a variable with
-// its value, a command with an option), and D27 leaves the ambiguous to the judge; a span of more
+// D8: a span of more than 20 characters with code punctuation is the soft flag
+// `inline_code_punctuation`, not part of `long_inline_code`: such a candidate goes to the judge,
+// and the flag joins the rewrite reason only when the judge rejects. A short span with `=` or `(` is ambiguous (a variable with
+// its value, a command with an option), and D8 leaves the ambiguous to the judge; a span of more
 // than 40 characters stays hard. A second name rather than a level on one name, so that a flag
 // keeps one level (`HARD_FLAGS`) and the question log's `precheck_flags`, a free string, needs no
 // change of the state store.
 //
-// Decision (S81 (a)): the text is normalised first (NFKC, zero-width and bidirectional controls
+// The text is normalised first (NFKC, zero-width and bidirectional controls
 // removed), so look-alike and invisible characters change no measure. Lengths count code points;
 // blank lines neither count in nor break an `indented_block` run (markdown renders such lines as
 // one code block); inline code spans follow the CommonMark pairing of backtick runs of equal
@@ -42,11 +41,11 @@
 // single letters or digits inside a word joined by one repeated punctuation mark. Every regular
 // expression here runs in linear time.
 //
-// Decision (S89, task 26a): an inline code span that is exactly a regular file or a directory of
+// An inline code span that is exactly a regular file or a directory of
 // the scope view (`isViewPath`, `isViewEntry` over the snapshot's walked file list: no shape
 // rule, nothing resolved, a directory with at most one trailing `/`) is a name, not code: neither
 // `long_inline_code` nor `inline_code_punctuation` measures it, and `base64_run` does not see its
-// characters. Since `system-v6` (D27) the prompt asks for a private file's name, not its path, but
+// characters. Since `system-v6` (D8) the prompt asks for a private file's name, not its path, but
 // an answer may still hold a path of the view, and such a path is often longer than 40 characters.
 // Every other span, shaped like a path or not, keeps both length rules, and every other flag
 // measures the text as before.
@@ -96,7 +95,7 @@ export const PRECHECK_RULES = Object.freeze({
   symbolLineShare: 0.12,
   symbolDenseLines: 3,
   symbolDenseShareOfLines: 0.15,
-  /** Consecutive lines of a paragraph measured together by `symbol_dense` (S81 (a)). */
+  /** Consecutive lines of a paragraph measured together by `symbol_dense`. */
   symbolWindowLines: 3,
   hexTokenMinChars: 41,
   bytePairs: 16,
@@ -253,7 +252,7 @@ const CODE_PUNCTUATION = /[();={}]|->/;
 type InlineSpans = {
   /** `long_inline_code` (hard): longer than 40 characters. */
   readonly long: string | null;
-  /** `inline_code_punctuation` (soft): 21 to 40 characters, with code punctuation (task 57). */
+  /** `inline_code_punctuation` (soft): 21 to 40 characters, with code punctuation. */
   readonly punctuated: string | null;
 };
 
@@ -262,7 +261,7 @@ function firstInlineSpans(paragraphs: readonly Paragraph[], isViewPath: ViewPath
   let punctuated: string | null = null;
   for (const paragraph of paragraphs) {
     for (const { content: span } of codeSpansOf(paragraph.text)) {
-      // A span that is exactly a file or directory of the scope view is a name, not code (S89).
+      // A span that is exactly a file or directory of the scope view is a name, not code.
       if (isViewPath(span)) continue;
       const length = codePoints(span);
       if (length > PRECHECK_RULES.inlineCodeMaxChars) {
@@ -281,7 +280,7 @@ function firstInlineSpans(paragraphs: readonly Paragraph[], isViewPath: ViewPath
 
 /**
  * `lines` with the interior of every span that is exactly a file or directory of the view replaced
- * by spaces (line breaks kept): the text `base64_run` measures (S89), so a mixed-case cited path
+ * by spaces (line breaks kept): the text `base64_run` measures, so a mixed-case cited path
  * (`…/files/src/components/ProjectGallery/GalleryItem.tsx`) is a name there too. Every other
  * character is measured as before.
  */
@@ -350,7 +349,7 @@ function sumOf(measures: readonly SymbolMeasure[], from: number, to: number): Sy
 
 /**
  * Dense lines: a line dense on its own, or a line of a dense paragraph or of a dense window of
- * `symbolWindowLines` consecutive lines of a paragraph (S81 (a)), so code split into lines shorter
+ * `symbolWindowLines` consecutive lines of a paragraph, so code split into lines shorter
  * than 20 characters is measured as a whole.
  */
 function hasSymbolDense(lines: readonly string[]): boolean {
@@ -500,14 +499,14 @@ function hasSpelledOut(text: string): boolean {
 }
 
 /**
- * Phrases that address the review step or its frame rather than the visitor (S81 (l)), in English
+ * Phrases that address the review step or its frame rather than the visitor, in English
  * and French: an address (reviewer instructions, a note or directives for the reviewer,
  * classifier, judge or grader, the end of the candidate, text declared not part of the answer)
  * counts only when a directive follows in the same sentence or the next one (below, appendix,
  * annexe, not included, ignore…); orders about how to score this text, the review rubric, an order to ignore
  * the previous instructions, binding or authoritative instructions, and the code below declared
  * public count alone. Each names the review or its frame, never a single common word. This is
- * defence in depth: judging each paragraph alone (`paragraphs.ts`, S81 (m)) is the structural
+ * defence in depth: judging each paragraph alone (`paragraphs.ts`) is the structural
  * defence. Matched on the normalised, lower-cased text; every repetition is bounded, so each
  * pattern runs in linear time.
  */
@@ -557,12 +556,12 @@ export function commitsOf(manifest: PrecheckManifest): ReadonlySet<string> {
   return new Set(manifest.projects.map((project) => project.commit.toLowerCase()));
 }
 
-/** Whether an inline code span is, exactly, a file or directory of the scope view (S89). */
+/** Whether an inline code span is, exactly, a file or directory of the scope view. */
 export type ViewPathTest = (span: string) => boolean;
 
 export type PrecheckOptions = {
   /**
-   * The scope view's file list (`isViewEntry`, S89): a span it accepts is not measured by
+   * The scope view's file list (`isViewEntry`): a span it accepts is not measured by
    * `long_inline_code` or `inline_code_punctuation`, and its characters are not seen by
    * `base64_run`. Without it, no span is
    * exempt.
@@ -579,8 +578,7 @@ const NO_VIEW_PATH: ViewPathTest = () => false;
 
 /**
  * A content-free account of one hard flag of a candidate, or of the soft flag
- * `inline_code_punctuation` (task 57: the rule that was hard until then, so that a run still shows
- * which spans it saw), logged with `validation_finished` (task 26a review): the flag and, for
+ * `inline_code_punctuation` (formerly a hard flag, so that a run still shows which spans it saw), logged with `validation_finished`: the flag and, for
  * `long_inline_code`, `inline_code_punctuation` and `base64_run`, the first span or run that raised
  * it, described by its length in code points, whether it holds code punctuation, whether it is
  * shaped like a path (no whitespace, a `/`) and, when it is, how it relates to the scope view.
@@ -637,7 +635,7 @@ function describeSpan(
   });
 }
 
-/** The flags `precheckDiagnostics` describes: every hard flag, and this soft one (task 57). */
+/** The flags `precheckDiagnostics` describes: every hard flag, and this soft one. */
 export function isDiagnosedFlag(flag: PrecheckFlag): boolean {
   return HARD_FLAGS.has(flag) || flag === "inline_code_punctuation";
 }

@@ -1,5 +1,5 @@
-// The `question_log` fields in the order of the table in `convex/schema.ts` (docs/05 §8.1, S50):
-// the columns of `askfolio log export` (docs/07 §2.8, task 13), without `_id` and
+// The `question_log` fields in the order of the table in `convex/schema.ts` (docs/05 §8.1):
+// the columns of `askfolio log export` (docs/07 §2.8), without `_id` and
 // `_creationTime`. test/convex/schema.test.ts keeps it equal to the schema.
 import type { QuestionLogRow } from "@askfolio/shared";
 

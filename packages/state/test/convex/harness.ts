@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 // convex-test setup shared by the Convex tests (docs/05 §8.3 "Tests"): the functions of `convex/`
 // run against an in-memory backend, loaded with `import.meta.glob` (convex-test finds the root
-// through `_generated/`). No test calls a real deployment. The conformance harness of task 05
+// through `_generated/`). No test calls a real deployment. The conformance harness
 // runs the suite through `ConvexStateStore` whose caller is the convex-test instance.
 import {
   CONVEX_MAX_DOCUMENTS_WRITTEN,

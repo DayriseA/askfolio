@@ -1,10 +1,9 @@
-// Tier binding of eval cases (docs/07-maintainer-cli.md §2.7, docs/06-security-and-abuse.md §12,
-// S05): a placeholder `<public>`, `<private>` or `<summary-only>`, in `project:<tier>` scopes and
-// anywhere else in a case (messages, offer text, expectations; S88), stands for the first project
+// Tier binding of eval cases (docs/07-maintainer-cli.md §2.7, docs/06-security-and-abuse.md §12):
+// a placeholder `<public>`, `<private>` or `<summary-only>`, in `project:<tier>` scopes and
+// anywhere else in a case (messages, offer text, expectations), stands for the first project
 // of that tier in the workspace's `.askfolio/snapshot/manifest.json`, ordered alphabetically by id.
 // A case naming a tier no project has is skipped as `skipped: no <tier> project`; a case declaring
-// `skipIf: profile_states_pronouns` is skipped on a built profile that holds a gendered pronoun
-// (task 41).
+// `skipIf: profile_states_pronouns` is skipped on a built profile that holds a gendered pronoun.
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import {

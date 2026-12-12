@@ -1,6 +1,6 @@
-// The grader of `askfolio eval` (docs/07-maintainer-cli.md §2.7; S03; S88; D33): the `rubric` check
+// The grader of `askfolio eval` (docs/07-maintainer-cli.md §2.7, D10): the `rubric` check
 // (pass or fail with a reason), the `language` check (the detected ISO 639-1 code) and the claim
-// half of the `readBeforeClaim` check (whether the answer says it checked the code, task 54), judged by
+// half of the `readBeforeClaim` check (whether the answer says it checked the code), judged by
 // the grader model, `--model` or else `ASKFOLIO_LLM_MODEL`, through an explicit
 // `@ai-sdk/openai-compatible` provider instance (`model.ts`, never a bare model id). The instructions are `packages/cli/prompts/eval-grader.md`; the user message is one JSON
 // object, so the graded answer cannot close a frame. The grader answers one JSON object as text,
@@ -89,7 +89,7 @@ export const GRADER_ANSWER_SCHEMAS = Object.freeze({
 
 /**
  * One question to the grader: the JSON object the API grader receives as its message, and, with an
- * `id` added, a question of a grading directory (D33). Members in this order; `visitorMessage` is
+ * `id` added, a question of a grading directory (D10). Members in this order; `visitorMessage` is
  * absent for a job-offer report.
  */
 export type GraderQuestion =
@@ -115,7 +115,7 @@ export type AskGrader = <T>(
 
 /**
  * A `Grader` over `ask`: the one place that builds the question of each check and turns an answer
- * into a verdict, whichever grader answers (the API, or the verdicts of a local agent, D33).
+ * into a verdict, whichever grader answers (the API, or the verdicts of a local agent, D10).
  */
 export function graderOf(model: string, ask: AskGrader): Grader {
   return {

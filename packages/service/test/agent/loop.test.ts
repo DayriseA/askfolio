@@ -1,4 +1,4 @@
-// The tool loop (docs/05 §2.4, §4, §9.1; task 18 acceptance criteria 3, 4, 9; S22; S79 (g)), run
+// The tool loop (docs/05 §2.4, §4, §9.1), run
 // against `MockLanguageModelV4` only: the step limit and the byte budget force an answer, the
 // trace counts steps, the text the runtime adds is emitted as deltas, aborts and failures end the
 // turn with the usage seen so far.
@@ -104,7 +104,7 @@ function turnRequest() {
 }
 
 describe("steps and the turn trace", () => {
-  it("starts every step in the trace: a two-step run counts more than one step (S79 (g))", async () => {
+  it("starts every step in the trace: a two-step run counts more than one step", async () => {
     const { model, calls } = scriptedModel([{ toolCalls: [READ_PROFILE] }, { text: "Done." }]);
     const runtime = await runtimeOf(model);
     const turn = runtime.runTurn(turnInput(snapshot(), "profile"));
@@ -143,7 +143,7 @@ describe("steps and the turn trace", () => {
     expect(turn.trace.steps).toBe(4);
   });
 
-  it("stops a model that calls tools forever at the default ceiling of 60 steps, and answers (D29)", async () => {
+  it("stops a model that calls tools forever at the default ceiling of 60 steps, and answers (D9)", async () => {
     const { model, calls } = scriptedModel((_, options) =>
       options.toolChoice?.type === "none"
         ? { text: "Here is what I checked." }
@@ -163,12 +163,12 @@ describe("steps and the turn trace", () => {
     });
   });
 
-  // The spend net (D29): with the configured prices of the tests (input 1.00 USD per million
+  // The spend net (D9): with the configured prices of the tests (input 1.00 USD per million
   // tokens, output 5.00), a step of 100 000 uncached input tokens and 20 output tokens costs
   // 0.1001 USD, so the default net of 0.50 USD is reached after five such steps.
   const COSTLY = { input: 100_000, output: 20 };
 
-  it("forces the answer once the turn's cost reaches ASKFOLIO_MAX_TURN_COST_USD (D29)", async () => {
+  it("forces the answer once the turn's cost reaches ASKFOLIO_MAX_TURN_COST_USD (D9)", async () => {
     const { model, calls } = scriptedModel((_, options) =>
       options.toolChoice?.type === "none"
         ? { text: "Here is what I checked so far." }
@@ -486,7 +486,7 @@ describe("events", () => {
   });
 });
 
-describe("text the runtime adds (S22)", () => {
+describe("text the runtime adds", () => {
   it("delivers a length-capped answer with a trailing ' …' emitted as a delta", async () => {
     const { model } = scriptedModel([
       { text: "A long answer that was cut", finishReason: "length" },
@@ -625,7 +625,7 @@ describe("abort, failures and retries", () => {
     expect(result).toMatchObject({ finish: "error", error: { kind: "provider_exhausted" } });
   });
 
-  it("treats a key-limit 403 as a 402: the flag is set, no retry (task 27c)", async () => {
+  it("treats a key-limit 403 as a 402: the flag is set, no retry", async () => {
     const mirror = new BudgetMirror({ clock: () => T0, budgetUsd: 2 });
     const { model, calls } = scriptedModel([
       { throws: providerRefusal(403, KEY_LIMIT_403_BODY) },
@@ -640,7 +640,7 @@ describe("abort, failures and retries", () => {
     expect(result).toMatchObject({ finish: "error", error: { kind: "provider_exhausted" } });
   });
 
-  it("keeps a generic 403 a provider error: no flag (task 27c)", async () => {
+  it("keeps a generic 403 a provider error: no flag", async () => {
     const mirror = new BudgetMirror({ clock: () => T0, budgetUsd: 2 });
     const { model, calls } = scriptedModel([
       { throws: providerRefusal(403, MODERATION_403_BODY) },
@@ -711,7 +711,7 @@ describe("abort, failures and retries", () => {
   });
 });
 
-describe("response messages (task 19)", () => {
+describe("response messages", () => {
   it("returns the assistant tool calls, the tool results and the final text, in order", async () => {
     const { model } = scriptedModel([{ toolCalls: [READ_PROFILE] }, { text: "Done." }]);
     const runtime = await runtimeOf(model);

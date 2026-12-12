@@ -1,4 +1,4 @@
-// `@askfolio/shared/node`: Node-only helpers shared by the CLI and the service (S08). Node
+// `@askfolio/shared/node`: Node-only helpers shared by the CLI and the service. Node
 // built-ins are allowed here and only here; the root entry stays free of them.
 
 export * from "./fixture.js";

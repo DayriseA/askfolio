@@ -1,4 +1,4 @@
-// The entry of askfolio-markdown.js (task 44): the widget's renderer with no Copy button, the global
+// The entry of askfolio-markdown.js: the widget's renderer with no Copy button, the global
 // `document` by default or the one given. The renderer's own allowlist is covered by
 // markdown.test.ts; this file checks that the entry gives the same nodes and never throws on
 // hostile input.

@@ -1,5 +1,5 @@
 // End-of-turn and replay rules (docs/05 §8.1, §8.2 `turns.finish`, `spend.replayDegraded`, §8.5).
-// Pure: also used by the Convex functions (task 06).
+// Pure: also used by the Convex functions.
 import { countedUsd, LIMIT_SPECS, type SpendRow, spendMicroUsd } from "@askfolio/shared";
 import { type CounterRef, visitorSpendRef } from "./admission.js";
 import { counterKeys } from "./keys.js";
@@ -34,14 +34,14 @@ export function offTopicCounter(sessionId: string): {
 /**
  * Whether the off-topic count after the increment revokes the session: when it reaches
  * `ASKFOLIO_MAX_OFF_TOPIC_PER_SESSION`, so the answer that reaches it is delivered and the next
- * request is `401` (S23).
+ * request is `401`.
  */
 export function offTopicRevokes(countAfter: number, maxOffTopicPerSession: number): boolean {
   return countAfter >= maxOffTopicPerSession;
 }
 
 /**
- * What a turn's ledger rows add to its visitor's spend counters (D31): for each UTC day of the
+ * What a turn's ledger rows add to its visitor's spend counters (D9): for each UTC day of the
  * rows (a turn may cross midnight), that day's counter of `ipHash` and the rows' cost in
  * micro-dollars, summed then rounded up once (`spendMicroUsd`, against the visitor). Days whose
  * rows cost nothing are left out. `turns.finish` adds them in the same transaction as the ledger

@@ -1,9 +1,9 @@
-// The validation layer (docs/02-architecture.md §8, docs/05-agent-runtime.md §5, docs/06 §6, D06,
-// D11, D14; AGENTS.md rules 5, 6, 7, 14), independent of HTTP. Nothing from a `private` project
-// reaches the visitor without it: the caller (chat, task 20; job offers, task 21) buffers the
+// The validation layer (docs/02-architecture.md §8, docs/05-agent-runtime.md §5, docs/06 §6, D8;
+// AGENTS.md rules 5, 6, 7, 14), independent of HTTP. Nothing from a `private` project
+// reaches the visitor without it: the caller (chat; job offers) buffers the
 // answer whenever the policy applies, sends only `progress` events meanwhile, and delivers the
 // outcome's `text`, which is the validated candidate or the fixed refusal; when `text` is `null`,
-// it delivers nothing and ends the turn with an error (D28).
+// it delivers nothing and ends the turn with an error (D8).
 //
 //   candidate ← final answer of the tool loop
 //   for attempt in 0..ASKFOLIO_JUDGE_MAX_REWRITES:
@@ -15,28 +15,31 @@
 //     if attempt == max → refusal, stop
 //     candidate ← rewrite(candidate, reason(flags, verdict))  // failure → no text (error), stop
 //
-// At most 3 candidates and 3 judge calls per turn. Fail closed (rule 7): a candidate is delivered
-// only once the judge scored it below the threshold. D28: when no verdict can be reached (a judge
-// error, timeout, refusal, missing or unparsable verdict, a missing judge key, or a rewrite that
-// fails), the outcome is `failed` with no `text`, and the caller ends the turn with the error
-// `service_unavailable`; an abort (a disconnect or the turn deadline) gives no `text` either, with
-// `aborted`. The fixed refusal is the outcome of one case only: the rewrites are exhausted and the
-// last candidate was still rejected. In a round where one judge call rejects and another fails,
-// the rejection wins and the candidate is rewritten (`paragraphs.ts`, D28). Judge failures
-// are logged at `warn` with the error class only; no candidate text is ever logged, even at debug
-// level: flags and probabilities only; the one exception is the development option of task 58
-// below. Every judge and rewrite call returns a ledger record
-// (`kind: "judge"`, estimated; `kind: "rewrite"`), which the caller writes with the turn, so they
-// count toward the budget (rule 12).
+// At most `ASKFOLIO_JUDGE_MAX_REWRITES` + 1 rounds, so 3 by default (docs/10 §2.3), each judging
+// one candidate; a round may make several judge calls, up to one for the whole candidate and one
+// per distinct paragraph (`paragraphs.ts`, docs/05 §5.3). Fail closed (rule 7): a candidate is
+// delivered only once the judge scored it below the threshold. D8: when no verdict can be reached
+// (a judge error, timeout, refusal, missing or unparsable verdict, a missing judge key, or a
+// rewrite that fails), the outcome is `failed` with no `text`, and the caller ends the turn with
+// the error `service_unavailable`; an abort (a disconnect or the turn deadline) gives no `text`
+// either, with `aborted`. The fixed refusal is the outcome of one case only: the rewrites are
+// exhausted and the last candidate was still rejected. In a round where one judge call rejects and
+// another fails, the rejection wins and the candidate is rewritten (`paragraphs.ts`, D8). Judge
+// failures are logged at `warn` with the error class only; no candidate text is ever logged, even
+// at debug level: flags and probabilities only; the one exception is the development option below.
+// Every judge and rewrite call returns a ledger record (`kind: "judge"`, estimated; `kind:
+// "rewrite"`), which the caller writes with the turn, so they count toward the budget (rule 12).
 //
-// Rejected candidates (task 58, docs/05 §5.5, docs/06 §9): with
+// Rejected candidates (docs/05 §5.5, docs/06 §9): with
 // `ASKFOLIO_DEBUG_LOG_REJECTED_CANDIDATES=true`, which the configuration refuses in production,
 // and only when the caller names the turn (`rejectedCandidateLog`, chat turns; a job offer passes
 // `null`, rule 9), each rejected candidate is written to the log, text included, as one
 // `validation_candidate_rejected` line. The option only observes: the loop, its calls and its
 // outcome are the same with it on or off, and with it off no line is written.
 //
-// Decision (S81 (g), (h), (i)): see `working_docs/backlog/00-spec-feedback.md`.
+// The verdict each ending records and the question-log fields (`judge_verdict`, `rewrites`,
+// `precheck_flags`, `judge_probability`) are those of docs/05 §8.1; the wording of `{REASON}` and
+// `{IDS}` is that of docs/05 §5.5.
 import type {
   JudgeVerdict,
   MessageEvent,
@@ -133,7 +136,7 @@ export type ValidationOutcome = {
   /**
    * What the visitor receives: the candidate that passed, or the fixed refusal. `null` when
    * nothing may be delivered: the validation could not conclude (`failed`) or was aborted
-   * (`aborted`); the caller then ends the turn with an error and saves nothing (D28).
+   * (`aborted`); the caller then ends the turn with an error and saves nothing (D8).
    */
   readonly text: string | null;
   /**
@@ -153,7 +156,7 @@ export type ValidationOutcome = {
   /** `true` when the abort signal stopped validation (a disconnect or the turn deadline). */
   readonly aborted: boolean;
   /**
-   * `true` when no verdict could be reached for another reason than an abort (D28): a judge call
+   * `true` when no verdict could be reached for another reason than an abort (D8): a judge call
    * failed after its retry, the judge is not configured, or a rewrite failed. `judgeVerdict` is
    * then `error_refused`, the question log's value for these turns.
    */
@@ -163,7 +166,7 @@ export type ValidationOutcome = {
 /**
  * Produces the next candidate in place of the chat rewrite (a job offer repeats its report phase,
  * docs/09 §4.5): `reason` and `privateIds` are `{REASON}` and `{IDS}` of docs/05 §5.5. The caller
- * records the ledger rows of its own model calls. A failure ends validation as `failed` (D28).
+ * records the ledger rows of its own model calls. A failure ends validation as `failed` (D8).
  */
 export type Regenerate = (input: {
   readonly reason: string;
@@ -187,7 +190,7 @@ export type ValidationConfig = RewriteConfig &
 
 /**
  * What identifies a chat turn in its other log lines (`request`, `chat_turn`) and in an eval report
- * (`conversationId`), for the `validation_candidate_rejected` lines of task 58.
+ * (`conversationId`), for the `validation_candidate_rejected` lines.
  */
 export type RejectedCandidateLog = {
   readonly requestId: string;
@@ -199,11 +202,11 @@ export type ValidationDeps = {
   readonly config: ValidationConfig;
   /** The agent's model: rewrites go to the same model as the turn. */
   readonly model: AgentLanguageModel;
-  /** The Decisions API client; `null` without `ASKFOLIO_JUDGE_API_KEY` (judged turns fail, D28). */
+  /** The Decisions API client; `null` without `ASKFOLIO_JUDGE_API_KEY` (judged turns fail, D8). */
   readonly judge: JudgeClient | null;
   readonly clock?: Clock;
   readonly logger?: Pick<Logger, "info" | "warn">;
-  /** Provider exhaustion (402, key-limit 403) on a rewrite: sets the budget flag (S94 (a)). */
+  /** Provider exhaustion (402, key-limit 403) on a rewrite: sets the budget flag. */
   readonly onProviderExhausted?: () => void;
 };
 
@@ -216,7 +219,7 @@ export type ValidateInput = {
   readonly candidate: string;
   /** The visitor's message: the language of the refusal only, never sent to the judge. */
   readonly visitorMessage: string;
-  /** The refusal's language, instead of the heuristic on `visitorMessage` (job offers, S25). */
+  /** The refusal's language, instead of the heuristic on `visitorMessage` (job offers). */
   readonly refusalLanguage?: FixedLanguage;
   /** The next candidate after a rejection, instead of the chat rewrite (job offers). */
   readonly regenerate?: Regenerate;
@@ -225,7 +228,7 @@ export type ValidateInput = {
   /** The tool loop's response messages (`TurnResult.responseMessages`). */
   readonly responseMessages: readonly ModelMessage[];
   readonly conversationId: string | null;
-  /** Disconnect and the rest of the turn deadline (S80 (l)); an abort delivers nothing. */
+  /** Disconnect and the rest of the turn deadline; an abort delivers nothing. */
   readonly abortSignal?: AbortSignal;
   /** Called before each pre-check and judge round: the `verifying` progress event. */
   readonly onVerifying?: () => void | Promise<void>;
@@ -235,7 +238,7 @@ export type ValidateInput = {
    */
   readonly onCall?: (call: ValidationCall) => void;
   /**
-   * The turn, for the `validation_candidate_rejected` lines of the development option of task 58.
+   * The turn, for the `validation_candidate_rejected` lines of the development option.
    * `null` or absent: nothing of a candidate is logged, whatever the option. A job offer passes
    * `null`: its candidate restates the offer (rule 9).
    */
@@ -335,8 +338,8 @@ export function createValidationLayer(deps: ValidationDeps): ValidationLayer {
     let rewrites = 0;
     let judgeCalls = 0;
     /**
-     * Content-free accounts of the hard flags of each candidate (task 26a review) and of
-     * `inline_code_punctuation` (task 57), logged only.
+     * Content-free accounts of the hard flags of each candidate and of
+     * `inline_code_punctuation`, logged only.
      */
     const diagnostics: (PrecheckDiagnostic & { readonly candidate: number })[] = [];
 
@@ -384,7 +387,7 @@ export function createValidationLayer(deps: ValidationDeps): ValidationLayer {
         "refused",
       );
     /**
-     * No verdict (D28): nothing is delivered, and the caller ends the turn with an error. The
+     * No verdict (D8): nothing is delivered, and the caller ends the turn with an error. The
      * question log keeps the verdict `error_refused` for these turns.
      */
     const inconclusive = (aborted: boolean): ValidationOutcome =>
@@ -398,7 +401,7 @@ export function createValidationLayer(deps: ValidationDeps): ValidationLayer {
     };
 
     const turnOfLog = logRejected ? (input.rejectedCandidateLog ?? null) : null;
-    /** One line per rejected candidate, development option only (task 58); never otherwise. */
+    /** One line per rejected candidate, development option only; never otherwise. */
     const logRejection = (
       candidateIndex: number,
       text: string,
@@ -462,7 +465,7 @@ export function createValidationLayer(deps: ValidationDeps): ValidationLayer {
       }
 
       // No judge: no candidate could ever be delivered, so no rewrite is asked for, whatever the
-      // pre-check found (D28). After the abort check and the first pre-check, as before, so the
+      // pre-check found (D8). After the abort check and the first pre-check, as before, so the
       // `verifying` event and the flags of the candidate are what they were.
       // The `verifying` event may have found the visitor gone: an abort stays an abort.
       if (judge === null) return judgeFailed(isAborted(signal) ? "aborted" : "not_configured");
@@ -470,7 +473,7 @@ export function createValidationLayer(deps: ValidationDeps): ValidationLayer {
       let judgeRejected = false;
       let tooLong = false;
       if (flags.hard.length === 0) {
-        // The whole candidate and each paragraph on its own (S81 (m)).
+        // The whole candidate and each paragraph on its own.
         const judgement = await judgeCandidate(judge, candidate, {
           threshold: config.judgeThreshold,
           clock,
@@ -499,8 +502,8 @@ export function createValidationLayer(deps: ValidationDeps): ValidationLayer {
       }
       if (attempt === config.judgeMaxRewrites) return refuse();
 
-      // Hard flags skip the judge; soft flags join the reason only after a judge rejection, or,
-      // as before task 57, over the paragraph cap. `inline_code_punctuation` (task 57) joins it
+      // Hard flags skip the judge; soft flags join the reason only after a judge rejection, or
+      // over the paragraph cap. `inline_code_punctuation` joins it
       // only after a judge rejection: over the cap nothing judged its span, and the reason must not
       // tell the model that a harmless command was code.
       const reasonFlags = judgeRejected

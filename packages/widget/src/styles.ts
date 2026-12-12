@@ -6,7 +6,7 @@
 //
 // The AI disclosure (rule 13, docs/08 §10) is drawn with the colours of the assistant bubbles
 // (`--askfolio-color-text` on `--askfolio-color-surface`) and a minimum font size, so no theme
-// can hide it without hiding the answers too (S84 (d)).
+// can hide it without hiding the answers too.
 
 const LIGHT =
   "--_bg:var(--askfolio-color-bg,#ffffff);--_surface:var(--askfolio-color-surface,#f4f4f5);" +

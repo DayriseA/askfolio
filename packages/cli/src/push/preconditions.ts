@@ -5,16 +5,16 @@
 //    `build_stale`;
 // 2. the SHA-256 of `askfolio.yaml` equals `lock.json` `configSha256`, else `build_stale`, after
 //    the lines of check 6 when the file still parses, so they name the projects;
-// 3. every manifest project has a lock entry pinning the commit it was built from (S62: a pin
+// 3. every manifest project has a lock entry pinning the commit it was built from (a pin
 //    moved by `project update` after the build), and every lock entry a manifest project, else
 //    `build_stale`;
 // 4. no project is `cardPending`, else `card_pending`;
-// 5. every project directory matches its `dirHash` in `lock.json`, else `build_stale` (S70);
+// 5. every project directory matches its `dirHash` in `lock.json`, else `build_stale`;
 // 6. the current `scan.allow` still accepts every finding the scans of each built project accepted
-//    (`scans` of its lock entry, re-checked as the build does, docs/04 §5.4, task 52), and every
+//    (`scans` of its lock entry, re-checked as the build does, docs/04 §5.4), and every
 //    built entry has that record, else `build_stale`;
 // 7. no built project's `CARD.md`, nor its line of `index.md`, as the snapshot holds them, holds a
-//    term of its current `card.forbiddenTerms` (D25, docs/04 §6.3, task 53), else `build_stale`,
+//    term of its current `card.forbiddenTerms` (D6, docs/04 §6.3), else `build_stale`,
 //    one line per project naming the term's key, never the term;
 //
 // all exit 10. Then the snapshot is validated against docs/04 §3.3 (exit 8, `snapshot_invalid`).
@@ -81,7 +81,7 @@ const findingsCount = (n: number): string => `${n} ${n === 1 ? "finding" : "find
  * Check 6: one line per built project, and one for the profile, whose recorded scans the current
  * `scan.allow` refuses, naming what to run (the build reports the findings and the entries that
  * would accept them); with `recorded`, one line per built project, or for the profile, without a
- * record (a CLI before task 52).
+ * record.
  */
 function allowlistLines(
   paths: WorkspacePaths,
@@ -141,7 +141,7 @@ function allowlistLines(
 /**
  * The text of `path` when it is a regular file this check can read, else `null`: a file that is
  * not one (a directory, a FIFO), or that cannot be read, is the snapshot validation's to report,
- * never this check's (task 53 review).
+ * never this check's.
  */
 async function regularText(path: string): Promise<string | null> {
   try {
@@ -173,8 +173,8 @@ function projectLine(
  * them, holds a term of the project's `card.forbiddenTerms` in `config` (the file as it is now).
  * Whatever sequence of edits and targeted builds led there, such a snapshot is never pushed. The
  * placeholder of `--no-cards` is exempt (check 4 refuses it). Never the term, never a card text.
- * Nothing is read unless a built project declares terms, so a workspace without them is checked
- * as before task 53; a file this check cannot read as a regular file is left to the validation.
+ * Nothing is read unless a built project declares terms, so a workspace without them reads
+ * nothing here; a file this check cannot read as a regular file is left to the validation.
  * It fails closed on the line of `index.md`: a regular `index.md` without exactly one line of the
  * form the build writes for such a project (a stale index that still carries another title, for
  * example) is a `build_stale` line, since the validation checks the digest of `index.md`, not its

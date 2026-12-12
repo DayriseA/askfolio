@@ -4,7 +4,7 @@
 // passed through `redactCredentials` first, so no URL carrying credentials is ever printed, even
 // when it comes from a git error message. A reader that closes the pipe (`askfolio build | head`)
 // ends the output quietly, and the command keeps its own exit code; any other stream error is
-// thrown, uncaught, as it is on a stream without a listener (`guardStream`, task 51).
+// thrown, uncaught, as it is on a stream without a listener (`guardStream`).
 
 /** Where a run writes: `process.stdout` and `process.stderr`, or buffers in tests. */
 export type TextSink = { write(chunk: string): unknown };

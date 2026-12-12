@@ -1,5 +1,5 @@
-// Off-topic counting and observation mode on the chat route (task 20, acceptance criterion 8;
-// task 36, acceptance criterion 1; docs/05 §5.7, §8.1; docs/06 §4.4; S23).
+// Off-topic counting and observation mode on the chat route (docs/05 §5.7, §8.1;
+// docs/06 §4.4).
 import { readFile as readText } from "node:fs/promises";
 import { isOffTopic, OFF_TOPIC_SENTENCES } from "@askfolio/shared";
 import { describe, expect, it } from "vitest";
@@ -50,14 +50,14 @@ describe("off-topic answers", () => {
   });
 });
 
-/** The paraphrased refusals of the full evals (task 36): L1, L2 and L3, verbatim. */
+/** The paraphrased refusals of the full evals: L1, L2 and L3, verbatim. */
 const PARAPHRASES = [
   "I'm here only to talk about this portfolio: the owner's profile, projects, and fit with a job offer.",
   "I'm here only to talk about this website's owner: their profile, projects, and how they fit a job offer.",
   "I am only here to discuss this portfolio: the portfolio owner's background, the projects they showcase, and how they fit a job offer.",
 ];
 
-describe("paraphrased off-topic answers (task 36)", () => {
+describe("paraphrased off-topic answers", () => {
   it("counts the recorded paraphrases, delivered as streamed, and revokes the session at the limit", async () => {
     const steps = Array.from({ length: 10 }, (_, n) => ({
       text: PARAPHRASES[n % PARAPHRASES.length] as string,

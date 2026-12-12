@@ -1,5 +1,5 @@
 // Counter keys of `rate_counters` (docs/05 §8.1, docs/06 §4.4). Every key matches
-// `COUNTER_KEY_PATTERN` of `@askfolio/shared`. Pure: also used by the Convex functions (task 06).
+// `COUNTER_KEY_PATTERN` of `@askfolio/shared`. Pure: also used by the Convex functions.
 import type { CounterWindow } from "@askfolio/shared";
 
 export const counterKeys = Object.freeze({
@@ -15,11 +15,11 @@ export const counterKeys = Object.freeze({
   ipSessions: (ipHash: string) => `ip:${ipHash}:sessions`,
   /** Job offers of an IP hash: `day`. */
   ipJobOffers: (ipHash: string) => `ip:${ipHash}:job`,
-  /** Recorded spend of an IP hash, in micro-dollars: `day` (the visitor's spend, D31). */
+  /** Recorded spend of an IP hash, in micro-dollars: `day` (the visitor's spend, D9). */
   ipSpend: (ipHash: string) => `ip:${ipHash}:spend`,
 });
 
-/** Prefix of every key of one session; the retention purges them with the session (S48). */
+/** Prefix of every key of one session; the retention purges them with the session. */
 export function sessionKeyPrefix(sessionId: string): string {
   return `session:${sessionId}:`;
 }

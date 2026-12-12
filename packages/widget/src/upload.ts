@@ -1,11 +1,11 @@
 // Client checks and request body of a job offer (docs/09-job-offer-analysis.md §1, §3,
 // docs/03-api-contract.md §7, docs/08-widget.md §7). The checks mirror the service's with the
-// session limits (the shared defaults before a session exists, S42): a refused input is reported
+// session limits (the shared defaults before a session exists): a refused input is reported
 // as a code with the limit it broke, and nothing is sent; the widget turns the code into its inline
 // error. The PDF goes to the service only, as one `file` part named `offer.pdf`; nothing here
 // stores it, reads more than its first bytes, or puts it or the text in an event or a log (rule 9).
 //
-// A client module (task 44, the headless client): it imports only other client modules and
+// A client module (shared with the headless client): it imports only other client modules and
 // zod-free values of `@askfolio/shared`, and touches no DOM at import time.
 import { codePointLength, normaliseOfferText, type SessionLimits } from "@askfolio/shared";
 

@@ -1,4 +1,4 @@
-// Daily salt and IP hashing (docs/06 §9, docs/05 §8.2 `salts.daily`; acceptance criterion 6).
+// Daily salt and IP hashing (docs/06 §9, docs/05 §8.2 `salts.daily`).
 import { createHmac } from "node:crypto";
 import { IpHashSchema, type StateStore } from "@askfolio/shared";
 import { MemoryStateStore } from "@askfolio/state";
@@ -90,7 +90,7 @@ describe("IP hash", () => {
     expect(c).not.toBe(a);
   });
 
-  it("hashes an IPv4-mapped address as its IPv4 address (S44)", async () => {
+  it("hashes an IPv4-mapped address as its IPv4 address", async () => {
     const { hasher } = setup();
     expect(await hasher.hash(clientIpKey("::ffff:203.0.113.7"))).toBe(
       await hasher.hash(clientIpKey("203.0.113.7")),

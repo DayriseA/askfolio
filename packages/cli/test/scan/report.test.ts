@@ -1,4 +1,4 @@
-// The scan report (docs/04 §5.4, task 09 criterion 7): the stdout block against the example of
+// The scan report (docs/04 §5.4): the stdout block against the example of
 // §5.4 (golden test with fixed input), suggested allow entries that read back as valid entries,
 // warnings on stderr, and nothing on stdout in `--json` mode.
 import { AllowEntrySchema } from "@askfolio/shared";

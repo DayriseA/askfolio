@@ -1,4 +1,4 @@
-// Retention (docs/05 §8.4; S48). Every rule deletes what is strictly older than its threshold:
+// Retention (docs/05 §8.4). Every rule deletes what is strictly older than its threshold:
 // fixtures sit one millisecond (or one window) past it, exactly at it, and inside it. A run at
 // `R` deletes the first and keeps the others; a run one millisecond later deletes those exactly
 // at the threshold, so nothing at the threshold, or younger, goes early.
@@ -84,7 +84,7 @@ export function retentionScenarios(make: MakeHarness): void {
       expect(tables.conversation_messages).toEqual([]);
     });
 
-    test("sessions expired more than 24 hours ago, with all their counters (S48)", async () => {
+    test("sessions expired more than 24 hours ago, with all their counters", async () => {
       const harness = await make();
       const created = R - 26 * HOUR;
       // Session 1 expired 24 hours and 1 ms before R; session 2 exactly 24 hours before R.

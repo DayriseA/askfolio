@@ -1,4 +1,4 @@
-// Recovery from degraded mode (docs/05 §8.5 "Recovery", D20). While degraded, every
+// Recovery from degraded mode (docs/05 §8.5 "Recovery", D15). While degraded, every
 // `ASKFOLIO_STATE_RETRY_MS` the service calls `ping` on Convex (the timer is `unref`, so it never
 // keeps the process up, and a suspended machine simply resumes it). When a probe succeeds and no
 // turn is in flight on the memory store, the replay gate closes and what remains to replay (the

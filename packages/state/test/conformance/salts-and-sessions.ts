@@ -125,7 +125,7 @@ export function sessionScenarios(make: MakeHarness): void {
       expect(nextHour.ok && nextHour.counters[0]?.count).toBe(1);
     });
 
-    test("refuses for a few seconds on other turns in flight, without exhausted_at (task 63)", async () => {
+    test("refuses for a few seconds on other turns in flight, without exhausted_at", async () => {
       const harness = await make();
       await harness.store.recordSpend({ now: T0, rows: [spendRow(T0, 1.5)] });
       expect(
@@ -149,7 +149,7 @@ export function sessionScenarios(make: MakeHarness): void {
       expect(later.ok).toBe(true);
     });
 
-    test("closes the day when no turn of the new session could run (task 63)", async () => {
+    test("closes the day when no turn of the new session could run", async () => {
       // 1.95 + 0.05 (the new session's first turn) is exactly 2, with no turn in flight.
       const harness = await make();
       await harness.store.recordSpend({ now: T0, rows: [spendRow(T0, 1.95)] });

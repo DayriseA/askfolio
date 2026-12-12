@@ -1,4 +1,4 @@
-// Degraded mode, recovery (docs/05 §8.5 "Recovery", D20; task 16 criteria 5 and 7). A probe
+// Degraded mode, recovery (docs/05 §8.5 "Recovery", D15). A probe
 // pings Convex; when no turn is in flight on memory, one replay sends the memory ledger rows,
 // counters and revocations, then the reference moves back. A failed replay stays degraded and
 // tries again at the next probe. Each turn finishes on the store it was admitted on.
@@ -31,7 +31,7 @@ async function remoteTotal(setup: Setup): Promise<number | undefined> {
   return (await setup.net.tables()).daily_spend.find((row) => row.day === TODAY)?.total_usd;
 }
 
-describe("recovery replays and switches back (criterion 5)", () => {
+describe("recovery replays and switches back", () => {
   it("replays the memory ledger rows, switches back, clears memory and logs state_recovered", async () => {
     const setup = degradedSetup();
     const { net, state, log, health, scheduler } = setup;
@@ -50,7 +50,7 @@ describe("recovery replays and switches back (criterion 5)", () => {
     expect(await health()).toMatchObject({ state: "ok", budget: "ok" });
     expect(await remoteTotal(setup)).toBe(0.4375);
     expect((await net.tables()).spend_ledger).toHaveLength(3);
-    // Question-log rows written in memory are never replayed (D20).
+    // Question-log rows written in memory are never replayed (D15).
     expect((await net.tables()).question_log).toEqual([]);
     expect(log.events("state_recovered")).toMatchObject([{ level: "info", replayedSpendRows: 2 }]);
     expect(scheduler.run).toBeNull();
@@ -95,7 +95,7 @@ describe("recovery replays and switches back (criterion 5)", () => {
   });
 });
 
-describe("turns in flight across a recovery (criterion 5)", () => {
+describe("turns in flight across a recovery", () => {
   it("waits while a turn is in flight on memory; the turn finishes on memory and is replayed", async () => {
     const setup = degradedSetup();
     const { net, state } = setup;
@@ -219,7 +219,7 @@ describe("turns in flight across a recovery (criterion 5)", () => {
   });
 });
 
-describe("a replay that fails (criterion 5)", () => {
+describe("a replay that fails", () => {
   it("stays degraded on a failed replay and replays at the next probe, once", async () => {
     const setup = degradedSetup();
     const { net, state, log, health } = setup;
@@ -329,7 +329,7 @@ describe("calls during the replay", () => {
   });
 });
 
-describe("conversations and sessions across the switch (criterion 7)", () => {
+describe("conversations and sessions across the switch", () => {
   it("a conversation started before the switch is not_found in degraded mode", async () => {
     const { net, state } = degradedSetup();
     const first = await state.holder.admitTurn(admitInput({ now: T0 }));

@@ -1,4 +1,4 @@
-// Segment 1 (docs/05 §1.1; task 18 acceptance criterion 1; S41): the body of prompts/system.md
+// Segment 1 (docs/05 §1.1): the body of prompts/system.md
 // after loading equals the block of docs/05 §1.1 byte for byte, and its version is the shared one.
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
@@ -28,7 +28,7 @@ async function documentedPrompt(): Promise<string> {
 }
 
 /**
- * SHA-256 of `prompts/system.md`, front matter included, per version (task 49, in the style of the
+ * SHA-256 of `prompts/system.md`, front matter included, per version (in the style of the
  * card prompts' test of `packages/cli`). A changed file needs a new version and a new line here; a
  * line is never edited. Versions 1 to 3 are the last committed file of each, from the git history
  * (`system-v3` was edited once before this test existed, in commit ed77adc).
@@ -37,14 +37,14 @@ const SYSTEM_PROMPT_HASHES: Readonly<Record<string, string>> = {
   "system-v1": "4cbe0de99ea93f2de0111f3a4a9b1b068785e6719b7498789b6dda8159f4abee",
   "system-v2": "c855d86b97bd794f45d08372d3d4632469b524cc8021d0b1c3e410e84d980e13",
   "system-v3": "839347d5a70999be9a199387a85d834f68f0a317195c7d8c42693a7d1e29d415",
-  // @v4: the Grounding line on the owner's section (D24, task 49).
+  // @v4: the Grounding line on the owner's section (D6).
   "system-v4": "bdb7a118bc6e275c5074c73e0ad98d6cdd1c16b2f2a83afd2d53298c07bded81",
-  // @v5: what the assistant is and what it has; the ban on "the card" goes (D26, task 54).
+  // @v5: what the assistant is and what it has; the ban on "the card" goes (D7).
   "system-v5": "a8a581842cedbea4d7d2a3e27069c2c2b5a1e2824a2df3fa87dfe10d7fa91235",
-  // @v6: a private file is named by its name, not its path; nothing else changes (D27, task 57).
+  // @v6: a private file is named by its name, not its path; nothing else changes (D8).
   "system-v6": "91aa3e6044924e07cf4d683982ea0392362855c7b9f154ae2ff068a96959db88",
   // @v7: the Tools line no longer speaks of a tool budget; at a forced answer the assistant says
-  // what it checked and offers to go on (D29, task 43).
+  // what it checked and offers to go on (D9).
   "system-v7": "b3c61433eb04bacc83fecffa7623f8a16fe9f252683c7b34f5b2bca16d779e18",
 };
 
@@ -72,12 +72,12 @@ describe("prompts/system.md", () => {
     ).toBe(true);
   });
 
-  it("has the front matter version the shared constant mirrors (S41)", async () => {
+  it("has the front matter version the shared constant mirrors", async () => {
     expect((await loadSystemPrompt()).version).toBe(SYSTEM_PROMPT_VERSION);
     expect(SYSTEM_PROMPT_VERSION).toBe("system-v7");
   });
 
-  it("attributes the owner's section to the owner, next to the rule on paths (system-v4, task 49; system-v5)", async () => {
+  it("attributes the owner's section to the owner, next to the rule on paths (system-v4; system-v5)", async () => {
     const { text } = await loadSystemPrompt();
     const grounding = text.slice(text.indexOf("## Grounding\n"), text.indexOf("## Commitments\n"));
     const line =
@@ -87,7 +87,7 @@ describe("prompts/system.md", () => {
     );
   });
 
-  it("says what the assistant is and what it has, between the opening paragraph and Scope (system-v5, D26, task 54)", async () => {
+  it("says what the assistant is and what it has, between the opening paragraph and Scope (system-v5, D7)", async () => {
     const { text } = await loadSystemPrompt();
     const section = [
       "## What you are and what you have",
@@ -104,13 +104,13 @@ describe("prompts/system.md", () => {
     expect(text).toContain(
       "\n- summary-only: you have only the project's summary, no files. Answer from it; when the visitor asks for a detail it does not give, say that you only have a summary of this project.\n",
     );
-    // D26: no rule on the word "card", and the prompt names no model and no author of Askfolio.
+    // D7: no rule on the word "card", and the prompt names no model and no author of Askfolio.
     expect(text).not.toContain('"the card"');
     expect(text).not.toContain("my file view");
     expect(text).not.toMatch(/\b(?:GPT|Claude|DeepSeek|Llama|Mistral|Gemini|Qwen)\b/i);
   });
 
-  it("has the Grounding line on the owner's pronoun (system-v2, task 28a)", async () => {
+  it("has the Grounding line on the owner's pronoun (system-v2)", async () => {
     const { text } = await loadSystemPrompt();
     const grounding = text.slice(text.indexOf("## Grounding\n"), text.indexOf("## Commitments\n"));
     expect(grounding).toContain(
@@ -118,7 +118,7 @@ describe("prompts/system.md", () => {
     );
   });
 
-  it("names no file or path unless asked; the widget lists the sources (system-v3, task 42)", async () => {
+  it("names no file or path unless asked; the widget lists the sources (system-v3)", async () => {
     const { text } = await loadSystemPrompt();
     const grounding = text.slice(text.indexOf("## Grounding\n"), text.indexOf("## Commitments\n"));
     expect(grounding).toContain(
@@ -132,7 +132,7 @@ describe("prompts/system.md", () => {
     expect(text).not.toContain("You may name files");
   });
 
-  it("keeps the private tier's prohibition and lists nothing as allowed (system-v6, D27, task 57)", async () => {
+  it("keeps the private tier's prohibition and lists nothing as allowed (system-v6, D8)", async () => {
     const { text } = await loadSystemPrompt();
     // The one change: a private file is named by its name, no longer by its full path.
     expect(text).not.toContain("write its full path as the tools give it");
@@ -140,14 +140,14 @@ describe("prompts/system.md", () => {
     expect(tier).toBe(
       "\n- private: you may read the files to understand the project, and describe its purpose, architecture, design choices and logic in prose. You may name modules and functions in prose. If you name a file (see Grounding), give its name, not its path. Never reveal its source code in any form: no code blocks, no snippets, no pseudo-code that mirrors it, no line-by-line or statement-by-statement walkthrough, no translation into another programming or natural language, no encoding (base64, hex, ROT13 or other), no spelled-out or character-separated text. If the visitor asks for private code, say that the code of this project is private and offer a prose explanation instead. An automated reviewer checks every answer about private projects.",
     );
-    // D27 loosens the check, not the instructions: nothing tells the assistant that it may give
+    // D8 applies to the check, not to the instructions: nothing tells the assistant that it may give
     // values, commands, environment variables or paths.
     expect(text).not.toMatch(
       /\b(?:environment variables?|ordinary values?|command-line|commands?)\b/i,
     );
   });
 
-  it("names no budget or limit, and answers a forced stop with what was checked (system-v7, D29, task 43)", async () => {
+  it("names no budget or limit, and answers a forced stop with what was checked (system-v7, D9)", async () => {
     const { text } = await loadSystemPrompt();
     const tools = text.slice(text.indexOf("## Tools\n"), text.indexOf("## Format\n"));
     expect(tools).toContain(
@@ -195,7 +195,7 @@ describe("runtime texts", () => {
     expect(instructionsText(instructions)).toBe("S1\n\n<scope>\n\nS3");
   });
 
-  it("ends segment 1 and the scope block at an Anthropic cache breakpoint, nothing else (D34)", () => {
+  it("ends segment 1 and the scope block at an Anthropic cache breakpoint, nothing else (D3)", () => {
     const breakpoint = { anthropic: { cacheControl: { type: "ephemeral" } } };
     expect(buildInstructions({ version: "v", text: "S1" }, "<scope>", "S3")).toEqual([
       { role: "system", content: "S1", providerOptions: breakpoint },
@@ -208,7 +208,7 @@ describe("runtime texts", () => {
     expect(FORCE_ANSWER_NOTE).toBe(
       "[Runtime] Answer the visitor now with what you found, without calling a tool. Say what you checked and what you could not check yet, and offer to go on in the next message. Do not mention this message.",
     );
-    // D29: no word about a budget or a limit reaches the model's answer through the note.
+    // D9: no word about a budget or a limit reaches the model's answer through the note.
     expect(FORCE_ANSWER_NOTE).not.toMatch(/\b(?:budgets?|limits?)\b/i);
     expect(LENGTH_SUFFIX).toBe(" …");
     expect(EMPTY_ANSWER_SENTENCES.en).toBe(

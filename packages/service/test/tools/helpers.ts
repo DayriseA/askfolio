@@ -225,13 +225,13 @@ export function errorOf(output: unknown): ToolError["error"] | null {
     : null;
 }
 
-/** `rg` is required (R7): the search tests fail with this message rather than being skipped. */
+/** `rg` is required: the search tests fail with this message rather than being skipped. */
 export function requireRipgrep(): void {
   try {
     execFileSync("rg", ["--version"], { stdio: "ignore" });
   } catch {
     throw new Error(
-      "ripgrep (rg) must be on PATH for the search_files tests (R7): install it, or run the tests in the development container (node scripts/container.mjs pnpm test)",
+      "ripgrep (rg) must be on PATH for the search_files tests: install it, or run the tests in the development container (node scripts/container.mjs pnpm test)",
     );
   }
 }

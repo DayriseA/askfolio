@@ -1,6 +1,6 @@
 // The StateStore conformance suite (docs/05 §8.3 "Tests"): the same scenarios against every
 // implementation. It knows the store only through the harness: the memory store here, the
-// Convex functions through `ConvexStateStore` over `convex-test` in task 06.
+// Convex functions through `ConvexStateStore` over `convex-test` (`convex/conformance.test.ts`).
 import { describe } from "vitest";
 import { admissionScenarios } from "./admission.js";
 import { finishScenarios } from "./finish.js";

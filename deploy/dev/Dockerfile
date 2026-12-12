@@ -1,4 +1,4 @@
-# Askfolio development container (task 02a, answer to S01 in working_docs/backlog/00-spec-feedback.md).
+# Askfolio development container.
 # Linux toolchain in which agents and developers run every development command (pnpm install, lint,
 # typecheck, test, build, task verification commands) with real POSIX semantics. Not the service
 # image: that is deploy/Dockerfile. Run it through `node scripts/container.mjs`, which passes the

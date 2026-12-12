@@ -4,7 +4,7 @@
 // with the built-in rules,
 // then gitleaks, then trufflehog (as `scan.tools` says), applies `scan.allow` and returns
 // structured results; `reportScan` prints the §5.4 report and writes the JSON file. The build
-// (task 11) turns any finding into `secrets_found` (exit 5). Nothing here prints or stores a
+// turns any finding into `secrets_found` (exit 5). Nothing here prints or stores a
 // matched text.
 //
 // External scanners run on the filtered work directory of a project, never on its repository or
@@ -327,8 +327,8 @@ export const RECORDED_PREVIEW = "…";
 
 /**
  * The current `scan.allow` applied to the recorded findings of a project's files (kind `project`),
- * its card (kind `card`) or the profile (kind `profile`), without the scanned text (docs/04 §5.4,
- * task 52): the entries are routed as in a scan (`applyAllowlist`), findings are merged as in a
+ * its card (kind `card`) or the profile (kind `profile`), without the scanned text (docs/04 §5.4):
+ * the entries are routed as in a scan (`applyAllowlist`), findings are merged as in a
  * scan, and the result is reported as a scan's, each finding with the preview `…`. Only
  * `scan.allow` is applied anew: every recorded finding counts, whatever `scan.tools` says now,
  * until a scan of the target replaces the record. Unused entries are not reported: only a scan

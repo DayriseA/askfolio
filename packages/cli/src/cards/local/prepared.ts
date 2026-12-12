@@ -4,7 +4,7 @@
 // `card_stale` (docs/07-maintainer-cli.md §2.5, §2.10). `card prepare` writes the directory,
 // `card check` reads it, and `build` applies the same staleness rule.
 //
-// Decisions (this module, recorded in docs/04 §6.7 and docs/07 §2.9, §2.10):
+// docs/04 §6.7 and docs/07 §2.9, §2.10:
 // - a prepared directory whose `prepare.json` or `input.json` is missing, or whose `input.json` does
 //   not parse, is not prepared (`card_missing`, run `card prepare`), like a missing directory; a
 //   `prepare.json` that exists and does not parse or fails the current schema cannot be read by

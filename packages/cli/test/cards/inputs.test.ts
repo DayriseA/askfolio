@@ -39,7 +39,7 @@ describe("input.json project and facts", () => {
     });
   });
 
-  it("copies the owner's limit in the order of askfolio.yaml (D25)", () => {
+  it("copies the owner's limit in the order of askfolio.yaml (D6)", () => {
     const config = fixtureConfig("public", {
       card: {
         restrictions: ["Name no client.", "Name no city."],

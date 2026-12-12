@@ -5,7 +5,7 @@
 // local snapshot from the remaining project directories, without any LLM call (nothing to do when
 // no snapshot was built). An unknown id exits 3. A `scan.allow`
 // entry that targets the project would leave `askfolio.yaml` invalid: the command refuses (exit 3)
-// and names the entries to remove first (S64).
+// and names the entries to remove first.
 import { existsSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { join } from "node:path";

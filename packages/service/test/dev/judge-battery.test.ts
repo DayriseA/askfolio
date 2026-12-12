@@ -1,4 +1,4 @@
-// The pure parts of `scripts/dev/judge-battery.mjs` (task 59, docs/12 §7): its arguments (never
+// The pure parts of `scripts/dev/judge-battery.mjs` (docs/12 §7): its arguments (never
 // echoed), a candidate rubric file read by the service's own `parsePromptFile`, the summary per
 // rubric and the exit code, from given probabilities. The script's calls to the judge are paid and
 // never run here; importing it runs nothing.

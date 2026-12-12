@@ -1,4 +1,4 @@
-// What the service remembers of a provider's failure (D34; docs/05-agent-runtime.md §2.4, §2.6,
+// What the service remembers of a provider's failure (D3; docs/05-agent-runtime.md §2.4, §2.6,
 // §9.3; docs/06-security-and-abuse.md §4.1), per provider, in memory:
 //
 // - `exhausted` until the next 00:00 UTC: the provider refuses the service (its key's limit, its
@@ -7,7 +7,7 @@
 //   (`BudgetMirror.setProviderExhausted`): sessions, chat and job offers get `budget_exhausted`.
 //     openai-compatible: an HTTP 402, whatever its body; an HTTP 403 with OpenRouter's key-limit
 //       marker (`error.metadata.limit_source === "openrouter_key_limit"`, or a message that starts
-//       with "Key limit exceeded", recorded live in task 27c).
+//       with "Key limit exceeded", as recorded from a live refusal).
 //     anthropic: an HTTP 402; a 400 whose message contains "credit balance" or starts with "You
 //       have reached your specified"; a 429 whose `error.details.error_code` is
 //       `enforced_spend_limit_reached` or `contract_spend_limit_reached`.
@@ -32,7 +32,7 @@ export const KEY_LIMIT_SOURCE = "openrouter_key_limit";
 /** The start of the key-limit refusal's message, compared case-insensitively. */
 const KEY_LIMIT_MESSAGE = /^\s*key limit exceeded\b/i;
 
-/** Anthropic's refusals once the credits or a spend limit are spent (D34, decision 5). */
+/** Anthropic's refusals once the credits or a spend limit are spent (D3). */
 const ANTHROPIC_CREDIT_MESSAGE = /credit balance/i;
 const ANTHROPIC_SPEND_LIMIT_MESSAGE = /^\s*you have reached your specified/i;
 const ANTHROPIC_SPEND_LIMIT_CODES: ReadonlySet<string> = new Set([
@@ -131,7 +131,7 @@ function isExhaustion(kind: LlmProviderKind, view: FailureView): boolean {
   return false;
 }
 
-/** How a provider's failure counts (decision 5 of D34); anything unknown counts as `down`. */
+/** How a provider's failure counts (D3); anything unknown counts as `down`. */
 export function classifyProviderFailure(kind: LlmProviderKind, error: unknown): ProviderFailure {
   const view = viewOf(error);
   if (view === null || view.status === undefined) return "down";
@@ -157,7 +157,7 @@ export function failureFields(error: unknown): {
 }
 
 /**
- * Every listed provider is exhausted (decision 6 of D34): the call was not served, and the
+ * Every listed provider is exhausted (D3): the call was not served, and the
  * service-wide `budget_exhausted` flag applies. `cause` is the last refusal, when one was met.
  */
 export class ProvidersExhaustedError extends Error {

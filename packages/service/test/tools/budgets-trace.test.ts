@@ -1,5 +1,4 @@
-// Turn budgets and the turn trace (docs/05 §3.5, docs/06 §13; task 17 acceptance criteria 5 and
-// 6). The touched projects are the input of the validation policy (docs/02 §7, §8) and of the
+// Turn budgets and the turn trace (docs/05 §3.5, docs/06 §13). The touched projects are the input of the validation policy (docs/02 §7, §8) and of the
 // streaming switch (docs/05 §6): these are its validation-policy tests at the tool level.
 import { LIMIT_DEFAULTS, TOOL_ERROR_MESSAGES } from "@askfolio/shared";
 import { beforeAll, describe, expect, it } from "vitest";
@@ -64,7 +63,7 @@ describe("tool-result bytes per turn", () => {
     expect(TOOL_ERROR_MESSAGES.budget_exhausted).toBe(
       "No more tool results can be returned for this answer. Answer now with what you found.",
     );
-    // D29: the message the model reads teaches it no word about a budget or a limit.
+    // D9: the message the model reads teaches it no word about a budget or a limit.
     expect(TOOL_ERROR_MESSAGES.budget_exhausted).not.toMatch(/\b(?:budgets?|limits?)\b/i);
     expect(trace.budgetExhausted).toBe(true);
     expect(trace.resultBytes).toBe(serialisedBytes(small));

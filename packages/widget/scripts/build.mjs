@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// The three files of `dist/` (docs/08-widget.md section 1; D22, task 44): the widget
+// The three files of `dist/` (docs/08-widget.md section 1, D13): the widget
 // `askfolio-chat.js`, the headless client `askfolio-client.js` and its Markdown renderer
 // `askfolio-markdown.js`. Each is built by its own Vite build from `vite.config.ts`, so each is
 // one ES module with no import: one multi-entry build would split the code they share into chunks.

@@ -4,7 +4,7 @@
 // re-filtered (docs/04 §4.3).
 import picomatch from "picomatch";
 
-/** Version of the default lists below (docs/04 §4.3). V1 starts at 1. */
+/** Version of the default lists below (docs/04 §4.3), counted from 1. */
 export const FILTER_RULES_VERSION = 1;
 
 /**
@@ -21,7 +21,7 @@ export const FILTER_REASONS = [
   "excluded", // 4: matches a project `exclude` or a `defaults.exclude` glob
   "dependency-dir", // 5
   "sensitive-name", // 6
-  "workspace-manifest", // 6: the workspace's own askfolio.yaml (task 53)
+  "workspace-manifest", // 6: the workspace's own askfolio.yaml
   "lockfile", // 7
   "lfs-pointer", // 8
   "binary-extension", // 9
@@ -36,7 +36,7 @@ export type FilterReason = (typeof FILTER_REASONS)[number];
 
 // Stage 1: paths. The limits are those of the snapshot validator (docs/04 §3.3 rule 10), applied
 // to `projects/<id>/files/<path>`; the Windows rules make the filtered set, hence `filesHash`, the
-// same on every platform (S02, S66).
+// same on every platform.
 
 /** Characters Windows refuses in a file name (besides control characters and `\`). */
 const WINDOWS_FORBIDDEN = /[<>:"|?*]/;
@@ -133,7 +133,7 @@ export function inDependencyDir(segments: readonly string[]): boolean {
   return false;
 }
 
-// Stage 6: sensitive file names, matched on the file name, case-insensitively (S66).
+// Stage 6: sensitive file names, matched on the file name, case-insensitively.
 
 export const SENSITIVE_NAMES: readonly string[] = Object.freeze([
   ".env",
@@ -287,7 +287,7 @@ export const GENERATED_NAMES: readonly string[] = Object.freeze([
 ]);
 const isGeneratedName = picomatch([...GENERATED_NAMES], NAME_OPTIONS);
 
-/** Generated-file name patterns, matched on the file name, case-insensitively (S66). */
+/** Generated-file name patterns, matched on the file name, case-insensitively. */
 export function hasGeneratedName(name: string): boolean {
   return isGeneratedName(name);
 }
@@ -321,14 +321,14 @@ export const DATA_DUMP_MAX_BYTES = 65_536;
 
 // Stage 14: notebooks.
 
-/** A notebook is read up to this many times `maxFileBytes`; a larger one is `too-large` (S66). */
+/** A notebook is read up to this many times `maxFileBytes`; a larger one is `too-large`. */
 export const NOTEBOOK_READ_FACTOR = 8;
 
 export function isNotebook(name: string): boolean {
   return extensionOf(name) === "ipynb";
 }
 
-// meta.stack.languages (S30): extension (lowercase) or file name → language. Programming and
+// meta.stack.languages: extension (lowercase) or file name → language. Programming and
 // markup languages only; data, configuration and prose formats are not languages here.
 
 const LANGUAGE_LIST: readonly (readonly [string, string])[] = [

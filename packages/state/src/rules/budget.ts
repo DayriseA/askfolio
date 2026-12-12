@@ -14,7 +14,7 @@ export function budgetStateOf(day: string, row: DailySpendDoc | null): BudgetSta
 }
 
 /**
- * Whether a day is closed (docs/05 §9.2, §9.3; task 63): the kill switch already tripped that day
+ * Whether a day is closed (docs/05 §9.2, §9.3): the kill switch already tripped that day
  * (it stays tripped until 00:00 UTC), or a single turn alone can no longer be admitted:
  * `totalUsd + TURN_RESERVATION_USD >= budgetUsd` (which includes `totalUsd >= budgetUsd`). A
  * closed day refuses every admission with `budget_exhausted` until 00:00 UTC. The service's health
@@ -23,10 +23,9 @@ export function budgetStateOf(day: string, row: DailySpendDoc | null): BudgetSta
  * reservations of other turns in flight.
  *
  * The comparison is `spendReaches` of `@askfolio/shared`, the only one on these paths: the binary
- * comparison of the code before task 63, or the micro-dollar amounts rounded against the visitor
- * (spend and reservation up, budget down). The reservation of one turn is the constant of
- * `@askfolio/shared`, not an argument, so the functions' argument shapes stay those of the image
- * before task 63.
+ * comparison, or the micro-dollar amounts rounded against the visitor (spend and reservation
+ * up, budget down). The reservation of one turn is the constant of `@askfolio/shared`, not an
+ * argument, so this rule adds no argument to the functions.
  */
 export function budgetStateCloses(state: BudgetState, budgetUsd: number): boolean {
   return state.exhausted || spendReaches(state.totalUsd, TURN_RESERVATION_USD, budgetUsd);
@@ -39,7 +38,7 @@ export function budgetStateCloses(state: BudgetState, budgetUsd: number): boolea
  * itself, so this check and the closing check are the same call, and a lone turn is never refused
  * by its own reservation without the day being closed. The second case alone, while one more turn
  * could still be admitted, is temporary: the reservations of other turns in flight make the sum
- * reach the budget, and their end can free it (task 63).
+ * reach the budget, and their end can free it.
  */
 export function budgetStateRefuses(
   state: BudgetState,
@@ -52,7 +51,7 @@ export function budgetStateRefuses(
 }
 
 /**
- * The `budget` of a day for clients (docs/03 §2.2, §9, D31): `exhausted` when the day is closed
+ * The `budget` of a day for clients (docs/03 §2.2, §9, D9): `exhausted` when the day is closed
  * (`budgetStateCloses`, so exactly when health says `exhausted`), `near_limit` once the recorded
  * spend reaches `BUDGET_NEAR_LIMIT_FRACTION` of `budgetUsd` (compared by `spendReaches`, with no
  * reservation), `ok` otherwise. The service's health mirrors apply it with the budget in use: the

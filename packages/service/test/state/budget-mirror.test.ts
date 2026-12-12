@@ -1,4 +1,4 @@
-// The in-memory budget mirror behind health (docs/03 §9, docs/05 §9.2, §9.3, S60).
+// The in-memory budget mirror behind health (docs/03 §9, docs/05 §9.2, §9.3).
 import { describe, expect, it } from "vitest";
 import { BudgetMirror } from "../../src/state/budget-mirror.js";
 import { secondsUntilUtcMidnight } from "../../src/state/clock.js";
@@ -25,7 +25,7 @@ describe("budget mirror", () => {
     expect(budget.current()).toBe("exhausted");
   });
 
-  it("keeps the kill switch sticky for the rest of the day (S60)", () => {
+  it("keeps the kill switch sticky for the rest of the day", () => {
     const { budget } = mirror();
     budget.observe({ day: DAY, totalUsd: 1, exhausted: true });
     budget.observe({ day: DAY, totalUsd: 1, exhausted: false });
@@ -42,7 +42,7 @@ describe("budget mirror", () => {
     expect(zero.budget.current()).toBe("exhausted");
   });
 
-  it("reports exhausted once one more turn no longer fits, open while it does (task 63)", () => {
+  it("reports exhausted once one more turn no longer fits, open while it does", () => {
     const { budget } = mirror(2);
     // The state a temporary refusal returns: room for one more turn, kill switch not tripped.
     budget.observe({ day: DAY, totalUsd: 1.94, exhausted: false });
@@ -56,7 +56,7 @@ describe("budget mirror", () => {
     expect(tiny.budget.current()).toBe("exhausted");
   });
 
-  it("reports exhausted with a budget at or below one turn's reservation, even without a state (task 63)", () => {
+  it("reports exhausted with a budget at or below one turn's reservation, even without a state", () => {
     // No state seen yet: zero spend, and a turn of 0.05 does not fit a budget of 0.05.
     const tiny = mirror(0.05);
     expect(tiny.budget.current()).toBe("exhausted");
@@ -106,7 +106,7 @@ describe("budget mirror", () => {
   });
 });
 
-describe("budget in three states (docs/03 §2.2, D31)", () => {
+describe("budget in three states (docs/03 §2.2, D9)", () => {
   it("ok, then near_limit from 75 % of the budget, then exhausted when the day closes", () => {
     const { budget } = mirror(4);
     expect(budget.current()).toBe("ok");

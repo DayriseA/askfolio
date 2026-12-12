@@ -112,7 +112,7 @@ export function place(view: ScopeView, segments: readonly string[]): Placement |
 }
 
 /**
- * `true` when `path` is, exactly, a regular file or a directory of the view (S89, docs/05 §5.2):
+ * `true` when `path` is, exactly, a regular file or a directory of the view (docs/05 §5.2):
  * an entry of the snapshot's walked file list (`SnapshotVersion.paths`) that `place` puts under an
  * allowed root of the view, written as a canonical virtual path (no leading `/`, no empty, `.` or
  * `..` segment), a directory optionally with one trailing `/`. Synthesised directories (the root,
@@ -139,7 +139,7 @@ export function isViewEntry(view: ScopeView, path: string): boolean {
 const PATH_END = /[:#(,;\s]/;
 
 /**
- * A content-free label of how a path-shaped span relates to the view (task 26a review), for the
+ * A content-free label of how a path-shaped span relates to the view, for the
  * pre-check diagnostics: `in_view` (an entry of the view), `leading_slash` (an entry once one
  * leading `/` is removed), `view_path_then_more` (an entry followed by `:`, `#`, `(`, `,`, `;`
  * or a space and more), `relative_to_files` (an entry once `projects/<id>/files/` of a project of

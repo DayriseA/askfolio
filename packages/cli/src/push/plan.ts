@@ -1,9 +1,9 @@
 // The plan of `askfolio push` (docs/07-maintainer-cli.md §2.6): each project of the manifest
 // compared with the last successful push to the same target, as `changed` (its `dirHash`
 // differs), `new` or `unchanged`, then the projects of that push the manifest no longer lists, as
-// `removed`. The plan is informational: every push ships the whole snapshot (D3). Nothing is to
+// `removed`. The plan is informational: every push ships the whole snapshot (D4). Nothing is to
 // push when the manifest, the base image reference and its revision all equal the last
-// successful push to the target (task 37: a push recorded without a revision differs from any
+// successful push to the target (a push recorded without `baseImageRevision` differs from any
 // `fly:` image; a `local:` target has neither).
 import type { ResolvedManifest } from "@askfolio/shared";
 import type { PushStateEntry } from "./push-state.js";

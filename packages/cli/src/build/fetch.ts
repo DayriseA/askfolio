@@ -5,7 +5,7 @@
 // controls (`isolated-git.ts`), never from the owner's repository, and uncommitted changes are
 // ignored by construction. The fetch itself runs with the owner's git configuration, so credential
 // helpers, ssh and `url.insteadOf` keep working; it converts no content. The source and commit are
-// the pin of `lock.json`: the build re-pins first when `askfolio.yaml` moved the ref (task 11).
+// the pin of `lock.json`: the build re-pins first when `askfolio.yaml` moved the ref.
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { LockProject } from "@askfolio/shared";

@@ -1,5 +1,5 @@
 // @vitest-environment node
-// Acceptance criteria 9 and 10 of task 22, criterion 1 of task 27d: the built bundle passes the
+// The built bundle passes the
 // validated threshold of size-budget.json (docs/08-widget.md §12; the threshold cases are in
 // check-size.test.ts); the widget imports nothing but the root entry of @askfolio/shared and its
 // markdown parser.

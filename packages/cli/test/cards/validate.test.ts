@@ -1,4 +1,4 @@
-// The validation steps of docs/04 §6.3 one by one (S32, S68), and linear running time of every
+// The validation steps of docs/04 §6.3 one by one, and linear running time of every
 // pattern of the card module on long adversarial lines.
 
 import { describe, expect, it } from "vitest";
@@ -422,7 +422,7 @@ describe("summary-only schema refinements", () => {
     expect(errors).toContainEqual(expect.stringMatching(/^metricsAndFacts: must be quantified/));
   });
 
-  it("has minima and no maxima: a long card passes the schema (D24, task 49 criterion 4)", () => {
+  it("has minima and no maxima: a long card passes the schema (D6)", () => {
     const words = (count: number) => Array.from({ length: count }, (_, i) => `word${i}`).join(" ");
     const long = {
       ...validCard(),

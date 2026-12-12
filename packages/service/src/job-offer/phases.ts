@@ -23,9 +23,9 @@
 // errors (paths and rules only, never the text), and a second failure ends the analysis. An
 // answer cut at its output cap that does not parse is a length failure instead, retried once at
 // the larger cap, and an answer that stopped before its object closed is sent again once
-// (`runStructuredPhase`, task 27b). Every model call returns
+// (`runStructuredPhase`). Every model call returns
 // its ledger record, a failed one estimated from the request's characters (pessimistically, as
-// the chat rewrite, S81 (f)).
+// the chat rewrite).
 
 import { readFile } from "node:fs/promises";
 import {
@@ -130,8 +130,8 @@ export function schemaRepairNote(issues: readonly string[]): string {
 }
 
 /**
- * The repair after an answer that stopped before its JSON object closed, when its retry was used
- * (task 27b): sent without that answer, which the model would otherwise continue.
+ * The repair after an answer that stopped before its JSON object closed, when its retry was used:
+ * sent without that answer, which the model would otherwise continue.
  */
 export const INCOMPLETE_REPAIR_NOTE =
   "[Runtime] Your previous answer stopped before its JSON object was complete. Answer again with the whole JSON object of the required format, from its first to its last brace, and no other text.";
@@ -162,7 +162,7 @@ const MAX_LISTED_ISSUES = 10;
 const FENCE = /^```[a-z]*\n?|\n?```$/g;
 
 /**
- * What a JSON that does not parse looks like, as the log records it (task 27b, S83 (k)): classes,
+ * What a JSON that does not parse looks like, as the log records it: classes,
  * counts and schema key names only, never a character of the answer. `at` and `previous` are the
  * classes of the character where the parser stopped and of the last non-blank one before it;
  * `path` is where the stop falls in the object (a key outside the report's own keys is `?`);
@@ -351,7 +351,7 @@ export function diagnoseParseFailure(
 }
 
 /**
- * What the extraction of an answer that passed ignored (task 27b): a fence, characters before or
+ * What the extraction of an answer that passed ignored: a fence, characters before or
  * after the object, other top-level objects; `chosen` is the 0-based index of the object used.
  */
 export type Extraction = {
@@ -378,7 +378,7 @@ export type ParsedModelJson<T> =
       readonly diagnosis?: ParseDiagnosis;
     };
 
-/** The issue of an answer with two objects that both pass the schema (task 27b review). */
+/** The issue of an answer with two objects that both pass the schema. */
 export const TWO_OBJECTS_ISSUE = "two JSON objects; answer with one";
 
 /**
@@ -413,7 +413,7 @@ export function topLevelObjects(text: string): { start: number; end: number }[] 
  * The JSON object of a model answer (docs/09 §4.3: a code fence or text around the object is
  * ignored). Fences are stripped, then each top-level object of the answer is tried in order; the
  * one object that parses and passes `schema` is the answer: text after the object, even with
- * braces, or a second object that does not pass, no longer hides a valid one (task 27b). Two
+ * braces, or a second object that does not pass, no longer hides a valid one. Two
  * objects that both pass are a schema failure (`TWO_OBJECTS_ISSUE`). When none passes, the
  * issues are those of the first object that parses, else the parse failure of the longest object
  * (from the first `{` to the last `}`, or to the end, when no object closes).
@@ -494,7 +494,7 @@ export function parseModelJson<T>(text: string, schema: z.ZodType<T>): ParsedMod
 
 /**
  * The issue of a JSON that does not parse: its offset, and the likely mistake when the
- * diagnosis points at one, so the repair can fix it (task 27b). Never a character of the answer.
+ * diagnosis points at one, so the repair can fix it. Never a character of the answer.
  */
 export function parseIssueText(diagnosis: ParseDiagnosis): string {
   const where = `the JSON does not parse at character ${diagnosis.offset} of ${diagnosis.length}`;
@@ -571,7 +571,7 @@ function issueText(issue: z.core.$ZodIssue): string {
   return `${path}: ${issue.code === "unrecognized_keys" ? "unrecognized keys" : issue.message}`;
 }
 
-/** The issues of a phase call as a log line lists them (S83 (k)): capped in number and length. */
+/** The issues of a phase call as a log line lists them: capped in number and length. */
 export function loggedIssues(issues: readonly string[]): string[] {
   return issues
     .slice(0, JOB_OFFER_LOGGED_ISSUES_MAX)
@@ -717,11 +717,11 @@ export async function runPhaseCall(
   }
 }
 
-/** Off schema twice; a provider error; the abort signal; cut at the output cap twice (S83 (b)). */
+/** Off schema twice; a provider error; the abort signal; cut at the output cap twice. */
 export type StructuredFailure = "schema" | "provider" | "aborted" | "length";
 
 /**
- * One call of a structured phase, as the log records it (S83 (k)): counts, the finish reason and
+ * One call of a structured phase, as the log records it: counts, the finish reason and
  * the schema issues (paths and rules), never a text.
  */
 export type PhaseAttempt = {
@@ -800,8 +800,8 @@ function attemptOf(
  *   without the repair note, and the phase keeps that cap. This holds for the first call and for
  *   the repair alike, once per phase; a second length failure ends the phase as `length`.
  * - An answer that ended `stop` before an object closed (empty, or an object cut before its end)
- *   is sent again once with the same messages and cap, without the answer or a note (`retry`,
- *   task 27b); a second one gets the repair without the answer (`INCOMPLETE_REPAIR_NOTE`), since
+ *   is sent again once with the same messages and cap, without the answer or a note (`retry`);
+ *   a second one gets the repair without the answer (`INCOMPLETE_REPAIR_NOTE`), since
  *   the model would continue a cut answer instead of writing a whole object.
  * - Any other answer that does not pass is repeated once with the validation errors (the repair);
  *   a second schema failure ends the phase as `schema`.
@@ -884,7 +884,7 @@ export async function runStructuredPhase<T>(
 /** Phase A's output cap. */
 export const REQUIREMENTS_MAX_OUTPUT_TOKENS = JOB_OFFER_REQUIREMENTS_MAX_OUTPUT_TOKENS;
 
-/** Phase C's output cap (S49). */
+/** Phase C's output cap. */
 export const REPORT_MAX_OUTPUT_TOKENS = JOB_OFFER_REPORT_MAX_OUTPUT_TOKENS;
 
 /** The draft schema phase C must satisfy. */

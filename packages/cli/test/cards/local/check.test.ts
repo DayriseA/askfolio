@@ -1,4 +1,4 @@
-// `askfolio card check` (docs/07 §2.10, docs/04 §6.3, §6.7, task 31): missing and stale cards
+// `askfolio card check` (docs/07 §2.10, docs/04 §6.3, §6.7): missing and stale cards
 // (each input of §6.7 named), invalid JSON, schema errors alone, several errors of several steps
 // in one run, a scan finding with its suggested allow entry, a finding in the rendered card
 // (exit 5), a passing card with its preview; no lock taken, a refusal while the lock is held,

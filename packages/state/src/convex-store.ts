@@ -1,4 +1,4 @@
-// ConvexStateStore (docs/05 §8, D19): the `StateStore` of production, one Convex function call
+// ConvexStateStore (docs/05 §8, D15): the `StateStore` of production, one Convex function call
 // per operation (one serialisable transaction), over a two-method caller: `createHttpCaller` in
 // production, the `convex-test` instance in tests. Every input is made well formed and checked
 // against the Zod schemas of `@askfolio/shared` before it leaves the process, so an invalid

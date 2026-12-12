@@ -112,7 +112,7 @@ export const admit = serviceMutation({
 /**
  * The ledger rows, their daily total and the visitor's spend of the day; when the turn is saved, the conversation (created if
  * new), its two messages and `turns + 1`; the question-log row; an off-topic answer counted, and
- * the session revoked when the count reaches the limit (S23). Called once for every admitted turn.
+ * the session revoked when the count reaches the limit. Called once for every admitted turn.
  */
 export const finish = serviceMutation({
   args: finishTurnArgs,
@@ -130,8 +130,8 @@ export const finish = serviceMutation({
     }
 
     await insertSpend(ctx.db, input.spend);
-    // The visitor's spend of the day (D31), in the same transaction as the ledger rows. The image
-    // before task 62 calls this function too: its turns count as well.
+    // The visitor's spend of the day (D9), in the same transaction as the ledger rows. An image
+    // of 0.1.0 calls this function too: its turns count as well.
     const ipHash = input.questionLog.ip_hash;
     for (const { ref, microUsd } of visitorSpendIncrements(ipHash, input.spend)) {
       const stored = await counterDoc(ctx.db, ref.key, ref.window, ref.windowStart);

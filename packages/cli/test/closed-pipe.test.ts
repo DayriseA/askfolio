@@ -1,4 +1,4 @@
-// A reader that closes the pipe early (task 51, item (e)): `askfolio build | head -1` exits with the
+// A reader that closes the pipe early: `askfolio build | head -1` exits with the
 // build's own code, 0 for a build that succeeds, as `askfolio guide | head` does; another stream
 // error is thrown, as on a stream without a listener. The build runs in-process through `run`, its
 // stdout a stream that fails every write after the first with `EPIPE`, as `process.stdout` does

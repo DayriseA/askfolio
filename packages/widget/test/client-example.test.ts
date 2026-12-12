@@ -1,4 +1,4 @@
-// The example of docs/14-headless-client.md §3.2 (task 44) is the reference example
+// The example of docs/14-headless-client.md §3.2 is the reference example
 // (examples/portfolio-demo/headless/), byte for byte, and it runs against the built files: its
 // markup and its script are read from the guide, the script's two imports are pointed at
 // `askfolio-client.js` and `askfolio-markdown.js` built into os.tmpdir(), and it runs in a
@@ -11,11 +11,11 @@
 // which the page still recovers from a notice), keeps an offer typed during an analysis,
 // announces an offer error found before sending, and keeps the Turnstile container out of sight
 // while a notice is shown, back in the layout once it is lifted. The five defects found by the
-// first real integration (task 46) each have a test: a note above an answer keeps a log that was
+// first real integration each have a test: a note above an answer keeps a log that was
 // at its bottom there, the counter takes the session's limits (also when a job offer opened the
 // session), Enter rechecks a notice whose time has passed, a stored log of another shape does not
 // stop the start, and a report takes the focus only when the visitor's last action was in the chat
-// and the chat is still on screen. Task 62 adds the visitor's share (a gauge from 50 %), the
+// and the chat is still on screen. Also the visitor's share (a gauge from 50 %), the
 // notice of the visitor's limit with the local hour (at 100 or on the refusal naming the limit),
 // the near-limit line, and the hour in the budget notice.
 import { spawnSync } from "node:child_process";
@@ -182,7 +182,7 @@ function nextMidnight(): number {
   return Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1);
 }
 
-/** The budget notice, with the local hour of the next 00:00 UTC (task 62). */
+/** The budget notice, with the local hour of the next 00:00 UTC. */
 function closedText(): string {
   return `The assistant has reached its daily limit and will be back at ${localHour(nextMidnight())}.`;
 }
@@ -406,7 +406,7 @@ describe("the guide's example, against the built files", () => {
   });
 });
 
-describe("the visitor's share and the service's budget (task 62, D31)", () => {
+describe("the visitor's share and the service's budget (D9)", () => {
   function answered(usage: Record<string, unknown>): Response {
     return sseResponse([
       ": open\n\n",
@@ -603,7 +603,7 @@ describe("the visitor's share and the service's budget (task 62, D31)", () => {
   });
 });
 
-describe("the parts the guide lets a site remove, and the review's findings (task 44)", () => {
+describe("the parts the guide lets a site remove, and the review's findings", () => {
   const NO_CONTACT = [".askfolio-contact"];
 
   test("without the contact link: the budget notice at load, Send disabled, the page still works", async () => {
@@ -834,7 +834,7 @@ describe("the parts the guide lets a site remove, and the review's findings (tas
   });
 });
 
-describe("the defects found by the first real integration (task 46)", () => {
+describe("the defects found by the first real integration", () => {
   /**
    * Gives the log the layout happy-dom does not compute: each item 40 pixels high in a view of
    * 100, a scroll position clamped as a browser clamps it, and the items' boxes where that
@@ -1078,7 +1078,7 @@ function announceReset(): void {
   $("#askfolio-live").textContent = "";
 }
 
-describe("a response read after the 00:00 UTC that followed its send (task 67)", () => {
+describe("a response read after the 00:00 UTC that followed its send", () => {
   const MIDNIGHT = Date.UTC(2026, 9, 21);
   const SENT = MIDNIGHT - 200;
   const RECEIVED = MIDNIGHT + 100;

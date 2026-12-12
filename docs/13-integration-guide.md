@@ -66,7 +66,8 @@ If you did not start the stack yourself, it is someone else's: ask before you st
   | `ASKFOLIO_ALLOWED_ORIGINS` | the list, with `<origin>` added | Section 1.3. |
   | `ASKFOLIO_TURNSTILE_SITE_KEY` | `1x00000000000000000000AA` | Cloudflare's always-pass test site key: a visible challenge that passes by itself, on any hostname. |
   | `ASKFOLIO_TURNSTILE_SECRET` | `1x0000000000000000000000000000000AA` | The matching test secret. Change both keys together: a test secret accepts only the token of a test site key, and a real secret refuses it. |
-  | `ASKFOLIO_LLM_API_KEY` | the human's key | **The human writes it in the file.** Without it the service refuses to start; with the template's placeholder it starts, and every answer fails. |
+  | `ASKFOLIO_LLM_API_KEY` | the human's key | **The human writes it in the file.** Required while `ASKFOLIO_LLM_PROVIDERS` lists `openai-compatible`, the default: without it the service refuses to start; with the template's placeholder it starts, and every answer fails. |
+  | `ASKFOLIO_ANTHROPIC_API_KEY` | the human's Anthropic key, or empty | Same, required only when `ASKFOLIO_LLM_PROVIDERS` lists `anthropic` (`docs/10-configuration-reference.md` section 7). |
   | `ASKFOLIO_JUDGE_API_KEY` | the human's OpenAI key | Same. Required as soon as the snapshot holds a `private` project; empty otherwise. |
   | `ASKFOLIO_STATE_URL`, `ASKFOLIO_STATE_SECRET` | empty | State stays in memory. |
   | `ASKFOLIO_SESSION_SECRET` | empty | Development only: a random value per process. |
@@ -97,7 +98,7 @@ On `403`, add `<origin>` to `ASKFOLIO_ALLOWED_ORIGINS` in `<checkout>/.env`, kee
 
 The file comes from one of two places:
 
-- **A release.** From `v0.2.0` on, every version that went to production has a GitHub release, `v<version>`, with the built files attached (D30). Use it when the version you need has one.
+- **A release.** From `v0.2.0` on, every version that went to production has a GitHub release, `v<version>`, with the built files attached (D14). Use it when the version you need has one.
 - **A build** of the checkout, for a commit without a release: a checkout ahead of the last release (its version has no release yet), or any version before 0.2.0 (`v0.1.0` has no files).
 
 The version you need is the one of the service the site will talk to. Locally, that service is built from the checkout: if `git -C <checkout> describe --tags --exact-match` prints `v<version>` and that release exists, use the release; otherwise build. If the human names a released version, typically the one their production service reports in health, use its release. When unsure, build: it always works.

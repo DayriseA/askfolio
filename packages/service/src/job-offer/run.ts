@@ -15,7 +15,7 @@
 //   (`ASKFOLIO_JOB_OFFER_TIMEOUT_MS`, from the opening of the stream) with
 //   `error service_unavailable`; then `done { status: "error" }`. So does a validation that
 //   cannot conclude (a judge failure, a missing judge, a repeated phase C that fails): no
-//   `result`, no `message`, no `sources` (D28). A disconnect aborts
+//   `result`, no `message`, no `sources` (D8). A disconnect aborts
 //   the model calls, a running search and the judge, and nothing more is written.
 // - `turns.finish` runs exactly once, `saved: false` (an analysis is never part of a
 //   conversation), with every ledger row of the analysis (`job_offer` for each model call,
@@ -264,7 +264,7 @@ export async function runJobOffer(
   let phase = "requirements";
 
   // Why a phase stopped, logged with classes, finish reasons and schema issue paths only (never a
-  // text, S83 (k)); the stream error it gives. `attempts` lists the calls of a structured phase.
+  // text); the stream error it gives. `attempts` lists the calls of a structured phase.
   const stopped = (
     structured: StructuredFailure | string,
     errorClass?: string,
@@ -287,7 +287,7 @@ export async function runJobOffer(
     if (structured === "schema") return new AnalysisStop("internal_error");
     return new AnalysisStop(writer.disconnected ? null : "service_unavailable");
   };
-  // A structured phase that needed more than one call and did not stop the analysis (S83 (k)).
+  // A structured phase that needed more than one call and did not stop the analysis.
   const retried = <T>(name: string, result: StructuredResult<T>): StructuredResult<T> => {
     if (result.attempts.length > 1) {
       logger.info(
@@ -302,7 +302,7 @@ export async function runJobOffer(
         "a job-offer phase needed more than one call",
       );
     }
-    // An answer that passed once the text around its object was ignored (task 27b): counts only.
+    // An answer that passed once the text around its object was ignored: counts only.
     const accepted = result.ok ? result.attempts.at(-1) : undefined;
     if (accepted?.extraction !== undefined) {
       logger.info(
@@ -450,7 +450,7 @@ export async function runJobOffer(
       });
       outcome = validated.outcome;
       if (validated.outcome.aborted || stop.aborted) throw stopped("aborted");
-      // The validation could not conclude (D28): the analysis fails like a failed model call.
+      // The validation could not conclude (D8): the analysis fails like a failed model call.
       if (validated.kind === "none") throw stopped("validation");
 
       phase = "delivery";

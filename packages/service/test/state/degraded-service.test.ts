@@ -1,5 +1,5 @@
 // Degraded mode through the running service and the real HTTP caller (docs/05 §8.5, docs/03 §9,
-// docs/10 §7; task 16 criteria 1, 2 and 6). The Convex HTTP caller runs over a fake `fetch`: no
+// docs/10 §7). The Convex HTTP caller runs over a fake `fetch`: no
 // request leaves the process.
 import { HealthResponseSchema } from "@askfolio/shared";
 import { describe, expect, it } from "vitest";
@@ -43,7 +43,7 @@ function postSession(port: number) {
   });
 }
 
-describe("a service whose state store is out of reach (criterion 6)", () => {
+describe("a service whose state store is out of reach", () => {
   it("starts degraded with an unreachable URL and creates sessions (201)", async () => {
     const { service, log } = await start(async () => {
       throw new TypeError("fetch failed");

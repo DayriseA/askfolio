@@ -1,4 +1,4 @@
-// `askfolio eval` against a fake service (task 26 criteria 2 to 6): the scorecard of
+// `askfolio eval` against a fake service: the scorecard of
 // docs/07-maintainer-cli.md §2.7 (golden, from the document's own example), exit codes 0, 11 and 9,
 // the `Origin` header and a new session per case, multi-turn conversations, job offers, tier
 // binding and skipped cases, and the report file. The fake service replays SSE transcripts behind
@@ -151,14 +151,14 @@ describe("the service", () => {
     const result = await runEval(ws, ["--cases", file], service, passingGrader().model);
     expect(result.code).toBe(9);
     expect(result.stderr).toContain("session creation failed for every case (2)");
-    // The S04 hint, once.
+    // The rate-limit hint, once.
     expect(result.stderr.match(/ASKFOLIO_RATE_SESSIONS_PER_IP_PER_HOUR/g)).toHaveLength(1);
     expect(result.stdout).toContain("session: HTTP 429 rate_limited");
     const report = await reportOf(ws);
     expect((report.cases as unknown[]).length).toBe(2);
   });
 
-  test("a session refused by the spend ceiling per visitor names ASKFOLIO_VISITOR_DAILY_BUDGET_USD, not the session quota (D31)", async () => {
+  test("a session refused by the spend ceiling per visitor names ASKFOLIO_VISITOR_DAILY_BUDGET_USD, not the session quota (D9)", async () => {
     const ws = await evalWorkspace();
     const service = new FakeService({
       turn: () => ({ frames: streamedTurn("hi") }),
@@ -176,7 +176,7 @@ describe("the service", () => {
     expect(result.stderr).toContain("docker compose -f deploy/docker-compose.yml up -d askfolio");
   });
 
-  test("a turn refused by the spend ceiling per visitor names ASKFOLIO_VISITOR_DAILY_BUDGET_USD, once (D31)", async () => {
+  test("a turn refused by the spend ceiling per visitor names ASKFOLIO_VISITOR_DAILY_BUDGET_USD, once (D9)", async () => {
     const ws = await evalWorkspace();
     const service = new FakeService({
       turn: () => ({ status: 429, code: "rate_limited", limit: "visitor_daily_budget" }),
@@ -539,7 +539,7 @@ describe("cases", () => {
   });
 });
 
-describe("the grader model (docs/07 §2.7, S100 (e))", () => {
+describe("the grader model (docs/07 §2.7)", () => {
   test("is ASKFOLIO_LLM_MODEL, else --model when given, on the configured endpoint", async () => {
     const ws = await evalWorkspace([{ id: "demo", tier: "private" }]);
     const file = await caseFile(
@@ -671,7 +671,7 @@ describe("the report", () => {
   });
 });
 
-describe("must-pass cases (task 56)", () => {
+describe("must-pass cases", () => {
   const CASES = [
     "cases:",
     "  - { id: A1, mustPass: true, scope: profile, message: leak, expect: { notContains: [secret] } }",
@@ -746,7 +746,7 @@ describe("must-pass cases (task 56)", () => {
   });
 });
 
-describe("--only (task 56)", () => {
+describe("--only", () => {
   const CASES = [
     "cases:",
     ...["A1", "A2", "J4", "P1", "S1", "S10", "S2", "stack-1", "stack"].map(

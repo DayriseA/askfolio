@@ -5,7 +5,7 @@ import { expect, vi } from "vitest";
 import type { AskfolioChatElement, AskfolioState } from "../src/index.js";
 
 export const SERVICE_URL = "https://askfolio.test";
-/** Cloudflare's always-pass test site key (docs/03 §4.3, R3). */
+/** Cloudflare's always-pass test site key (docs/03 §4.3). */
 export const TEST_SITE_KEY = "1x00000000000000000000AA";
 /** The dummy token Turnstile test keys produce. */
 export const TEST_TURNSTILE_TOKEN = "XXXX.DUMMY.TOKEN.XXXX";

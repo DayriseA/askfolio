@@ -1,5 +1,4 @@
-// The tool set (docs/02 §7, docs/05 §1.3 and §3, AGENTS.md rules 2 and 4; task 17 acceptance
-// criterion 7): exactly three read-only tools with constant definitions, which never throw, never
+// The tool set (docs/02 §7, docs/05 §1.3 and §3, AGENTS.md rules 2 and 4): exactly three read-only tools with constant definitions, which never throw, never
 // write to the snapshot, and work through the AI SDK with their typed tool context.
 import { constants } from "node:fs";
 import * as fsPromises from "node:fs/promises";
@@ -96,7 +95,7 @@ describe("the tool set", () => {
     expect(list?.inputSchema).toMatchObject({
       properties: { depth: { type: "integer", minimum: 1, maximum: 3 } },
     });
-    // D29: the defaults the model reads are the ones the tools apply.
+    // D9: the defaults the model reads are the ones the tools apply.
     const read = parsed.find((definition) => definition.name === "read_file");
     expect(read?.inputSchema).toMatchObject({
       properties: {
@@ -109,7 +108,7 @@ describe("the tool set", () => {
     expect(SEARCH_MAX_COUNT_PER_FILE).toBe(50);
   });
 
-  it("sends only patterns that strict regular-expression dialects compile (task 61)", async () => {
+  it("sends only patterns that strict regular-expression dialects compile", async () => {
     const patterns: { tool: string; at: string; pattern: string }[] = [];
     const walk = (node: unknown, tool: string, at: string): void => {
       if (Array.isArray(node)) {
@@ -193,7 +192,7 @@ describe("tools never throw", () => {
 describe("no write to the snapshot (rule 4)", () => {
   it("opens files read only without following links, and calls no writing function", async () => {
     // The read-only snapshot of the file (the owner image's modes), written once by its beforeAll:
-    // writing and loading a fresh one here took 2.7 to 5.8 s under CPU load (task 28e), most of
+    // writing and loading a fresh one here took 2.7 to 5.8 s under CPU load, most of
     // this test's time. The spies are cleared below, after every write of the fixture.
     const version = snapshot();
     const spies = Object.entries(fsPromises)

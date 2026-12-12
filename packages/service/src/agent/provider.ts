@@ -1,4 +1,4 @@
-// The agent's LLM client (D34; docs/05-agent-runtime.md §2.1, §2.6; AGENTS.md "LLM provider",
+// The agent's LLM client (D3; docs/05-agent-runtime.md §2.1, §2.6; AGENTS.md "LLM provider",
 // rule 14): one explicit provider instance per listed provider, built from configuration at
 // startup, never a bare model id string (a string would route through the Vercel AI Gateway), and
 // the failover model over them in the order of `ASKFOLIO_LLM_PROVIDERS`.
@@ -10,8 +10,8 @@
 //
 // Each provider receives the call shaped for it (`prepare`):
 // - openai-compatible: the instructions as one system string, segment 1, a blank line, the scope
-//   block (and, for a job offer, a blank line and the job-offer prompt), so that its request stays
-//   byte for byte what it was before D34; only `providerOptions.askfolio`; no reasoning part the
+//   block (and, for a job offer, a blank line and the job-offer prompt), so that its request does
+//   not depend on whether a second provider is listed; only `providerOptions.askfolio`; no reasoning part the
 //   Anthropic provider produced.
 // - anthropic: the instructions as system blocks, segment 1 and the scope block each with its
 //   cache breakpoint; only `providerOptions.anthropic`; no reasoning part without Anthropic's

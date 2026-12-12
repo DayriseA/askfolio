@@ -2,7 +2,7 @@
 // generated files, by name, by `linguist-generated` / `linguist-vendored` attributes, by a marker
 // in the first 5 lines, or as non-prose files larger than 2 KiB with a line over 1,000 characters.
 //
-// Decision (docs/04 §4.2, S07): the attributes are not read with `git check-attr --source`, which
+// docs/04 §4.2: the attributes are not read with `git check-attr --source`, which
 // needs git 2.40 (docs/07 §1.3 requires 2.30). They are evaluated here from the `.gitattributes`
 // files of the pinned commit's tree, read with `git ls-tree` and `git cat-file` (so a
 // `.gitattributes` marked `export-ignore` still counts), with gitattributes pattern semantics:

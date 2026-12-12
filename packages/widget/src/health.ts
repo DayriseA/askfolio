@@ -4,7 +4,7 @@
 // `near_limit`, or a value this version does not know, read as `ok`: docs/03 §1). The `state`
 // field (degraded or not) is ignored. Never throws and never retries.
 //
-// A client module (task 44, the headless client): it imports only other client modules and
+// A client module (shared with the headless client): it imports only other client modules and
 // zod-free values of `@askfolio/shared`, and touches no DOM at import time.
 import { type BudgetLevel, CLIENT_HEALTH_TIMEOUT_MS, type HealthResponse } from "@askfolio/shared";
 import { isObject, readBudget } from "./stream.js";
@@ -22,7 +22,7 @@ export type HealthResult = {
   at: number;
   /**
    * `Date.now()` just before the request was made: `level` is of that moment's UTC day, and the
-   * budget it says exhausted resets at the next 00:00 UTC after it (task 67).
+   * budget it says exhausted resets at the next 00:00 UTC after it.
    */
   sentAt: number;
   /** With `unavailable`: why; otherwise `null`. */

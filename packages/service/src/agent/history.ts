@@ -4,7 +4,7 @@
 // Only the most recent whole turns whose total length fits `ASKFOLIO_CONVERSATION_CONTEXT_CHARS`
 // are kept, dropping whole turns from the oldest.
 //
-// Decision (S80 (d)): a turn is a visitor message with the answers that follow it; lengths count
+// A turn is a visitor message with the answers that follow it; lengths count
 // code points of the stored contents; the new message does not count against the cap; a most
 // recent turn longer than the cap leaves no history.
 import { type ConversationMessage, codePointLength } from "@askfolio/shared";

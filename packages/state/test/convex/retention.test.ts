@@ -1,5 +1,5 @@
 // @vitest-environment edge-runtime
-// The retention job and its cron (task 06 criterion 4, docs/05 §8.4): batches of at most 500
+// The retention job and its cron (docs/05 §8.4): batches of at most 500
 // documents, rescheduled through the scheduler until nothing is left, documents at the
 // threshold untouched; the conversation sweep across pages; the hourly registration at minute 7.
 // The rules themselves are covered by the conformance suite (test/conformance/retention.ts).

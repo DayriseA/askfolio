@@ -1,5 +1,5 @@
 // @vitest-environment edge-runtime
-// Behaviour of the functions beyond the conformance suite (task 06): the Zod check inside the
+// Behaviour of the functions beyond the conformance suite: the Zod check inside the
 // handlers (a call that passes the `v` validators but breaks a shared rule writes nothing), the
 // classification of convex-test errors, the secret on every call, the salt bytes, the question
 // log export pages, and the schema's enumerations.
@@ -102,7 +102,7 @@ describe("arguments checked again inside the handlers", () => {
   });
 });
 
-describe("the budget refusal of turns.admit and sessions.create (task 63)", () => {
+describe("the budget refusal of turns.admit and sessions.create", () => {
   test("other turns in flight: rate_limited, exhausted_at null; no room for one turn: closed", async () => {
     const t = makeConvex();
     const day = utcDayOf(T0);
@@ -273,7 +273,7 @@ describe("question_log.exportPage", () => {
     expect(rows.length).toBe(total);
     const ats = rows.map((row) => row.at as number);
     expect(ats).toEqual([...ats].sort((a, b) => a - b));
-    // Every column; the optional `job_offer_prompt_version` only on job-offer rows (S20).
+    // Every column; the optional `job_offer_prompt_version` only on job-offer rows.
     for (const row of rows.slice(0, 3)) {
       const columns = QUESTION_LOG_COLUMNS.filter(
         (column) => column !== "job_offer_prompt_version" || row.kind === "job_offer",

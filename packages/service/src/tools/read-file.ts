@@ -3,7 +3,7 @@
 // (1-based, default 1); `limit` defaults to `READ_FILE_DEFAULT_LIMIT` (2000) and is capped at
 // `ASKFOLIO_TOOL_READ_MAX_LINES`. Lines are cut at `READ_FILE_LINE_MAX_CHARS` (2000) characters
 // (suffix `…`, counted in `truncatedLines`), and the window stops before `content` passes
-// `READ_FILE_MAX_CONTENT_BYTES` (256 KiB, D29). Directories are `not_a_file`. Files are UTF-8 text by
+// `READ_FILE_MAX_CONTENT_BYTES` (256 KiB, D9). Directories are `not_a_file`. Files are UTF-8 text by
 // construction; invalid sequences become U+FFFD. The file is opened read only without following a
 // symbolic link (`READ_FLAGS`), and at most `limits.maxFileBytes` of the manifest are read.
 import { open } from "node:fs/promises";
@@ -59,7 +59,7 @@ export async function readFile(
     const stats = await handle.stat();
     if (!stats.isFile()) return { output: notAFile() };
     // Bounded by the snapshot's own file limit, so a file changed after validation cannot cost
-    // more memory than a valid one (S79 (f)).
+    // more memory than a valid one.
     const cap = Math.min(stats.size, view.version.manifest.limits.maxFileBytes);
     bytes = Buffer.alloc(cap);
     let filled = 0;

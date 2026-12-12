@@ -40,7 +40,7 @@ export type ServiceStateDeps = Partial<Pick<StoreSelectionDeps, "createCaller" |
   readonly clock?: Clock;
   /** A store chosen by the caller instead of `selectStateStore` (tests). */
   readonly store?: SelectedStore;
-  /** The `fetch` of the Turnstile client (tests stub Siteverify, S14). */
+  /** The `fetch` of the Turnstile client (tests stub Siteverify). */
   readonly turnstileFetch?: typeof globalThis.fetch;
   /** The Turnstile client itself, instead of the Siteverify one (tests). */
   readonly turnstile?: TurnstileVerifier;

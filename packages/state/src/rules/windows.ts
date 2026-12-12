@@ -1,5 +1,5 @@
 // UTC windows of the rate counters (docs/06 §4.4: fixed UTC hours and days) and `Retry-After`
-// arithmetic (docs/03 §10). Pure: also used by the Convex functions (task 06).
+// arithmetic (docs/03 §10). Pure: also used by the Convex functions.
 import type { CounterWindow } from "@askfolio/shared";
 
 export const HOUR_MS = 3_600_000;

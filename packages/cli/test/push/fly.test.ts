@@ -1,9 +1,7 @@
-// The `fly:` target with fake runners (docs/07-maintainer-cli.md §2.6, task 12 criteria 3, 5, 6
-// and 7): the exact sequence docker image inspect → fly auth whoami → convex deploy → fly deploy
-// (the login check of docs/07 §1.3 before anything is deployed, task 28), the environment
+// The `fly:` target with fake runners (docs/07-maintainer-cli.md §2.6): the exact sequence docker image inspect → fly auth whoami → convex deploy → fly deploy
+// (the login check of docs/07 §1.3 before anything is deployed), the environment
 // passed through unchanged, the working directories, every failing step (exit 9 naming it,
-// push-state.json untouched, outgoing directory kept), the version and revision checks (task
-// 37), the health check, and `--dry-run`, which runs the base image check only.
+// push-state.json untouched, outgoing directory kept), the version and revision checks, the health check, and `--dry-run`, which runs the base image check only.
 import { existsSync } from "node:fs";
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
@@ -229,7 +227,7 @@ describe("push --target fly:<app>", () => {
     expect(state[`fly:${APP}`].baseImageRevision).toBe(NEW_REVISION);
   });
 
-  test("a push recorded before task 37, without a revision, is followed by a plan", async () => {
+  test("a push recorded without `baseImageRevision` is followed by a plan", async () => {
     const ws = await flyWorkspace();
     expect((await pushFly(ws, new FakeRunner())).code).toBe(0);
     const state = JSON.parse(await readFile(pushStatePath(ws), "utf8"));

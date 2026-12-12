@@ -1,5 +1,4 @@
-// Snapshot loading at startup (docs/05-agent-runtime.md §10, docs/04 §3.3, docs/02 §5.3; acceptance
-// criteria 3 to 6). POSIX file semantics: fixtures live under os.tmpdir().
+// Snapshot loading at startup (docs/05-agent-runtime.md §10, docs/04 §3.3, docs/02 §5.3). POSIX file semantics: fixtures live under os.tmpdir().
 import { constants } from "node:fs";
 import * as fsPromises from "node:fs/promises";
 import { join } from "node:path";

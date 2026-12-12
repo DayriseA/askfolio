@@ -1,4 +1,4 @@
-// Post-processing of a phase C draft (docs/09 §4.4, acceptance criterion 4 of task 21) and the
+// Post-processing of a phase C draft (docs/09 §4.4) and the
 // prompt pieces of the analysis (docs/09 §4.1, §4.2): byte-stable prefix, the offer framed as an
 // untrusted JSON object, the versioned segment 3, the JSON parsing of phase outputs.
 import {
@@ -154,7 +154,7 @@ describe("post-processing", () => {
 describe("prompt and framing", () => {
   const version = useAgentSnapshot();
 
-  it("loads segment 3 with its version (S41) and the rules of docs/09 §4.2", async () => {
+  it("loads segment 3 with its version and the rules of docs/09 §4.2", async () => {
     const prompt = await loadJobOfferPrompt();
     expect(prompt.version).toBe(JOB_OFFER_PROMPT_VERSION);
     expect(JOB_OFFER_PROMPT_VERSION).toBe("job-offer-v3");
@@ -166,7 +166,7 @@ describe("prompt and framing", () => {
     expect(prompt.text).toContain("Phase C");
     expect(prompt.text).toContain("Never put code from a `private` project in the report");
     expect(prompt.text).toContain("Never give a global score");
-    // D29 (job-offer-v3): no word about a budget, in the prompt or in phase B's forced note.
+    // D9 (job-offer-v3): no word about a budget, in the prompt or in phase B's forced note.
     expect(prompt.text).toContain(
       "- Stop when every requirement has been looked for, or when a runtime message tells you to stop searching.",
     );

@@ -1,4 +1,4 @@
-// Scope blocks are built at startup (S80 (k), task 18 review): every scope of the loaded snapshot
+// Scope blocks are built at startup: every scope of the loaded snapshot
 // is in its cache before the first request, and a snapshot whose blocks cannot be built is
 // treated as invalid (health `snapshot: null`) instead of failing a visitor's request.
 import { describe, expect, it, vi } from "vitest";

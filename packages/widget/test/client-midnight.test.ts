@@ -1,6 +1,5 @@
 // @vitest-environment node
-// Task 67: what the service says of the day's limits is dated by the moment its request was sent
-// (the owner's decision of 2026-12-06). A response whose request left before a 00:00 UTC and that
+// What the service says of the day's limits is dated by the moment its request was sent. A response whose request left before a 00:00 UTC and that
 // is read at or after it says nothing of the new day: the headless client keeps neither its
 // `visitorShare` nor its `budget`, keeps what it already held, and uses the rest of the response
 // as before; `Health.retryAt` is the 00:00 UTC that follows the send. The fake service's route
@@ -73,7 +72,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("a response read after the 00:00 UTC that followed its send (task 67)", () => {
+describe("a response read after the 00:00 UTC that followed its send", () => {
   test("the refusal at the ceiling: a refusal with its limit and Retry-After, no share, then or after a failed turn or health", async () => {
     vi.setSystemTime(SENT - 60_000);
     const { client } = makeClient({

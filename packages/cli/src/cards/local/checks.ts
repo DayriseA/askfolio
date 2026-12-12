@@ -3,7 +3,7 @@
 // (`checkCard`) in the context of the files the agent received, and its errors as `card check`
 // reports them.
 //
-// Decision (S68, docs/04 §6.3): the texts card URLs may come from are the README and every
+// docs/04 §6.3: the texts card URLs may come from are the README and every
 // manifest of the filtered set: the build and package manifests of `isBuildManifest` and the
 // manifests of §4.2 stage 7 (`isManifest`).
 import { readFile } from "node:fs/promises";
@@ -145,7 +145,7 @@ export function allowFor(id: string, rule: string, fingerprint: string): AllowSu
  * A validator error as `card check` reports it. A text it quotes from a field that matched a scan
  * rule is not repeated (`matched`: the fields of the card's `scan` errors): only the scan error
  * shows that match, by rule, fingerprint and preview. Nor is a quoted text that holds a term of
- * `card.forbiddenTerms` or matches a pattern of `card.forbiddenPatterns` (D25: no message holds
+ * `card.forbiddenTerms` or matches a pattern of `card.forbiddenPatterns` (D6: no message holds
  * either).
  */
 function reported(
@@ -158,7 +158,7 @@ function reported(
   if (error.match === undefined) {
     const quoted = error.quoted ?? "";
     const message =
-      // A number was not quoted before task 53: its scan masking stays as it was (none).
+      // A `numbers` error is not masked: its message stays as written.
       quoted !== "" && error.step !== "numbers" && matched.has(error.field)
         ? error.message.split(quoted).join("[not shown: the field matches a scan rule]")
         : quoted !== "" && holdsForbiddenTerm(quoted, terms)
@@ -198,7 +198,7 @@ export async function localValidationContext(input: {
   readonly filesDir: string;
   readonly paths: readonly string[];
   readonly inputText: string;
-  /** The text of the owner notes (D24), `null` when the project has none. */
+  /** The text of the owner notes (D6), `null` when the project has none. */
   readonly notesText: string | null;
   readonly facts: CardFacts;
 }): Promise<CardValidationContext> {

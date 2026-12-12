@@ -1,5 +1,5 @@
 // Reads and writes shared by the functions, one index lookup each. The decisions come from the
-// pure rules of `src/rules/` (task 05), which MemoryStateStore applies to the same documents; this
+// pure rules of `src/rules/`, which MemoryStateStore applies to the same documents; this
 // module only moves documents between the tables and those rules.
 import {
   type BudgetState,
@@ -121,7 +121,7 @@ export async function writeCounters(db: Writer, counters: readonly CounterValue[
   }
 }
 
-/** The session record, or a new placeholder record (`placeholderSession`, S60). */
+/** The session record, or a new placeholder record (`placeholderSession`). */
 export async function ensureSession(
   db: Writer,
   sessionId: string,

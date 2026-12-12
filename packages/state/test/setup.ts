@@ -1,4 +1,4 @@
-// No test performs a network request (task 05 criterion 8, AGENTS.md "Tests"): `fetch` fails.
+// No test performs a network request (AGENTS.md "Tests"): `fetch` fails.
 import { beforeEach, vi } from "vitest";
 
 beforeEach(() => {

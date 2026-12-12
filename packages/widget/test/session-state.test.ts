@@ -1,4 +1,4 @@
-// The session as a client module (task 44): it takes a token source and an optional fetcher,
+// The session as a client module: it takes a token source and an optional fetcher,
 // keeps `expiresAt`, and gives the headless client `snapshot`, `restore` and `onChange` to persist
 // it. The response guard is the widget's: an unreadable expiry still gives a usable session, only
 // one that is not persisted. The widget's own session behaviour is covered by session.test.ts.

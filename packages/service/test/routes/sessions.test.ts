@@ -1,5 +1,4 @@
-// POST /v1/sessions (docs/03 §4.1, §2.1, §10; docs/06 §4.2-4.5, §9; acceptance criteria 2, 3,
-// 4 and 6). Siteverify is stubbed (S14), the store is a MemoryStateStore or a ConvexStateStore over
+// POST /v1/sessions (docs/03 §4.1, §2.1, §10; docs/06 §4.2-4.5, §9). Siteverify is stubbed, the store is a MemoryStateStore or a ConvexStateStore over
 // the convex-test deployment, the clock is fake: no test reaches the network.
 import {
   CreateSessionResponseSchema,
@@ -231,7 +230,7 @@ describe("POST /v1/sessions", () => {
     expect((await wrongAction.post({ turnstileToken: "0.real-token" })).status).toBe(403);
   });
 
-  it("does not check the hostname with a test secret (S11)", async () => {
+  it("does not check the hostname with a test secret", async () => {
     const { post } = setup({ answers: [siteverifySuccess("example.com", "")] });
     expect((await post()).status).toBe(201);
   });
@@ -319,7 +318,7 @@ describe("POST /v1/sessions", () => {
     expect(await errorOf(refused)).toBe("budget_exhausted");
     expect(refused.headers.get("retry-after")).toBe(String(secondsUntilUtcMidnight(T0)));
     expect((await health()).budget).toBe("exhausted");
-    // The refusal tripped the kill switch (S60) and consumed no counter.
+    // The refusal tripped the kill switch and consumed no counter.
     expect(memory.inspect().daily_spend).toMatchObject([{ day: "2026-10-22", exhausted_at: T0 }]);
     expect(memory.inspect().rate_counters).toEqual([]);
 
@@ -328,7 +327,7 @@ describe("POST /v1/sessions", () => {
     expect((await post()).status).toBe(201);
   });
 
-  it("refuses with 429 rate_limited, Retry-After 5, while other turns in flight reach the budget (task 63)", async () => {
+  it("refuses with 429 rate_limited, Retry-After 5, while other turns in flight reach the budget", async () => {
     const { post, memory, health, serviceState } = setup();
     const seed = (cost: number) =>
       memory.recordSpend({
@@ -369,7 +368,7 @@ describe("POST /v1/sessions", () => {
     expect((await post()).status).toBe(201);
   });
 
-  it("refuses with 503 budget_exhausted when no turn of a new session could run (task 63)", async () => {
+  it("refuses with 503 budget_exhausted when no turn of a new session could run", async () => {
     const { post, memory, health } = setup();
     // 1.95 + 0.05 is exactly 2: nothing in flight, but one turn no longer fits.
     await memory.recordSpend({

@@ -5,7 +5,7 @@
 // sources, record `url: null`, so no private repository location and no local path reaches the
 // snapshot (docs/04 §3.1 decision). Validated with `ProjectMetaSchema` before it is written.
 //
-// Decision (S69): `links` are the owner's `card.links`, in `askfolio.yaml` order.
+// `links` are the owner's `card.links`, in `askfolio.yaml` order.
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
@@ -73,8 +73,8 @@ export function metaText(meta: ProjectMeta): string {
 /**
  * The `meta.json` of a project directory: `missing` when it cannot be read from the file system
  * (absent, or any read error), `unreadable` when it does not parse or does not pass the current
- * schema (written by another version of the CLI, or damaged: the two cannot be told apart,
- * task 51), else the parsed document.
+ * schema (written by another version of the CLI, or damaged: the two cannot be told apart),
+ * else the parsed document.
  */
 export async function readProjectMetaState(
   dir: string,

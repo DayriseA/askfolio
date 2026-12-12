@@ -57,7 +57,7 @@ export const spawnScanner: ScannerRunner = (command, args, options) =>
 
 /**
  * A scanner that failed, ran but could not be trusted, or is `required` and missing. The scan
- * cannot pass, so it fails like a finding (`secrets_found`, exit 5, S67).
+ * cannot pass, so it fails like a finding (`secrets_found`, exit 5).
  */
 export function scannerError(name: ScannerName, target: string, detail: string): CliError {
   return new CliError(

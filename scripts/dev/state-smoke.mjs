@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Live smoke test of the Convex state store (task 06): runs, through ConvexStateStore over the
+// Live smoke test of the Convex state store: runs, through ConvexStateStore over the
 // HTTP caller, `ping`, `dailySalt`, `createSession`, `admitTurn`, `finishTurn` (one saved turn and
 // one question-log row whose question is `state-smoke`), `budgetState`, one page of
 // `question_log.exportPage`, and one call with a wrong secret that must fail with

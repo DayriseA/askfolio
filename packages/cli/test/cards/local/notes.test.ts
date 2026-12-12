@@ -1,6 +1,6 @@
-// The owner's context in a card (D24, task 49): the owner notes of `card.notes` (S101 (a)-(c)) in
+// The owner's context in a card (D6): the owner notes of `card.notes` in
 // `card prepare`, `card check` and `build`, and the guardrail `limits.maxCardChars` with the size
-// line of `card check` (S101 (h)). Everything runs on a local workspace; no network, no model.
+// line of `card check`. Everything runs on a local workspace; no network, no model.
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
@@ -71,7 +71,7 @@ function ownerCard(): CardJson {
 
 const sha256 = (text: string) => createHash("sha256").update(text, "utf8").digest("hex");
 
-describe("card prepare with owner notes (S101 (a), (b))", () => {
+describe("card prepare with owner notes", () => {
   test("copies the notes as owner-notes.md beside input.json, which names them", async () => {
     const fx = await notesWorkspace();
     const result = await fx.run(["card", "prepare", PROJECT]);
@@ -119,7 +119,7 @@ describe("card prepare with owner notes (S101 (a), (b))", () => {
   });
 });
 
-describe("the notes in the checks and the key (S101 (c))", () => {
+describe("the notes in the checks and the key", () => {
   test("a number and a date only the notes hold pass in the owner's section", async () => {
     const fx = await notesWorkspace();
     await prepare(fx);
@@ -222,7 +222,7 @@ describe("the notes in the checks and the key (S101 (c))", () => {
   });
 });
 
-describe("the notes are scanned (S101 (c))", () => {
+describe("the notes are scanned", () => {
   const ADDRESS = "someone@other-domain.dev";
   const withAddress = `${NOTES}Contact: ${ADDRESS}\n`;
 
@@ -266,7 +266,7 @@ describe("the notes are scanned (S101 (c))", () => {
   });
 });
 
-describe("the size guardrail and the size line (S101 (h))", () => {
+describe("the size guardrail and the size line", () => {
   test("a card over limits.maxCardChars is refused, naming the limit and the key, and passes once it is raised", async () => {
     const fx = await localWorkspace({ maxCardChars: 500 });
     await prepare(fx);

@@ -1,7 +1,7 @@
 // The streaming policy of one chat turn (docs/02-architecture.md §8, docs/05-agent-runtime.md §6,
 // AGENTS.md rule 6). In a `project:<id>` scope whose project is `private`, the turn is buffered
 // from the start. In every other scope it streams text deltas until a tool call touches a private
-// project's files; `onTouch` fires before that tool result is returned to the model (task 17), so
+// project's files; `onTouch` fires before that tool result is returned to the model, so
 // the turn switches there, for the rest of the turn, and never switches back. From then on no
 // `delta` is sent: text is held and goes through the validation layer, and only `progress` events
 // precede the final `message`.

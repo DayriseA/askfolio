@@ -1,4 +1,4 @@
-// `read_file` (docs/05 §3.4; task 17 acceptance criterion 4).
+// `read_file` (docs/05 §3.4).
 import { chmod, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {

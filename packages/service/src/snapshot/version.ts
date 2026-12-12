@@ -28,12 +28,12 @@ export type SnapshotVersion = {
    * Every regular file and directory of the snapshot (raw virtual path, POSIX, UTF-8, no leading or
    * trailing `/`), from the validator's walk at startup, which follows no link, keyed by that path
    * as the pre-check normalises text: the file list the scope views filter with `place` on the raw
-   * segments, read by the pre-check's path exemption (docs/05 §5.2, S89). Empty for a version
+   * segments, read by the pre-check's path exemption (docs/05 §5.2). Empty for a version
    * built without a walk (tests): then no span is exempt.
    */
   readonly paths: ReadonlyMap<string, readonly SnapshotEntry[]>;
   /**
-   * Scope blocks built for this version, keyed by scope (`buildScopeBlock`, task 18). The only
+   * Scope blocks built for this version, keyed by scope (`buildScopeBlock`). The only
    * mutable part: a memo, never visible to a caller as anything but the block it would rebuild.
    */
   readonly scopeBlockCache: Map<Scope, string>;

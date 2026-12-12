@@ -4,13 +4,13 @@
 // the JSON parse; then the checks of the build (`checkCard`): the filtered set is the prepared
 // `files/` and the number check reads `input.json` and every file of it; then, once the card's own
 // scan passed, the card is rendered as the build renders it (provenance line included) and the
-// rendered `CARD.md` is scanned like any card and measured against `limits.maxCardChars` (D24),
+// rendered `CARD.md` is scanned like any card and measured against `limits.maxCardChars` (D6),
 // its size reported in characters and estimated tokens. The result of each card is
 // written to `check.json`, and `CARD.preview.md` when the card passed. No model call, no lock:
 // the command only refuses while another command holds `.askfolio/.busy` (checked before and
 // again before anything is written), so one agent per card may run it in parallel.
 //
-// Decisions (this module, docs/07 §2.10): `check.json` is written only into a prepared directory
+// docs/07 §2.10: `check.json` is written only into a prepared directory
 // (a project never prepared gets none); a failing card's previous `CARD.preview.md` is deleted,
 // so a preview always shows a card that passed; a `card-scan` error names the field `CARD.md`
 // and its line in the message; a scanner failure on the rendered card is a `card-scan` error too
@@ -22,7 +22,7 @@
 // `chars` and `estimatedTokens` are those of the rendered card, `null` when it was not rendered;
 // a term of `card.forbiddenTerms` in the rendered card or its line of `index.md` is one `terms`
 // error per term, field `card.forbiddenTerms[<n>]`, checked whenever the card passed the schema
-// (D25), its message naming where the term is and never the term.
+// (D6), its message naming where the term is and never the term.
 import { lstat, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -254,7 +254,7 @@ class Checker {
         const tooLarge = cardTooLarge(size, config.defaults.limits.maxCardChars);
         if (tooLarge !== null) errors.push({ step: "size", field: CARD_PATH, message: tooLarge });
       }
-      // The owner's limit (D25): the rendered card and the project's line of index.md hold no
+      // The owner's limit (D6): the rendered card and the project's line of index.md hold no
       // term of card.forbiddenTerms; the message names the term's key, never the term.
       errors.push(
         ...termErrors(id, cardTermFindings(project, rendered, prepared.facts, checked.card)).map(
@@ -277,7 +277,7 @@ class Checker {
   async #scanRendered(project: ProjectConfig, markdown: string): Promise<CheckError[]> {
     const { id } = project;
     // A preview is the start of the matched text: not shown when its line holds a term of
-    // card.forbiddenTerms, or when it is part of one (D25).
+    // card.forbiddenTerms, or when it is part of one (D6).
     const terms = limitMatchers(project.card);
     const lines = markdown.split("\n");
     const dir = await mkdtemp(join(tmpdir(), "askfolio-card-check-"));

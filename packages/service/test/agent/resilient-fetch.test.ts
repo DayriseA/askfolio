@@ -1,4 +1,4 @@
-// `resilientFetch` (docs/05 §2.4, §8; task 18 acceptance criterion 6): one immediate retry on a
+// `resilientFetch` (docs/05 §2.4, §8): one immediate retry on a
 // fresh connection for a connection-level error before any response byte, never after response
 // bytes; the wall-clock gap detector renews the agent and emits `resumed`. Real sockets on
 // 127.0.0.1 for the wire behaviour, a stubbed fetch for the error classification.
@@ -264,7 +264,7 @@ describe("the wall-clock gap detector", () => {
   });
 });
 
-describe("stop (task 19 review)", () => {
+describe("stop", () => {
   async function stopRightAfter(createAgent?: () => Dispatcher, h2 = false) {
     const errors: unknown[] = [];
     const record = (error: unknown) => errors.push(error);

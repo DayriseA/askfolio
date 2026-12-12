@@ -39,7 +39,7 @@ export type AdmissionRefusalDecision = {
   ok: false;
   code: AdmissionRefusalCode;
   retryAfterSeconds?: number;
-  /** Set when the visitor's spend ceiling refused (D31). */
+  /** Set when the visitor's spend ceiling refused (D9). */
   limit?: "visitor_daily_budget";
   /** `true` when the refusal must set `daily_spend.exhausted_at` (to `now`) for the day. */
   tripsKillSwitch: boolean;
@@ -120,7 +120,7 @@ function incremented(checks: readonly QuotaCheck[], countOf: CountOf): CounterVa
 }
 
 /**
- * The visitor's spend counter of the UTC day of `now` (D31): `ip:<hash>:spend`, window `day`,
+ * The visitor's spend counter of the UTC day of `now` (D9): `ip:<hash>:spend`, window `day`,
  * `count` in micro-dollars. A visitor is the IP hash of the day (docs/06 §9).
  */
 export function visitorSpendRef(ipHash: string, now: number): CounterRef {
@@ -133,7 +133,7 @@ export function visitorSpendRef(ipHash: string, now: number): CounterRef {
 
 /**
  * The visitor's spend counter as an admission returns it, read with `countOf`: only when the input
- * carries a ceiling (`visitorBudgetUsd`), since the image before task 62 passes none and reads its
+ * carries a ceiling (`visitorBudgetUsd`), since an image of 0.1.0 passes none and reads its
  * results with strict schemas (docs/05 §8.3). The callers read it with the quotas' counters.
  */
 export function visitorSpendOf(
@@ -147,7 +147,7 @@ export function visitorSpendOf(
 
 /**
  * Whether a visitor's recorded spend of the day (micro-dollars) reached their ceiling: compared by
- * `spendReaches` of `@askfolio/shared`, as the daily budget is, with no reservation (D31: the last
+ * `spendReaches` of `@askfolio/shared`, as the daily budget is, with no reservation (D9: the last
  * admitted turn may pass the ceiling by its own cost).
  */
 export function visitorCeilingReached(spentMicroUsd: number, ceilingUsd: number): boolean {
@@ -159,7 +159,7 @@ function refuse(code: AdmissionRefusalCode): AdmissionRefusalDecision {
 }
 
 /**
- * The money checks after the quotas (docs/05 §9.2, task 63; D31), each compared by `spendReaches`
+ * The money checks after the quotas (docs/05 §9.2, D9), each compared by `spendReaches`
  * of `@askfolio/shared` (`budget.ts`), in this order, so that what a refused visitor is told is
  * true (docs/03 §2.1):
  * 1. the day is closed (the kill switch already tripped, or a single turn alone can no longer be
@@ -173,8 +173,8 @@ function refuse(code: AdmissionRefusalCode): AdmissionRefusalDecision {
  *    reach the budget: a temporary `rate_limited` with `RESERVATION_RETRY_AFTER_SECONDS`, which
  *    leaves `exhausted_at` untouched. Once those turns finish and record their real cost, the next
  *    request is admitted while the sum stays below the budget.
- * Without a visitor, the outcome is that of the check before task 62: refused whenever
- * `total_usd + reservedUsd >= budgetUsd`, closed or temporary as before.
+ * Without a visitor, the outcome is the budget check alone: refused whenever
+ * `total_usd + reservedUsd >= budgetUsd`, closed or temporary.
  */
 function budgetRefusal(
   spend: DailySpendDoc | null,
@@ -227,7 +227,7 @@ function visitorOf(
  * turn of its own, as the very number its first turn will be checked with
  * (`TURN_RESERVATION_USD` × (turns + 1), `oneMoreUnitUsd`). The two checks are then the same call
  * of the same comparison: a session is admitted exactly when its first turn would be. It is never
- * less than `reservedUsd`, so whatever the creation refused before task 63 it still refuses.
+ * less than `reservedUsd`, so whatever a creation with `reservedUsd` alone would refuse, it refuses.
  */
 function sessionReservedUsd(reservedUsd: number): number {
   return oneMoreUnitUsd(reservedUsd, TURN_RESERVATION_USD);
@@ -245,7 +245,7 @@ export type SessionCreationDecision =
  * and one due to the reservations of turns in flight is a temporary `rate_limited`. The budget
  * check counts, on top of `reservedUsd` (the turns in flight, docs/05 §9.2), one turn for the new
  * session, as a turn's admission counts its own: a session is created only when its first turn
- * could be admitted now, so the three request types share the same three zones (task 63). On
+ * could be admitted now, so the three request types share the same three zones. On
  * success: insert `session`, write `counters`.
  */
 export function decideSessionCreation(

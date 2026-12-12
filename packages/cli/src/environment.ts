@@ -1,7 +1,6 @@
-// The CLI's configuration module: the only place that reads `process.env` (AGENTS.md rule 11,
-// task 07 criterion 9). `processContext` captures the environment once, in `bin.ts`; everything
+// The CLI's configuration module: the only place that reads `process.env` (AGENTS.md rule 11). `processContext` captures the environment once, in `bin.ts`; everything
 // else receives it explicitly: `loadCliConfig` validates the `ASKFOLIO_*` variables a command reads
-// through `parseCliConfig` of `@askfolio/shared` (S13), and the git layer passes the same
+// through `parseCliConfig` of `@askfolio/shared`, and the git layer passes the same
 // environment to its child processes so the owner's git configuration applies as is.
 import {
   type CliCommand,

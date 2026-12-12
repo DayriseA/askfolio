@@ -149,7 +149,7 @@ describe("budget", () => {
     expect(budgetStateRefuses({ day, totalUsd: 0, exhausted: false }, 0, 0)).toBe(true);
   });
 
-  test("closes once one more turn cannot be admitted, or once tripped (task 63)", () => {
+  test("closes once one more turn cannot be admitted, or once tripped", () => {
     const R = TURN_RESERVATION_USD;
     expect(R).toBe(0.05);
     const row = { day: "2026-10-20", total_usd: 1.5, exhausted_at: null };
@@ -292,7 +292,7 @@ describe("admission", () => {
     ).toMatchObject({ code: "budget_exhausted", tripsKillSwitch: false });
   });
 
-  test("other turns in flight refuse with a temporary rate_limited, without the kill switch (task 63)", () => {
+  test("other turns in flight refuse with a temporary rate_limited, without the kill switch", () => {
     // Recorded spend 1.5: one more turn fits (1.55 < 2). Ten turns reserve 0.5: the sum reaches 2.
     const spend = { day: "2026-10-20", total_usd: 1.5, exhausted_at: null };
     const temporary = {
@@ -384,7 +384,7 @@ describe("admission", () => {
     expect(decideTurnAdmission(alone, { ...empty, spend: room }, zero).ok).toBe(true);
   });
 
-  test("spend rounds up to the micro-dollar, the budget down, then integers compare (task 63)", () => {
+  test("spend rounds up to the micro-dollar, the budget down, then integers compare", () => {
     // A ledger total with more decimals than a micro-dollar rounds up: anything above
     // 1.949999 reaches the boundary and closes; 1.949999 itself leaves room.
     const budgetUsd = 2;
@@ -404,7 +404,7 @@ describe("admission", () => {
     expect(spendMicroUsd(0.05 * 6)).toBe(300_000);
   });
 
-  test("the review's counterexamples: amounts that are not whole micro-dollars (task 63)", () => {
+  test("the review's counterexamples: amounts that are not whole micro-dollars", () => {
     const day = "2026-10-20";
     const R = TURN_RESERVATION_USD;
     const closed = { ok: false, code: "budget_exhausted", tripsKillSwitch: true };
@@ -420,7 +420,7 @@ describe("admission", () => {
         zero,
         { day, total_usd, exhausted_at: null },
       );
-    // 1. A budget of 0.0501245 with 0.0001245 spent: the code before the task refused a lone turn
+    // 1. A budget of 0.0501245 with 0.0001245 spent: the binary comparison refuses a lone turn
     // (the binary sum reaches the budget); nearest rounding computed 124 + 50 000 < 50 125 and
     // admitted it. Refused, and the day is closed (health says exhausted).
     expect(0.0001245 + R >= 0.0501245).toBe(true);
@@ -433,7 +433,7 @@ describe("admission", () => {
     expect(turn(0.1001245, 0.0001245, 2)).toMatchObject({ ok: false, code: "rate_limited" });
     expect(creation(0.1001245, 0.0001245, 1)).toMatchObject({ ok: false, code: "rate_limited" });
     expect(turn(0.1001245, 0.0001245, 1).ok).toBe(true);
-    // A budget too large for micro-dollar integers: the comparison of the code before the task.
+    // A budget too large for micro-dollar integers: the binary comparison alone.
     expect(100000000000.00017 + R >= 100000000000.05017).toBe(true);
     expect(turn(100000000000.05017, 100000000000.00017, 1)).toMatchObject(closed);
     expect(creation(100000000000.05017, 100000000000.00017, 0)).toMatchObject(closed);
@@ -445,10 +445,10 @@ describe("admission", () => {
     ).toBe(true);
   });
 
-  test("beyond whole cents: what the code before the task refused is refused, on every path alike (rule 12)", () => {
+  test("beyond whole cents: what the binary comparison refuses is refused, on every path alike (rule 12)", () => {
     // Budgets and totals with up to seven decimals, a budget too large for micro-dollar integers,
     // 0 to 8 other turns in flight, the tripped flag, a chat turn and a session creation.
-    // The reference is the code before the task: a turn refused when the binary sum
+    // The reference is the binary comparison: a turn refused when the binary sum
     // total + R × (others + 1) reaches the budget, a session creation when total + R × others does
     // (it counted no turn of its own), or once tripped.
     const R = TURN_RESERVATION_USD;
@@ -486,7 +486,7 @@ describe("admission", () => {
               spend,
             );
             const where = `budget ${budgetUsd}, spent ${total_usd}, ${others} other(s)`;
-            // Rule 12: every difference from the code before the task is a refusal.
+            // Rule 12: every difference from the binary comparison is a refusal.
             if (formerTurn) {
               formerlyRefused += 1;
               expect(turn.ok, where).toBe(false);
@@ -511,7 +511,7 @@ describe("admission", () => {
     expect(differences).toBeGreaterThan(0);
   });
 
-  test("a session creation is admitted exactly when its first turn would be (task 63)", () => {
+  test("a session creation is admitted exactly when its first turn would be", () => {
     // Budget 0.33, 0.03 spent, five other turns in flight: in floating point the session's check
     // (0.03 + (5 × 0.05 + 0.05) = 0.32999999999999996) and its first turn's (0.03 + 6 × 0.05 =
     // 0.33000000000000007) fell on either side of the budget. In micro-dollars both are 330 000.
@@ -715,7 +715,7 @@ describe("wellFormed", () => {
   });
 });
 
-describe("boundaries (task 05 criterion 7)", () => {
+describe("boundaries", () => {
   const srcDir = new URL("../src/", import.meta.url);
   const rulesDir = new URL("rules/", srcDir);
   const specifiers = (text: string) =>

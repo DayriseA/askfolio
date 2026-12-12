@@ -1,8 +1,8 @@
-// The owner notes, the cases the review of task 49 found (D24, S101 (a)-(c), (h)): notes inside a
+// The owner notes at their edges (D6): notes inside a
 // project's repository or `.askfolio/`, unusable paths, the scan of the captured bytes with the
 // profile's rules, allow entries shared with the files scan, the guardrail and the notes scan on a
 // build that reuses the card, `card check` on several projects, and a `prepare.json` this CLI cannot
-// read; then those of the second review: notes that another project's repository or the profile
+// read; notes that another project's repository or the profile
 // would publish, the projects a targeted build leaves in the snapshot, and `--force --no-cards`. Everything runs on a local workspace under os.tmpdir(); no network, no model.
 import { existsSync } from "node:fs";
 import { mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
@@ -66,7 +66,7 @@ async function check(
   return { code: result.code, cards: JSON.parse(result.stdout).cards ?? [], stdout: result.stdout };
 }
 
-describe("notes that cannot be used fail with exit 3 (item 1, item 7)", () => {
+describe("notes that cannot be used fail with exit 3", () => {
   async function expectRefused(fx: Workspace, path: string, problem: string, fix: string) {
     const result = await fx.run(["card", "prepare", PROJECT]);
     expect(result.code, result.stderr).toBe(3);
@@ -143,7 +143,7 @@ describe("notes that cannot be used fail with exit 3 (item 1, item 7)", () => {
   });
 });
 
-describe("notes that a file of the snapshot would publish are a fault of the workspace (second review, 1 and 2)", () => {
+describe("notes that a file of the snapshot would publish are a fault of the workspace", () => {
   const OTHER = "demo-private" as const;
   const inside = (path: string) =>
     `owner notes "${path}" of demo-public lie inside the source repository of project demo-private, which would publish them as a file; no command runs until askfolio.yaml is edited by hand, askfolio project remove included: move the notes out of it, for example to notes/demo-public.md, and update card.notes of demo-public, or remove card.notes of demo-public, or remove the entry of project demo-private; the copy the repository keeps stays a file of demo-private until exclude of demo-private in askfolio.yaml lists it or demo-private is pinned to a commit without it`;
@@ -165,7 +165,7 @@ describe("notes that a file of the snapshot would publish are a fault of the wor
       ["build", "--project", OTHER, "--no-cards"],
       ["card", "prepare", PROJECT],
       ["build"],
-      // S102 (b): the command that would remove the conflicting project is refused too.
+      // The command that would remove the conflicting project is refused too (docs/04 §1.3).
       ["project", "remove", OTHER],
     ]) {
       const result = await fx.run(argv);
@@ -210,7 +210,7 @@ describe("notes that a file of the snapshot would publish are a fault of the wor
     await expectWorkspaceRefused(fx, profile("notes/PROFILE.md"));
   });
 
-  test("the edit the message names repairs the workspace: removing the entry of the other project (S102 (b))", async () => {
+  test("the edit the message names repairs the workspace: removing the entry of the other project", async () => {
     const fx = await localWorkspace();
     await otherRepository(fx);
     await fx.config({ privateSource: "repos/b", publicNotes: "repos/b/context.md" });
@@ -227,7 +227,7 @@ describe("notes that a file of the snapshot would publish are a fault of the wor
     expect(prepared.stdout).toContain("owner notes repos/b/context.md");
   });
 
-  describe("a workspace that is the local source of a project (source: ., S102 (a))", () => {
+  describe("a workspace that is the local source of a project (source: .)", () => {
     /** The workspace as a git work tree whose one commit holds a README only. */
     async function initWorkspaceRepository(ws: string): Promise<void> {
       await gitAt(ws, "init", "-q", "-b", "main");
@@ -316,7 +316,7 @@ describe("notes that a file of the snapshot would publish are a fault of the wor
   });
 });
 
-describe("the notes scan (item 2, item 6)", () => {
+describe("the notes scan", () => {
   async function scanContext(ws: string) {
     const config = AskfolioConfigSchema.parse({
       version: 1,
@@ -382,7 +382,7 @@ describe("the notes scan (item 2, item 6)", () => {
   });
 });
 
-describe("allow entries of the notes (item 4)", () => {
+describe("allow entries of the notes", () => {
   test("an entry at a path the notes share with a repository file still serves the files scan, and is not reported unused", async () => {
     const shared = "docs/contact.md";
     const fx = await localWorkspace();
@@ -420,7 +420,7 @@ describe("allow entries of the notes (item 4)", () => {
   });
 });
 
-describe("a build that reuses the card (item 3)", () => {
+describe("a build that reuses the card", () => {
   test("the guardrail holds when the limit is lowered after the build", async () => {
     const fx = await localWorkspace();
     await prepare(fx);
@@ -460,7 +460,7 @@ describe("a build that reuses the card (item 3)", () => {
   });
 });
 
-describe("a targeted build checks the projects it leaves in the snapshot (second review, 3 and 4)", () => {
+describe("a targeted build checks the projects it leaves in the snapshot", () => {
   const OTHER = "demo-private" as const;
 
   async function buildAll(fx: Workspace, cards: Partial<Record<Id, CardJson>> = {}): Promise<void> {
@@ -568,7 +568,7 @@ describe("a targeted build checks the projects it leaves in the snapshot (second
   });
 });
 
-describe("card check on several projects (item 5)", () => {
+describe("card check on several projects", () => {
   test("unusable notes fail their card with exit 3; the other cards are checked; no passing preview survives", async () => {
     const fx = await notesWorkspace();
     await prepare(fx, PROJECT, "demo-private");
@@ -604,7 +604,7 @@ describe("card check on several projects (item 5)", () => {
   });
 });
 
-describe("a prepare.json this CLI cannot read: another version, or damaged (item 10; second review, 5)", () => {
+describe("a prepare.json this CLI cannot read: another version, or damaged", () => {
   async function unreadable(
     damage: (prepare: Record<string, unknown>) => string,
   ): Promise<{ fx: Workspace; card: string }> {

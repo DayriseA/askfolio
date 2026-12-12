@@ -91,7 +91,7 @@ WORKDIR /app
 EXPOSE 8787
 USER node
 ENTRYPOINT []
-# The `start` script of @askfolio/service: the entry point built by task 14.
+# The `start` script of @askfolio/service: its built entry point.
 CMD ["node", "dist/main.js"]
 # Last, so a new commit rebuilds no layer: a label is metadata only.
 ARG REVISION=""

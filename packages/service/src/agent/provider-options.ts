@@ -9,7 +9,7 @@
 //                                          when set, and the integrator set none of
 //                                          `reasoning_effort`, `reasoningEffort`, `reasoning`
 //
-// The reasoning effort (D29): `reasoningEffort` is the provider option the OpenAI-compatible
+// The reasoning effort (D9): `reasoningEffort` is the provider option the OpenAI-compatible
 // provider writes to the body as `reasoning_effort`, the field OpenAI and OpenRouter read (OpenRouter
 // as a shorthand of `reasoning.effort`). The provider writes `reasoning_effort` after the copied
 // fields, so an integrator's own `reasoning_effort` would be overwritten, by `undefined` when no
@@ -18,10 +18,10 @@
 // counts, since OpenRouter refuses a `reasoning_effort` that differs from `reasoning.effort`.
 //
 // `session_id` is a routing field of the request body, never part of the prompt, so it does not
-// break the byte-stable prefix (rule 10). Decision (S80 (c)): a turn without a conversation id
+// break the byte-stable prefix (rule 10). A turn without a conversation id
 // sends no `session_id`.
 //
-// The Anthropic provider (D34, docs/05 §2.1) reads `providerOptions.anthropic`, only when
+// The Anthropic provider (D3, docs/05 §2.1) reads `providerOptions.anthropic`, only when
 // `anthropic` is listed: adaptive thinking with its text omitted (no reasoning text reaches the
 // logs, the judge or the other provider), `ASKFOLIO_ANTHROPIC_EFFORT` when set, and the call-level
 // `cacheControl`, the API's automatic caching of the conversation (5-minute lifetime). The two
@@ -89,7 +89,7 @@ export function stickyKey(conversationId: string): string {
     .slice(0, STICKY_KEY_HEX_CHARS);
 }
 
-/** The Anthropic provider's options of every call (D34, decisions 7 and 8). */
+/** The Anthropic provider's options of every call (D3). */
 export function anthropicProviderOptions(effort: ServiceConfig["anthropicEffort"]): JSONObject {
   return {
     thinking: { type: "adaptive", display: "omitted" },

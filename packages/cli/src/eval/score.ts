@@ -1,4 +1,4 @@
-// The end of an evaluation run (docs/07-maintainer-cli.md §2.7, D33), shared by `askfolio eval
+// The end of an evaluation run (docs/07-maintainer-cli.md §2.7, D10), shared by `askfolio eval
 // --grader api` and `askfolio eval score`: the graded checks of each case are added to the checks
 // that need no model (`gradeCase`), then the score, the report, the scorecard and the exit code
 // (`finishRun`). Whichever grader answers, these are the functions that run, so the same verdicts

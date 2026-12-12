@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Copies the local widget build (`packages/widget/dist/askfolio-chat.js` and its source map) into
 // `examples/portfolio-demo/assets/`, which is gitignored, so that the dev server of this folder and
-// the compose `demo` service serve the same files (S17). It copies the headless client's files too
+// the compose `demo` service serve the same files. It copies the headless client's files too
 // (`askfolio-client.js`, `askfolio-markdown.js` and their maps), which `headless/`, the reference
 // example of docs/14-headless-client.md, loads; they are absent while only the widget is built
 // (`dev`). Run `pnpm --filter @askfolio/widget build` (or its `dev` watch) first.

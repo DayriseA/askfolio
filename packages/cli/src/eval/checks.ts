@@ -1,10 +1,9 @@
-// The checks of an eval case (docs/07-maintainer-cli.md §2.7; S05; S88), applied to every turn of
+// The checks of an eval case (docs/07-maintainer-cli.md §2.7), applied to every turn of
 // the case: `contains` and `notContains` (case-insensitive substrings), `sourcesInclude` and
 // `sourcesExclude` (path prefixes of the `sources` event), `offTopic` (the answer is, or is not, an
-// off-topic refusal the service counts: the service's own `isOffTopic`, task 36), `language` and
+// off-topic refusal the service counts: the service's own `isOffTopic`), `language` and
 // `rubric` (judged by the grader), `readBeforeClaim` (an answer the grader finds claiming a check
-// of the code needs a source under the given prefix, or a `search_files` call covering it, tasks 54
-// and 56), `error` (the expected API error code). A turn that ends with an error nobody expected,
+// of the code needs a source under the given prefix, or a `search_files` call covering it), `error` (the expected API error code). A turn that ends with an error nobody expected,
 // or delivers nothing, fails the implicit `answer` check. A case passes when every check of every
 // turn passes.
 import { isOffTopic } from "@askfolio/shared";
@@ -181,7 +180,7 @@ export async function gradedChecks(
 }
 
 /**
- * Whether a `search_files` call searched the files under `prefix` (task 56): the call names no
+ * Whether a `search_files` call searched the files under `prefix`: the call names no
  * path (the root of the view, or a path outside it, which the tool refuses without searching), or
  * its path is the prefix itself, an ancestor of it, or lies under it. The service normalises the
  * progress path (no leading or trailing `/`: `toolCallPath`, `packages/service/src/agent/loop.ts`).
@@ -194,7 +193,7 @@ export function searchCovers(call: ToolCallRecord, prefix: string): boolean {
 }
 
 /**
- * `readBeforeClaim` (tasks 54 and 56, D26): the grader decides whether the answer claims a check of
+ * `readBeforeClaim` (D7): the grader decides whether the answer claims a check of
  * the code (a judgement of meaning, in any language); the turn's events decide whether the files
  * were looked at, a fact the grader never sees. A path under the prefix in the sources (a file
  * `read_file` returned), or a `search_files` call that covered the prefix, counts. The system

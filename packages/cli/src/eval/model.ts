@@ -1,7 +1,7 @@
 // The grader model of `askfolio eval` (docs/07-maintainer-cli.md §2.7; AGENTS.md "LLM provider"):
 // always built from configuration through one explicit `@ai-sdk/openai-compatible` provider
 // instance named `askfolio`, never from a bare model id (which would route through the Vercel AI
-// Gateway). The model id is `--model`, else `ASKFOLIO_LLM_MODEL` (S100 (e)).
+// Gateway). The model id is `--model`, else `ASKFOLIO_LLM_MODEL`.
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import type { CliConfig } from "@askfolio/shared";
 import type { LanguageModel } from "ai";

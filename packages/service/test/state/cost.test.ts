@@ -113,7 +113,7 @@ describe("cost", () => {
     });
   });
 
-  it("writes budget_weight only when it is not 1 (D34)", () => {
+  it("writes budget_weight only when it is not 1 (D3)", () => {
     const base = {
       at: Date.UTC(2026, 9, 22),
       kind: "agent",

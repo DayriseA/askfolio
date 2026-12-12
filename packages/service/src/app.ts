@@ -70,7 +70,7 @@ export type AppEnv = {
     route: string | null;
     /** Error code of the response, when it is an error. */
     errorCode: ErrorCode | null;
-    /** Requested scope, once known (task 20). */
+    /** Requested scope, once known. */
     scope: string | null;
     /** Client address, sent only to Turnstile Siteverify as `remoteip`; never logged or stored. */
     clientIp: string | null;

@@ -1,4 +1,4 @@
-// Task 45a: one error per element while service-url is missing, and the existing reset lifecycle.
+// One error per element while service-url is missing, and the existing reset lifecycle.
 import { expect, test, vi } from "vitest";
 import "../src/index.js";
 import {

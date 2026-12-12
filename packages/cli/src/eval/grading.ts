@@ -1,4 +1,4 @@
-// The grading directory of `askfolio eval` (docs/07-maintainer-cli.md §2.7, D33):
+// The grading directory of `askfolio eval` (docs/07-maintainer-cli.md §2.7, D10):
 // `.askfolio/evals/<UTC timestamp>/` with the local agent's `instructions.md`, `questions.json`,
 // `verdicts.schema.json` and the CLI's record `run.json`; the agent writes `verdicts.json`, which
 // `eval score` checks here before the checks are completed with it.
@@ -9,7 +9,7 @@
 // the same calls, in the same order, from the verdicts, so a verdict goes through the one code path
 // that turns an answer into a check result.
 //
-// Decisions (this module, recorded in docs/07 §2.7): the record is read only by the CLI version
+// docs/07 §2.7: the record is read only by the CLI version
 // that wrote it (`cliVersion`), so its schema checks the envelope and the cases' shape, not every
 // member of every turn; a record whose questions this CLI does not rebuild identically is refused
 // the same way. The identifiers are `q<n>` in the order of the questions and name no case.
@@ -215,7 +215,7 @@ export function localInstructionsVersion(local: PromptFile): string {
 // Verdicts.
 
 /**
- * `grader` of `verdicts.json` (D33 as amended on 2026-12-08): the model and the reasoning effort
+ * `grader` of `verdicts.json` (D10): the model and the reasoning effort
  * the grading agent was started with, added by the agent or person that started it, never by the
  * grading agent itself.
  */

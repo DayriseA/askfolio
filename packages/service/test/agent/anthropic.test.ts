@@ -1,4 +1,4 @@
-// The Anthropic provider (D34; docs/05 §1.4, §2.1, §9.1; task 68 acceptance criteria 1, 5, 7): the
+// The Anthropic provider (D3; docs/05 §1.4, §2.1, §9.1): the
 // request the real `@ai-sdk/anthropic` instance sends to a fake endpoint (two breakpoints, the
 // automatic caching, adaptive thinking with its text omitted, the configured effort or none, no
 // sampling parameter, the three tools), the cost of a call by Anthropic's rule, and the default
@@ -88,7 +88,7 @@ async function anthropicTurn(env: Record<string, string | undefined>) {
   return { request: provider.requests[0] as CapturedRequest, result, config };
 }
 
-describe("the request Anthropic receives (criterion 7)", () => {
+describe("the request Anthropic receives", () => {
   it("carries the two breakpoints, the automatic caching, adaptive thinking with omitted display and no sampling parameter", async () => {
     const { request, result } = await anthropicTurn({});
     expect(request.url).toBe("https://api.anthropic.com/v1/messages");
@@ -112,7 +112,7 @@ describe("the request Anthropic receives (criterion 7)", () => {
     expect(body).not.toHaveProperty("output_config");
     for (const field of ["temperature", "top_p", "top_k"]) expect(body).not.toHaveProperty(field);
     expect(body.tool_choice).toEqual({ type: "auto" });
-    // The three tools, each with the input schema the shared definitions produce (task 61);
+    // The three tools, each with the input schema the shared definitions produce;
     // `eager_input_streaming` is what `@ai-sdk/anthropic` 4.0.85 adds to every tool it streams.
     const expectedTools = await Promise.all(
       Object.entries(AGENT_TOOLS).map(async ([name, tool]) => ({
@@ -164,7 +164,7 @@ describe("the request Anthropic receives (criterion 7)", () => {
   });
 });
 
-describe("the cost of an Anthropic call (criterion 5)", () => {
+describe("the cost of an Anthropic call", () => {
   const pricing = callPricingOf(
     devConfig({
       ...ANTHROPIC_ONLY,
@@ -238,7 +238,7 @@ describe("the cost of an Anthropic call (criterion 5)", () => {
   });
 });
 
-describe("the long-prompt factor of an Anthropic model (D36, D37)", () => {
+describe("the long-prompt factor of an Anthropic model (D3)", () => {
   const served = { askfolioServedBy: { provider: "anthropic" } };
   const SONNET = {
     ...ANTHROPIC_ONLY,
@@ -295,7 +295,7 @@ describe("the long-prompt factor of an Anthropic model (D36, D37)", () => {
     expect(call).toMatchObject({ model: "claude-sonnet-5-5", costSource: "configured" });
   });
 
-  it("unset with another model, records the same call at the configured prices, once (D37)", () => {
+  it("unset with another model, records the same call at the configured prices, once (D3)", () => {
     const { call, listPrice } = record(SONNET, 150_000);
     expect(call.costUsd).toBeCloseTo(listPrice, 12);
     expect(call).toMatchObject({ model: "claude-sonnet-5-5", costSource: "configured" });
@@ -370,10 +370,16 @@ describe("the long-prompt factor of an Anthropic model (D36, D37)", () => {
   });
 });
 
-describe("the default configuration (criterion 1)", () => {
+describe("the default configuration", () => {
   // Through the production entry points, the default configuration and a fake `fetch`: one system
-  // message whose content is the one string the service sent before D34, and no field of D34.
-  const D34_FIELDS = ["anthropic", "cache_control", "cacheControl", "thinking", "output_config"];
+  // message whose content is the one string of the OpenAI-compatible provider, and no Anthropic field (D3).
+  const ANTHROPIC_FIELDS = [
+    "anthropic",
+    "cache_control",
+    "cacheControl",
+    "thinking",
+    "output_config",
+  ];
 
   /** One non-streamed chat completion, the answer of a `generateText` call. */
   function completion(text: string): Response {
@@ -399,8 +405,8 @@ describe("the default configuration (criterion 1)", () => {
       { role: "system", content: system },
     ]);
     expect(messages[0]).toEqual({ role: "system", content: system });
-    for (const field of D34_FIELDS) expect(request?.rawBody).not.toContain(field);
-    // The three tools as the shared definitions produce them (task 61), the glob pattern included.
+    for (const field of ANTHROPIC_FIELDS) expect(request?.rawBody).not.toContain(field);
+    // The three tools as the shared definitions produce them, the glob pattern included.
     const expectedTools = await Promise.all(
       Object.entries(AGENT_TOOLS).map(async ([name, tool]) => ({
         type: "function",

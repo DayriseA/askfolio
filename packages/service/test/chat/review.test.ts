@@ -1,7 +1,7 @@
-// Fixes of the task 20 review: every validation ledger row reaches `turns.finish` even when
+// Chat turns at their edges: every validation ledger row reaches `turns.finish` even when
 // validation throws (rule 12); the stream bound is hard, so a client that stopped reading never
 // holds the slot or the lease (docs/06 §4.7); a `message` that lands after the bound's `error` and
-// `done` is not saved (docs/03 §5). Task 28c: these tests run on fake timers, and the bound closes
+// `done` is not saved (docs/03 §5). These tests run on fake timers, and the bound closes
 // the socket of a response it aborted.
 import { EventEmitter } from "node:events";
 import { Hono } from "hono";
@@ -151,8 +151,8 @@ function boundApp(
 }
 
 // Deterministic: the timers of the bound, the turn deadline and the final flush are fake, so the
-// order in which they fire never depends on the scheduling of a loaded machine. Before task 28c
-// these tests ran on real time; under full-suite load the turn deadline (30 ms) of the last test
+// order in which they fire never depends on the scheduling of a loaded machine. On real time,
+// under full-suite load the turn deadline (30 ms) of the last test
 // passed before its turn reached `message`, so the test waited forever for a `message` that never
 // came and hit its timeout (5 s, then 30 s).
 describe("hard stream bound", () => {

@@ -1,5 +1,4 @@
-// Three cases of the client modules that the review of task 44's slice 2 probed by hand and found
-// correct, with no committed test: `token()`, then `remove()`, then a new `token()` while the
+// Three cases of the client modules: `token()`, then `remove()`, then a new `token()` while the
 // Turnstile script loads; concurrent `Session.create` calls sharing one request; a global `fetch`
 // replaced after the modules were imported being the one used.
 import { afterEach, describe, expect, test, vi } from "vitest";
@@ -22,7 +21,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("client modules, cases left by the review of slice 2", () => {
+describe("client modules: a script still loading, concurrent creations, a replaced fetch", () => {
   test("token(), remove(), then token() again while the script loads: only the second renders", async () => {
     const appended: HTMLScriptElement[] = [];
     vi.spyOn(document.head, "append").mockImplementation((...nodes) => {

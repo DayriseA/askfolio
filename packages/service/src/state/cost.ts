@@ -1,6 +1,6 @@
 // Cost accounting helpers (docs/05 §9.1): the cost of one model or judge call and the
-// `spend_ledger` row that records it. Rows are written by `turns.finish` (task 20) or
-// `spend.record` (tasks 19, 16); this module only computes them.
+// `spend_ledger` row that records it. Rows are written by `turns.finish` or
+// `spend.record`; this module only computes them.
 //
 //   provider reported a cost:  cost = costUsd                                (source "provider")
 //   else:                      uncached = input − cache read − cache write   (source "configured")
@@ -94,7 +94,7 @@ export type SpendRowInput = {
   readonly costUsd: number;
   readonly costSource: SpendRow["cost_source"];
   /**
-   * What the call counts against the daily budget and the visitor's ceiling, per USD (D34):
+   * What the call counts against the daily budget and the visitor's ceiling, per USD (D3):
    * written as `budget_weight` only when it is not 1, so the rows of weight 1 are those of before.
    */
   readonly budgetWeight?: number;

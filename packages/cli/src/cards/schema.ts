@@ -2,7 +2,7 @@
 // is rendered. Every object is strict: a key the schema does not define fails the schema, so the
 // agent writes "one JSON object matching the card schema and nothing else" (§6.2). The `summary-only`
 // refinements (§6.2) apply to that tier only. The schema has minima, no maxima beyond `oneLiner`,
-// a format (D24): the size of the rendered card has its guardrail, `limits.maxCardChars` (§6.3).
+// a format (D6): the size of the rendered card has its guardrail, `limits.maxCardChars` (§6.3).
 //
 // Changing this schema changes what the agent is asked for and what passes: bump the version of
 // every card prompt it affects (§6.2); the prompt-hash test records the JSON schema per version.

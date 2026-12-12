@@ -1,6 +1,6 @@
 // An element in the document before the class is defined, then upgraded: the normal case of
-// `<script type="module" async>` (docs/08-widget.md §1, §14). One element runs one controller
-// (backlog task 45), so the launcher, `open()`, `close()` and `state` act on the same panel,
+// `<script type="module" async>` (docs/08-widget.md §1, §14). One element runs one controller,
+// so the launcher, `open()`, `close()` and `state` act on the same panel,
 // whichever way the page loaded the script.
 import { describe, expect, test, vi } from "vitest";
 import type { AskfolioChatElement } from "../src/index.js";
@@ -26,7 +26,7 @@ let upgrades = 0;
  * element" queues `attributeChangedCallback` for each observed attribute, then `connectedCallback`
  * when the element is connected. happy-dom 21 runs only `connectedCallback` on an upgrade, so the
  * test class replays the attribute callbacks first, from its constructor, in the attributes' order.
- * The order was checked in a real browser (execution notes of task 45). A tag per call, since a
+ * The order was checked in a real browser. A tag per call, since a
  * name and a class can be defined only once.
  */
 function mountUpgraded(attributes: Record<string, string | null> = {}) {

@@ -91,7 +91,7 @@ export const spendRowFields = {
   output_tokens: v.number(),
   cost_usd: v.number(),
   cost_source: costSource,
-  // Additive (docs/05 §8.3, D34): absent counts the whole cost (`countedUsd`).
+  // Additive (docs/05 §8.3, D3): absent counts the whole cost (`countedUsd`).
   budget_weight: v.optional(v.number()),
 };
 
@@ -123,7 +123,7 @@ export const questionLogFields = {
   system_prompt_version: v.string(),
   rubric_version: v.string(),
   snapshot_version: v.string(),
-  // Additive (docs/05 §8.3): job-offer rows only (S20).
+  // Additive (docs/05 §8.3): job-offer rows only.
   job_offer_prompt_version: v.optional(v.string()),
 };
 
@@ -148,7 +148,7 @@ export const createSessionArgs = {
   limits: v.object({ rateSessionsPerIpPerHour: v.number() }),
   budgetUsd: v.number(),
   reservedUsd: v.number(),
-  // Additive (docs/05 §8.3, D31): the image before task 62 does not pass it.
+  // Additive (docs/05 §8.3, D9): an image of 0.1.0 does not pass it.
   visitorBudgetUsd: v.optional(v.number()),
 };
 
@@ -170,7 +170,7 @@ export const admitTurnArgs = {
   }),
   budgetUsd: v.number(),
   reservedUsd: v.number(),
-  // Additive (docs/05 §8.3, D31): the image before task 62 does not pass it.
+  // Additive (docs/05 §8.3, D9): an image of 0.1.0 does not pass it.
   visitorBudgetUsd: v.optional(v.number()),
 };
 
@@ -227,7 +227,7 @@ const admissionRefusal = v.object({
     v.literal("rate_limited"),
     v.literal("budget_exhausted"),
   ),
-  // Additive (D31): returned only to a caller that passed `visitorBudgetUsd`.
+  // Additive (D9): returned only to a caller that passed `visitorBudgetUsd`.
   limit: v.optional(v.literal("visitor_daily_budget")),
   visitorSpend: v.optional(counterValue),
 });
@@ -240,7 +240,7 @@ export function admission<T extends Required>(value: T) {
       value,
       budget: budgetState,
       counters: v.array(counterValue),
-      // Additive (D31): returned only to a caller that passed `visitorBudgetUsd`.
+      // Additive (D9): returned only to a caller that passed `visitorBudgetUsd`.
       visitorSpend: v.optional(counterValue),
     }),
     admissionRefusal,
@@ -257,7 +257,7 @@ export const admittedTurn = v.object({
 export const finishTurnResult = v.object({
   budget: budgetState,
   questionLogId: nullable(v.string()),
-  // Additive (D31): the image before task 62 reads this result without strictness.
+  // Additive (D9): an image of 0.1.0 reads this result without strictness.
   visitorSpend: v.optional(counterValue),
 });
 

@@ -1,5 +1,5 @@
 // The event sequences of docs/03-api-contract.md §8.3 and the streaming switch of docs/05 §6
-// (task 20, acceptance criteria 1, 2 and 7; AGENTS.md rules 5, 6, 7; docs/06 §13 "Streaming
+// (AGENTS.md rules 5, 6, 7; docs/06 §13 "Streaming
 // switch"): streamed, buffered, switched mid-turn, rewritten, refused, judge failure and failure
 // after open, each read with the shared `SseParser` and checked against the shared schemas.
 import { describe, expect, it } from "vitest";
@@ -56,7 +56,7 @@ describe("streamed turn (judge does not apply)", () => {
       mode: "streamed",
       validation: "not_required",
     });
-    // S22: the message equals the concatenated deltas, progress between them included.
+    // The message equals the concatenated deltas, progress between them included.
     expect(deltasOf(events)).toBe(message.text);
     expect(eventOf(events, "sources").data).toEqual({
       files: [
@@ -196,9 +196,9 @@ describe("buffered turn (private project scope)", () => {
     expect(done.conversationId).toBeDefined();
   });
 
-  // D28: a judge failure ends the turn with an error, where it sent the refusal before task 60;
-  // fail closed is unchanged: the candidate never reaches the stream.
-  it("fails closed when the judge fails: an error, never the candidate (rule 7, D28)", async () => {
+  // D8: a judge failure ends the turn with an error, not the refusal; fail closed: the
+  // candidate never reaches the stream.
+  it("fails closed when the judge fails: an error, never the candidate (rule 7, D8)", async () => {
     const harness = await chatHarness(snapshot(), {
       steps: [{ toolCalls: [readFile(PRIVATE_FILE)] }, { text: "A prose description." }],
       judge: [{ failure: "timeout" }],

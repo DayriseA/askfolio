@@ -1,5 +1,5 @@
-// Startup configuration (docs/10-configuration-reference.md §7, AGENTS.md rule 11; acceptance
-// criterion 1), server timeouts (docs/06 §4.7) and the listening port.
+// Startup configuration (docs/10-configuration-reference.md §7, AGENTS.md rule 11), server
+// timeouts (docs/06 §4.7) and the listening port.
 import { readdir, readFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { join } from "node:path";
@@ -86,7 +86,7 @@ describe("invalid configuration", () => {
   });
 });
 
-describe("ASKFOLIO_DEBUG_LOG_REJECTED_CANDIDATES (task 58)", () => {
+describe("ASKFOLIO_DEBUG_LOG_REJECTED_CANDIDATES", () => {
   it("refuses to start in production, naming the variable", async () => {
     const { result, stderr } = await startTestService({
       ASKFOLIO_LLM_API_KEY: "key",

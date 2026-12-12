@@ -1,4 +1,4 @@
-// Money comparisons of the cost ceilings (docs/05 §9.2; task 63; AGENTS.md rule 12). The daily
+// Money comparisons of the cost ceilings (docs/05 §9.2, AGENTS.md rule 12). The daily
 // budget and the degraded allowance are compared here and nowhere else: both state stores, the
 // Convex functions, the degraded mode and the health mirrors call `spendReaches`. Pure: also used
 // by the Convex functions.
@@ -11,8 +11,8 @@
 // admits what the binary comparison refused (124.5 µ$ spent of a budget of 50 124.5 µ$).
 //
 // So `spendReaches` refuses in two cases:
-// 1. the binary comparison of the code before task 63, `spent + reserved >= ceiling`, unchanged:
-//    whatever that code refused is refused, by construction, for every input;
+// 1. the binary comparison `spent + reserved >= ceiling`: whatever it refuses is refused, by
+//    construction, for every input;
 // 2. the comparison in micro-dollars rounded against the visitor: spend and reservations rounded
 //    UP, the ceiling rounded DOWN, then integers added and compared.
 // Each rounding has a tolerance of a thousandth of a micro-dollar, so that an amount meant as a
@@ -26,7 +26,7 @@
 // that magnitude, the exact sum is below the ceiling by more than 0.99 µ$, which the binary sum
 // cannot bridge. Below that bound every path therefore decides on the same integers, whatever the
 // order of its additions. Above it (a daily budget above 100 000 USD) the binary noise approaches
-// the tolerance, the integers are not used and case 1 alone decides, as before the task.
+// the tolerance, the integers are not used and case 1, the binary comparison, alone decides.
 
 /** Micro-dollars per USD. */
 export const MICRO_USD_PER_USD = 1_000_000;
@@ -63,7 +63,7 @@ export function fromMicroUsd(microUsd: number): number {
 /**
  * Whether `spentUsd + reservedUsd` reaches `ceilingUsd`: the one comparison of the daily budget
  * and of the degraded allowance (see the head of this file). `true` whenever the binary sum
- * reaches the ceiling, as before task 63, and whenever the micro-dollar amounts rounded against
+ * reaches the ceiling, and whenever the micro-dollar amounts rounded against
  * the visitor do. Monotone: more spend, more reservation or a lower ceiling never turns `true`
  * into `false`.
  */
@@ -99,7 +99,7 @@ export function smallerUsd(a: number, b: number): number {
 }
 
 /**
- * The visitor's share of their spend ceiling (docs/03 §2.2, D31): `spentUsd` over `ceilingUsd` as
+ * The visitor's share of their spend ceiling (docs/03 §2.2, D9): `spentUsd` over `ceilingUsd` as
  * a whole percentage from 0 to 100, never an amount. 100 exactly when the spend reaches the
  * ceiling by `spendReaches` (with no reservation, the admission's own comparison), so a share of
  * 100 means the next request is refused and a share below it that one more is admitted; below

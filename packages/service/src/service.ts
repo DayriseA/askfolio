@@ -6,8 +6,8 @@
 // runtime built over one explicit provider instance (docs/05 §2.1), whose `resilientFetch` is also
 // the `fetch` of the Convex caller (§2.4, §8); the judge rubric is loaded and the validation layer
 // built over the Decisions API client, when `ASKFOLIO_JUDGE_API_KEY` is set, with the same
-// `fetch` (§5, task 19, S81 (j)); the job-offer prompt (segment 3) is loaded and the PDF extraction
-// queue built (docs/09 §2, §4.1, task 21); then the HTTP server listens on `ASKFOLIO_PORT` with the
+// `fetch` (§5); the job-offer prompt (segment 3) is loaded and the PDF extraction
+// queue built (docs/09 §2, §4.1); then the HTTP server listens on `ASKFOLIO_PORT` with the
 // timeouts of docs/06 §4.7. The configuration arrives parsed: only `main.ts` reads the environment.
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -116,7 +116,7 @@ export type StartResult =
  * Builds the scope block of every scope of the snapshot once, so that a snapshot whose blocks
  * cannot be built (a malformed `meta.json`, an unreadable card) fails at startup, like any other
  * invalid snapshot (docs/05 §10: health `snapshot: null`, chat and job-offer 503), rather than on a
- * visitor's request (S80 (k)).
+ * visitor's request.
  */
 function warmedSnapshot(
   snapshot: SnapshotVersion | null,
@@ -215,7 +215,7 @@ export async function startService(
     ...deps.stateDeps,
   });
   await readStartupBudget(serviceState, logger);
-  // The failover model over the listed providers (D34); a test's model replaces the first one.
+  // The failover model over the listed providers (D3); a test's model replaces the first one.
   const firstProvider = config.llmProviders[0] ?? "openai-compatible";
   const agentModel = createAgentModel(config, {
     fetch: resilientFetch.fetch,

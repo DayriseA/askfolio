@@ -6,7 +6,7 @@
 // time). The build fields keep their values from the last build when the entry already exists;
 // a new entry has `filesHash`, `dirHash` and `builtAt` null and, for the fields the schema
 // requires as hashes (`configSha256`, `filesKey`, `cardKey`), `UNBUILT_HASH`, which no computed
-// SHA-256 equals: the next build runs both stages and `push` refuses until then (S62). Its card
+// SHA-256 equals: the next build runs both stages and `push` refuses until then. Its card
 // has no writer yet: `cardSource` `none` (docs/04 §2).
 import { readFile } from "node:fs/promises";
 import {
@@ -23,7 +23,7 @@ import type { Output } from "./output.js";
 import { cliVersion } from "./version.js";
 import type { WorkspacePaths } from "./workspace.js";
 
-/** Placeholder for a hash the build has not computed yet (S62). */
+/** Placeholder for a hash the build has not computed yet. */
 export const UNBUILT_HASH = "0".repeat(64);
 
 const LOCK_LABEL = ".askfolio/lock.json";
@@ -95,7 +95,7 @@ export function pinnedProject(previous: LockProject | undefined, pin: Pin): Lock
           cardPending: previous.cardPending,
           dirHash: previous.dirHash,
           builtAt: previous.builtAt,
-          // The scans of the directory the entry describes (docs/04 §2, task 52).
+          // The scans of the directory the entry describes (docs/04 §2).
           ...(previous.scans === undefined ? {} : { scans: previous.scans }),
         }
       : {

@@ -4,7 +4,7 @@
 // depend on `state`, which depends on nothing but `shared`; `service` and `cli` never import
 // each other; `widget` imports nothing from `service`, `cli` or `state`. Internal dependencies
 // must use the `workspace:` protocol. Code under `packages/state/convex/` (except `_generated/`)
-// runs in the Convex runtime (D19): it and every file it reaches through relative imports (the
+// runs in the Convex runtime (D15): it and every file it reaches through relative imports (the
 // rules of `packages/state/src/`) must import no Node built-in (`node:*` or a bare built-in
 // name) and carry no `"use node"` directive. Run by `pnpm lint`; exits 1 on the first
 // violation set.

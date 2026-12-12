@@ -1,5 +1,5 @@
 // `askfolio eval score [<directory>] [--grader local|api] [--model <id>]`
-// (docs/07-maintainer-cli.md §2.7, §3.9; D33): completes a run of `askfolio eval` from its grading
+// (docs/07-maintainer-cli.md §2.7, §3.9; D10): completes a run of `askfolio eval` from its grading
 // directory, the latest of `.askfolio/evals/` without an argument. With the local grader it checks
 // the agent's `verdicts.json` against the run's questions and refuses, naming each identifier,
 // verdicts that are missing (`verdicts_missing`, exit 6) or invalid (`verdicts_invalid`, exit 6),

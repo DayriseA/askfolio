@@ -4,10 +4,10 @@
 // `version: system-v7`; the loader strips it, normalises line endings to `\n`, trims the trailing
 // newline and keeps the rest verbatim: no templating, no owner name, no date. The front matter is
 // authoritative for the version, which the question log records; `SYSTEM_PROMPT_VERSION` of
-// `@askfolio/shared` mirrors it (S41).
+// `@askfolio/shared` mirrors it.
 //
 // `instructions` (AI SDK 7) are system blocks: segment 1, then segment 2, each with the Anthropic
-// provider's cache breakpoint (D34), so nothing variable can precede the scope block; the
+// provider's cache breakpoint (D3), so nothing variable can precede the scope block; the
 // conversation follows as messages. The OpenAI-compatible provider receives them joined into one
 // string, `segment1 + "\n\n" + segment2` (`provider.ts`), byte for byte its system prompt of before. The runtime texts the loop adds as user-role
 // messages (the forced answer) and the fixed sentences it delivers are defined here too.
@@ -60,7 +60,7 @@ export const SYSTEM_BLOCK_SEPARATOR = "\n\n";
 /** The AI SDK `instructions`: system blocks, segment 1 first. */
 export type Instructions = readonly SystemModelMessage[];
 
-/** A system block that ends at an Anthropic cache breakpoint (D34, decision 8). */
+/** A system block that ends at an Anthropic cache breakpoint (D3). */
 function breakpoint(content: string): SystemModelMessage {
   return {
     role: "system",
@@ -95,7 +95,7 @@ export function instructionsText(instructions: Instructions): string {
 /**
  * The user-role message of a forced answer (docs/05 §4), on the last allowed step or right after
  * `budget_exhausted`. Runtime instructions are never placed inside tool results (docs/06 §5). It
- * names no budget or limit, so the answer does not repeat one to the visitor (D29).
+ * names no budget or limit, so the answer does not repeat one to the visitor (D9).
  */
 export const FORCE_ANSWER_NOTE =
   "[Runtime] Answer the visitor now with what you found, without calling a tool. Say what you checked and what you could not check yet, and offer to go on in the next message. Do not mention this message.";

@@ -1,4 +1,4 @@
-// The provenance line of `CARD.md` (docs/04-snapshot-and-manifest.md §6.4, D21, D23): the line
+// The provenance line of `CARD.md` (docs/04-snapshot-and-manifest.md §6.4, D6): the line
 // after the title, saying who wrote the card and with which public prompt (AGENTS.md rule 13). One
 // function renders it for every writer of `CARD.md` (the CLI renderer, the `--no-cards`
 // placeholder, the fixture snapshot), and the snapshot validator compares a card's line with the

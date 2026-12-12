@@ -1,5 +1,5 @@
 // The git configuration the files stage reads content under (docs/04-snapshot-and-manifest.md
-// §4.2 stage 1, S66). `git archive` runs the conversions configured for a path, filter drivers
+// §4.2 stage 1). `git archive` runs the conversions configured for a path, filter drivers
 // (`filter.<x>.smudge`, git-crypt, LFS) included: the owner's configuration must never reach it,
 // or an unlocked encrypted repository would be archived decrypted. So every command that reads
 // content (`archive`, `ls-tree`, `cat-file`) runs:

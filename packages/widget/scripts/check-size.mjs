@@ -8,8 +8,8 @@
 // Usage: `node scripts/check-size.mjs [file] [--budget <path>]` (the tests pass their own files).
 //
 // `node scripts/check-size.mjs --report <file>…` only prints the gzipped size of each file, against
-// no threshold, and exits 1 only when a file is missing: the headless client's two files (task 44),
-// whose sizes the build prints for now without checking them (the owner's decision, 2026-11-16).
+// no threshold, and exits 1 only when a file is missing: the headless client's two files,
+// whose sizes the build prints without checking them (docs/08-widget.md section 12).
 import { existsSync, readFileSync } from "node:fs";
 import { basename } from "node:path";
 import { fileURLToPath } from "node:url";

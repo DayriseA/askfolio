@@ -1,4 +1,4 @@
-// The visitor's share and the service's budget, as clients read them (docs/03 §2.2, D31):
+// The visitor's share and the service's budget, as clients read them (docs/03 §2.2, D9):
 // in the `201` of `POST /v1/sessions`, in the `done` event of every turn, and in the error body
 // of a refusal by admission. Never an amount: the share is a whole percentage of the visitor's own
 // ceiling, the budget one of three states.

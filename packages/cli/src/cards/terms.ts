@@ -1,9 +1,9 @@
-// The owner's limit as a program checks it (D25, docs/04-snapshot-and-manifest.md §6.3): the
+// The owner's limit as a program checks it (D6, docs/04-snapshot-and-manifest.md §6.3): the
 // terms of `card.forbiddenTerms`, matched as whole words, and the patterns of
 // `card.forbiddenPatterns`, regular expressions, both on texts folded for a comparison without case
 // (`caselessText` of `@askfolio/shared`); and the masking every message applies to a text of the
 // card that one of them matches: no message, report or diff line of the CLI prints a term, a
-// pattern, or the text a pattern matched (D25: they are private).
+// pattern, or the text a pattern matched (D6: they are private).
 import {
   caselessText,
   forbiddenPatternRegExp,

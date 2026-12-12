@@ -1,4 +1,4 @@
-// `scanTarget` and `reportScan` (docs/04 §5, task 09 criteria 2, 3, 4 and 10): every target kind,
+// `scanTarget` and `reportScan` (docs/04 §5): every target kind,
 // the allowlist, deduplication, and no full secret in any output.
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -363,7 +363,7 @@ describe("outputs", () => {
   });
 });
 
-describe("scanRecordOf: the record of a scan in lock.json (task 52, docs/04 §2)", () => {
+describe("scanRecordOf: the record of a scan in lock.json (docs/04 §2)", () => {
   test("does not depend on the order in which the scanners returned the findings", () => {
     const finding = (path: string, line: number, rule: string, value: string, entry: number) => ({
       path,
@@ -403,7 +403,7 @@ describe("scanRecordOf: the record of a scan in lock.json (task 52, docs/04 §2)
   });
 });
 
-describe("recheckScan: the current scan.allow on a recorded scan (task 52, docs/04 §5.4)", () => {
+describe("recheckScan: the current scan.allow on a recorded scan (docs/04 §5.4)", () => {
   const email = "someone@other-domain.dev";
   const fp = fingerprintOf(email);
   const allow = (path: string, rule = "builtin:email", fingerprint = fp): AllowEntry => ({

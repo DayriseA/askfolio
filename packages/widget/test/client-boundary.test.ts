@@ -1,5 +1,5 @@
 // @vitest-environment node
-// The client modules (task 44): the transport the widget and the headless
+// The client modules: the transport the widget and the headless
 // client share. Each imports only other client modules and the root entry of @askfolio/shared,
 // says so in its header, and imports under Node with no DOM and no request. `client` (the entry
 // of askfolio-client.js) and `storage` are client modules the widget does not use: no widget
@@ -32,7 +32,7 @@ describe("client modules", () => {
   test("import only other client modules and @askfolio/shared, and say so in their header", () => {
     for (const name of CLIENT_MODULES) {
       const text = readFileSync(join(src, `${name}.ts`), "utf8");
-      expect(text, name).toContain("A client module (task 44, the headless client)");
+      expect(text, name).toContain("A client module (shared with the headless client)");
       for (const match of text.matchAll(/\b(?:from|import)\s+"([^"]+)"/g)) {
         const specifier = match[1] ?? "";
         const local = /^\.\/([a-z-]+)\.js$/.exec(specifier)?.[1];

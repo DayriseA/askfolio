@@ -7,10 +7,10 @@
 // attributes: `href` on links whose URL parses with protocol `http:` or `https:` and carries no
 // credentials (kept links get `target="_blank"` and `rel="noopener noreferrer nofollow"`), and the
 // numeric `start` of an ordered list. No string ever reaches `innerHTML`. `h1` and `h2` become
-// `h3`, images become their alt text, other links their text (docs/08 §9 Decision, S84 (a)).
+// `h3`, images become their alt text, other links their text (docs/08 §9).
 //
 // The parser is recursive and some inputs are quadratic for it: an answer past the bounds of
-// `lexable` (S84 (j)), or one the parser fails on, is shown as plain text.
+// `lexable`, or one the parser fails on, is shown as plain text.
 import {
   WIDGET_MARKDOWN_MAX_CHARS,
   WIDGET_MARKDOWN_MAX_DELIMITERS,

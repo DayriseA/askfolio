@@ -1,4 +1,4 @@
-// Session tokens (docs/03 §4.2, docs/06 §4.3; acceptance criterion 1): every failure is the same
+// Session tokens (docs/03 §4.2, docs/06 §4.3): every failure is the same
 // `401 unauthorized`, whatever the reason.
 import { createHmac } from "node:crypto";
 import {

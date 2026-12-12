@@ -1,5 +1,5 @@
-// The development option that logs rejected candidates (task 58; docs/05 §5.5, docs/06 §9,
-// docs/10 §2.8; AGENTS.md rules 5, 6, 7, 9, 11). Acceptance criteria: (1) off, no log line holds a
+// The development option that logs rejected candidates (docs/05 §5.5, docs/06 §9,
+// docs/10 §2.8; AGENTS.md rules 5, 6, 7, 9, 11). What it proves: (1) off, no log line holds a
 // candidate's text; (2) on in development, each rejected candidate of a chat turn has its line with
 // its cause, a delivered candidate and a job-offer turn have none; (3) the configuration refuses it
 // in production (config.test.ts and config-startup.test.ts); (4) the outcome of a turn is the same

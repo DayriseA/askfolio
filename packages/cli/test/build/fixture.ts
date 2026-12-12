@@ -1,7 +1,7 @@
 // Fixture repositories for the files stage, built through the git index (`hash-object`,
 // `update-index --cacheinfo`) rather than the file system: symbolic links, submodule gitlinks,
 // paths that differ only by case and names Windows refuses are committed the same way on every
-// platform, without creating them on disk (S02). Everything lives under os.tmpdir().
+// platform, without creating them on disk. Everything lives under os.tmpdir().
 import { execFileSync } from "node:child_process";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";

@@ -1,13 +1,13 @@
 // `POST /v1/sessions` (docs/03 §4.1, §2.1; docs/06 §4.3, §4.4). The generic checks of the
 // pipeline run first (origin → shutdown gate → content type → body size → body schema
-// `{ turnstileToken }`, 1..2048 characters); then, in this order (S53 default):
+// `{ turnstileToken }`, 1..2048 characters); then, in this order:
 //
 // 1. Turnstile Siteverify: a refused token is `403 turnstile_failed`, Siteverify unreachable
 //    `503 service_unavailable`; neither touches the state store, so a failure consumes nothing.
 // 2. The provider-402 flag (docs/05 §9.3): `503 budget_exhausted` until 00:00 UTC.
 // 3. The IP hash with the day's salt (raw IPs never reach the store, AGENTS.md rule 9).
 // 4. One `createSession` mutation: the per-IP hourly session quota, then the daily budget and the
-//    visitor's spend ceiling (D31), then the insert and the increment, atomically. Its refusals
+//    visitor's spend ceiling (D9), then the insert and the increment, atomically. Its refusals
 //    are `429 rate_limited` and `503 budget_exhausted`, each with the store's `Retry-After` and
 //    the fields of docs/03 §2.2; a refusal consumes no counter.
 //    An unreachable Convex never fails the request: the holder switches to degraded mode and

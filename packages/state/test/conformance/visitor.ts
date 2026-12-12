@@ -1,4 +1,4 @@
-// The visitor's spend ceiling (D31; docs/03 §2.1, §2.2; docs/05 §8.1, §8.2, §9.2): the counter
+// The visitor's spend ceiling (D9; docs/03 §2.1, §2.2; docs/05 §8.1, §8.2, §9.2): the counter
 // `turns.finish` keeps per IP hash and UTC day, and the admission check of `createSession` and
 // `admitTurn` that reads it.
 import { type CounterValue, TURN_RESERVATION_USD, utcDayOf } from "@askfolio/shared";
@@ -44,7 +44,7 @@ function spendCounter(ip: number, windowStart: number, count: number): CounterVa
 }
 
 export function visitorScenarios(make: MakeHarness): void {
-  describe("the visitor's spend counter (D31)", () => {
+  describe("the visitor's spend counter (D9)", () => {
     test("finishTurn adds the turn's cost in micro-dollars and returns the counter of the day", async () => {
       const harness = await make();
       expect((await spend(harness, 0.25)).visitorSpend).toEqual(spendCounter(1, T0_DAY, 250_000));
@@ -68,7 +68,7 @@ export function visitorScenarios(make: MakeHarness): void {
       );
     });
 
-    test("a weighted row adds its cost times its weight; one counter whatever the provider (D34)", async () => {
+    test("a weighted row adds its cost times its weight; one counter whatever the provider (D3)", async () => {
       const harness = await make();
       // An Anthropic call of 1.00 USD at weight 0.15, then an OpenAI-compatible call of 0.25.
       const anthropic = spendRow(T0, 1, { model: "claude-haiku-5-5", budget_weight: 0.15 });
@@ -123,7 +123,7 @@ export function visitorScenarios(make: MakeHarness): void {
         createSessionInput({ now: T0 + 1, session: 2, visitorBudgetUsd: CEILING }),
       );
       expect(created).toMatchObject({ ok: true, visitorSpend: spendCounter(1, T0_DAY, 400_000) });
-      // The image before task 62 passes no ceiling and reads strict results: nothing new comes back.
+      // An image of 0.1.0 passes no ceiling and reads strict results: nothing new comes back.
       const former = await harness.store.admitTurn(admitInput({ now: T0 + 2 }));
       expect(former.ok).toBe(true);
       expect(Object.keys(former).sort()).toEqual(["budget", "counters", "ok", "value"]);
@@ -171,7 +171,7 @@ export function visitorScenarios(make: MakeHarness): void {
     });
   });
 
-  describe("admission at the visitor's ceiling (D31)", () => {
+  describe("admission at the visitor's ceiling (D9)", () => {
     test("a chat turn, a job offer and a session are refused until 00:00 UTC; nothing is written", async () => {
       const harness = await make();
       await spend(harness, 0.6);
@@ -246,7 +246,7 @@ export function visitorScenarios(make: MakeHarness): void {
       ).toMatchObject({ ok: false, limit: "visitor_daily_budget" });
     });
 
-    test("without a ceiling in the input, no visitor check runs (the image before task 62)", async () => {
+    test("without a ceiling in the input, no visitor check runs (an image of 0.1.0)", async () => {
       const harness = await make();
       await spend(harness, 1.5);
       expect(await harness.store.admitTurn(admitInput({ now: T0 + 1 }))).toMatchObject({

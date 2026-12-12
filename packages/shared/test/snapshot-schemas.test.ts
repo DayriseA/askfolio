@@ -166,7 +166,7 @@ describe("AskfolioConfigSchema (docs/04 §1)", () => {
     });
   });
 
-  test("the reserved project id profile is refused (S26)", () => {
+  test("the reserved project id profile is refused", () => {
     expect(messages(project({ id: "profile" }))).toEqual([fill(docMessage("reserved"), {})]);
     expect(docMessage("reserved")).toBe('`reserved project id "profile": choose another id`');
   });
@@ -270,7 +270,7 @@ describe("AskfolioConfigSchema (docs/04 §1)", () => {
     expect(ok({ stack: Array(21).fill("x") })).toBe(false);
   });
 
-  test("card: role, context and facts without length or count limit (D24), 10 http(s) links", () => {
+  test("card: role, context and facts without length or count limit (D6), 10 http(s) links", () => {
     const ok = (card: unknown) => AskfolioConfigSchema.safeParse(project({ card })).success;
     const link = { label: "Demo", url: "https://example.com" };
     expect(
@@ -302,7 +302,7 @@ describe("AskfolioConfigSchema (docs/04 §1)", () => {
     expect(ok({ maxNotesChars: 1.5 })).toBe(false);
   });
 
-  test("card.restrictions and card.forbiddenTerms are optional lists of non-blank entries (D25)", () => {
+  test("card.restrictions and card.forbiddenTerms are optional lists of non-blank entries (D6)", () => {
     const ok = (card: Record<string, unknown>) =>
       AskfolioConfigSchema.safeParse(project({ card })).success;
     expect(ok({ restrictions: ["Name no client."], forbiddenTerms: ["Zorblax", "Z"] })).toBe(true);
@@ -321,7 +321,7 @@ describe("AskfolioConfigSchema (docs/04 §1)", () => {
     }
   });
 
-  test("card.forbiddenPatterns: valid regular expressions that do not match the empty text (D25)", () => {
+  test("card.forbiddenPatterns: valid regular expressions that do not match the empty text (D6)", () => {
     const ok = (forbiddenPatterns: unknown) =>
       AskfolioConfigSchema.safeParse(project({ card: { forbiddenPatterns } })).success;
     expect(ok(["\\bsmic\\w*", "(?<=haoge\\.)co\\b", "\\p{Lu}"])).toBe(true);
@@ -334,7 +334,7 @@ describe("AskfolioConfigSchema (docs/04 §1)", () => {
     for (const message of messages_) expect(message).not.toContain("smic");
   });
 
-  test("card.notes is a path relative to the workspace, inside it (S101 (a))", () => {
+  test("card.notes is a path relative to the workspace, inside it", () => {
     const ok = (notes: string) =>
       AskfolioConfigSchema.safeParse(project({ card: { notes } })).success;
     for (const path of ["notes/app.md", "app-notes.txt", "a/b/c.md"])
@@ -493,7 +493,7 @@ describe("manifest.json and meta.json (docs/04 §3)", () => {
     }
   });
 
-  test("meta.json has no cardModel (§3.1, D23)", () => {
+  test("meta.json has no cardModel (§3.1, D6)", () => {
     expect(meta()).not.toHaveProperty("cardModel");
     const withModel = ProjectMetaSchema.safeParse({ ...meta(), cardModel: "local-agent" });
     expect(withModel.success).toBe(false);
@@ -604,7 +604,7 @@ describe("lock.json (docs/04 §2)", () => {
     ).toBe(false);
   });
 
-  test("cardSource is required, local or none; api and another value fail (§2, D23)", () => {
+  test("cardSource is required, local or none; api and another value fail (§2, D6)", () => {
     expect(section(doc04, "## 2.")).toContain("`cardSource`");
     expect(LockFileSchema.parse(lock).projects.askfolio?.cardSource).toBe("local");
     for (const cardSource of ["local", "none"] as const) {
@@ -620,7 +620,7 @@ describe("lock.json (docs/04 §2)", () => {
     );
   });
 
-  test("scans is optional: an entry without it (a CLI before task 52) passes; a record is strict and holds no matched text (§2, §5.4)", () => {
+  test("scans is optional: an entry without it passes; a record is strict and holds no matched text (§2, §5.4)", () => {
     expect(section(doc04, "## 2.")).toContain("scans?:");
     const finding = {
       path: "docs/contact.md",

@@ -335,7 +335,7 @@ export function admissionScenarios(make: MakeHarness): void {
   });
 
   describe("admitTurn: daily budget (docs/05 §9.2)", () => {
-    test("other turns in flight refuse for a few seconds, leave exhausted_at null, then admit (task 63)", async () => {
+    test("other turns in flight refuse for a few seconds, leave exhausted_at null, then admit", async () => {
       const harness = await make();
       await harness.store.recordSpend({ now: T0, rows: [spendRow(T0, 1.5)] });
       expect(await codeOf(harness, { now: T0, reservedUsd: 0.25 })).toBe("ok");
@@ -416,7 +416,7 @@ export function admissionScenarios(make: MakeHarness): void {
       });
     });
 
-    test("no room for one more turn closes the day, with no other turn in flight (task 63)", async () => {
+    test("no room for one more turn closes the day, with no other turn in flight", async () => {
       // 1.95 + 0.05 is exactly 2: a chat turn alone (its own reservation only) cannot be admitted.
       for (const kind of ["chat", "job_offer"] as const) {
         const harness = await make();
@@ -451,7 +451,7 @@ export function admissionScenarios(make: MakeHarness): void {
       expect((await read(harness)).daily_spend[0]?.exhausted_at).toBeNull();
     });
 
-    test("amounts compare in micro-dollars rounded against the visitor on both stores (task 63)", async () => {
+    test("amounts compare in micro-dollars rounded against the visitor on both stores", async () => {
       // 0.35 + 0.05 against 0.40: a binary sum of 0.39999999999999997, exactly the budget in
       // micro-dollars. A turn alone cannot be admitted: closed.
       const closedDay = await make();

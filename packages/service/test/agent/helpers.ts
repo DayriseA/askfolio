@@ -172,7 +172,7 @@ const unusedFetch: typeof globalThis.fetch = async () => {
 
 /**
  * A mock model as the service uses a provider's model: inside the failover model, as the first
- * listed provider (D34). Any other model (the failover model already) is returned as it is.
+ * listed provider (D3). Any other model (the failover model already) is returned as it is.
  */
 export function asAgentModel(
   model: AgentLanguageModel,
@@ -289,7 +289,7 @@ export function fakeProvider(
 }
 
 /**
- * The body of OpenRouter's key-limit refusal (`403 Forbidden`), as recorded live in task 27c with
+ * The body of OpenRouter's key-limit refusal (`403 Forbidden`), as recorded from a live refusal, with
  * the key hash in the URL replaced and the dates moved to the fixture day.
  */
 export const KEY_LIMIT_403_BODY = JSON.stringify({

@@ -1,7 +1,6 @@
-// State store errors on the chat route (task 20, acceptance criterion 10; docs/05 §8.5; docs/06
-// §13 "Input to the store"): a function error never switches to degraded mode; a forced validator
+// State store errors on the chat route (docs/05 §8.5; docs/06 §13 "Input to the store"): a function error never switches to degraded mode; a forced validator
 // error from `turns.finish` still writes the turn's ledger rows through `spend.record` (the
-// lease's fallback, task 16); one from `turns.admit` is a pre-stream `500 internal_error`; a lone
+// lease's fallback); one from `turns.admit` is a pre-stream `500 internal_error`; a lone
 // surrogate in the message reaches the store as U+FFFD. Over `ConvexStateStore` and the convex-test
 // deployment, through the fault-injecting caller of the degraded-mode tests.
 import { describe, expect, it } from "vitest";

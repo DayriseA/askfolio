@@ -1,5 +1,4 @@
-// `search_files` over ripgrep (docs/05 §3.3, docs/06 T13 and §13; task 17 acceptance criterion
-// 2). `rg` must be on PATH: these tests fail with a clear message when it is missing.
+// `search_files` over ripgrep (docs/05 §3.3, docs/06 T13 and §13). `rg` must be on PATH: these tests fail with a clear message when it is missing.
 import type { ChildProcess, SpawnOptions } from "node:child_process";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -243,7 +242,7 @@ describe("search_files", () => {
     expect(Math.max(...perFile.values())).toBeLessThanOrEqual(SEARCH_MAX_COUNT_PER_FILE);
   });
 
-  it("returns at most 50 matches of one file, reported as partial (D29)", async () => {
+  it("returns at most 50 matches of one file, reported as partial (D9)", async () => {
     expect(SEARCH_MAX_COUNT_PER_FILE).toBe(50);
     // wide.txt has 2 000 matching lines, more than the per-file cap.
     const found = await search(

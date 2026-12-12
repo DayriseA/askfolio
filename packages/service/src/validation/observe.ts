@@ -3,11 +3,11 @@
 // `public` project files is sent to the judge after `done`, asynchronously. The verdict is stored
 // as `observed_pass` or `observed_flag` with the probability on the turn's question-log row
 // (`recordObservation`), and the call's ledger row (`kind: "judge_observe"`, cost estimated) goes
-// through `recordSpend` of the state holder (tasks 15, 16), so it counts toward the budget
+// through `recordSpend` of the state holder, so it counts toward the budget
 // (rule 12). Delivery is never affected: the answer was already sent, and this never throws.
 //
 // Calls are skipped when less than 10 % of the day's budget remains (`budgetHeadroom` of the
-// holder: the budget mirror, or the degraded budget while degraded, S81 (k)), when the judge is
+// holder: the budget mirror, or the degraded budget while degraded), when the judge is
 // not configured, when the turn has no question-log row, or when the answer was judged or touched
 // no public project.
 import {

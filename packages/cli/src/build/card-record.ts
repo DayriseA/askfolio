@@ -1,10 +1,10 @@
 // The card record `.askfolio/reports/<id>.card.json`: the validated card JSON a build took, with
 // the `cardKey`, prompt version and writer (`cardSource`, docs/07 §2.5) it was taken for.
 // `CARD.md` does not render `oneLiner`, and `index.md` needs it and `stack.frameworks` for every
-// project (docs/04 §7, S31), including the projects whose card is reused; `project remove`
+// project (docs/04 §7), including the projects whose card is reused; `project remove`
 // regenerates `index.md` from the records too, without any model call.
 //
-// Decision (S69): the record is written atomically when a card is taken, before the project
+// The record is written atomically when a card is taken, before the project
 // directory is replaced; a build reuses a card only when its record exists, passes the card schema
 // of the tier and carries the `cardKey` of `lock.json`, else the card is written again. It stays
 // on the owner's machine (`.askfolio/reports/`), like the filter and scan reports.

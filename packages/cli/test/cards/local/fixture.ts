@@ -1,4 +1,4 @@
-// Fixtures of the local card writer tests (`card prepare`, `card check`, task 31): a workspace with
+// Fixtures of the local card writer tests (`card prepare`, `card check`): a workspace with
 // one project per tier, each a local git repository with fixed commit dates, holding files the
 // filter must keep from the agent (an excluded directory, a `.env` file, private keys) next to the
 // card fixture's files. Everything lives under os.tmpdir(); no test reaches a network or a model.
@@ -126,16 +126,16 @@ export type ConfigOptions = {
   readonly maxFileBytes?: number;
   readonly maxCardChars?: number;
   readonly maxNotesChars?: number;
-  /** `card.restrictions` and `card.forbiddenTerms` of demo-public (D25). */
+  /** `card.restrictions` and `card.forbiddenTerms` of demo-public (D6). */
   readonly publicRestrictions?: readonly string[];
   readonly publicForbiddenTerms?: readonly string[];
-  /** `card.forbiddenPatterns` of demo-public (D25). */
+  /** `card.forbiddenPatterns` of demo-public (D6). */
   readonly publicForbiddenPatterns?: readonly string[];
   /** `title` of demo-private. */
   readonly privateTitle?: string;
-  /** `card.forbiddenTerms` of demo-private (D25). */
+  /** `card.forbiddenTerms` of demo-private (D6). */
   readonly privateForbiddenTerms?: readonly string[];
-  /** `card.notes` of demo-public, a path relative to the workspace (D24). */
+  /** `card.notes` of demo-public, a path relative to the workspace (D6). */
   readonly publicNotes?: string;
   /** `source` of demo-public, instead of its repository outside the workspace. */
   readonly publicSource?: string;

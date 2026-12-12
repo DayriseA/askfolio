@@ -65,7 +65,7 @@ export function isWhiteSpaceOnly(text: string): boolean {
 const FINAL_SIGMA = /ς/g;
 
 /**
- * A text folded for a comparison without case (docs/04-snapshot-and-manifest.md §6.3, D25), the
+ * A text folded for a comparison without case (docs/04-snapshot-and-manifest.md §6.3, D6), the
  * same on every machine and in every locale: lone surrogates replaced with U+FFFD, Unicode NFKC,
  * invisible characters (soft hyphen, zero-width characters, byte order mark) removed, every run of
  * characters with the Unicode `White_Space` property (U+0085 included) made one space, then every
@@ -87,7 +87,7 @@ export function caselessText(text: string): string {
 }
 
 /**
- * The characters a word is made of, for the whole-word comparison of a forbidden term (D25,
+ * The characters a word is made of, for the whole-word comparison of a forbidden term (D6,
  * docs/04 §6.3): letters, digits and combining marks (`\p{L}`, `\p{N}`, `\p{M}`); a mark belongs to
  * the word of the letter it follows. Everything else separates words, the underscore included.
  */
@@ -96,11 +96,11 @@ const WORD_CHARACTER_CLASS = "[\\p{L}\\p{N}\\p{M}]";
 /** The syntax characters of a regular expression, which an escape may precede in `u` mode. */
 const SYNTAX_CHARACTER = /[\\^$.*+?()[\]{}|/]/g;
 
-/** The flags every pattern of `card.forbiddenPatterns` is compiled with (D25, docs/04 §6.3). */
+/** The flags every pattern of `card.forbiddenPatterns` is compiled with (D6, docs/04 §6.3). */
 export const FORBIDDEN_PATTERN_FLAGS = "iu";
 
 /**
- * The regular expression that finds a term of `card.forbiddenTerms` in a folded text (D25,
+ * The regular expression that finds a term of `card.forbiddenTerms` in a folded text (D6,
  * docs/04 §6.3), or `null` for a term that folds to nothing. The term is folded (`caselessText`)
  * and trimmed, then matched as a whole word or a sequence of whole words: at an end of the term
  * that is a word character, the character beyond the match, if any, is not one; at an end that is
@@ -117,7 +117,7 @@ export function forbiddenTermRegExp(term: string): RegExp | null {
 
 /**
  * A pattern of `card.forbiddenPatterns` compiled with `FORBIDDEN_PATTERN_FLAGS`, or `null` when it
- * is not a valid regular expression (D25, docs/04 §1.3, §6.3). It is applied to folded texts.
+ * is not a valid regular expression (D6, docs/04 §1.3, §6.3). It is applied to folded texts.
  */
 export function forbiddenPatternRegExp(pattern: string): RegExp | null {
   try {

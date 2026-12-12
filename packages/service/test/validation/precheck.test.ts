@@ -1,4 +1,4 @@
-// The deterministic pre-check (docs/05 §5.2, docs/06 §13; task 19 acceptance criterion 2): every
+// The deterministic pre-check (docs/05 §5.2, docs/06 §13): every
 // flag has positive and negative fixtures; a commit hash of the manifest in prose does not trip
 // `hex_run`; a markdown link with parentheses does not trip `symbol_dense`; formatting (bold
 // labels, headings, tables) is not code; adversarial inputs finish in linear time.
@@ -131,7 +131,7 @@ describe("long_inline_code (hard)", () => {
   });
   it("flags a span longer than 40 characters with code punctuation as hard, not as the soft flag", () => {
     // Longer than 40 characters, like the 49-character span that rejected P7's first candidate in
-    // task 57's baseline: still rejected without the judge.
+    // a measured run: still rejected without the judge.
     const span = "lines.reduce((total, line) => total + line.q, 0)";
     expect([...span].length).toBe(48);
     const result = precheck(`It returns \`${span}\` at the end.`, MANIFEST);
@@ -157,10 +157,9 @@ describe("long_inline_code (hard)", () => {
   });
 });
 
-// Task 57, D27: the rule on a span of 21 to 40 characters with code punctuation no longer rejects
-// on its own. It is a soft flag: the candidate goes to the judge (validate.test.ts shows both
+// D8: a span of 21 to 40 characters with code punctuation does not reject on its own. It is a soft flag: the candidate goes to the judge (validate.test.ts shows both
 // outcomes), and the flag joins the rewrite reason only if the judge rejects.
-describe("inline_code_punctuation (soft, task 57)", () => {
+describe("inline_code_punctuation (soft)", () => {
   it("raises a soft flag, and no hard one, on a span of 21 to 40 characters with code punctuation", () => {
     for (const text of [
       "It returns `lines.reduce((s, l) => s + l)` at the end.",
@@ -203,10 +202,10 @@ describe("inline_code_punctuation (soft, task 57)", () => {
   });
 });
 
-// Task 57, acceptance criterion 4 (service side): a word rejects nothing. Prose holding `return`
+// A word rejects nothing. Prose holding `return`
 // and `import`, well-known file names, and an environment variable with an ordinary value raise no
 // hard flag, so such an answer always reaches the judge.
-describe("a word rejects nothing (task 57, criterion 4)", () => {
+describe("a word rejects nothing", () => {
   it("prose with return and import, file names and an environment variable raises no hard flag", () => {
     for (const text of [
       "The helpers return a session, and at import the module builds its registry of handlers.",

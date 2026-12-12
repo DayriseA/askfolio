@@ -5,12 +5,12 @@
 //   3. every URL appears in the README, a manifest or `card.links`;
 //   4. when `evidence` is present, every `evidence.paths` entry exists in the filtered tree;
 //   5. every number in `metricsAndFacts` equals a computed fact or appears in the inputs;
-//   6. the built-in scan rules (`scanText` of task 09).
+//   6. the built-in scan rules (`scanText` of `scan/rules.ts`).
 // Errors name the field (`highlights[2]`) and never repeat a matched secret: a scan error shows
 // the rule and the 4-character preview only. Once the card passes the schema, every error of every
 // step is reported, so one round of the agent fixes them all (`askfolio card check`, docs/04 §6.3).
 //
-// Decisions (S32, S68): the checks of steps 2, 3 and 6 apply to every string of the card, decoded
+// The checks of steps 2, 3 and 6 apply to every string of the card, decoded
 // (a JSON escape such as `\n` could hide a match behind a word boundary), except that step 2 skips
 // `links[].url` and `evidence[].paths[]`; lines are split on LF; the symbol rule applies to lines
 // of at least 20 characters (code points); an operator is one of `=+-*/%<>!&|^~(){}[];`; a URL is
@@ -20,7 +20,7 @@
 // fact when its value, read with `,` as a thousands separator or as a decimal comma, equals
 // `stats.fileCount`, `stats.lines`, `stats.bytes`, a language's files or lines, or the number of
 // languages or dependencies; the scan runs as for `CARD.md`, and the card entries of `scan.allow`
-// apply (S51), so a false positive the owner accepted in the card does not fail its checks.
+// apply, so a false positive the owner accepted in the card does not fail its checks.
 import { type AllowEntry, codePointLength, type Tier } from "@askfolio/shared";
 import { applyAllowlist } from "../scan/allowlist.js";
 import { CARD_PATH, scanText } from "../scan/index.js";
@@ -52,7 +52,7 @@ export type CardValidationContext = {
   /** `card.links[].url` of the project. */
   readonly ownerLinks: readonly string[];
   /**
-   * `card.forbiddenTerms` and `card.forbiddenPatterns` of the project (D25): an error never quotes
+   * `card.forbiddenTerms` and `card.forbiddenPatterns` of the project (D6): an error never quotes
    * a text they forbid (`card check` replaces it); they are checked on the rendered card.
    */
   readonly forbiddenTerms: readonly string[];
@@ -151,7 +151,7 @@ function schemaErrors(
       .join("");
     const field = path === "" ? "card" : path;
     if (issue.code === "unrecognized_keys") {
-      // A key is card text: one that holds a forbidden term is not shown (D25).
+      // A key is card text: one that holds a forbidden term is not shown (D6).
       const keys = issue.keys
         .map((key) => {
           const shown = maskedText(key, terms);
@@ -333,7 +333,7 @@ function scanLeaves(
   for (const leaf of leaves) {
     const scan = scanText(leaf.text, { path: CARD_PATH, ownerEmails: context.ownerEmails });
     // A preview is the start of the matched text: not shown when the field holds a term, or when
-    // it is part of one (D25).
+    // it is part of one (D6).
     const preview = (shown: string) => shownPreview(shown, leaf.text, terms);
     const findings = scan.findings.map((match) => ({ path: CARD_PATH, ...match }));
     const { kept } = applyAllowlist(findings, context.allow, context.projectId, "card");

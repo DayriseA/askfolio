@@ -1,5 +1,5 @@
 // @vitest-environment node
-// Acceptance criterion 3 of task 44: the headless client replays the transcripts of
+// The headless client replays the transcripts of
 // docs/03-api-contract.md §8.4, read from the document itself, including a stream cut before
 // `done`, and a turn that switches to buffered mode mid-way, whose final message replaces what
 // streamed. The client runs under Node with its `fetch`, `getToken` and storage injected.

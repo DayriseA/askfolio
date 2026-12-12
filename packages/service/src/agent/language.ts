@@ -3,7 +3,7 @@
 // otherwise English. The model chooses the language of its own answers (docs/02 §8); this
 // heuristic only picks between the two built-in versions of a fixed sentence.
 //
-// Decision (S80 (f)): words are maximal runs of letters (`\p{L}`), compared lowercased; the count
+// Words are maximal runs of letters (`\p{L}`), compared lowercased; the count
 // is of distinct stopwords, so "pas pas" counts once.
 
 export type FixedLanguage = "en" | "fr";

@@ -1,4 +1,4 @@
-// The shared money helper (docs/05 §9.2; task 63; AGENTS.md rule 12): the one comparison of the
+// The shared money helper (docs/05 §9.2, AGENTS.md rule 12): the one comparison of the
 // daily budget and of the degraded allowance, rounded against the visitor.
 import { describe, expect, test } from "vitest";
 import {
@@ -83,7 +83,7 @@ describe("spendReaches", () => {
     expect(spendReaches(0.0001245, R, 0.0501245)).toBe(true);
     expect(0.0001245 + R * 2 >= 0.1001245).toBe(true);
     expect(spendReaches(0.0001245, R * 2, 0.1001245)).toBe(true);
-    // Beyond the micro-dollar range the binary comparison alone decides, as before the task.
+    // Beyond the micro-dollar range the binary comparison alone decides.
     expect(100000000000.00017 + R >= 100000000000.05017).toBe(true);
     expect(spendReaches(100000000000.00017, R, 100000000000.05017)).toBe(true);
     expect(spendReaches(100000000000, R, 200000000000)).toBe(false);
@@ -149,7 +149,7 @@ describe("selections and counts", () => {
   });
 });
 
-describe("visitorSharePercent (docs/03 §2.2, D31)", () => {
+describe("visitorSharePercent (docs/03 §2.2, D9)", () => {
   test("a whole percentage, rounded down, 100 exactly when the ceiling is reached", () => {
     expect(visitorSharePercent(0, 1)).toBe(0);
     expect(visitorSharePercent(0.004, 1)).toBe(0);

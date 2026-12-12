@@ -1,4 +1,4 @@
-// The LLM client (docs/05 §1.4, §2.1-§2.3, §9.1; task 18 acceptance criteria 5, 7, 8): one
+// The LLM client (docs/05 §1.4, §2.1-§2.3, §9.1): one
 // explicit OpenAI-compatible provider instance, the provider options of each call, the
 // provider-reported cost and the configured prices. The real provider runs against a fake
 // endpoint: no network call.
@@ -165,7 +165,7 @@ describe("provider options (docs/05 §1.4, §2.2)", () => {
   });
 });
 
-describe("reasoning effort (docs/05 §2.2, docs/10 §2.2, D29)", () => {
+describe("reasoning effort (docs/05 §2.2, docs/10 §2.2, D9)", () => {
   it("sends no reasoning field when ASKFOLIO_LLM_REASONING_EFFORT is unset", async () => {
     const { request } = await oneTurn({ ASKFOLIO_LLM_BASE_URL: OPENROUTER });
     for (const field of ["reasoning_effort", "reasoningEffort", "reasoning"]) {

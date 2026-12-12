@@ -35,7 +35,7 @@ export const ALLOW_FINGERPRINT_PATTERN = /^[0-9a-f]{16}$|^\*$/;
 /** Allowlist rule: `builtin:<id>`, `gitleaks:<RuleID>` or `trufflehog:<Detector>` (§1.2). */
 export const ALLOW_RULE_PATTERN = /^(?:builtin|gitleaks|trufflehog):\S+$/;
 
-/** Project ids that the grammar admits but `askfolio.yaml` refuses (S26). */
+/** Project ids that the grammar admits but `askfolio.yaml` refuses. */
 export const RESERVED_PROJECT_IDS: readonly string[] = Object.freeze(["profile"]);
 
 /** Maximum number of projects in `askfolio.yaml` (docs/04 §1.2). */
@@ -51,7 +51,7 @@ export const SNAPSHOT_LIMIT_DEFAULTS = Object.freeze({
 });
 
 /**
- * Defaults of the card guardrails of `defaults.limits` (docs/04 §1.2, §6.3, D24): the rendered
+ * Defaults of the card guardrails of `defaults.limits` (docs/04 §1.2, §6.3, D6): the rendered
  * `CARD.md` and the owner notes of a project, in characters (Unicode code points). 40,000
  * characters is about 10,000 tokens.
  */
@@ -73,7 +73,7 @@ export const ALLOW_REASON_MAX_CHARS = 200;
 export const MAX_STACK_DEPENDENCIES = 40;
 
 /**
- * The writer of a card (docs/04 §3.1, §6, D23): a local agent, or none (the `build --no-cards`
+ * The writer of a card (docs/04 §3.1, §6, D6): a local agent, or none (the `build --no-cards`
  * placeholder, and a pin never built).
  */
 export const CARD_SOURCES = ["local", "none"] as const;
@@ -114,7 +114,7 @@ const CardPromptVersionSchema = z.string().regex(CARD_PROMPT_VERSION_PATTERN, {
   message: "must be card-<tier>@<version>",
 });
 
-/** A project id declared by the owner: the scope grammar, minus the reserved ids (S26). */
+/** A project id declared by the owner: the scope grammar, minus the reserved ids. */
 export const DeclaredProjectIdSchema = z
   .string({ error: "project id must be a string" })
   .regex(PROJECT_ID_PATTERN, {
@@ -197,7 +197,7 @@ export type SnapshotLimits = z.infer<typeof SnapshotLimitsSchema>;
 const HintListSchema = z.array(chars(1, 40)).max(20);
 
 /**
- * `true` for a path the owner notes may have (docs/04 §1.3, S101 (a)): relative to the workspace,
+ * `true` for a path the owner notes may have (docs/04 §1.3): relative to the workspace,
  * with `/` separators and no empty, `.` or `..` segment, so it stays inside the workspace and is
  * written as the scan reports it and `scan.allow` names it.
  */
@@ -214,7 +214,7 @@ export function isWorkspaceRelativePath(path: string): boolean {
  */
 export const RESERVED_NOTES_PATHS: readonly string[] = Object.freeze(["CARD.md"]);
 
-/** `card.notes`: the owner notes of a project, a UTF-8 text file of the workspace (D24). */
+/** `card.notes`: the owner notes of a project, a UTF-8 text file of the workspace (D6). */
 const NotesPathSchema = z
   .string()
   .refine(isWorkspaceRelativePath, {
@@ -227,7 +227,7 @@ const NotesPathSchema = z
   });
 
 /**
- * A term of `card.forbiddenTerms` (D25, docs/04 §1.3): refused when it folds to nothing
+ * A term of `card.forbiddenTerms` (D6, docs/04 §1.3): refused when it folds to nothing
  * (`caselessText`: empty, white space or invisible characters only), since an empty term would
  * match every card. The message never repeats the entry.
  */
@@ -237,7 +237,7 @@ export function isBlankTerm(term: string): boolean {
 }
 
 /**
- * A sentence of `card.restrictions` (D25): refused when empty or made only of characters with the
+ * A sentence of `card.restrictions` (D6): refused when empty or made only of characters with the
  * Unicode `White_Space` property (U+0085 included, which `trim()` keeps).
  */
 const RestrictionSchema = z.string().refine((sentence) => !isWhiteSpaceOnly(sentence), {
@@ -245,7 +245,7 @@ const RestrictionSchema = z.string().refine((sentence) => !isWhiteSpaceOnly(sent
 });
 
 /**
- * A pattern of `card.forbiddenPatterns` (D25, docs/04 §1.3): refused when it is not a valid
+ * A pattern of `card.forbiddenPatterns` (D6, docs/04 §1.3): refused when it is not a valid
  * regular expression with the flags `i` and `u`, or when it matches the empty text (it would match
  * every card). No other limit; the messages never repeat the entry.
  */
@@ -266,7 +266,7 @@ const ForbiddenPatternSchema = z.string().superRefine((pattern, ctx) => {
   }
 });
 
-/** A term of `card.forbiddenTerms` (D25). */
+/** A term of `card.forbiddenTerms` (D6). */
 const ForbiddenTermSchema = z.string().refine((term) => !isBlankTerm(term), {
   message: "empty term: it would match every card; write the term, or remove the entry",
 });
@@ -274,7 +274,7 @@ const ForbiddenTermSchema = z.string().refine((term) => !isBlankTerm(term), {
 export const ProjectConfigSchema = z.strictObject({
   id: DeclaredProjectIdSchema,
   title: chars(1, 80),
-  source: NonEmptySchema, // kinds and credentials are checked by the CLI (task 07)
+  source: NonEmptySchema, // kinds and credentials are checked by the CLI
   ref: RefSchema.optional(), // default: defaults.ref
   tier: ConfigTierSchema,
   include: z.array(GlobSchema).default(["**"]),
@@ -284,13 +284,13 @@ export const ProjectConfigSchema = z.strictObject({
     .optional(),
   card: z
     .strictObject({
-      // No length or count limit on the owner's texts (D24); the card's size has its guardrail.
+      // No length or count limit on the owner's texts (D6); the card's size has its guardrail.
       role: z.string().optional(),
       context: z.string().optional(),
       facts: z.array(NonEmptySchema).optional(),
       links: z.array(LinkSchema).max(10).optional(),
       notes: NotesPathSchema.optional(),
-      // The owner's limit on what the card names (D25): no count or length limit beyond a
+      // The owner's limit on what the card names (D6): no count or length limit beyond a
       // non-blank entry, since an empty term would match every card, and a pattern that compiles
       // and does not match the empty text.
       restrictions: z.array(RestrictionSchema).optional(),
@@ -396,8 +396,8 @@ export type ScanRecord = z.infer<typeof ScanRecordSchema>;
 
 /**
  * The scans of the directory a lock entry describes: its files, and its card (`null` for the
- * placeholder of `build --no-cards`, which is not scanned). Absent from an entry written by a CLI
- * before task 52, or never built.
+ * placeholder of `build --no-cards`, which is not scanned). Absent from an entry an earlier CLI wrote,
+ * or never built.
  */
 export const LockScansSchema = z.strictObject({
   files: ScanRecordSchema,
@@ -429,7 +429,7 @@ export const LockFileSchema = z.strictObject({
   cliVersion: NonEmptySchema,
   configSha256: Sha256Schema,
   profileSha256: Sha256Schema.nullable(),
-  /** The scan of the profile the snapshot holds (`profileSha256`); absent before task 52. */
+  /** The scan of the profile the snapshot holds (`profileSha256`); absent from a lock file an earlier CLI wrote. */
   profileScan: ScanRecordSchema.optional(),
   projects: z.record(DeclaredProjectIdSchema, LockProjectSchema),
 });

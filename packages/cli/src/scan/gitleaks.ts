@@ -7,7 +7,7 @@
 // report that does not parse or does not agree with the exit code.
 //
 // A finding's fingerprint is computed like a built-in one: the matched span is re-read from the
-// file at the reported lines and columns and hashed in memory (S67). Columns are 1-based byte
+// file at the reported lines and columns and hashed in memory. Columns are 1-based byte
 // columns, end inclusive, exact on line 1; on every later line gitleaks reports both one byte too
 // far right (it counts from the preceding newline; checked with gitleaks 8.30.1): the start column
 // is corrected when the match starts after line 1, the end column when it ends after line 1. The

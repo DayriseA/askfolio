@@ -1,8 +1,8 @@
-// Static checks of the generic service image, deploy/Dockerfile (task 25, docs/06 §7, docs/04
+// Static checks of the generic service image, deploy/Dockerfile (docs/06 §7, docs/04
 // §9.1, AGENTS.md rules 3 and 15). What can be checked without Docker: the stages, the version
 // label and its build argument, the user, the entry point, the heap flag, what the final stage
 // installs and copies, the /snapshot mount point, and the build-context allowlist. The built image
-// itself is checked on the host (task 25 Verification).
+// itself is checked on the host.
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -63,7 +63,7 @@ describe("deploy/Dockerfile", () => {
   test("labels the image with the workspace version through a build argument", () => {
     const cli = version("packages/cli");
     expect(argDefault("ASKFOLIO_VERSION")).toBe(cli);
-    // One version for the whole repository (D30): the root, every package, the demo.
+    // One version for the whole repository (D14): the root, every package, the demo.
     const others = [
       ".",
       "packages/service",
@@ -200,10 +200,10 @@ describe("deploy/Dockerfile", () => {
     expect(flags).not.toBeNull();
     const [, options, oldSpace, semiSpace] = flags as RegExpExecArray;
     expect(env).toContain("NODE_ENV=production");
-    // The budget of docs/06 §7, in MiB, with the values measured in the image (task 25). V8's
+    // The budget of docs/06 §7, in MiB, with the values measured in the image. V8's
     // heap ceiling is the old space plus a young generation of three semi-spaces.
     const v8Heap = Number(oldSpace) + 3 * Number(semiSpace);
-    const kernel = 32; // guest kernel and init of the VM (assumed; measured on Fly in task 28)
+    const kernel = 32; // guest kernel and init of the VM (assumed; measured on Fly)
     const nodeFiles = 60; // node binary and libraries, file-backed, shared with the worker
     const serviceNative = 31; // the service's anonymous memory outside the V8 heap
     const workerShared = 34; // the worker's file-backed pages, the same as the service's
@@ -244,10 +244,10 @@ describe("deploy/fly.toml.example", () => {
     expect(toml).toMatch(/^\s*memory = "512mb"$/m);
   });
 
-  test("has no [build] section, which would override the --dockerfile of push (task 28)", () => {
+  test("has no [build] section, which would override the --dockerfile of push", () => {
     // flyctl prefers [build] dockerfile over --dockerfile and resolves it against the directory
     // of fly.toml, the owner workspace, so the generated Dockerfile of the outgoing directory
-    // would be ignored (seen live on the first production push, task 28).
+    // would be ignored (seen live on a production push).
     expect(sections).not.toContain("[build]");
     expect(toml).not.toMatch(/^\s*(dockerfile|image|builder)\s*=/m);
   });

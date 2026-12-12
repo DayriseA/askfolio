@@ -1,12 +1,12 @@
 // Atomic file replacement (docs/04-snapshot-and-manifest.md §2: `lock.json` "is written
 // atomically"): write a temporary file next to the target, fsync it, rename it over the target,
 // then fsync the directory. Windows cannot open a directory for fsync: there the directory sync is
-// skipped and the degradation logged with --verbose (S02). A rename refused because another process
+// skipped and the degradation logged with --verbose. A rename refused because another process
 // briefly holds the target open (EPERM, EBUSY, EACCES on Windows) is retried.
 //
 // A directory cannot be renamed over a non-empty one: `replaceDirectory` moves the previous one
 // aside first, then moves the new one in and deletes the previous one (the project directories of
-// the snapshot, task 11). A crash between the two renames leaves the previous directory at its
+// the snapshot). A crash between the two renames leaves the previous directory at its
 // backup path, from which the next build restores it.
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";

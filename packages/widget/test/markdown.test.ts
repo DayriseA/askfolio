@@ -1,4 +1,4 @@
-// Acceptance criterion 5 (docs/08-widget.md §9, docs/06-security-and-abuse.md T11): the renderer
+// The renderer (docs/08-widget.md §9, docs/06-security-and-abuse.md T11)
 // creates only allowlisted elements, with `href` as the only attribute and only on `http(s)`
 // links; raw HTML, images, `javascript:` links and `style` never produce elements or attributes.
 // Also: a Copy button only for `not_required` answers, and re-rendering at most once per frame.
@@ -317,7 +317,7 @@ describe("streaming", () => {
   });
 });
 
-// Review of task 22: `marked` overflows its stack or runs in quadratic time on some inputs.
+// `marked` overflows its stack or runs in quadratic time on some inputs.
 const PATHOLOGICAL: [string, string][] = [
   ["8000 >", ">".repeat(8000)],
   ["5000 * x 5000 *", `${"*".repeat(5000)}x${"*".repeat(5000)}`],
@@ -328,7 +328,7 @@ function sse(event: string, data: unknown): string {
   return `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
 }
 
-describe("parser bounds (S84 (j))", () => {
+describe("parser bounds", () => {
   afterEach(() => {
     vi.restoreAllMocks();
     vi.useRealTimers();
@@ -418,7 +418,7 @@ describe("parser bounds (S84 (j))", () => {
   });
 });
 
-describe("review fixes", () => {
+describe("links, list starts and character references", () => {
   test("links with credentials or a backslash are rendered as text", () => {
     for (const href of [
       "http://evil.test\\@ok.test",

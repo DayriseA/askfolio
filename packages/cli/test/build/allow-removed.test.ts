@@ -1,4 +1,4 @@
-// A removed `scan.allow` entry takes effect at the next build (task 52, S102 (d), docs/04 §5.4):
+// A removed `scan.allow` entry takes effect at the next build (docs/04 §5.4):
 // `lock.json` records the findings the scans of each project's files and card accepted, and a build
 // that keeps those files or that card without scanning them applies the current allowlist to the
 // record, for a project it selected or not, without fetching anything. Every test of the rule runs
@@ -107,7 +107,7 @@ async function trufflehogWorkspace(raw: string) {
   return { fx, run, tools };
 }
 
-describe("an entry removed for a file of a project (acceptance 1)", () => {
+describe("an entry removed for a file of a project", () => {
   test("fails the next build of that project, reused, without fetching it; the entry put back lets it pass", async () => {
     const fx = await withAcceptedFile("demo-public");
     await buildAll(fx);
@@ -166,7 +166,7 @@ describe("an entry removed for a file of a project (acceptance 1)", () => {
     expect((await pushDryRun(fx)).code).toBe(10);
   });
 
-  test("fails a build that did not select the project when its lock entry is no longer current (review 2)", async () => {
+  test("fails a build that did not select the project when its lock entry is no longer current", async () => {
     for (const id of ["demo-public", "demo-summary"] as const) {
       const fx = await withAcceptedFile(id);
       await buildAll(fx);
@@ -227,8 +227,7 @@ describe("an entry removed for a file of a project (acceptance 1)", () => {
   });
 
   test("an entry at a path the notes share with a repository file serves the files scan: removed, it fails the next build", async () => {
-    // The notes do not hold the address: only the repository file needs the entry (task 49,
-    // review fixes, item 4).
+    // The notes do not hold the address: only the repository file needs the entry.
     const fx = await localWorkspace({ allow: [allowLine("demo-public", FILE)], publicNotes: FILE });
     await mkdir(join(fx.ws, "docs"));
     await writeFile(join(fx.ws, "docs", "contact.md"), "# Demo\n\nBuilt during a course.\n");
@@ -287,7 +286,7 @@ describe("an entry removed for a file of a project (acceptance 1)", () => {
   });
 });
 
-describe("an entry removed for CARD.md (acceptance 1)", () => {
+describe("an entry removed for CARD.md", () => {
   const cardWithAddress = (): CardJson => {
     const card = passingCard("demo-public");
     return {
@@ -327,7 +326,7 @@ describe("an entry removed for CARD.md (acceptance 1)", () => {
     expect((await pushDryRun(fx)).code).toBe(0);
   });
 
-  test("a project not selected whose lock entry is no longer current is re-checked too (review 2)", async () => {
+  test("a project not selected whose lock entry is no longer current is re-checked too", async () => {
     const fx = await localWorkspace({ allow: [cardEntry] });
     await buildAll(fx, { "demo-public": cardWithAddress() });
     // A new title makes the card key stale: the directory kept is still the one recorded.
@@ -376,7 +375,7 @@ describe("adding an entry keeps working", () => {
   });
 });
 
-describe("an unchanged allowlist costs nothing (acceptance 2)", () => {
+describe("an unchanged allowlist costs nothing", () => {
   test("a build of an unchanged workspace fetches no repository and scans no file again", async () => {
     const fx = await withAcceptedFile("demo-public");
     await buildAll(fx);
@@ -396,7 +395,7 @@ describe("an unchanged allowlist costs nothing (acceptance 2)", () => {
   });
 });
 
-describe("push refuses what the current allowlist refuses (acceptance 3)", () => {
+describe("push refuses what the current allowlist refuses", () => {
   test("after a failed build, push names the project and what to run", async () => {
     const fx = await withAcceptedFile("demo-public");
     await buildAll(fx);
@@ -440,7 +439,7 @@ describe("push refuses what the current allowlist refuses (acceptance 3)", () =>
   });
 });
 
-describe("a workspace built by a CLI before task 52 (lock entries without scans)", () => {
+describe("a workspace whose lock entries have no recorded scans", () => {
   async function stripScans(fx: Workspace): Promise<void> {
     const lock = await readLock(fx);
     for (const entry of Object.values(lock.projects)) delete entry.scans;
@@ -480,7 +479,7 @@ describe("a workspace built by a CLI before task 52 (lock entries without scans)
     expect((await pushDryRun(fx)).code).toBe(0);
   });
 
-  test("a summary-only project whose cache is gone: one fetch, in a build of another project too; a failed fetch fails that project only (review 5)", async () => {
+  test("a summary-only project whose cache is gone: one fetch, in a build of another project too; a failed fetch fails that project only", async () => {
     const fx = await withAcceptedFile("demo-summary");
     await buildAll(fx);
     await stripScans(fx);
@@ -536,7 +535,7 @@ describe("a workspace built by a CLI before task 52 (lock entries without scans)
     await writeFile(path, text.slice(0, at) + text.slice(at).replace(from, to));
   }
 
-  test("a tier changed by project update: the files are those of the tier the directory was built with, never an empty record (second review 1)", async () => {
+  test("a tier changed by project update: the files are those of the tier the directory was built with, never an empty record", async () => {
     const fx = await withAcceptedFile("demo-summary");
     await buildAll(fx);
     const built = await readLock(fx);
@@ -569,7 +568,7 @@ describe("a workspace built by a CLI before task 52 (lock entries without scans)
     expect((await pushDryRun(fx)).code).toBe(10);
   });
 
-  test("a directory built as public whose files/ is missing fails the project: no empty record (second review 1)", async () => {
+  test("a directory built as public whose files/ is missing fails the project: no empty record", async () => {
     const fx = await withAcceptedFile("demo-public");
     await buildAll(fx);
     await stripScans(fx);
@@ -592,7 +591,7 @@ describe("a workspace built by a CLI before task 52 (lock entries without scans)
     }
   });
 
-  test("a summary-only project whose filters changed: its files record waits for its build, its CARD.md is scanned by a build of another project (second review 2)", async () => {
+  test("a summary-only project whose filters changed: its files record waits for its build, its CARD.md is scanned by a build of another project", async () => {
     const card = passingCard("demo-summary");
     const withAddress = {
       ...card,
@@ -633,7 +632,7 @@ describe("a workspace built by a CLI before task 52 (lock entries without scans)
   });
 });
 
-describe("lock.json does not depend on the order of the scanners' findings (second review 4)", () => {
+describe("lock.json does not depend on the order of the scanners' findings", () => {
   test("two forced builds whose scanner returns its findings in two orders write the same lock.json", async () => {
     const RAWS = ["xoxb-first-not-a-real-token", "xoxb-second-not-a-real-token"] as const;
     const FILES = ["config/a.txt", "config/b.txt"] as const;
@@ -688,7 +687,7 @@ describe("lock.json does not depend on the order of the scanners' findings (seco
   });
 });
 
-describe("the profile: push needs the record of the profile the snapshot holds (review 1)", () => {
+describe("the profile: push needs the record of the profile the snapshot holds", () => {
   const profileEntry = allowLine("profile", "profile/PROFILE.md");
 
   test("a profile a later failed build copied under another entry is refused once askfolio.yaml is back", async () => {
@@ -740,7 +739,7 @@ describe("the profile: push needs the record of the profile the snapshot holds (
   });
 });
 
-describe("an askfolio.yaml this CLI cannot read (review 6)", () => {
+describe("an askfolio.yaml this CLI cannot read", () => {
   test("an alias to an undefined anchor: push refuses with build_stale, build with exit 3", async () => {
     const fx = await localWorkspace();
     await buildAll(fx);

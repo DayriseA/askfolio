@@ -4,7 +4,7 @@
 // the slot name `turnstile`, so the child (`<div slot="turnstile">`) is projected into the panel
 // through a `<slot>` and the third-party iframe behaves as in a normal page.
 //
-// A client module (task 44, the headless client): it imports only other client modules and
+// A client module (shared with the headless client): it imports only other client modules and
 // zod-free values of `@askfolio/shared`, and touches no DOM at import time.
 import { TURNSTILE_ACTION, WIDGET_TURNSTILE_LOAD_TIMEOUT_MS } from "@askfolio/shared";
 

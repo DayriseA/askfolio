@@ -1,5 +1,5 @@
 // The command dispatcher of `askfolio` (docs/07-maintainer-cli.md §1, §2): global flags, argument
-// parsing with `node:util` `parseArgs` (S09), one handler per command, and the mapping of every
+// parsing with `node:util` `parseArgs`, one handler per command, and the mapping of every
 // failure to its exit code (errors.ts). `run` never throws and never exits the process: it returns
 // the exit code, so tests run the CLI in-process with an injected context.
 import { parseArgs } from "node:util";
@@ -72,7 +72,7 @@ const GLOBAL_OPTIONS: readonly OptionName[] = ["workspace", "verbose", "json", "
 
 type CommandSpec = {
   readonly name: string;
-  /** The command name of `parseCliConfig` (S13); for `eval`, it depends on `--grader` (D33). */
+  /** The command name of `parseCliConfig`; for `eval`, it depends on `--grader` (D10). */
   readonly configCommand: CliCommand | ((values: Values) => CliCommand);
   readonly options: readonly OptionName[];
   /** Positional arguments after the command words: names, and how many are required. */
@@ -398,7 +398,7 @@ function wantsJson(argv: readonly string[]): boolean {
 function findCommand(positionals: readonly string[]): { spec: CommandSpec; rest: string[] } {
   const [first, second] = positionals;
   if (first === undefined) throw usageError(`missing command\n${GLOBAL_USAGE}`);
-  // `eval` is a command and `eval score` its subcommand (D33).
+  // `eval` is a command and `eval score` its subcommand (D10).
   const words = COMMAND_GROUPS.includes(first) || (first === "eval" && second === "score") ? 2 : 1;
   if (first === "project" && second === undefined) {
     throw usageError("missing project subcommand: add, update or remove");
@@ -420,7 +420,7 @@ export async function run(
   services: RunServices = {},
 ): Promise<ExitCode> {
   // A reader that closes the pipe (`askfolio build | head -1`) ends the output, not the command;
-  // any other stream error stays an uncaught one (task 51).
+  // any other stream error stays an uncaught one.
   guardStream(context.stdout);
   guardStream(context.stderr);
   const output = new Output({

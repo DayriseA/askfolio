@@ -1,5 +1,5 @@
-// Task 67 in the widget: what the service says of the day's limits is dated by the moment its
-// request was sent (the owner's decision of 2026-12-06). A response whose request left before a
+// In the widget, what the service says of the day's limits is dated by the moment its request was
+// sent. A response whose request left before a
 // 00:00 UTC and that is read at or after it shows no gauge and no line, never gives `limited`
 // from its `done`, and leaves the share and the budget the widget already held; a refusal still
 // waits as long as its `Retry-After`; a budget exhausted by such a health answer is checked again
@@ -78,7 +78,7 @@ function gaugeShown(el: Element): boolean {
   return !query(el, ".usage").hidden;
 }
 
-describe("a response read after the 00:00 UTC that followed its send (task 67)", () => {
+describe("a response read after the 00:00 UTC that followed its send", () => {
   test("the refusal at the ceiling: limited for its Retry-After, then idle, and no gauge from it", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(SENT - 60_000);

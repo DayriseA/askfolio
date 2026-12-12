@@ -31,7 +31,7 @@ export const record = serviceMutation({
 /**
  * Recovery from degraded mode: the ledger rows recorded in memory, every counter raised to
  * `max(stored, memory)`, and the memory revocations; a session without a record gets a
- * placeholder record first (S60).
+ * placeholder record first.
  */
 export const replayDegraded = serviceMutation({
   args: replayDegradedArgs,

@@ -1,4 +1,4 @@
-// Client IP (docs/03-api-contract.md §1, docs/06 §4.5, §9, S44; acceptance criterion 10).
+// Client IP (docs/03-api-contract.md §1, docs/06 §4.5, §9).
 import { describe, expect, it } from "vitest";
 import { clientIpKey, resolveClientIp } from "../src/client-ip.js";
 import { devConfig, testApp } from "./helpers.js";

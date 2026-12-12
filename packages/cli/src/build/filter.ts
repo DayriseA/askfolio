@@ -2,7 +2,7 @@
 // 1-2): one project at its pinned commit becomes a filtered file set in
 // `.askfolio/work/<id>/files/`, with the filter report `.askfolio/reports/<id>.filter.json`, the
 // computed `meta.stack` and `meta.stats`, `filesKey` and `filesHash`. Nothing is moved into the
-// snapshot here (task 11). The stage runs for every tier: a `summary-only` project's files feed the
+// snapshot here. The stage runs for every tier: a `summary-only` project's files feed the
 // checks of its card and its scan, and never leave `work/` (docs/04 §4, §6.7, AGENTS.md rule 8).
 //
 // Stages 1 to 6 judge paths only, so they run while the archive streams: what they drop is never
@@ -458,19 +458,19 @@ async function contentStages(
   }
   // 9: binaries by extension.
   if (isBinaryByName(name)) return "binary-extension";
-  // 10: binaries by content; a UTF-16 BOM is detected first (S06).
+  // 10: binaries by content; a UTF-16 BOM is detected first.
   const utf16 = utf16Bom(head);
   if (utf16 === null && isBinaryContent(head)) return "binary-content";
   // 11: encoding and line endings.
   const notebook = isNotebook(name);
   // A notebook is collected up to NOTEBOOK_READ_FACTOR times maxFileBytes (its rewrite usually
-  // shrinks it); beyond that it is too large (S66).
+  // shrinks it); beyond that it is too large.
   const cap = notebook ? limits.maxFileBytes * NOTEBOOK_READ_FACTOR : limits.maxFileBytes;
   const decoded = await analyzeFile(path, utf16 ?? "utf-8", cap);
   if (decoded === null) return "encoding";
-  // 12: minified and generated; a notebook's content is judged rewritten (stage 14, S66).
+  // 12: minified and generated; a notebook's content is judged rewritten (stage 14).
   if (generatedByName(file.path, attributes)) return "generated";
-  // A notebook beyond the read cap cannot be rewritten, hence not judged: too large (S66).
+  // A notebook beyond the read cap cannot be rewritten, hence not judged: too large.
   if (notebook && decoded.text === null) return "too-large";
   let text: TextAnalysis = decoded;
   let rewritten: string | null = null;

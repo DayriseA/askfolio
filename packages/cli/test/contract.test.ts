@@ -1,6 +1,6 @@
 // Contract checks against the specification and the source tree: the exit-code table of
 // docs/07 §1.2 is the single mapping of `CLI_EXIT_CODES`, `process.env` is read only by the
-// configuration module (task 07 criterion 9, AGENTS.md rule 11), and only `eval` reaches a model.
+// configuration module (AGENTS.md rule 11), and only `eval` reaches a model.
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -44,7 +44,7 @@ describe("contract", () => {
     expect(readers).toEqual(["environment.ts"]);
   });
 
-  test("only askfolio eval reaches a model: no other source imports the AI SDK (D23)", () => {
+  test("only askfolio eval reaches a model: no other source imports the AI SDK (D6)", () => {
     const importers = sources(srcDir)
       .filter((path) =>
         /from\s+"(?:ai|@ai-sdk\/[^"]+)"|import\("(?:ai|@ai-sdk\/[^"]+)"\)/.test(
@@ -66,7 +66,7 @@ describe("contract", () => {
     }
   });
 
-  test("CONVEX_DEPLOY_KEY is never read: it appears only in help and error texts (task 12)", () => {
+  test("CONVEX_DEPLOY_KEY is never read: it appears only in help and error texts", () => {
     const uses: string[] = [];
     for (const path of sources(srcDir)) {
       const name = relative(srcDir, path).replace(/\\/g, "/");

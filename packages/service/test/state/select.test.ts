@@ -1,5 +1,4 @@
-// Store selection, the holder and the startup budget read (docs/10 §2.7, §7; docs/05 §8, §8.2;
-// acceptance criterion 7). The Convex caller is a fake factory or the convex-test deployment of
+// Store selection, the holder and the startup budget read (docs/10 §2.7, §7; docs/05 §8, §8.2). The Convex caller is a fake factory or the convex-test deployment of
 // `@askfolio/state`: no test reaches a real deployment.
 import { type BudgetState, STATE_REPLAY_TIMEOUT_MS, type StateStore } from "@askfolio/shared";
 import {

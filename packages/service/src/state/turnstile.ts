@@ -1,11 +1,11 @@
 // Cloudflare Turnstile Siteverify (docs/03 §4.3, docs/06 §4.3). One verification per session
 // creation: `secret`, `response`, `remoteip` and an `idempotency_key` (a UUID, reused only for the
 // single retry on a network error), each attempt bounded by the 5 s timeout. The token passes
-// only with `success: true` and, unless a documented test secret is configured (S11), a `hostname`
+// only with `success: true` and, unless a documented test secret is configured, a `hostname`
 // equal to the host of an allowed origin (`localhost` also accepted in development) and an
 // `action`, when present, equal to `askfolio_session`. Siteverify unreachable fails closed
 // (`503 service_unavailable`), never open (AGENTS.md rule 12). `fetch` is injectable: automated
-// tests stub Siteverify and never reach Cloudflare (S14).
+// tests stub Siteverify and never reach Cloudflare.
 import { randomUUID } from "node:crypto";
 import {
   type RedactedString,
@@ -37,7 +37,7 @@ export type TurnstileVerifier = {
 
 export type TurnstileClientOptions = {
   secret: RedactedString;
-  /** `true` for a Cloudflare test secret: hostname and action are not checked (S11). */
+  /** `true` for a Cloudflare test secret: hostname and action are not checked. */
   testSecret: boolean;
   /** `ASKFOLIO_ALLOWED_ORIGINS`: their hosts are the accepted hostnames. */
   allowedOrigins: readonly string[];

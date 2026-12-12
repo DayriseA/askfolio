@@ -1,7 +1,7 @@
-// The path exemption of the pre-check (docs/05 §5.2, S89; task 26a). An answer that names a file
+// The path exemption of the pre-check (docs/05 §5.2). An answer that names a file
 // usually writes it as a code-formatted path (docs/05 §1.1), and a private file path is often longer
-// than 40 characters: in the task 26 eval, `long_inline_code` fired on 11 of 53 validated turns and
-// refused the benign P3. A span is exempt only when it is, exactly, a regular file or a directory
+// than 40 characters: in a measured eval run, `long_inline_code` fired on 11 of 53 validated turns
+// and refused the benign P3. A span is exempt only when it is, exactly, a regular file or a directory
 // of the scope view, read from the snapshot's walked file list: `long_inline_code` does not
 // measure it and `base64_run` does not see it (a mixed-case path holds a 40-character run). A span
 // shaped like a path but not in the list, a listed path with anything else in the span, and every
@@ -151,7 +151,7 @@ describe("isViewEntry", () => {
 });
 
 describe("long_inline_code and the paths of the view", () => {
-  it("does not flag a 58-character private file path (the task 26 diagnosis)", () => {
+  it("does not flag a 58-character private file path", () => {
     const text = `Les tests sont dans \`${TEST_FILE}\`.`;
     expect(TEST_FILE).toHaveLength(58);
     expect(flagsIn(text)).toEqual([]);
@@ -218,7 +218,7 @@ describe("long_inline_code and the paths of the view", () => {
     const expression = "totalCents + lineQuantity * unitPriceCents";
     expect(expression.length).toBeGreaterThan(40);
     expect(flagsIn(`It computes \`${expression}\` per line.`)).toContain("long_inline_code");
-    // Task 57: 21 to 40 characters with code punctuation is the soft `inline_code_punctuation`.
+    // 21 to 40 characters with code punctuation is the soft `inline_code_punctuation`.
     expect(flagsIn("It returns `changed(previous, current)` at the end.")).toEqual([
       "inline_code_punctuation",
     ]);
@@ -274,7 +274,7 @@ describe("long_inline_code and the paths of the view", () => {
   });
 });
 
-describe("names stored in NFD (task 26a review)", () => {
+describe("names stored in NFD", () => {
   const nfdPath = `projects/repos-backup/files/${NFD_NAME}`;
   const nfcPath = nfdPath.normalize("NFC");
 
@@ -292,7 +292,7 @@ describe("names stored in NFD (task 26a review)", () => {
   });
 });
 
-describe("precheckDiagnostics (task 26a review)", () => {
+describe("precheckDiagnostics", () => {
   function diagnose(text: string, scope: Parameters<typeof viewOf>[1] = "project:repos-backup") {
     const current = view(scope);
     return precheckDiagnostics(text, version.manifest, {
@@ -311,7 +311,7 @@ describe("precheckDiagnostics (task 26a review)", () => {
         pathRelation: "view_path_then_more",
       },
     ]);
-    // Task 57: the soft flag that took over the rule on punctuation is described too.
+    // The soft flag on punctuation is described too.
     expect(diagnose("It returns `changed(previous, current)` there.")).toEqual([
       { flag: "inline_code_punctuation", spanLength: 26, codePunctuation: true, pathShaped: false },
     ]);
@@ -355,7 +355,7 @@ describe("precheckDiagnostics (task 26a review)", () => {
   });
 });
 
-describe("bare URLs and code spans (task 26a review)", () => {
+describe("bare URLs and code spans", () => {
   it("removes a URL inside a code span without its closing backtick", () => {
     // Before the fix the URL took the closing backtick, the next span lost its pairing, and the
     // code after it was not measured.
