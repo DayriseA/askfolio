@@ -2,8 +2,6 @@
 
 A visitor, usually a recruiter, pastes a job offer or uploads it as a PDF. The service extracts the requirements, looks for evidence in the profile and the projects, and returns a structured report with a mandatory notice that the analysis is AI-generated and must be reviewed by a human. The HTTP surface (`POST /v1/job-offer`, errors, SSE framing) is defined in `docs/03-api-contract.md`; this document defines everything behind it. Names come from `docs/02-architecture.md`.
 
-Choices this document makes are marked **Decision (this document):**.
-
 ## 1. Inputs
 
 | Form | Request | Accepted |
@@ -13,7 +11,7 @@ Choices this document makes are marked **Decision (this document):**.
 
 Text, pasted or extracted, is normalised the same way: Unicode NFC, control characters removed except `\n` and `\t`, zero-width characters removed, runs of spaces collapsed, more than two consecutive newlines collapsed to two. Hidden-text tricks inside PDFs (white text, tiny fonts) are not detected: the only person who receives the analysis is the one who submitted the document, so the impact of an injected instruction is bounded to that visitor. The framing in section 4.2 is the defence.
 
-URL fetching is out of scope for V1 (backlog, with its own SSRF work).
+URL fetching is not supported (D11); it is a backlog item, with its own SSRF work.
 
 ## 2. PDF text extraction
 
@@ -33,15 +31,15 @@ type ExtractReply =
 
 A `false` reply, a timeout, a crash, an out-of-memory exit, or text shorter than `ASKFOLIO_JOB_OFFER_MIN_CHARS` after normalisation (typically a scanned PDF with no text layer) all give `422 document_unreadable`. At most `ASKFOLIO_PDF_CONCURRENCY` children run at once; extra requests wait in a FIFO queue, and a request that waits longer than `ASKFOLIO_PDF_TIMEOUT_MS` gets `503 service_unavailable`.
 
-**Library (suggestion):** `pdfjs-dist`, Node build `pdfjs-dist/legacy/build/pdf.mjs`, text API only (`getDocument`, `numPages`, `getPage`, `getTextContent`); no rendering, no canvas. Suggested `getDocument` options: `data`, `disableFontFace: true`, `useSystemFonts: false`, `enableXfa: false`, `stopAtErrors: true`, `verbosity: 0`. Version rules, checked against the published packages on 2026-10-20:
+**Library:** `pdfjs-dist` 6.x, Node build `pdfjs-dist/legacy/build/pdf.mjs`, text API only (`getDocument`, `numPages`, `getPage`, `getTextContent`); no rendering, no canvas. The `getDocument` options include `data`, `disableFontFace: true`, `useSystemFonts: false`, `enableXfa: false`, `stopAtErrors: true` and `verbosity: 0`. Version rules:
 
-- Minimum `4.2.67` (fix for CVE-2024-4367, arbitrary JavaScript through font compilation when `isEvalSupported` is `true`, its default).
-- On 4.x and 5.x, `isEvalSupported: false` is mandatory. The option exists in 5.4.296.
-- From 6.0.227 the option is gone from the bundles, together with the `new Function` code path it guarded. The 6.x line (6.4.299 at the time of writing) is the recommended pin; there is no option to pass.
+- At least `4.2.67`, the fix for CVE-2024-4367 (arbitrary JavaScript through font compilation when `isEvalSupported` is `true`, its default).
+- On 4.x and 5.x, `isEvalSupported: false` is mandatory.
+- From 6.0.227 the option is gone from the bundles, together with the `new Function` code path it guarded, so 6.x needs no option; the service pins a 6.x release.
 
-**Decision (this document):** the child also runs under Node's permission model, checked against Node 26: `--permission` with `--allow-fs-read` for the extractor's own module directory and for the pdf.js build directory only, and `--disallow-code-generation-from-strings`. Without `--allow-fs-write`, `--allow-child-process`, `--allow-worker`, `--allow-net` or `--allow-addons`, the child can write no file, start no process or thread, open no socket and load no addon; pdf.js 6.x extracts text under these flags. The extractor loads pdf.js from the file URLs the parent resolved, with its worker module in the same process (no worker thread), and its standard streams are not connected. `pdfjs-dist` lists `@napi-rs/canvas` as an optional dependency for rendering: it is not installed (a pnpm override), and the permission model would deny loading it anyway.
+The child also runs under Node's permission model, checked against Node 26: `--permission` with `--allow-fs-read` for the extractor's own module directory and for the pdf.js build directory only, and `--disallow-code-generation-from-strings`. Without `--allow-fs-write`, `--allow-child-process`, `--allow-worker`, `--allow-net` or `--allow-addons`, the child can write no file, start no process or thread, open no socket and load no addon; pdf.js 6.x extracts text under these flags. The extractor loads pdf.js from the file URLs the parent resolved, with its worker module in the same process (no worker thread), and its standard streams are not connected. `pdfjs-dist` lists `@napi-rs/canvas` as an optional dependency for rendering: it is not installed (a pnpm override), and the permission model would deny loading it anyway.
 
-**Decision (this document):** `--max-old-space-size` bounds the V8 heap but not array buffers, which a decompression bomb inflates into. On Linux the parent therefore reads the child's resident set (`/proc/<pid>/status`, `VmRSS`) every `PDF_WORKER_RSS_CHECK_INTERVAL_MS` (20 ms) and sends `SIGKILL` once it passes `ASKFOLIO_PDF_MAX_MEMORY_MB` plus `PDF_WORKER_RSS_OVERHEAD_MB` (64 MiB), 192 MiB with the defaults, more than twice the resident peak of a normal extraction (about 90 MiB); both are named constants of `packages/shared`. The memory budget this gives the worker is in `06-security-and-abuse.md` section 7. The child's reply is checked by the parent (shape, page count within `maxPages`, text within `maxChars`): a reply of another shape is a failure like a crash.
+`--max-old-space-size` bounds the V8 heap but not array buffers, which a decompression bomb inflates into. On Linux the parent therefore reads the child's resident set (`/proc/<pid>/status`, `VmRSS`) every `PDF_WORKER_RSS_CHECK_INTERVAL_MS` (20 ms) and sends `SIGKILL` once it passes `ASKFOLIO_PDF_MAX_MEMORY_MB` plus `PDF_WORKER_RSS_OVERHEAD_MB` (64 MiB), 192 MiB with the defaults, more than twice the resident peak of a normal extraction (about 90 MiB); both are named constants of `packages/shared`. The memory budget this gives the worker is in `06-security-and-abuse.md` section 7. The child's reply is checked by the parent (shape, page count within `maxPages`, text within `maxChars`): a reply of another shape is a failure like a crash.
 
 ## 3. Limits
 
@@ -75,7 +73,7 @@ Every LLM call of the analysis uses the same prefix, so phases share the provide
 3. Segment 3: the job-offer instruction, a fixed versioned text file `packages/service/prompts/job-offer.md`. Its version is recorded in the question log like the system prompt version.
 4. Messages: the offer data message (4.2), then phase messages.
 
-**Decision (this document):** segment 3 is static text with no per-request content, so the whole three-segment prefix is cacheable across analyses.
+Segment 3 is static text with no per-request content, so the whole three-segment prefix is cacheable across analyses.
 
 ### 4.2 Untrusted framing
 
@@ -99,9 +97,25 @@ The scope view is `all`. The three tools are the usual `list_files`, `search_fil
 
 If phase A or C returns an object that fails schema validation, the call is repeated once with the validation errors; a second failure ends the stream with `error` `internal_error`. Spend for all phases goes to the spend ledger like a chat turn.
 
-**Decision (this document):** phases A and C answer one JSON object as text, which the service parses (a code fence or text around the object is ignored) and checks against its schema; no provider-specific structured-output mode is required, so every OpenAI-compatible endpoint works. Both calls declare the three tools with `toolChoice: "none"`, like the chat rewrite, to keep the cached prefix. The repair message lists the failing paths and rules, never the text.
+Phases A and C answer one JSON object as text, which the service parses (a code fence or text around the object is ignored) and checks against its schema; no provider-specific structured-output mode is required, so every OpenAI-compatible endpoint works. Both calls declare the three tools with `toolChoice: "none"`, like the chat rewrite, to keep the cached prefix. The repair message lists the failing paths and rules, never the text.
 
-**Decision (this document), task 27b:** "text around the object is ignored" holds for text that contains braces too: the service tries each top-level object of the answer in order (braces balanced, strings skipped) and uses the one that parses and passes the schema, so notes after the report or a second object that does not pass no longer fail a valid report; two objects that both pass are a schema failure with the fixed issue "two JSON objects; answer with one", which goes to the repair; the object used is still validated, post-processed and checked like any other. For a JSON that does not parse, the repair message also names the field and the likely mistake (a double quote that is not escaped, a raw line break or control character, an invalid escape, an object that is not complete), never a character of the answer. An answer that ends on `stop` before an object closes (empty, or an object the parser finds cut at its end; a stray quote that only unbalances the braces is a parse mistake the repair names) is not repaired with itself, which the model would continue: the same messages are sent again once, at the same cap, without the answer or a note (an attempt of kind `retry`); a second such answer gets the repair without the answer, with a note that the object was not complete. Text without any object is repaired as before. Phase A requirements past `ASKFOLIO_JOB_OFFER_MAX_REQUIREMENTS` are dropped, most important first. Phase C uses `JOB_OFFER_REPORT_MAX_OUTPUT_TOKENS` (4000, a named constant of `packages/shared`) instead of `ASKFOLIO_MAX_OUTPUT_TOKENS`, a cap of its own sized for a report of 15 requirements with their evidence when the per-step cap was 1 500 tokens; phase A uses `JOB_OFFER_REQUIREMENTS_MAX_OUTPUT_TOKENS` (4000), since a reasoning model can spend a small cap before writing any text, and phase B `ASKFOLIO_MAX_OUTPUT_TOKENS` per step (8 192, D9). Decision (task 43, D9): the analysis keeps its own ceilings, the phase caps of A and C, `ASKFOLIO_JOB_OFFER_MAX_STEPS` (12; the two analyses measured on 2026-12-01 used 5) and `ASKFOLIO_JOB_OFFER_TIMEOUT_MS`, and gains in phase B the wider reads and searches of the chat tools (`05-agent-runtime.md` section 3). Phase B's forced note, `[Runtime] Stop searching and write your notes now, using only what you found.`, and segment 3 (`job-offer-v3`) name no budget. A phase A or C call that stops at its cap (`finishReason: "length"`) with an answer that does not pass, empty (a reasoning model that spent the cap) or truncated, is a length failure, not a schema failure: the same messages are sent again once with `JOB_OFFER_LENGTH_RETRY_MAX_OUTPUT_TOKENS` (8000), without the repair message, and the phase keeps that cap. This holds for the repair call too, once per phase; a second length failure ends the stream with `error` `service_unavailable`. An answer cut at the cap that still passes its schema is accepted. A phase therefore makes at most `JOB_OFFER_PHASE_MAX_CALLS` (3, a named constant of `packages/shared`) calls: the first, then two of one length retry, one `retry` and one repair, in any order. Segment 3 asks for lengths well below the schema limits (for example 600 characters for an 800-character summary), since a model does not count characters. Every model call of the analysis is a ledger row of kind `job_offer`; judge calls are `judge` rows.
+**Which object of an answer is used.** "Text around the object is ignored" holds for text that contains braces too. The service tries each top-level object of the answer in order (braces balanced, strings skipped) and uses the one that parses and passes the schema, so notes after the report, or a second object that does not pass, do not fail a valid report. Two objects that both pass are a schema failure with the fixed issue "two JSON objects; answer with one", which goes to the repair. The object used is validated, post-processed and checked like any other.
+
+**Repairs and retries.**
+
+- For a JSON that does not parse, the repair message names the field and the likely mistake (a double quote that is not escaped, a raw line break or control character, an invalid escape, an object that is not complete), never a character of the answer. Text without any object gets the repair.
+- An answer that ends on `stop` before an object closes (empty, or an object the parser finds cut at its end) is not repaired with itself, which the model would continue: the same messages are sent again once, at the same cap, without the answer or a note (an attempt of kind `retry`). A second such answer gets the repair without the answer, with a note that the object was not complete. A stray quote that only unbalances the braces is a parse mistake, which the repair names.
+- A phase A or C call that stops at its cap (`finishReason: "length"`) with an answer that does not pass, empty (a reasoning model that spent the cap) or truncated, is a length failure, not a schema failure: the same messages are sent again once with `JOB_OFFER_LENGTH_RETRY_MAX_OUTPUT_TOKENS` (8000), without the repair message, and the phase keeps that cap. This holds for the repair call too, once per phase; a second length failure ends the stream with `error` `service_unavailable`. An answer cut at the cap that still passes its schema is accepted.
+- A phase therefore makes at most `JOB_OFFER_PHASE_MAX_CALLS` (3, a named constant of `packages/shared`) calls: the first, then two of one length retry, one `retry` and one repair, in any order.
+
+**Ceilings of an analysis.** The analysis keeps its own ceilings rather than the chat's (D9):
+
+- phase A uses `JOB_OFFER_REQUIREMENTS_MAX_OUTPUT_TOKENS` (4000), since a reasoning model can spend a small cap before writing any text; phase A requirements past `ASKFOLIO_JOB_OFFER_MAX_REQUIREMENTS` are dropped, most important first;
+- phase B uses `ASKFOLIO_MAX_OUTPUT_TOKENS` per step (8 192), `ASKFOLIO_JOB_OFFER_MAX_STEPS` (12, more than twice the 5 steps a measured analysis used) and the wider reads and searches of the chat tools (`05-agent-runtime.md` section 3);
+- phase C uses `JOB_OFFER_REPORT_MAX_OUTPUT_TOKENS` (4000, a named constant of `packages/shared`), sized for a report of 15 requirements with their evidence;
+- `ASKFOLIO_JOB_OFFER_TIMEOUT_MS` bounds the whole analysis.
+
+Phase B's forced note, `[Runtime] Stop searching and write your notes now, using only what you found.`, and segment 3 (`job-offer-v3`) name no budget. Segment 3 asks for lengths well below the schema limits (for example 600 characters for an 800-character summary), since a model does not count characters. Every model call of the analysis is a ledger row of kind `job_offer`; judge calls are `judge` rows.
 
 ### 4.4 Post-processing (deterministic, before validation)
 
@@ -170,7 +184,7 @@ export type JobOfferReport = z.infer<typeof JobOfferReport>;
 | `none` | Searched, nothing relevant found. |
 | `unknown` | Cannot be assessed from portfolio content (location, availability, salary, spoken languages not in the profile, soft skills). |
 
-**Decision (this document):** the report has no global score or ranking. It informs a human; it does not grade the candidate.
+The report has no global score or ranking. It informs a human; it does not grade the candidate.
 
 ## 6. Disclaimer
 
@@ -181,7 +195,7 @@ Fixed texts, inserted by the service. `fr` when `language` is `fr`, `en` for eve
 | `en` | This analysis was generated by an AI assistant from the content of this portfolio. It may be incomplete or wrong and must be reviewed by a human. It is not an assessment of the candidate and does not replace an interview. |
 | `fr` | Cette analyse a été générée par un assistant IA à partir du contenu de ce portfolio. Elle peut être incomplète ou erronée et doit être relue par un humain. Elle ne constitue pas une évaluation du candidat et ne remplace pas un entretien. |
 
-**The notice before an analysis** (task 46). The disclaimer above is in the past tense and belongs to a report. Next to the job-offer form, before any analysis exists, an interface built on the headless client shows the same ideas in the future tense, in the page's language: the client exports these texts as `OFFER_NOTICE` (`JOB_OFFER_NOTICES` in `@askfolio/shared`), and the service never inserts them. A site may write its own text there instead, if it keeps the four ideas of `06-security-and-abuse.md` section 10, item 2 (`14-headless-client.md` section 4.1). The widget's texts are in `08-widget.md` section 8.
+**The notice before an analysis.** The disclaimer above is in the past tense and belongs to a report. Next to the job-offer form, before any analysis exists, an interface built on the headless client shows the same ideas in the future tense, in the page's language: the client exports these texts as `OFFER_NOTICE` (`JOB_OFFER_NOTICES` in `@askfolio/shared`), and the service never inserts them. A site may write its own text there instead, if it keeps the four ideas of `06-security-and-abuse.md` section 10, item 2 (`14-headless-client.md` section 4.1). The widget's texts are in `08-widget.md` section 8.
 
 | Lang | Text |
 |---|---|
