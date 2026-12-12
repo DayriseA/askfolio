@@ -95,7 +95,7 @@ Askfolio deliberately does not:
 - Support multiple owners per deployment. One deployment serves one portfolio.
 - Translate the agent's answers on demand. The agent answers in the language of the visitor's message (D7).
 
-## 7. What V1 delivers
+## 7. What Askfolio delivers
 
 Askfolio is a pnpm monorepo with five packages and a deployment kit:
 

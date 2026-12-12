@@ -14,7 +14,7 @@ The request sent to the model has three parts, always in this order:
 
 Segments 1 and 2 are joined into the AI SDK `instructions` string (AI SDK 7 renamed `system` to `instructions`) as `segment1 + "\n\n" + segment2`. Since segment 1 is a stable prefix, prefix caching works without a separate system message, so `allowSystemInMessages` stays at its default (`false`).
 
-### 1.1 Segment 1: `packages/service/prompts/system.md` (V1)
+### 1.1 Segment 1: `packages/service/prompts/system.md`
 
 The file starts with YAML front matter `version: system-v7`. The loader strips the front matter, normalises line endings to `\n`, trims the trailing newline and uses the rest verbatim. No templating, no owner name, no date: the owner is identified by the scope block. The version string is recorded in the question log.
 

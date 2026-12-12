@@ -234,7 +234,7 @@ The AI disclosure of the panel stays visible above the report. Headings follow t
 
 Progress keeps the visitor informed with the payload of `docs/03-api-contract.md` section 8.2: `exploring` without a tool during phase A, one `exploring` per tool call, `writing`, and `verifying` per round when the judge applies. Keepalive comments cover silent stretches.
 
-## 10. Out of scope for V1
+## 10. Out of scope
 
 - Fetching an offer from a URL.
 - Storing offers or reports, sharing a report by link, exporting it.
