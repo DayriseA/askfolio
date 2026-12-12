@@ -15,7 +15,7 @@ Work goes through the backlog in `working_docs/backlog/`: the tasks of the V1 im
 ## Read these documents first
 
 1. `docs/02-architecture.md`: the anchor. Vocabulary, components, contracts and principles. When anything disagrees with it, it wins.
-2. `docs/11-roadmap.md`: what is in V1, what is backlog, what was rejected. Do not build backlog or rejected items.
+2. `docs/11-scope.md`: what the product covers, what is not planned, what was rejected. Do not build items that are not planned or rejected.
 3. The document that owns the area you touch (see the table in `docs/02-architecture.md` section 13): `03-api-contract.md`, `04-snapshot-and-manifest.md`, `05-agent-runtime.md`, `06-security-and-abuse.md`, `07-maintainer-cli.md`, `08-widget.md`, `09-job-offer-analysis.md`, `10-configuration-reference.md` or `14-headless-client.md` (the headless client).
 4. `docs/decisions/README.md`: why things are the way they are. Read the relevant record before proposing an alternative.
 5. `docs/01-vision.md`: audiences, goals and non-goals, useful to settle a judgement call.
@@ -58,7 +58,7 @@ askfolio/
     OWNER-ENVIRONMENT.md         the maintainer's own Fly and Convex resources: where their identifiers live
     dev/                         development container (Dockerfile, compose.yml); see "Development environment"
   docs/
-    01-vision.md … 11-roadmap.md
+    01-vision.md … 14-headless-client.md
     12-operator-guide.md         operating Askfolio for an owner; printed by askfolio guide
     13-integration-guide.md      embedding the widget in a portfolio; printed by askfolio guide integration
     14-headless-client.md        a portfolio's own interface on the headless client; printed by askfolio guide headless
@@ -130,7 +130,7 @@ These turn the eight principles of `docs/02-architecture.md` and its decisions i
 
 ## Definition of done for V1
 
-V1 is done when every item of the checklist in [`docs/11-roadmap.md`](docs/11-roadmap.md) is checked, each item meets the contract of its owning document, and lint, type check and tests pass.
+V1 is done when every item of the checklist in [`docs/11-scope.md`](docs/11-scope.md) is checked, each item meets the contract of its owning document, and lint, type check and tests pass.
 
 ## Where to ask
 

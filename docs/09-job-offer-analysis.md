@@ -11,7 +11,7 @@ A visitor, usually a recruiter, pastes a job offer or uploads it as a PDF. The s
 
 Text, pasted or extracted, is normalised the same way: Unicode NFC, control characters removed except `\n` and `\t`, zero-width characters removed, runs of spaces collapsed, more than two consecutive newlines collapsed to two. Hidden-text tricks inside PDFs (white text, tiny fonts) are not detected: the only person who receives the analysis is the one who submitted the document, so the impact of an injected instruction is bounded to that visitor. The framing in section 4.2 is the defence.
 
-URL fetching is not supported (D11); it is a backlog item, with its own SSRF work.
+URL fetching is not supported (D11); it is not planned (`docs/11-scope.md` section 2) and would need its own SSRF work.
 
 ## 2. PDF text extraction
 

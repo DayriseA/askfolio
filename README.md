@@ -57,7 +57,7 @@ A site that wants its own chat interface uses the headless client instead: `askf
 | [docs/08-widget.md](docs/08-widget.md) | `<askfolio-chat>` API, states, i18n, sanitisation, accessibility, integration recipe. |
 | [docs/09-job-offer-analysis.md](docs/09-job-offer-analysis.md) | Job-offer inputs, PDF extraction, analysis flow, report schema, disclaimers. |
 | [docs/10-configuration-reference.md](docs/10-configuration-reference.md) | Every `ASKFOLIO_*` variable with type, default and reader, and the bound on cost. |
-| [docs/11-roadmap.md](docs/11-roadmap.md) | V1 checklist, backlog, rejected ideas. |
+| [docs/11-scope.md](docs/11-scope.md) | What the product covers, what is not planned, rejected approaches. |
 | [docs/12-operator-guide.md](docs/12-operator-guide.md) | Operating Askfolio for an owner: projects, cards, build, local push, evaluation, deployment. |
 | [docs/13-integration-guide.md](docs/13-integration-guide.md) | Embedding the widget in a portfolio, step by step, for a person or their coding agent. |
 | [docs/14-headless-client.md](docs/14-headless-client.md) | Building a portfolio's own chat interface on the headless client, step by step, with what the site owns. |
@@ -81,7 +81,7 @@ working_docs/      work material: the backlog, plans, notes
 
 ## Status
 
-Production has run since the first deployment on 2026-11-02. Its first version line, 0.1.0, was closed on 2026-12-02 by the tag `v0.1.0`; 0.2.0, the first version with a GitHub release, was released on 2026-12-05; `CHANGELOG.md` lists the versions. Every task of the V1 backlog is done. The documents in `docs/` are the contract for the V1 implementation; the checklist in `docs/11-roadmap.md` defines when V1 is done.
+Production has run since the first deployment on 2026-11-02. Its first version line, 0.1.0, was closed on 2026-12-02 by the tag `v0.1.0`; 0.2.0, the first version with a GitHub release, was released on 2026-12-05; `CHANGELOG.md` lists the versions. Every task of the V1 backlog is done. The documents in `docs/` are the contract for the V1 implementation; `docs/11-scope.md` states the scope.
 
 ## License
 

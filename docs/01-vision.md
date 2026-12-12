@@ -1,6 +1,6 @@
 # 01 — Vision
 
-This document explains why Askfolio exists, who it serves, what it must achieve and what it deliberately leaves out. Names, components and contracts are defined in `docs/02-architecture.md`, which wins on any conflict. The decisions referenced as D<n> are recorded in `docs/decisions/`.
+This document explains why Askfolio exists, who it serves, what it does and what it deliberately leaves out. Names, components and contracts are defined in `docs/02-architecture.md`, which wins on any conflict. The decisions referenced as D<n> are recorded in `docs/decisions/`.
 
 ## 1. Problem
 
@@ -49,7 +49,7 @@ A survey of existing projects (October 2026) found hundreds of personal "chat wi
 | **resume-chatbot-template** | RAG chatbot with an always-on summary and a second model that corrects answers before streaming. | Rate limits and budgets held in memory, so a single instance only; no project code exploration. |
 | **node-candidate-mcp-server** | Exposes a candidate profile as an MCP server for external AI assistants. | No visitor-facing chat on the portfolio; no project repositories; no abuse controls. |
 
-Across the survey, each project covers two or three of the following at most. Askfolio aims to cover all of them:
+Across the survey, each project covers two or three of the following at most. Askfolio covers all of them:
 
 - A real separation between the static site and the agent: one web component on any static site, with clean degradation.
 - Read-only exploration of project repositories, scoped per project, without git credentials on the server.
@@ -74,7 +74,7 @@ These are the eight principles of `docs/02-architecture.md` section 11, explaine
 
 **6. Cost is the first threat.** The most likely attack on an anonymous LLM endpoint is a bill, not a breach. Hard ceilings exist at four levels: the provider's limit outside the code (a key's daily limit, or included credits), the service daily budget, the spend ceiling per visitor, and per-session and per-IP quotas. Defaults are generous for a curious human and hostile to scripts; every limit is configuration, and hitting one produces a polite message with the contact link.
 
-**7. Provider-agnostic agent, fixed judge.** The main model is any OpenAI-compatible endpoint or Anthropic's Messages API, one or two in an order chosen by configuration, with OpenRouter as the default; changing it is a configuration change. The judge is the OpenAI Decisions API: it is a minor cost item and a security component, so it is kept fixed rather than made pluggable. A generic judge is in the backlog.
+**7. Provider-agnostic agent, fixed judge.** The main model is any OpenAI-compatible endpoint or Anthropic's Messages API, one or two in an order chosen by configuration, with OpenRouter as the default; changing it is a configuration change. The judge is the OpenAI Decisions API: it is a minor cost item and a security component, so it is kept fixed rather than made pluggable. A generic judge is not planned (`docs/11-scope.md` section 2).
 
 **8. Local first.** Everything runs with docker compose on a laptop, including Turnstile test keys, an in-memory state store and a mock model for automated tests. The snapshot uses the same layout locally and on the host, and the only Fly-specific code path is the image deploy step. Fly.io is a deployment target, not a dependency of the design.
 
@@ -83,17 +83,11 @@ These are the eight principles of `docs/02-architecture.md` section 11, explaine
 Askfolio deliberately does not:
 
 - Replace the portfolio site, render pages, or host the owner's content for humans.
-- Use RAG, embeddings or a vector store (D1).
-- Precompute derived views such as file trees, symbol signatures or metrics (D1).
 - Give the agent a shell, code execution, network access, or any write capability.
-- Fetch job offers from a URL (D11; backlog).
-- Capture visitor contact details in the conversation; contact belongs to the portfolio site (D12).
-- Alert the owner when the agent cannot answer (D12).
-- Expose an MCP endpoint or generate `llms.txt`.
-- Guarantee EU-only inference; the provider is the owner's choice.
 - Offer accounts, authentication or persistent conversation history for visitors. Sessions are anonymous and short-lived.
 - Support multiple owners per deployment. One deployment serves one portfolio.
-- Translate the agent's answers on demand. The agent answers in the language of the visitor's message (D7).
+
+What is not planned (fetching job offers from a URL, among others) and the approaches that were considered and rejected (RAG and embeddings, precomputed views, an MCP endpoint, contact capture, among others) are listed, with their reasons, in `docs/11-scope.md` sections 2 and 3.
 
 ## 7. What Askfolio delivers
 
@@ -106,7 +100,7 @@ Askfolio is a pnpm monorepo with five packages and a deployment kit:
 - `@askfolio/shared` holds every shared Zod schema.
 - The deployment kit contains a Dockerfile, a docker compose setup with a demo portfolio page, and a reference Fly.io configuration.
 
-The full checklist is in `docs/11-roadmap.md`.
+What each package covers is summarised in `docs/11-scope.md` section 1.
 
 ## 8. What success looks like
 
@@ -130,4 +124,4 @@ For the integrator:
 
 For the project:
 
-- An independent developer or coding agent can implement any package from the documents in `docs/` without asking the owner, and the implementation passes the checklist in `docs/11-roadmap.md`.
+- An independent developer or coding agent can change any package from the documents in `docs/` without asking the owner.

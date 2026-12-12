@@ -1,6 +1,5 @@
-// Version constants (docs/11-roadmap.md §1.1, docs/02-architecture.md §12). The prompt files'
-// front matter is authoritative at runtime; these constants mirror it, and the task that ships
-// each prompt file adds a test asserting equality.
+// Version constants (docs/02-architecture.md §12). The prompt files' front matter is
+// authoritative at runtime; these constants mirror it, and a test asserts their equality.
 import type { Tier } from "./tier.js";
 
 /** Snapshot `formatVersion` values this release reads (docs/04 §3.3). */

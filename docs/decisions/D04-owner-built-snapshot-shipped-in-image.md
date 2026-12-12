@@ -38,6 +38,6 @@ Two transports to the host were weighed:
 - The incremental logic (what counts as unchanged) must be correct, or stale content is served.
 - Every push rebuilds one image layer with the whole snapshot and restarts the service; only the build is incremental. In-flight turns get the platform's kill timeout to finish.
 - The owner's machine needs a running Docker engine for the Fly target.
-- Automated snapshot builds in CI are not part of this decision; they stay in the backlog.
+- Automated snapshot builds in CI are not part of this decision; they are not planned (`docs/11-scope.md` section 2).
 
 `docs/04-snapshot-and-manifest.md` (schemas, filters, scan, owner image) and `docs/07-maintainer-cli.md` (commands, push, rollback) hold the contract.

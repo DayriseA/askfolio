@@ -138,9 +138,9 @@ The two implementations of the `StateStore` interface of `@askfolio/shared` (`Co
 | Dependency | Role | Replaceable? |
 |---|---|---|
 | LLM provider: an OpenAI-compatible API, and Anthropic's Messages API (D3) | The main agent model, one or two providers in the configured order, the second the fallback; in the CLI, only the fallback grader of `askfolio eval` (`--grader api`): a run is graded by the owner's local agent by default (D10), and no card is written through it (D6). Default: OpenRouter with `deepseek/deepseek-v4.1-flash-1017`, one provider. | Yes, by configuration only. Any OpenAI-compatible endpoint, Anthropic, or both in either order. |
-| OpenAI Decisions API | The judge. | No: fixed by decision (D8). A generic judge is a backlog item. |
+| OpenAI Decisions API | The judge. | No: fixed by decision (D8). A generic judge is not planned (`docs/11-scope.md` section 2). |
 | Cloudflare Turnstile | Bot check at session creation. Test keys exist for development. | No. |
-| Convex | The state store: one deployment in the EU region `aws-eu-west-1` (Dublin), functions deployed from the installed `packages/state` by `askfolio push --target fly`, which runs the Convex CLI's `convex deploy` with code generation disabled. | Behind the `StateStore` interface; a Postgres implementation is in the backlog. Degraded mode keeps the service answering without it. |
+| Convex | The state store: one deployment in the EU region `aws-eu-west-1` (Dublin), functions deployed from the installed `packages/state` by `askfolio push --target fly`, which runs the Convex CLI's `convex deploy` with code generation disabled. | Behind the `StateStore` interface; a Postgres implementation is not planned (`docs/11-scope.md` section 2). Degraded mode keeps the service answering without it. |
 | Fly.io | Hosting. One stateless machine without a volume, suspend when idle. | The service is a plain container; only the image deploy step of `push --target fly` is Fly-specific. |
 
 ## 4. Repository layout
@@ -170,11 +170,11 @@ askfolio/
     fly.toml.example             reference Fly configuration
     .env.example
   docs/
-    01-vision.md … 11-roadmap.md
+    01-vision.md … 14-headless-client.md
     decisions/                   one short ADR per decision
 ```
 
-Proposed tooling defaults, to be confirmed in `AGENTS.md`: pnpm workspaces, TypeScript strict, Node 26, Vitest, Biome for lint and format, `convex-test` for the Convex functions.
+Tooling (`AGENTS.md`): pnpm workspaces, TypeScript strict, Node 26, Vitest, Biome for lint and format, `convex-test` for the Convex functions.
 
 ## 5. Content model
 
@@ -404,7 +404,7 @@ Principles that every document must respect:
 | `08-widget.md` | Element API, attributes, events, states, i18n, rendering and sanitisation, degradation, accessibility, integration recipe. |
 | `09-job-offer-analysis.md` | Inputs, PDF extraction, the analysis flow, the report schema, disclaimers, limits. |
 | `10-configuration-reference.md` | Every `ASKFOLIO_*` variable with type, default, description, and which component reads it. |
-| `11-roadmap.md` | The delivered scope as a checklist, backlog, explicitly rejected ideas. |
+| `11-scope.md` | What the product covers today, what is not planned, and the approaches that were rejected. |
 | `12-operator-guide.md` | Operating Askfolio for an owner (D6): the path from projects and tiers to cards written by a local agent, build, local push, evaluation and deployment, the commands with their `--json` output and exit codes, the points where the owner decides, and what stays human at the first production setup. Printed by `askfolio guide`. |
 | `13-integration-guide.md` | Embedding the widget in a portfolio site, for an agent or a person working in the site's repository: a running service, the widget file and its pin, the embedding, the site's side of security, the checks and the stop points. Printed by `askfolio guide integration`. |
 | `14-headless-client.md` | Building a site's own chat interface on the headless client (D13): the client's API, its session and storage, Turnstile, the stream and its failures, Markdown rendering, and what the integrator owns (the disclosure, safe rendering, rule 1, accessibility). Printed by `askfolio guide headless`. |

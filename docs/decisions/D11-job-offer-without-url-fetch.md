@@ -11,7 +11,7 @@ Job-offer analysis is a first-class feature and a gap in existing portfolio assi
 
 - `POST /v1/job-offer` accepts pasted text or a PDF upload only.
 - PDF text is extracted in a separate worker process with memory and time limits, and the file is discarded. Neither the PDF nor the offer's text is stored (`AGENTS.md` rule 9).
-- URL fetching is in the backlog; it would need its own decision, with its web-security requirements.
+- URL fetching is not planned (`docs/11-scope.md` section 2); it would need its own decision, with its web-security requirements.
 
 ## Consequences
 
