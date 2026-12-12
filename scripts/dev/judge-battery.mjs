@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Scores fixed invented samples with the judge (task 59, docs/05 §5.4, docs/12 §7): before a change
+// Scores fixed invented samples with the judge (docs/05 §5.4, docs/12 §7): before a change
 // of the judge's rubric, run it on the candidate text to compare it with the rubric the service
 // ships, for a fraction of a cent, before any paid evaluation run. Sends each sample, through the
 // built Decisions API client of the service (`createJudgeClient` over `resilientFetch`), once with
@@ -36,7 +36,7 @@
 //
 // Cost: judge calls only, one per sample and per rubric (25 samples), each about 1 000 estimated
 // tokens: well under a cent per rubric at the default price. The judge returned the same
-// probability for the same text in every run so far (task 59), so one run per rubric is enough.
+// probability for the same text in every run so far, so one run per rubric is enough.
 //
 // The samples are invented: no real project, no real secret. Changing a sample changes what the
 // measures of docs/05 §5.4 compared; add a new one rather than edit one.

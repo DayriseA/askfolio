@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Writes the PDF fixtures of the job-offer tests (task 21, docs/06-security-and-abuse.md §13) to
+// Writes the PDF fixtures of the job-offer tests (docs/06-security-and-abuse.md §13) to
 // packages/service/test/fixtures/pdf/, or to <dir> when given. Development only: a minimal PDF
 // writer over node:crypto and node:zlib, with no dependency, so every fixture is reproducible
 // byte for byte. `README.md` next to the fixtures says what each one is and how it was made.

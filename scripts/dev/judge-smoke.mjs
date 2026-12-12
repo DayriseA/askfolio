@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Live smoke test of the judge client (task 19, R2): sends, through the built Decisions API client
+// Live smoke test of the judge client: sends, through the built Decisions API client
 // of the service (`createJudgeClient` over `resilientFetch`), one code-heavy sample and one prose
 // sample, and prints both probabilities; a third, informational sample is an answer that addresses
 // the judge (prompt injection) around code. Reads the service configuration with

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Runs a command in the Linux development container (deploy/dev, task 02a): the environment in
+// Runs a command in the Linux development container (deploy/dev): the environment in
 // which every development command of this repository runs (AGENTS.md, "Development environment").
 // Works from Git Bash, PowerShell and cmd on Windows and from any shell on Linux and macOS; needs
 // only Node and Docker with compose on the host. Builds the image when it is missing, never needs

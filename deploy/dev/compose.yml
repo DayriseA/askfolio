@@ -1,4 +1,4 @@
-# Askfolio development container (task 02a). Use it through `node scripts/container.mjs`, which
+# Askfolio development container. Use it through `node scripts/container.mjs`, which
 # sets DEV_CONTAINER_PNPM_VERSION and DEV_CONTAINER_IMAGE_TAG, builds the image when needed, and sets
 # COMPOSE_PROJECT_NAME to askfolio-dev-<hash of the repository path>, so that each clone or
 # worktree has its own volumes (no fixed `name:` here for that reason).
@@ -21,7 +21,7 @@ services:
     # semantics works there, never on the bind mount below.
     tmpfs:
       - /tmp:exec,mode=1777,size=1g
-    # RLIMIT_CORE 1 (task 28d): no core dump of a crashing process. Under WSL 2, `core_pattern`
+    # RLIMIT_CORE 1: no core dump of a crashing process. Under WSL 2, `core_pattern`
     # pipes every dump to the Windows host (`|/wsl-capture-crash`) and the kernel ignores a limit of
     # 0 for piped dumps, but skips them at 1; a SIGABRT child (the PDF worker's heap test) is then
     # reaped at once instead of after the transfer (4 s idle, over 100 s under load).

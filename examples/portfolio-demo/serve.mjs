@@ -7,8 +7,7 @@
 // loads the client from `/assets/`. Node built-ins only; GET and
 // HEAD only; files of this folder only. It listens on localhost; only an explicit
 // `--host <address>` changes that, as the container recipe does to publish the port:
-// `node scripts/container.mjs --ports pnpm --filter ./examples/portfolio-demo dev --host 0.0.0.0`. Never run it together with the compose `demo` service, which uses the same port
-// (S17).
+// `node scripts/container.mjs --ports pnpm --filter ./examples/portfolio-demo dev --host 0.0.0.0`. Never run it together with the compose `demo` service, which uses the same port.
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { createServer } from "node:http";
 import { extname, join, normalize } from "node:path";
