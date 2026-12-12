@@ -20,7 +20,7 @@ export default defineConfig({
     rolldownOptions: {
       // The modules of @askfolio/shared have no side effects: the root entry re-exports every
       // module, and only the zod-free ones the widget imports are bundled (size budget,
-      // docs/08-widget.md section 12, S84 (a)).
+      // docs/08-widget.md section 12).
       treeshake: { moduleSideEffects: (id: string) => !id.includes("/packages/shared/src/") },
       output: { minify: true },
     },

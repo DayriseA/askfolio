@@ -2,7 +2,7 @@
 // `panel.disclosure`, D13): the widget shows it permanently in its panel, and the headless client
 // exports it for the integrator to show (rule 13).
 //
-// A client module (task 44, the headless client): it imports only other client modules and
+// A client module (shared with the headless client): it imports only other client modules and
 // zod-free values of `@askfolio/shared`, and touches no DOM at import time.
 
 export const AI_DISCLOSURE = Object.freeze({

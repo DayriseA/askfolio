@@ -1,4 +1,4 @@
-// Helpers of the headless client's tests (task 44): a fake service given to the client as its
+// Helpers of the headless client's tests: a fake service given to the client as its
 // `fetch` option (no global is stubbed: the client must use what it is given), a Map-backed
 // `SessionStore`, and a client built with `getToken` and both. Nothing reaches the network,
 // Cloudflare or a real storage.

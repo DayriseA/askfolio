@@ -1,5 +1,5 @@
-// The job-offer report (docs/09-job-offer-analysis.md §8, docs/08-widget.md §10): acceptance
-// criterion 1. The report of the docs/03 §8.4 transcript renders in the order of §8 with the
+// The job-offer report (docs/09-job-offer-analysis.md §8, docs/08-widget.md §10). The
+// report of the docs/03 §8.4 transcript renders in the order of §8 with the
 // disclaimer first; every string is text, never markup; empty sections are omitted; headings
 // follow `lang` while the content keeps the language of the offer.
 import { JOB_OFFER_DISCLAIMERS, type JobOfferReport, renderReportText } from "@askfolio/shared";
@@ -137,7 +137,7 @@ describe("order and content (docs/09 §8)", () => {
     expect(node.querySelector("a")).toBeNull();
   });
 
-  test("markup in any string is rendered as text (acceptance criterion 1)", () => {
+  test("markup in any string is rendered as text", () => {
     const { node } = render(FULL);
     expect(node.querySelector("b, script, img")).toBeNull();
     expect(node.textContent).toContain("Poste backend <b>Node.js</b> & PostgreSQL.");

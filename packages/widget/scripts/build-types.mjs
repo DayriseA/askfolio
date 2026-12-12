@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// The type declarations of the headless client (D13, task 44): `tsc` emits the declarations of
+// The type declarations of the headless client (D13): `tsc` emits the declarations of
 // `src/client.ts` and `src/markdown-entry.ts` (tsconfig.types.json) into a directory under
 // os.tmpdir(), and they are copied to `dist/askfolio-client.d.ts` and `dist/askfolio-markdown.d.ts`.
 // An integrator copies one declaration file next to one script, so each must be self-contained:

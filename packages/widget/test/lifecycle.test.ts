@@ -1,4 +1,4 @@
-// Rule 1 and acceptance criterion 3: the health-driven lifecycle (docs/08-widget.md §2, §5). Every
+// Rule 1: the health-driven lifecycle (docs/08-widget.md §2, §5). Every
 // failure of health degrades to the documented state, never throws into the page, and never
 // loops requests: each test counts the requests.
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";

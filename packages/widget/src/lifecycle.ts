@@ -158,7 +158,7 @@ export class Controller {
       if (this.#healthCheck === check) this.#healthCheck = null;
       if (result === null || this.#destroyed) return;
       if (this.#attributes.hideWhenUnavailable && result.state !== "idle") {
-        // Hidden at load time: nothing is rendered until the page reloads (S42).
+        // Hidden at load time: nothing is rendered until the page reloads.
         // `state` still reports the result (docs/08 §7), for the host's own buttons.
         this.#health = result;
         this.#hidden = true;
@@ -269,7 +269,7 @@ export class Controller {
     this.#health = result;
     this.#usage.receive({ share: null, level: result.level ?? null }, result.sentAt);
     // The 00:00 UTC after the request: already past for an answer read after that hour, so the
-    // next `open()` asks again (task 67).
+    // next `open()` asks again.
     this.#budgetResetAt =
       result.state === "budget-exhausted" ? nextUtcMidnight(result.sentAt) : null;
     // A turn in flight, a quota wait or a shown error keep their state; health may only end a
@@ -391,7 +391,7 @@ export class Controller {
                 // Read after the answer a turn just gave, never in its place.
                 after: true,
               }
-            : // A turn's `done` said the day closed: a line, the state unchanged (task 62, C1).
+            : // A turn's `done` said the day closed: a line, the state unchanged.
               this.#usage.read().level === "exhausted"
               ? {
                   label: { key: "budget.text", params: { time: this.#hour(null) } },
@@ -541,7 +541,7 @@ export class Controller {
 
   // Session.
 
-  /** Waking label for the first request of each kind (docs/08 §7, S84 (e)). */
+  /** Waking label for the first request of each kind (docs/08 §7). */
   #watchWaking(kind: "session" | "turn", request: Promise<unknown>): void {
     if (kind === "session" ? this.#sessionWatched : this.#turnWatched) return;
     if (kind === "session") this.#sessionWatched = true;
@@ -638,7 +638,7 @@ export class Controller {
       message: request.message,
       ...(request.conversationId === undefined ? {} : { conversationId: request.conversationId }),
     };
-    // What the response says of the day's limits is of the UTC day of this moment (task 67).
+    // What the response says of the day's limits is of the UTC day of this moment.
     const sentAt = Date.now();
     const pending = postJson(
       `${this.#serviceUrl}/v1/chat`,
@@ -1096,9 +1096,9 @@ export class Controller {
    * After a turn, from what its `done` said: the visitor at 100 % gives `limited` until 00:00 UTC,
    * as their next request would be refused, with the turn's outcome kept (`after`). A day the
    * `done` reports closed changes no state: `idle` shows it as a line, and only a `503
-   * budget_exhausted` or health moves to `budget-exhausted`, whose openers a site may hide
-   * (task 62, C1). False when the visitor's limit is not reached, or when the `done` was read
-   * after the 00:00 UTC that followed its request (task 67), since it then says nothing.
+   * budget_exhausted` or health moves to `budget-exhausted`, whose openers a site may hide.
+   * False when the visitor's limit is not reached, or when the `done` was read
+   * after the 00:00 UTC that followed its request, since it then says nothing.
    */
   #enterLimit(after: "answer" | "failure"): boolean {
     // One reading of the clock for the share and for the wait: 00:00 UTC cannot pass between them.

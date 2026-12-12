@@ -5,7 +5,7 @@
 // `sessionStorage` through `snapshot`, `onChange` and `restore` (D13). Each creation consumes a
 // fresh Turnstile token; nothing here retries on its own.
 //
-// A client module (task 44, the headless client): it imports only other client modules and
+// A client module (shared with the headless client): it imports only other client modules and
 // zod-free values of `@askfolio/shared`, and touches no DOM at import time.
 import {
   type CreateSessionResponse,
@@ -16,7 +16,7 @@ import {
 import { type Failure, isObject, postJson, readUsage, type Usage } from "./stream.js";
 import type { TokenSource, TurnstileFailureReason } from "./turnstile.js";
 
-/** Client-side limits before a session exists: the shared defaults (S42). */
+/** Client-side limits before a session exists: the shared defaults. */
 export const DEFAULT_LIMITS: SessionLimits = Object.freeze({
   messagesPerSession: LIMIT_DEFAULTS.ASKFOLIO_SESSION_MAX_MESSAGES,
   jobOffersPerSession: LIMIT_DEFAULTS.ASKFOLIO_RATE_JOB_OFFER_PER_SESSION,
@@ -111,7 +111,7 @@ export class Session {
 
   /**
    * When the last `POST /v1/sessions` was sent, after its Turnstile challenge: `usage`, and what
-   * a refusal of that request carries, are of that moment's UTC day (task 67).
+   * a refusal of that request carries, are of that moment's UTC day.
    */
   get sentAt(): number {
     return this.#sentAt;

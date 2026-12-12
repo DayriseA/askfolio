@@ -1,5 +1,4 @@
-// Accessibility (docs/08-widget.md §11): acceptance criteria 5, 6 and 8, and every requirement of
-// §11 that the test DOM can check: launcher and dialog semantics, focus on open, the Tab trap,
+// Accessibility (docs/08-widget.md §11): every requirement of §11 that the test DOM can check: launcher and dialog semantics, focus on open, the Tab trap,
 // Escape and focus return, the log with `aria-busy`, the live region (final text once, each
 // progress stage at most once), Enter and Shift+Enter, labels, touch targets, the contrast of the
 // default colours and reduced motion.
@@ -80,7 +79,7 @@ function controlledSse() {
   };
 }
 
-describe("launcher and dialog (acceptance criterion 6)", () => {
+describe("launcher and dialog", () => {
   test("the launcher is a button with aria-haspopup and an aria-expanded that toggles", async () => {
     installTurnstile();
     stubFetch();
@@ -135,7 +134,7 @@ describe("launcher and dialog (acceptance criterion 6)", () => {
   });
 });
 
-describe("focus (acceptance criterion 5)", () => {
+describe("focus", () => {
   test("after open() focus is in the input; in the job-offer view, the first form field", async () => {
     installTurnstile();
     stubFetch();
@@ -549,7 +548,7 @@ describe("default colours (WCAG AA)", () => {
   });
 });
 
-describe("reduced motion (acceptance criterion 8)", () => {
+describe("reduced motion", () => {
   async function openWithIndicator(): Promise<AskfolioChatElement> {
     installTurnstile();
     stubFetch({ chat: () => never() });

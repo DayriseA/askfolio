@@ -1,7 +1,7 @@
-// The headless client in a page (task 44, happy-dom): Turnstile rendered into a container the page
+// The headless client in a page (happy-dom): Turnstile rendered into a container the page
 // gives (a child element the client adds and removes, the container itself untouched), a container
-// given as a function, the script's failures, `destroy()` while the script loads (task 45's fix,
-// through the client), and `sessionStorage` used by default. Turnstile is the fake global of
+// given as a function, the script's failures, `destroy()` while the script loads (through
+// the client), and `sessionStorage` used by default. Turnstile is the fake global of
 // helpers.ts; the service is the fake `fetch` of client-helpers.ts.
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { AskfolioClient, type TurnstileOptions } from "../src/client.js";

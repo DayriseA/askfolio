@@ -1,7 +1,7 @@
 // The service's base URL, as the widget's `service-url` attribute (docs/08-widget.md §2) and the
 // headless client's `serviceUrl` option take it. Total: an invalid value gives `null`, never throws.
 //
-// A client module (task 44, the headless client): it imports only other client modules and
+// A client module (shared with the headless client): it imports only other client modules and
 // zod-free values of `@askfolio/shared`, and touches no DOM at import time.
 
 /** Removes trailing slashes without a regular expression (no backtracking on long inputs). */

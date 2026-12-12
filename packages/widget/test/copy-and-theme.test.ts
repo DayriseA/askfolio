@@ -1,4 +1,4 @@
-// Acceptance criterion 8: the copy table of docs/08-widget.md §8, parsed from the document, is the
+// The copy table of docs/08-widget.md §8, parsed from the document, is the
 // widget's table in both languages, key by key and string by string. Theming (§13): the 16
 // custom properties with their documented light defaults.
 import { describe, expect, test } from "vitest";

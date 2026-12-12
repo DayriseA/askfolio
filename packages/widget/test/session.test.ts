@@ -1,6 +1,6 @@
 // Turnstile and the session (docs/08-widget.md §5, §6; docs/03-api-contract.md §4): the script is
 // loaded on first open only, the challenge renders into a light-DOM slot child, `session.pending`
-// and `session.failed` with its retry; acceptance criterion 7, the token is never stored.
+// and `session.failed` with its retry; the token is never stored.
 import { describe, expect, test, vi } from "vitest";
 import "../src/index.js";
 import { TURNSTILE_SCRIPT_URL } from "../src/turnstile.js";
@@ -248,7 +248,7 @@ describe("Turnstile", () => {
   });
 });
 
-describe("the session token (acceptance criterion 7)", () => {
+describe("the session token", () => {
   test("is never in storage, cookies, attributes or URLs; it is sent as a bearer header", async () => {
     installTurnstile();
     localStorage.clear();

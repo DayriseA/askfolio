@@ -1,4 +1,4 @@
-// Acceptance criteria 1 and 6: replaying the transcripts of docs/03-api-contract.md §8.4 through
+// Replaying the transcripts of docs/03-api-contract.md §8.4 through
 // the mocked `fetch` gives the final DOM text, `askfolio:message` events with `validation`, and
 // the documented state sequences; no event `detail` ever carries message or answer text.
 import { describe, expect, test, vi } from "vitest";

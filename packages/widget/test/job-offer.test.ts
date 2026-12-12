@@ -1,5 +1,5 @@
 // The job-offer view (docs/08-widget.md §3, §7, §10, docs/09-job-offer-analysis.md §1, §3, §8,
-// docs/03-api-contract.md §7, §8.3): acceptance criteria 1 to 4. The job-offer transcript of
+// docs/03-api-contract.md §7, §8.3). The job-offer transcript of
 // docs/03 §8.4 is replayed from the document; client checks send nothing; the PDF goes out as one
 // `file` part; a refused analysis is a message, never a report; the offer text never reaches an
 // event (rule 9).
@@ -232,7 +232,7 @@ describe("view and form", () => {
   });
 });
 
-describe("client checks (acceptance criterion 3)", () => {
+describe("client checks", () => {
   test("a non-PDF file is refused without any request", async () => {
     installTurnstile();
     const fetch = stubFetch();
@@ -359,7 +359,7 @@ describe("submission", () => {
     });
   });
 
-  test("PDF: multipart with exactly one part named file, Content-Type application/pdf (criterion 4)", async () => {
+  test("PDF: multipart with exactly one part named file, Content-Type application/pdf", async () => {
     installTurnstile();
     const transcript = TRANSCRIPT;
     if (transcript === undefined) throw new Error("job-offer transcript missing in docs/03");
@@ -466,7 +466,7 @@ describe("submission", () => {
   });
 });
 
-describe("refusal (acceptance criterion 2)", () => {
+describe("refusal", () => {
   test("a refused analysis renders a message and no report element", async () => {
     installTurnstile();
     const refusal = "I can't share an analysis of this offer.";

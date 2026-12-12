@@ -11,7 +11,7 @@
 // within `CLIENT_SESSION_RESTORE_MARGIN_MS` is removed, never restored. The widget does not use
 // this module: it keeps its token in memory.
 //
-// A client module (task 44, the headless client): it imports only other client modules and
+// A client module (shared with the headless client): it imports only other client modules and
 // zod-free values of `@askfolio/shared`, and touches no DOM at import time.
 import {
   CLIENT_SESSION_RESTORE_MARGIN_MS,

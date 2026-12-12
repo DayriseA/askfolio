@@ -3,7 +3,7 @@
 // last said them, for the UTC day they are of. The widget (lifecycle.ts) and the headless client
 // (client.ts) both keep them here, so the rule is written once.
 //
-// The rule (task 67, the owner's decision of 2026-12-06): what a response says of the day's
+// The rule: what a response says of the day's
 // limits is dated by the moment its request was sent, by the visitor's clock. A response whose
 // request was sent before a 00:00 UTC and that is read at or after it says nothing the client
 // can use: the service may have counted the day before or the new day, and nothing in the
@@ -12,7 +12,7 @@
 // value costs a gauge or a line until the service speaks again, a stale one costs the visitor a
 // day.
 //
-// A client module (task 44, the headless client): it imports only other client modules and
+// A client module (shared with the headless client): it imports only other client modules and
 // zod-free values of `@askfolio/shared`, and touches no DOM at import time.
 import type { Usage } from "./stream.js";
 

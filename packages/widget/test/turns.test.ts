@@ -1,5 +1,5 @@
 // Turns and their failures (docs/08-widget.md §5, §7; docs/03-api-contract.md §8, §11):
-// acceptance criterion 2 (a stream cut before `done`), the 45 s stall, `401` and `404` resends,
+// a stream cut before `done`, the 45 s stall, `401` and `404` resends,
 // `409`, `429` with `Retry-After`, `503`, network failures and the Retry button.
 import { afterEach, describe, expect, test, vi } from "vitest";
 import "../src/index.js";

@@ -5,13 +5,13 @@
 // `CLIENT_STREAM_STALL_MS` (keepalives included), ending without `done` or carrying an invalid
 // event is dropped, and the caller shows it.
 //
-// A client module (task 44, the headless client): it imports only other client modules and
+// A client module (shared with the headless client): it imports only other client modules and
 // zod-free values of `@askfolio/shared`, and touches no DOM at import time.
 //
 // Payloads are checked here with type guards over the shared types instead of the shared Zod
 // schemas: the schemas would bring zod into the bundle, about 35 KB gzipped, as much as the
 // whole widget, to repeat the service's validation (docs/08-widget.md §12, whose only runtime
-// dependencies are a markdown parser and a sanitiser; S84 (a)). The guards check what the widget
+// dependencies are a markdown parser and a sanitiser). The guards check what the widget
 // reads; unknown fields are ignored.
 import {
   BUDGET_LEVELS,

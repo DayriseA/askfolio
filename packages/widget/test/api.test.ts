@@ -1,5 +1,5 @@
-// The JavaScript API and DOM events (docs/08-widget.md §3, §4, §7, §10): acceptance criterion 4
-// (a draft is never sent automatically), scope changes, the empty conversation, opening the
+// The JavaScript API and DOM events (docs/08-widget.md §3, §4, §7, §10): a draft is
+// never sent automatically, scope changes, the empty conversation, opening the
 // job-offer view and the permanent AI disclosure (rule 13).
 import { describe, expect, test, vi } from "vitest";
 import "../src/index.js";
@@ -85,7 +85,7 @@ describe("open({ draft })", () => {
     });
     const { el } = mount();
     await waitForState(el, "idle");
-    // Before the session: the shared default of 4000 characters (S42).
+    // Before the session: the shared default of 4000 characters.
     el.open({ draft: "y".repeat(4100) });
     expect(query<HTMLTextAreaElement>(el, "textarea").value).toHaveLength(4000);
     await vi.waitFor(() => expect(query(el, ".send").textContent).toBe("Send"));

@@ -6,7 +6,7 @@
 // Accessibility (docs/08 §11): the panel is a modal dialog labelled by its title, with a focus
 // trap and Escape; the message list is a `role="log"`, `aria-busy` while an answer is on its
 // way, whose own announcements are off: final answers, progress labels and notices are announced
-// once through the polite live region instead (S85 (c)).
+// once through the polite live region instead.
 import {
   parseScope,
   type Scope,

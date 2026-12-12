@@ -1,4 +1,4 @@
-// The stream and health as client modules (task 44): why a stream ended (`done`, `aborted`, or
+// The stream and health as client modules: why a stream ended (`done`, `aborted`, or
 // dropped as `stalled`, `closed` or `invalid`), why health says `unavailable`, and the optional
 // `fetcher` used in place of the global `fetch`. The global `fetch` of test/setup.ts fails any
 // test that calls it, so a passing fetcher test also proves the global was not used.

@@ -1,4 +1,4 @@
-// Entry of `dist/askfolio-client.js`, the headless client (D13, task 44): a client of one Askfolio
+// Entry of `dist/askfolio-client.js`, the headless client (D13): a client of one Askfolio
 // service with no interface, for an integrator who builds their own. It rests on the client
 // modules the widget uses (health, session, Turnstile, the SSE stream, the upload checks, the
 // resend rule), so the contract of docs/03-api-contract.md has one implementation; only the
@@ -17,7 +17,7 @@
 // kept identical to those of `@askfolio/shared` by test/client-types.test.ts, the exception that
 // AGENTS.md "Shared contracts" names.
 //
-// A client module (task 44, the headless client): it imports only other client modules and
+// A client module (shared with the headless client): it imports only other client modules and
 // zod-free values of `@askfolio/shared`, and touches no DOM at import time.
 import {
   CLIENT_HEALTH_TIMEOUT_MS,
@@ -1136,7 +1136,7 @@ export class AskfolioClient {
       const bearer = session.bearer();
       if (bearer === null) return { ok: false, error: signal.aborted ? ABORTED : NETWORK };
       // Taken just before the request: a moment later than it would keep a response of the day
-      // before for the new day (task 67).
+      // before for the new day.
       const sentAt = Date.now();
       const result = await send(bearer, conversation);
       if (result === "aborted" || signal.aborted) return { ok: false, error: ABORTED };

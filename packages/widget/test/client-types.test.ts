@@ -1,5 +1,5 @@
 // The public types of the headless client that restate shared shapes stay identical to the types
-// of @askfolio/shared (task 44): the exception AGENTS.md "Shared contracts" names. The client's
+// of @askfolio/shared: the exception AGENTS.md "Shared contracts" names. The client's
 // declarations must import nothing, so they cannot export the `z.infer` types; these assertions,
 // compiled by `pnpm typecheck` (test/tsconfig.json), fail on any difference, in either direction.
 // The runtime test below only keeps Vitest from reporting an empty file.
