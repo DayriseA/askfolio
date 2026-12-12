@@ -6,7 +6,7 @@
 // event per round. On rejection, phase C is repeated with the rejection reason (instead of the
 // chat rewrite) within the same bounded attempts; exhausted attempts give the fixed refusal in the
 // language of the offer (S25): no report then. A judge failure, a missing judge or a repeat that
-// fails give neither a report nor the refusal: the analysis ends with an error (D28).
+// fails give neither a report nor the refusal: the analysis ends with an error (D8).
 import { type JobOfferReport, renderReportText, type Tier } from "@askfolio/shared";
 import type { FixedLanguage } from "../agent/language.js";
 import type { AgentRequest } from "../agent/loop.js";

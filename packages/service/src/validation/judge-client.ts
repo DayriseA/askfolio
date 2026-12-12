@@ -1,4 +1,4 @@
-// The judge client (docs/05-agent-runtime.md §5.3, §5.4; D11, D14; AGENTS.md rule 14): the OpenAI
+// The judge client (docs/05-agent-runtime.md §5.3, §5.4; D8; AGENTS.md rule 14): the OpenAI
 // Decisions API over plain `fetch` (S46), one `predicate` question per candidate.
 //
 //   POST {ASKFOLIO_JUDGE_BASE_URL}/decisions

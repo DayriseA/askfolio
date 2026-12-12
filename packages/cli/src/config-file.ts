@@ -228,7 +228,7 @@ export type CheckOptions = {
 /**
  * The §1.3 rules beyond the schema: source forms and credentials, local sources that are not git
  * work trees, globs that do not compile, a missing profile file, and owner notes that a project's
- * repository or the profile would publish as a file (`notesOverlaps`, D24): a fault of the
+ * repository or the profile would publish as a file (`notesOverlaps`, D6): a fault of the
  * workspace, reported whatever project the command selects.
  */
 export async function checkConfig(
@@ -268,7 +268,7 @@ export async function checkConfig(
   }
 
   if (profileIsManifest(root, config.profile)) {
-    // Task 53: the manifest holds every project's owner's limit (D25), and the profile is copied
+    // Task 53: the manifest holds every project's owner's limit (D6), and the profile is copied
     // whole into the snapshot.
     at(
       ["profile"],

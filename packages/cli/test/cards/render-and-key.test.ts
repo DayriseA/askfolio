@@ -171,7 +171,7 @@ describe("renderCard", () => {
   });
 });
 
-describe("the owner's section (docs/04 §6.4, D24, S101 (e))", () => {
+describe("the owner's section (docs/04 §6.4, D6, S101 (e))", () => {
   it("holds the agent's text, then the owner's facts verbatim, under its title", () => {
     const markdown = render(validCard(), "public", {
       card: { role: "Student", facts: ["Validated 3 skills of the course", "Graded A"] },
@@ -221,13 +221,13 @@ describe("computeCardKey", () => {
     ["hints", { project: fixtureProject(fixtureConfig("public", { hints: { stack: ["Go"] } })) }],
     ["card", { project: fixtureProject(fixtureConfig("public", { card: { role: "Lead" } })) }],
     [
-      "restrictions (D25)",
+      "restrictions (D6)",
       {
         project: fixtureProject(fixtureConfig("public", { card: { restrictions: ["No names"] } })),
       },
     ],
     [
-      "forbidden terms (D25)",
+      "forbidden terms (D6)",
       {
         project: fixtureProject(fixtureConfig("public", { card: { forbiddenTerms: ["Zorblax"] } })),
       },
@@ -241,13 +241,13 @@ describe("computeCardKey", () => {
     // [[languages], [stack]], [role, context, [facts], [[label, url]]], notes SHA-256 (null),
     // owner name, prompt version], computed outside the code: the array of the CLI before task 53,
     // since a project without the owner's limit adds nothing to it (task 53, review C). Any extra
-    // input (a writer, as "local" was before D23) fails this test.
+    // input (a writer, as "local" once was) fails this test.
     expect(computeCardKey(base)).toBe(
       "d9ec3b359ddc02a673dcd4c92e05d4419ccbb93a16162c6c65b1fabade8a076f",
     );
   });
 
-  it("adds the owner's limit to the key only when it holds an entry (D25)", () => {
+  it("adds the owner's limit to the key only when it holds an entry (D6)", () => {
     // The same array with [restrictions], [forbiddenTerms], [forbiddenPatterns] appended to the
     // card overrides.
     const limited = fixtureProject(

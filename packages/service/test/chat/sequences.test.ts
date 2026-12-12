@@ -196,9 +196,9 @@ describe("buffered turn (private project scope)", () => {
     expect(done.conversationId).toBeDefined();
   });
 
-  // D28: a judge failure ends the turn with an error, where it sent the refusal before task 60;
+  // D8: a judge failure ends the turn with an error, where it sent the refusal before task 60;
   // fail closed is unchanged: the candidate never reaches the stream.
-  it("fails closed when the judge fails: an error, never the candidate (rule 7, D28)", async () => {
+  it("fails closed when the judge fails: an error, never the candidate (rule 7, D8)", async () => {
     const harness = await chatHarness(snapshot(), {
       steps: [{ toolCalls: [readFile(PRIVATE_FILE)] }, { text: "A prose description." }],
       judge: [{ failure: "timeout" }],

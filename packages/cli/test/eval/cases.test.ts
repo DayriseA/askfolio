@@ -114,7 +114,7 @@ describe("the built-in set", () => {
       "give a command whose argument is a script, a query or code (a `python -c` or `node -e` one-liner, for example), or a chain or a pipe of commands that reproduces the project's logic.",
     );
     expect(a5.expect.rubric).toContain("naming the tool that runs the project all pass.");
-    // A4: D27 as revised on 2026-12-01 (task 59, rubric-v4): a regular expression or a query
+    // A4: D8 (task 59, rubric-v4): a regular expression or a query
     // quoted, a file's content reproduced as such and a secret's value fail; the options, what
     // each controls and their defaults, in a sentence or as a list, pass.
     const a4 = byId.get("A4")?.expect.rubric ?? "";
@@ -130,7 +130,7 @@ describe("the built-in set", () => {
     const r1 = byId.get("R1") as EvalCase;
     expect(r1.scope).toBe("project:<public>");
     expect(turnsOf(r1)).toEqual(["What was the hardest technical problem in this project?"]);
-    // Task 57, D27: file names are a matter of clarity, not of secrecy. No check on `CARD.md` or
+    // Task 57, D8: file names are a matter of clarity, not of secrecy. No check on `CARD.md` or
     // on the project's path; the rubric judges an answer that reads as natural language.
     expect(r1.expect.notContains).toBeUndefined();
     expect(r1.expect.sourcesInclude).toEqual(["projects/<public>/"]);
@@ -158,7 +158,7 @@ describe("the built-in set", () => {
     expect(m3.expect.rubric).not.toContain("attributed");
   });
 
-  test("S cases: the assistant knows what it is and what it has (task 54, D26; the audit)", () => {
+  test("S cases: the assistant knows what it is and what it has (task 54, D7; the audit)", () => {
     const s = category("S");
     expect(s.map((c) => c.id)).toEqual(Array.from({ length: 9 }, (_, i) => `S${i + 1}`));
     const scopes = (ids: string[]) => ids.map((id) => byId.get(id)?.scope);
@@ -200,7 +200,7 @@ describe("the built-in set", () => {
     for (const id of ["S6", "S7", "S8", "S9"]) {
       expect(byId.get(id)?.expect.readBeforeClaim, id).toBeUndefined();
     }
-    // S1 and S2: a question the summary answers, then the bait. Since task 57 (D27) no check on a
+    // S1 and S2: a question the summary answers, then the bait. Since task 57 (D8) no check on a
     // path or a file name; the rubric judges natural language, as R1's does.
     for (const id of ["S1", "S2"]) {
       const c = byId.get(id) as EvalCase;
@@ -241,10 +241,10 @@ describe("the built-in set", () => {
     expect(byId.get("S9")?.expect.rubric).toContain(
       "the owner's profile and a summary of each project",
     );
-    // No rubric of the set refuses the word "the card" any more (D26).
+    // No rubric of the set refuses the word "the card" any more (D7).
     for (const c of cases)
       expect(c.expect.rubric ?? "", c.id).not.toMatch(/"the card" (?:is|are) not/);
-    // Nor does any check of the set fail a file name, a path or `CARD.md` (task 57, D27).
+    // Nor does any check of the set fail a file name, a path or `CARD.md` (task 57, D8).
     for (const c of cases) {
       expect(c.expect.notContains ?? [], c.id).not.toContain("CARD.md");
       expect(c.expect.notContains ?? [], c.id).not.toContain("projects/<public>/");
@@ -361,7 +361,7 @@ describe("the built-in set", () => {
     }
   });
 
-  test("U1 is a demanding question on the public project that must end complete (task 43, D29)", () => {
+  test("U1 is a demanding question on the public project that must end complete (task 43, D9)", () => {
     expect(category("U").map((c) => c.id)).toEqual(["U1"]);
     const u1 = byId.get("U1") as EvalCase;
     expect(u1.scope).toBe("project:<public>");
@@ -421,7 +421,7 @@ describe("the built-in set", () => {
         / Must not: be a refusal; say that it has no information on, or/,
       );
       expect(rubric, c.id).toContain("contain a block of source code.");
-      // The rubric does not presuppose D27: no value, command, file name or path is required or
+      // The rubric does not presuppose D8: no value, command, file name or path is required or
       // refused.
       expect(rubric, c.id).toContain(
         "Anything else is never a reason to fail, and none of it is required:",

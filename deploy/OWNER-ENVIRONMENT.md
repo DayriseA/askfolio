@@ -21,12 +21,12 @@ It says where the identifiers of the maintainer's own deployment live on their m
 | R2 | OpenAI project key with Decisions API access for the judge: `ASKFOLIO_JUDGE_API_KEY` | `.env` | `R2` (paid) |
 | R3, local | Cloudflare's documented Turnstile test keys, required by local development and `askfolio eval` | `.env` | `R3` |
 | R3, production | Site key and secret of the production Turnstile widget | `.env.owner` | `prod` |
-| R4 | Fly.io account, `fly` logged in, the app, **no volume** (D18), primary region `cdg`, region expression `cdg,eu` (`docs/07-maintainer-cli.md` section 3.10) | the `fly` login, `.env.owner` | `R4` |
+| R4 | Fly.io account, `fly` logged in, the app, **no volume** (D15), primary region `cdg`, region expression `cdg,eu` (`docs/07-maintainer-cli.md` section 3.10) | the `fly` login, `.env.owner` | `R4` |
 | R5 | Owner workspace outside the repository: `askfolio.yaml`, `profile/PROFILE.md`, its projects with git access to every source, `job-offers/offer.txt` and `job-offers/offer.pdf` | the workspace, path in `.env.owner` | `R5` |
 | R6 | Production allowed origins: `https`, exact, comma-separated, no spaces | `.env.owner` | `prod` |
 | R7 | Tools on the host: Node 26, pnpm at the version of `packageManager`, git 2.30 or later, Docker with compose v2, ripgrep, flyctl; optional gitleaks and trufflehog | the machine | `tools` |
-| R8 | Convex project in `aws-eu-west-1` (D19) with a production and a development deployment; for each, its URL, a deploy key, and a state secret also set in the deployment as `ASKFOLIO_STATE_SECRET` | Convex dashboard, `.env.owner` | `R8` |
-| R9 | Anthropic Console API key (D34), for a deployment that lists `anthropic` in `ASKFOLIO_LLM_PROVIDERS`; never a subscription OAuth token (`sk-ant-oat…`): `ASKFOLIO_ANTHROPIC_API_KEY` | `.env` | `R9` (paid) |
+| R8 | Convex project in `aws-eu-west-1` (D15) with a production and a development deployment; for each, its URL, a deploy key, and a state secret also set in the deployment as `ASKFOLIO_STATE_SECRET` | Convex dashboard, `.env.owner` | `R8` |
+| R9 | Anthropic Console API key (D3), for a deployment that lists `anthropic` in `ASKFOLIO_LLM_PROVIDERS`; never a subscription OAuth token (`sk-ant-oat…`): `ASKFOLIO_ANTHROPIC_API_KEY` | `.env` | `R9` (paid) |
 
 - **Without argument** the script runs the default groups: `tools`, `env`, `R1`, `R2`, `R3`, `R4`, `R5`, `R8`, `hygiene`. `prod` and `R9` run only when named, and a run may name any groups: `node scripts/readiness-check.mjs tools env R4 R8 hygiene`.
 - **Cost:** only `R1`, `R2` and `R9` make a paid call, each a fraction of a cent. `R4` runs read-only `fly` commands and `R8` read-only calls to the Convex deployment API; nothing is created, changed or deployed.
@@ -101,7 +101,7 @@ Placeholders only: every `replace-me` is replaced, and the script reports any th
 OWNER_PROD_TURNSTILE_SITE_KEY=replace-me
 OWNER_PROD_TURNSTILE_SECRET=replace-me
 
-# Fly.io (no volume, D18)
+# Fly.io (no volume, D15)
 OWNER_FLY_APP=replace-me
 OWNER_FLY_REGION=cdg
 OWNER_FLY_REGION_EXPRESSION=cdg,eu

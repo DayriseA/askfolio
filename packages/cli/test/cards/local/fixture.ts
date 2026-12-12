@@ -126,16 +126,16 @@ export type ConfigOptions = {
   readonly maxFileBytes?: number;
   readonly maxCardChars?: number;
   readonly maxNotesChars?: number;
-  /** `card.restrictions` and `card.forbiddenTerms` of demo-public (D25). */
+  /** `card.restrictions` and `card.forbiddenTerms` of demo-public (D6). */
   readonly publicRestrictions?: readonly string[];
   readonly publicForbiddenTerms?: readonly string[];
-  /** `card.forbiddenPatterns` of demo-public (D25). */
+  /** `card.forbiddenPatterns` of demo-public (D6). */
   readonly publicForbiddenPatterns?: readonly string[];
   /** `title` of demo-private. */
   readonly privateTitle?: string;
-  /** `card.forbiddenTerms` of demo-private (D25). */
+  /** `card.forbiddenTerms` of demo-private (D6). */
   readonly privateForbiddenTerms?: readonly string[];
-  /** `card.notes` of demo-public, a path relative to the workspace (D24). */
+  /** `card.notes` of demo-public, a path relative to the workspace (D6). */
   readonly publicNotes?: string;
   /** `source` of demo-public, instead of its repository outside the workspace. */
   readonly publicSource?: string;

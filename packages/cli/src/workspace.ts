@@ -23,7 +23,7 @@ export type WorkspacePaths = {
   readonly snapshotDir: string;
   /** `.askfolio/cards/`: the prepared directories of cards written by a local agent. */
   readonly cardsDir: string;
-  /** `.askfolio/evals/`: the grading directories of `askfolio eval` (D33). */
+  /** `.askfolio/evals/`: the grading directories of `askfolio eval` (D10). */
   readonly evalsDir: string;
 };
 

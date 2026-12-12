@@ -243,7 +243,7 @@ describe("search_files", () => {
     expect(Math.max(...perFile.values())).toBeLessThanOrEqual(SEARCH_MAX_COUNT_PER_FILE);
   });
 
-  it("returns at most 50 matches of one file, reported as partial (D29)", async () => {
+  it("returns at most 50 matches of one file, reported as partial (D9)", async () => {
     expect(SEARCH_MAX_COUNT_PER_FILE).toBe(50);
     // wide.txt has 2 000 matching lines, more than the per-file cap.
     const found = await search(

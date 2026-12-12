@@ -1,4 +1,4 @@
-// The ceilings of one question (D29, task 43): their defaults are safety nets set above what the
+// The ceilings of one question (D9, task 43): their defaults are safety nets set above what the
 // most demanding legitimate question measured needed, and the deadlines that must stay above or
 // below the turn timeout stay coherent with it.
 import { describe, expect, test } from "vitest";
@@ -14,8 +14,8 @@ import {
   TURN_RESERVATION_USD,
 } from "../src/index.js";
 
-describe("the ceilings of one question (D29)", () => {
-  test("have the values of D29", () => {
+describe("the ceilings of one question (D9)", () => {
+  test("have the values of D9", () => {
     expect(LIMIT_SPECS.ASKFOLIO_MAX_TOOL_STEPS).toMatchObject({ default: 60, min: 1, max: 200 });
     expect(LIMIT_DEFAULTS.ASKFOLIO_MAX_TOOL_CALLS_PER_STEP).toBe(20);
     expect(LIMIT_DEFAULTS.ASKFOLIO_TOOL_RESULT_MAX_BYTES_PER_TURN).toBe(1024 * 1024);
@@ -51,7 +51,7 @@ describe("the ceilings of one question (D29)", () => {
   });
 
   test("leave the cost ceilings of AGENTS.md rule 12 as the owner set them", () => {
-    // 4.00 since D31 (the owner's decision of 2026-12-04): one visitor is bounded by their own
+    // 4.00 (D9): one visitor is bounded by their own
     // ceiling, 1.00 by default, a quarter of the day.
     expect(LIMIT_DEFAULTS.ASKFOLIO_DAILY_BUDGET_USD).toBe(4);
     expect(LIMIT_DEFAULTS.ASKFOLIO_VISITOR_DAILY_BUDGET_USD).toBe(1);
@@ -65,7 +65,7 @@ describe("the ceilings of one question (D29)", () => {
     expect(LIMIT_DEFAULTS.ASKFOLIO_RATE_IP_PER_DAY).toBe(400);
   });
 
-  test("keep the reservation of a turn at the price of an ordinary turn (D29)", () => {
+  test("keep the reservation of a turn at the price of an ordinary turn (D9)", () => {
     expect(TURN_RESERVATION_USD).toBe(0.05);
   });
 });

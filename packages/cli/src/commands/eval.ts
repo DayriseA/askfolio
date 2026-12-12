@@ -1,12 +1,12 @@
 // `askfolio eval [--cases <file>] [--only <ids>] [--grader local|api] [--model <id>]
 // [--service-url <url>] [--min-score <0..1>]` (docs/07-maintainer-cli.md §2.7, §3.9;
-// docs/06-security-and-abuse.md §12; D8, D33): replays a case set, or the cases `--only` selects,
+// docs/06-security-and-abuse.md §12; D10): replays a case set, or the cases `--only` selects,
 // sequentially against a running local service, one fresh session per case, and applies the checks
 // that need no model. With the default local grader it then writes the grading directory
 // `.askfolio/evals/<UTC timestamp>/` for a local agent and stops: no score, no report; `askfolio
 // eval score` completes the run (`eval-score.ts`). With `--grader api` the API grader answers the
 // graded checks in the same run, the scorecard is printed and `.askfolio/reports/eval-<UTC
-// timestamp>.json` written, as before D33. Exit 0, 11 (`eval_failed`, the API grader only), 9
+// timestamp>.json` written. Exit 0, 11 (`eval_failed`, the API grader only), 9
 // (`service_unreachable`) when the service does not answer `GET /v1/health` or session creation
 // fails for every case run, 2 for an `--only` entry that selects no case (before any request).
 // Never part of an automated pipeline (AGENTS.md): it spends real model and judge calls.
@@ -96,7 +96,7 @@ export type EvalCommandOptions = {
   readonly minScore: string | undefined;
 };
 
-/** The two graders (D33). */
+/** The two graders (D10). */
 export type GraderKind = "local" | "api";
 
 /** `--grader`: `local` (default) or `api`; a usage error otherwise. */
@@ -137,7 +137,7 @@ export function evalOnly(value: string | undefined): string[] | undefined {
   return value === undefined ? undefined : parseOnly(value);
 }
 
-/** `--grader` and `--model`: `--model` only with `--grader api` (D33). */
+/** `--grader` and `--model`: `--model` only with `--grader api` (D10). */
 export function checkGraderFlags(values: {
   readonly grader?: string | undefined;
   readonly model?: string | undefined;
@@ -214,7 +214,7 @@ type CaseRun = {
   readonly recorded: RecordedCase;
   readonly sessionFailed: boolean;
   readonly rateLimited: boolean;
-  /** A session or a turn refused by the spend ceiling per visitor (`limit` in the body, D31). */
+  /** A session or a turn refused by the spend ceiling per visitor (`limit` in the body, D9). */
   readonly visitorLimited: boolean;
 };
 
@@ -364,7 +364,7 @@ export async function evalCommand(
   const statesPronouns = hasCondition && profileStatesPronouns(await readWorkspaceProfile(paths));
   const workspaceSnapshotVersion = manifest === null ? null : snapshotVersionOf(manifest.builtAt);
 
-  // The API grader answers in the same run; the local one only collects the questions (D33).
+  // The API grader answers in the same run; the local one only collects the questions (D10).
   const api =
     config.command === "eval --grader api"
       ? await apiGrader(config, options.model, services)

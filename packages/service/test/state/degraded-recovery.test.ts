@@ -1,4 +1,4 @@
-// Degraded mode, recovery (docs/05 §8.5 "Recovery", D20; task 16 criteria 5 and 7). A probe
+// Degraded mode, recovery (docs/05 §8.5 "Recovery", D15; task 16 criteria 5 and 7). A probe
 // pings Convex; when no turn is in flight on memory, one replay sends the memory ledger rows,
 // counters and revocations, then the reference moves back. A failed replay stays degraded and
 // tries again at the next probe. Each turn finishes on the store it was admitted on.
@@ -50,7 +50,7 @@ describe("recovery replays and switches back (criterion 5)", () => {
     expect(await health()).toMatchObject({ state: "ok", budget: "ok" });
     expect(await remoteTotal(setup)).toBe(0.4375);
     expect((await net.tables()).spend_ledger).toHaveLength(3);
-    // Question-log rows written in memory are never replayed (D20).
+    // Question-log rows written in memory are never replayed (D15).
     expect((await net.tables()).question_log).toEqual([]);
     expect(log.events("state_recovered")).toMatchObject([{ level: "info", replayedSpendRows: 2 }]);
     expect(scheduler.run).toBeNull();

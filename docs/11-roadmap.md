@@ -44,12 +44,12 @@ Validation layer:
 - [ ] Deterministic pre-check (code blocks, syntax heuristics) before the judge.
 - [ ] Judge call to the OpenAI Decisions API with the versioned rubric (raw code and disguised reconstruction).
 - [ ] Rewrite loop with the rejection reason, bounded attempts, then a fixed refusal message.
-- [ ] Judge fails closed: an error or an unreachable judge ends the turn with the error `service_unavailable`, never an unchecked answer (D28; the fixed refusal is for exhausted rewrites). The judge receives only the candidate answer and the rubric.
+- [ ] Judge fails closed: an error or an unreachable judge ends the turn with the error `service_unavailable`, never an unchecked answer (D8; the fixed refusal is for exhausted rewrites). The judge receives only the candidate answer and the rubric.
 
 State and operations:
 
 - [ ] State through the `StateStore` interface of `@askfolio/shared`, implemented in `@askfolio/state`: `ConvexStateStore` in production, admission and end-of-turn writes as one atomic mutation each (owner: `docs/05-agent-runtime.md` section 8).
-- [ ] Degraded mode: switch to `MemoryStateStore` when Convex fails or times out, degraded daily budget, background probe and recovery with ledger replay, `state` in health (D20).
+- [ ] Degraded mode: switch to `MemoryStateStore` when Convex fails or times out, degraded daily budget, background probe and recovery with ledger replay, `state` in health (D15).
 - [ ] Daily budget in USD (`ASKFOLIO_DAILY_BUDGET_USD`), reset at 00:00 UTC, refusing new agent work when reached.
 - [ ] Anonymous question log with configurable retention (default 30 days); IPs hashed with a daily salt before leaving the service.
 - [ ] Snapshot loading at startup from the read-only `ASKFOLIO_SNAPSHOT_DIR`: validation, refusal of an unsupported `formatVersion` (health `snapshot: null`), fatal startup for a snapshot with a `private` project when `ASKFOLIO_JUDGE_API_KEY` is not set.
@@ -66,7 +66,7 @@ State and operations:
 
 - [ ] `askfolio init`: creates `askfolio.yaml`, `profile/PROFILE.md` and `.askfolio/`.
 - [ ] `askfolio project add|update|remove`: clone at the configured ref using the owner's git credentials, pin the commit, never touch other projects.
-- [ ] `askfolio build`: incremental per project (rebuild when the commit, tier, filter rules or their version, card prompt version or owner card overrides change), `--force`; filters (no `.git`, symlinks, binaries, lockfiles, dependency directories, oversized files); secret scan that fails the build; `CARD.md` from versioned public prompts, written by a local agent (section 2, D23); `summary-only` files dropped from the build; `index.md`, `manifest.json`, `lock.json`; diff of changed cards printed for review.
+- [ ] `askfolio build`: incremental per project (rebuild when the commit, tier, filter rules or their version, card prompt version or owner card overrides change), `--force`; filters (no `.git`, symlinks, binaries, lockfiles, dependency directories, oversized files); secret scan that fails the build; `CARD.md` from versioned public prompts, written by a local agent (section 2, D6); `summary-only` files dropped from the build; `index.md`, `manifest.json`, `lock.json`; diff of changed cards printed for review.
 - [ ] `askfolio push --target fly:<app>`: validation, reproducible `snapshot.tar`, base image version check, `convex deploy` of the state functions, then `fly deploy --local-only --ha=false` of the owner image to the app's private registry, health verification.
 - [ ] `askfolio push --target local:<dir>`: validated snapshot written into a directory mounted read-only by docker compose.
 - [ ] `askfolio eval`: on-demand evaluation battery (answer quality, scope behaviour, private-code leakage), run manually after a model or prompt change; built-in cases in `packages/cli/eval/cases.yaml`, overridden by `--cases`.
@@ -75,7 +75,7 @@ State and operations:
 ### 1.5 `@askfolio/widget` (`packages/widget`)
 
 - [ ] `<askfolio-chat>` custom element, one ES module, Shadow DOM.
-- [ ] Distributed as a file of the GitHub release of each version, from `v0.2.0` on, or built from the repository at a commit without a release, with no npm package (D30); served by the integrator from their own static site, never by the service.
+- [ ] Distributed as a file of the GitHub release of each version, from `v0.2.0` on, or built from the repository at a commit without a release, with no npm package (D14); served by the integrator from their own static site, never by the service.
 - [ ] Attributes `service-url`, `scope`, `lang` (`fr` or `en`, chrome only), `contact-url`, `privacy-url`, `no-launcher`, `hide-when-unavailable`.
 - [ ] JavaScript API `open({ scope?, draft?, view? })`, `close()` and a read-only `state`; a draft is never sent without the visitor's action.
 - [ ] DOM events `askfolio:open`, `askfolio:close`, `askfolio:statechange`, `askfolio:message`, `askfolio:error`, never carrying message text.
@@ -94,7 +94,7 @@ State and operations:
 - [ ] `examples/portfolio-demo/`: static page embedding the widget with buttons that call `open({ scope, draft })`.
 - [ ] Example manifest `examples/askfolio.example.yaml`.
 - [ ] `deploy/fly.toml.example`: one shared-cpu-1x machine, `primary_region = "cdg"`, 512 MB, no volume, `auto_stop_machines = "suspend"`, a single machine.
-- [ ] Workspace tooling: pnpm workspaces, TypeScript strict, Node 26, Vitest, Biome (`AGENTS.md`). The workflow `checks.yml` runs lint, type check, tests and build, and builds the generic image, on every pull request and every push to `dev` and `main`; `release.yml` builds and publishes a release when its tag is pushed (D32).
+- [ ] Workspace tooling: pnpm workspaces, TypeScript strict, Node 26, Vitest, Biome (`AGENTS.md`). The workflow `checks.yml` runs lint, type check, tests and build, and builds the generic image, on every pull request and every push to `dev` and `main`; `release.yml` builds and publishes a release when its tag is pushed (D14).
 - [ ] Automated tests use the Vercel AI SDK mock model and never call a real provider or a real Convex deployment.
 - [ ] One manual trial on Fly.io before release: suspend and resume, a deploy of a new owner image, a rollback to the previous image, the region runbook (`fly machine clone` with `cdg,eu`; the clone keeps the `fly_platform_version` metadata and a later `fly deploy` still updates it), and degraded mode with Convex unreachable.
 
@@ -102,13 +102,13 @@ State and operations:
 
 - [ ] `README.md`, `AGENTS.md`, `CLAUDE.md`.
 - [ ] `docs/01-vision.md` to `docs/11-roadmap.md`.
-- [ ] `docs/decisions/` with D1 to D20 and an index.
+- [ ] `docs/decisions/` with the decision records and an index.
 - [ ] Integration recipe for the widget, including the CSP entries to add (owner: `docs/08-widget.md`).
 - [ ] Deployment notes the owner must handle: AI disclosure, fit-analysis disclaimer, privacy notice, including the disclosure that the local agent writing the cards sends private and summary-only content to its model provider (owner: `docs/06-security-and-abuse.md`).
 
 ## 2. V1.1: cards written by a local agent (after V1)
 
-Not part of the V1 checklist above, which V1's definition of done (`AGENTS.md`) refers to: these items come after V1, decided in D21 and D23. An item is done when it meets its owning document and is covered by tests.
+Not part of the V1 checklist above, which V1's definition of done (`AGENTS.md`) refers to: these items come after V1, decided in D6. An item is done when it meets its owning document and is covered by tests.
 
 - [ ] `askfolio card prepare`: the fetch, filter and scan of `build`, then the filtered copy, the computed inputs, the tier's public prompt and the card's JSON Schema under `.askfolio/cards/<id>/`, for a local agent to write `card.json` (owner: `docs/04-snapshot-and-manifest.md` section 6.7, `docs/07-maintainer-cli.md` section 2.9).
 - [ ] `askfolio card check`: the build's deterministic card checks on `card.json`, every error reported with its field, `--json`, no workspace lock (owner: `docs/07-maintainer-cli.md` section 2.10).
@@ -119,7 +119,7 @@ Not part of the V1 checklist above, which V1's definition of done (`AGENTS.md`) 
 
 ## 3. Headless client (after V1)
 
-Not part of the V1 checklist above: a second way to integrate Askfolio, next to the widget, for an integrator who builds their own chat interface, decided in D22. The widget stays the option that needs no code. An item is done when it meets its owning document and is covered by tests.
+Not part of the V1 checklist above: a second way to integrate Askfolio, next to the widget, for an integrator who builds their own chat interface, decided in D13. The widget stays the option that needs no code. An item is done when it meets its owning document and is covered by tests.
 
 - [x] Transport modules free of zod, which the widget imports with no change of its behaviour: health, session, Turnstile rendered into a container the caller gives, the SSE stream, the upload with failure codes instead of labels (owner: `docs/08-widget.md`, `docs/14-headless-client.md`).
 - [x] A small client class with no visuals: session token, limits and conversation id, one resend on `401` and on `404 not_found`, typed failures, abort; the session kept in `sessionStorage` with memory as the fallback, never in `localStorage` or cookies (owner: `docs/14-headless-client.md`, `docs/03-api-contract.md` sections 4.2 and 11).
@@ -133,11 +133,11 @@ Not in V1. Each item needs its own decision before implementation.
 
 | Item | Description |
 |---|---|
-| **URL fetching for job offers** | Accept a job-offer URL in addition to text and PDF. Requires a hardened fetcher: SSRF protection (no private or link-local addresses, DNS rebinding checks), bounded redirects, size and time limits, content-type checks, and isolation comparable to the PDF worker. Deferred by D15. |
-| **CI pipeline** | What remains: automated snapshot builds (D3 deferred CI/CD). Done, with the limits every workflow keeps (D32): lint, type check, unit tests, build and the build of the generic image on every pull request and every push to `dev` and `main` (`checks.yml`), and the build and publication of a release on its tag (`release.yml`). No workflow runs the evaluation battery (D8). |
-| **Generic fallback judge** | A judge implementation behind the OpenAI-compatible endpoint (structured output), usable when the Decisions API is unavailable or unwanted. Excluded from V1 by D14. |
-| **Postgres `StateStore`** | A third `StateStore` implementation on Postgres (for example Neon's free plan in Frankfurt), the documented fallback if Convex stops fitting. Passes the same conformance suite; needs its own retention job, since Postgres has no scheduled functions. D19. |
-| **Standby second machine** | A second stateless machine in another region. Rejected for V1 because the Fly proxy wakes the nearest machine and no automatic failover on a failed start is documented; adding one later needs no code change. D18. |
+| **URL fetching for job offers** | Accept a job-offer URL in addition to text and PDF. Requires a hardened fetcher: SSRF protection (no private or link-local addresses, DNS rebinding checks), bounded redirects, size and time limits, content-type checks, and isolation comparable to the PDF worker. Deferred by D11. |
+| **CI pipeline** | What remains: automated snapshot builds (D4). Done, with the limits every workflow keeps (D14): lint, type check, unit tests, build and the build of the generic image on every pull request and every push to `dev` and `main` (`checks.yml`), and the build and publication of a release on its tag (`release.yml`). No workflow runs the evaluation battery (D10). |
+| **Generic fallback judge** | A judge implementation behind the OpenAI-compatible endpoint (structured output), usable when the Decisions API is unavailable or unwanted. Excluded from V1 by D8. |
+| **Postgres `StateStore`** | A third `StateStore` implementation on Postgres (for example Neon's free plan in Frankfurt), the documented fallback if Convex stops fitting. Passes the same conformance suite; needs its own retention job, since Postgres has no scheduled functions. D15. |
+| **Standby second machine** | A second stateless machine in another region. Rejected for V1 because the Fly proxy wakes the nearest machine and no automatic failover on a failed start is documented; adding one later needs no code change. D15. |
 | **Owner alerts** | Open question, no design. Whether, when and how the owner is notified of events such as budget exhaustion or abuse is undecided. A Grafana-to-Discord route was mentioned once as a possibility and nothing more. |
 
 ## 5. Rejected ideas
@@ -147,14 +147,14 @@ Not in V1. Each item needs its own decision before implementation.
 | RAG and embeddings | The owner's experience is that RAG degrades results; the corpus is small enough for agentic retrieval with read-only tools (D1). |
 | Coding-agent harnesses as runtime (Claude Agent SDK, Codex, pi, OpenClaw) | Built for a trusted operator, not anonymous visitors; heavy per-session processes and tools that must be disabled rather than never existing. |
 | Micro-VM sandbox | Without a shell or code execution there is nothing to contain; a hardened container suffices and the PDF worker is isolated separately. |
-| Derived static views (trees, signatures, metrics) | Cards cover basic questions and the agent explores the rest; traffic is too low to justify the optimisation (D5). |
-| Fingerprint filter on outputs | Disguised and verbatim code are covered by the judge rubric (D11). |
-| Canaries in private repositories | Projects that would need them are `summary-only`, with no code on the host (D12). |
+| Derived static views (trees, signatures, metrics) | Cards cover basic questions and the agent explores the rest; traffic is too low to justify the optimisation (D1). |
+| Fingerprint filter on outputs | Disguised and verbatim code are covered by the judge rubric (D8). |
+| Canaries in private repositories | Projects that would need them are `summary-only`, with no code on the host (D5). |
 | MCP endpoint | Not wanted by the owner. |
 | `llms.txt` | Belongs to the portfolio site, not to the agent. |
 | EU inference | Not important to the owner; the provider remains a configuration choice. |
-| Test battery in CI on every commit | Evaluation costs money and is only meaningful on model or prompt changes; it runs on demand (D8). |
-| Contact capture in conversation | Contact belongs to the portfolio site; the widget only links to `contact-url` (D17). |
-| Scope-language passthrough (sending the widget `lang` to the agent) | The agent answers in the language of the visitor's message; `lang` controls UI chrome only (D16). |
-| Unanswered-question alerts | Not wanted in V1; the anonymous question log is enough to spot gaps (D17). |
-| Agentic API card writer | A tool loop of our own in the CLI writing cards through the configured LLM provider: a second agent harness to build and secure inside the CLI, across the boundary between `service` and `cli`, to replace the coding agent the owner already runs (D23). |
+| Test battery in CI on every commit | Evaluation costs money and is only meaningful on model or prompt changes; it runs on demand (D10). |
+| Contact capture in conversation | Contact belongs to the portfolio site; the widget only links to `contact-url` (D12). |
+| Scope-language passthrough (sending the widget `lang` to the agent) | The agent answers in the language of the visitor's message; `lang` controls UI chrome only (D7). |
+| Unanswered-question alerts | Not wanted in V1; the anonymous question log is enough to spot gaps (D12). |
+| Agentic API card writer | A tool loop of our own in the CLI writing cards through the configured LLM provider: a second agent harness to build and secure inside the CLI, across the boundary between `service` and `cli`, to replace the coding agent the owner already runs (D6). |

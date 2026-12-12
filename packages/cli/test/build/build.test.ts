@@ -1,7 +1,7 @@
 // `askfolio build` end to end (task 11): a fixture workspace with a public project (an https URL
 // mapped to a local repository by the owner's git configuration), a private and a summary-only
 // project (local repositories), run in-process through `run`, with the external scanners off. The
-// cards are written as a local agent writes them: `card prepare`, then `card.json` (D23).
+// cards are written as a local agent writes them: `card prepare`, then `card.json` (D6).
 // Everything lives under os.tmpdir().
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
@@ -933,7 +933,7 @@ describe("askfolio build (docs/07 §2.5)", () => {
     });
   });
 
-  test("a lock.json naming an API-written card, or recording a card model, is refused (D23)", async () => {
+  test("a lock.json naming an API-written card, or recording a card model, is refused (D6)", async () => {
     const fx = await fixture();
     await firstBuild(fx);
     const lockPath = join(fx.ws, ".askfolio", "lock.json");

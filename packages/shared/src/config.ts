@@ -48,7 +48,7 @@ export const LLM_CACHE_CONTROL_VALUES = ["auto", "off"] as const;
 export type LlmCacheControl = (typeof LLM_CACHE_CONTROL_VALUES)[number];
 
 /**
- * `ASKFOLIO_LLM_REASONING_EFFORT` (docs/05 §2.2, docs/10 §2.2, D29): the levels OpenAI's
+ * `ASKFOLIO_LLM_REASONING_EFFORT` (docs/05 §2.2, docs/10 §2.2, D9): the levels OpenAI's
  * `reasoning_effort` and OpenRouter's (its shorthand for `reasoning.effort`) both accept, which are
  * the AI SDK's reasoning levels without `provider-default` (the variable unset) and `max` (an
  * Anthropic level that OpenAI-compatible endpoints do not know). Decision (docs/10 §2.2).
@@ -64,13 +64,13 @@ export const LLM_REASONING_EFFORT_VALUES = [
 export type LlmReasoningEffort = (typeof LLM_REASONING_EFFORT_VALUES)[number];
 
 /**
- * `ASKFOLIO_LLM_PROVIDERS` (D34, docs/05 §2.1, docs/10 §2.2): the kinds of provider the agent can
+ * `ASKFOLIO_LLM_PROVIDERS` (D3, docs/05 §2.1, docs/10 §2.2): the kinds of provider the agent can
  * call, each an explicit AI SDK provider instance built from configuration.
  */
 export const LLM_PROVIDER_KINDS = ["openai-compatible", "anthropic"] as const;
 export type LlmProviderKind = (typeof LLM_PROVIDER_KINDS)[number];
 
-/** `ASKFOLIO_ANTHROPIC_EFFORT` (D34): the levels of the Messages API's `output_config.effort`. */
+/** `ASKFOLIO_ANTHROPIC_EFFORT` (D3): the levels of the Messages API's `output_config.effort`. */
 export const ANTHROPIC_EFFORT_VALUES = ["low", "medium", "high", "xhigh", "max"] as const;
 export type AnthropicEffort = (typeof ANTHROPIC_EFFORT_VALUES)[number];
 
@@ -164,7 +164,7 @@ const anthropicEffortRule = rule<AnthropicEffort | null>((raw) => {
     : invalid(`must be one of ${ANTHROPIC_EFFORT_VALUES.join(", ")}, or unset`);
 });
 
-/** The order of the providers: one or two known kinds, each at most once (D34). */
+/** The order of the providers: one or two known kinds, each at most once (D3). */
 const providersRule = rule<readonly LlmProviderKind[]>((raw) => {
   const names = (raw ?? CONFIG_DEFAULTS.ASKFOLIO_LLM_PROVIDERS).split(",");
   if (names.length > LLM_PROVIDER_KINDS.length) {
@@ -248,7 +248,7 @@ export const serviceEnvSchema = z.object({
 /**
  * Every variable the CLI reads (docs/10 §1, §3, and §2.7 for `log export`). `eval` also reads
  * `ASKFOLIO_ALLOWED_ORIGINS` for the `Origin` header it sends (S04), and only its API grader reads
- * `ASKFOLIO_LLM_*` (D33).
+ * `ASKFOLIO_LLM_*` (D10).
  */
 export const cliEnvSchema = z.object({
   ...commonRules,
@@ -315,7 +315,7 @@ export type StateStoreConfig =
 export type ServiceConfig = { readonly [N in ServiceLimitName as ConfigKey<N>]: number } & {
   readonly env: Environment;
   readonly logLevel: LogLevel;
-  /** `ASKFOLIO_LLM_PROVIDERS`: the failover order, the main provider first (D34). */
+  /** `ASKFOLIO_LLM_PROVIDERS`: the failover order, the main provider first (D3). */
   readonly llmProviders: readonly LlmProviderKind[];
   readonly llmBaseUrl: string;
   /** `ASKFOLIO_LLM_API_KEY`; `null` only when `openai-compatible` is not listed. */
@@ -467,7 +467,7 @@ export function parseServiceConfig(env: EnvInput): ConfigResult<ServiceConfig> {
   // An invalid ASKFOLIO_ENV is reported and the strict rules apply.
   const production = v.ASKFOLIO_ENV !== "development";
 
-  // Each listed provider needs its key (D34); an invalid order is reported and the default applies.
+  // Each listed provider needs its key (D3); an invalid order is reported and the default applies.
   const providers = v.ASKFOLIO_LLM_PROVIDERS ?? ["openai-compatible"];
   if (providers.includes("openai-compatible") && v.ASKFOLIO_LLM_API_KEY === undefined) {
     fail("ASKFOLIO_LLM_API_KEY", "is required when ASKFOLIO_LLM_PROVIDERS lists openai-compatible");
@@ -567,7 +567,7 @@ export function parseServiceConfig(env: EnvInput): ConfigResult<ServiceConfig> {
   }
 
   // Haiku 5.5's list prices, its long-prompt factor included, are the defaults only while the
-  // model is the default one (D34, D37). Another model's unset factor is 1: no tier.
+  // model is the default one (D3). Another model's unset factor is 1: no tier.
   const anthropicModel = required(v.ASKFOLIO_ANTHROPIC_MODEL);
   const anthropicPrices: Partial<
     Record<
@@ -646,7 +646,7 @@ export function parseServiceConfig(env: EnvInput): ConfigResult<ServiceConfig> {
 
 /**
  * The configurations of the CLI's commands. `eval` and `eval score` are named with their grader
- * (D33): only the API grader, `--grader api`, reads `ASKFOLIO_LLM_*`; the default local grader
+ * (D10): only the API grader, `--grader api`, reads `ASKFOLIO_LLM_*`; the default local grader
  * needs no model key. `eval` (both graders) reads `ASKFOLIO_ALLOWED_ORIGINS` for its requests.
  */
 export const CLI_COMMANDS = [
@@ -664,7 +664,7 @@ export const CLI_COMMANDS = [
 ] as const;
 export type CliCommand = (typeof CLI_COMMANDS)[number];
 
-/** The commands that grade through the API grader, hence read `ASKFOLIO_LLM_*` (D33). */
+/** The commands that grade through the API grader, hence read `ASKFOLIO_LLM_*` (D10). */
 type CliApiGraderCommand = "eval --grader api" | "eval score --grader api";
 /** The commands that replay cases against a service. */
 type CliReplayCommand = "eval" | "eval --grader api";

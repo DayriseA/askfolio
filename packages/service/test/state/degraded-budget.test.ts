@@ -1,4 +1,4 @@
-// Degraded mode, the degraded budget (docs/05 §8.5, §9.2; docs/06 §4.2; D20; AGENTS.md rule 12;
+// Degraded mode, the degraded budget (docs/05 §8.5, §9.2; docs/06 §4.2; D15; AGENTS.md rule 12;
 // task 16 criterion 4). Per UTC day: min(budget × fraction, budget − T), T the last total seen from
 // Convex for that day; never negative, never more than what remained. Fake clock, seeded spend.
 import {
@@ -296,7 +296,7 @@ describe("the degraded budget in admission and health (criterion 4)", () => {
     expect(session).toMatchObject({ ok: false, code: "budget_exhausted" });
   });
 
-  it("reports near_limit from 75 % of the allowance while degraded (D31)", async () => {
+  it("reports near_limit from 75 % of the allowance while degraded (D9)", async () => {
     const { net, state, health } = degradedSetup();
     await state.holder.budgetState(TODAY);
     net.down();

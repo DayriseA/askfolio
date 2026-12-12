@@ -96,7 +96,7 @@ describe("the tool set", () => {
     expect(list?.inputSchema).toMatchObject({
       properties: { depth: { type: "integer", minimum: 1, maximum: 3 } },
     });
-    // D29: the defaults the model reads are the ones the tools apply.
+    // D9: the defaults the model reads are the ones the tools apply.
     const read = parsed.find((definition) => definition.name === "read_file");
     expect(read?.inputSchema).toMatchObject({
       properties: {

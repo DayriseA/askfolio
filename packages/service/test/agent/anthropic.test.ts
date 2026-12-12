@@ -1,4 +1,4 @@
-// The Anthropic provider (D34; docs/05 §1.4, §2.1, §9.1; task 68 acceptance criteria 1, 5, 7): the
+// The Anthropic provider (D3; docs/05 §1.4, §2.1, §9.1; task 68 acceptance criteria 1, 5, 7): the
 // request the real `@ai-sdk/anthropic` instance sends to a fake endpoint (two breakpoints, the
 // automatic caching, adaptive thinking with its text omitted, the configured effort or none, no
 // sampling parameter, the three tools), the cost of a call by Anthropic's rule, and the default
@@ -238,7 +238,7 @@ describe("the cost of an Anthropic call (criterion 5)", () => {
   });
 });
 
-describe("the long-prompt factor of an Anthropic model (D36, D37)", () => {
+describe("the long-prompt factor of an Anthropic model (D3)", () => {
   const served = { askfolioServedBy: { provider: "anthropic" } };
   const SONNET = {
     ...ANTHROPIC_ONLY,
@@ -295,7 +295,7 @@ describe("the long-prompt factor of an Anthropic model (D36, D37)", () => {
     expect(call).toMatchObject({ model: "claude-sonnet-5-5", costSource: "configured" });
   });
 
-  it("unset with another model, records the same call at the configured prices, once (D37)", () => {
+  it("unset with another model, records the same call at the configured prices, once (D3)", () => {
     const { call, listPrice } = record(SONNET, 150_000);
     expect(call.costUsd).toBeCloseTo(listPrice, 12);
     expect(call).toMatchObject({ model: "claude-sonnet-5-5", costSource: "configured" });
@@ -372,7 +372,7 @@ describe("the long-prompt factor of an Anthropic model (D36, D37)", () => {
 
 describe("the default configuration (criterion 1)", () => {
   // Through the production entry points, the default configuration and a fake `fetch`: one system
-  // message whose content is the one string the service sent before D34, and no field of D34.
+  // message whose content is the one string of the OpenAI-compatible provider, and no Anthropic field (D3).
   const D34_FIELDS = ["anthropic", "cache_control", "cacheControl", "thinking", "output_config"];
 
   /** One non-streamed chat completion, the answer of a `generateText` call. */

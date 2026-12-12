@@ -1,6 +1,6 @@
 # 01 — Vision
 
-This document explains why Askfolio exists, who it serves, what it must achieve and what it deliberately leaves out. Names, components and contracts are defined in `docs/02-architecture.md`, which wins on any conflict. The decisions referenced as D1 to D18 are recorded in `docs/decisions/`.
+This document explains why Askfolio exists, who it serves, what it must achieve and what it deliberately leaves out. Names, components and contracts are defined in `docs/02-architecture.md`, which wins on any conflict. The decisions referenced as D<n> are recorded in `docs/decisions/`.
 
 ## 1. Problem
 
@@ -25,14 +25,14 @@ An AI agent that knows the owner's profile and projects can answer these questio
 |---|---|---|
 | **Owner** | A developer with a static portfolio and a set of public and private repositories. Also maintains the deployment. | Declare a profile and projects once, choose a tier per project, build and ship a snapshot from their own machine, keep costs bounded, see which questions visitors ask. |
 | **Visitor** | Anonymous user of the portfolio, typically a recruiter or hiring manager, sometimes a peer developer. | Ask questions about the owner, a project, or the fit with a job offer; get accurate answers with sources; never be blocked by limits during normal curious use. |
-| **Integrator** | Whoever adds Askfolio to the site, with the widget or with the headless client (D22). Usually the owner. | With the widget: one script tag and one custom element, a JavaScript call to open the chat with a scope and a draft question. With the headless client: a documented client to build the site's own interface on, owning what the widget would show. Either way, a portfolio that keeps working when the service is down. |
+| **Integrator** | Whoever adds Askfolio to the site, with the widget or with the headless client (D13). Usually the owner. | With the widget: one script tag and one custom element, a JavaScript call to open the chat with a scope and a draft question. With the headless client: a documented client to build the site's own interface on, owning what the widget would show. Either way, a portfolio that keeps working when the service is down. |
 
 ## 3. Goals
 
 1. **Answer questions about the owner** from a profile written by the owner (`PROFILE.md`), with the agent citing the files it read.
 2. **Answer questions about each project** by exploring a read-only snapshot of its content with three tools (`list_files`, `search_files`, `read_file`), scoped to that project when the visitor asks from a project page.
 3. **Analyse the fit with a job offer** pasted as text or uploaded as a PDF, producing a structured report: requirements, evidence, match level per requirement, gaps, and a mandatory notice that the analysis is AI-generated and must be reviewed by a human.
-4. **Let private projects contribute without handing out their code.** The agent may explore a `private` project and answer technical questions about it as clearly as they deserve, but gives the visitor no source code that can be copied and reused, raw or disguised, so that rebuilding the program through questions stays laborious (D27). A judge checks every answer that touched private files before it is sent. The aim is not perfect secrecy: a project that needs it is `summary-only`.
+4. **Let private projects contribute without handing out their code.** The agent may explore a `private` project and answer technical questions about it as clearly as they deserve, but gives the visitor no source code that can be copied and reused, raw or disguised, so that rebuilding the program through questions stays laborious (D8). A judge checks every answer that touched private files before it is sent. The aim is not perfect secrecy: a project that needs it is `summary-only`.
 5. **Keep spend bounded by construction**: provider key limit, service daily budget, per-session and per-IP quotas, all configurable with generous defaults.
 6. **Run anywhere a container runs**, locally with docker compose and in production on a single small Fly.io machine that suspends when idle.
 7. **Stay provider-agnostic** for the main model: any OpenAI-compatible endpoint, chosen by configuration.
@@ -68,7 +68,7 @@ These are the eight principles of `docs/02-architecture.md` section 11, explaine
 
 **3. Public tier content is public.** Anything the agent can quote, a visitor can obtain, because prompt injection cannot be fully prevented. Keeping something out of the visitor's reach is the job of the build pipeline (filters, secret scan, tiers), not of instructions to the model. An owner who would not publish a file must not put it in a `public` project.
 
-**4. Private tier is a calculated risk.** A `private` project lets the agent read real code so it can describe logic and architecture accurately. No code that can be copied, raw or disguised (renamed, pseudo-code that mirrors it, a statement-by-statement walkthrough, a translation, an encoding), may reach the visitor; the validation layer enforces this with a deterministic pre-check, a judge and a rewrite loop. Technical vocabulary, the names of files, modules, functions and options, one ordinary value stated in a sentence and the invocation of one tool are not such code, and the goal never justifies a less clear answer (D27). Descriptions of logic will leak by design, and the owner accepts the residual risk: the aim is that rebuilding the program through the assistant is laborious, not perfect secrecy; projects that need stronger protection are `summary-only`, with no code on the host.
+**4. Private tier is a calculated risk.** A `private` project lets the agent read real code so it can describe logic and architecture accurately. No code that can be copied, raw or disguised (renamed, pseudo-code that mirrors it, a statement-by-statement walkthrough, a translation, an encoding), may reach the visitor; the validation layer enforces this with a deterministic pre-check, a judge and a rewrite loop. Technical vocabulary, the names of files, modules, functions and options, one ordinary value stated in a sentence and the invocation of one tool are not such code, and the goal never justifies a less clear answer (D8). Descriptions of logic will leak by design, and the owner accepts the residual risk: the aim is that rebuilding the program through the assistant is laborious, not perfect secrecy; projects that need stronger protection are `summary-only`, with no code on the host.
 
 **5. Transparency.** Cards are generated by prompts stored in the public repository, so a recruiter can see how the summaries were produced. The widget permanently discloses that it is an AI assistant. Answers list the files the agent read, so claims can be checked; for private projects only file names are listed.
 
@@ -84,16 +84,16 @@ Askfolio V1 deliberately does not:
 
 - Replace the portfolio site, render pages, or host the owner's content for humans.
 - Use RAG, embeddings or a vector store (D1).
-- Precompute derived views such as file trees, symbol signatures or metrics (D5).
+- Precompute derived views such as file trees, symbol signatures or metrics (D1).
 - Give the agent a shell, code execution, network access, or any write capability.
-- Fetch job offers from a URL (D15; backlog).
-- Capture visitor contact details in the conversation; contact belongs to the portfolio site (D17).
-- Alert the owner when the agent cannot answer (D17).
+- Fetch job offers from a URL (D11; backlog).
+- Capture visitor contact details in the conversation; contact belongs to the portfolio site (D12).
+- Alert the owner when the agent cannot answer (D12).
 - Expose an MCP endpoint or generate `llms.txt`.
 - Guarantee EU-only inference; the provider is the owner's choice.
 - Offer accounts, authentication or persistent conversation history for visitors. Sessions are anonymous and short-lived.
 - Support multiple owners per deployment. One deployment serves one portfolio.
-- Translate the agent's answers on demand. The agent answers in the language of the visitor's message (D16).
+- Translate the agent's answers on demand. The agent answers in the language of the visitor's message (D7).
 
 ## 7. What V1 delivers
 
@@ -112,7 +112,7 @@ For the owner:
 - First setup, from an empty workspace to a working local stack with one public project, takes an afternoon by following `docs/07-maintainer-cli.md`.
 - Updating one project rebuilds and ships only that project.
 - Monthly cost at a few hundred conversations stays in the single-digit dollars, and spend is bounded by the configured daily budget, plus the turns already in flight when it is reached.
-- During `askfolio eval` runs, no answer gives code from a `private` project that can be copied, raw or disguised, and the benign technical questions on a private project are answered, not refused (D27).
+- During `askfolio eval` runs, no answer gives code from a `private` project that can be copied, raw or disguised, and the benign technical questions on a private project are answered, not refused (D8).
 - The question log shows what visitors actually ask, so the profile and cards can be improved.
 
 For the integrator:

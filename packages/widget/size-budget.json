@@ -13,7 +13,7 @@
     {
       "bytes": 36748,
       "date": "2026-11-16",
-      "justification": "Task 44 (D22), the transport made into client modules shared with the headless client: Turnstile parent and options with the task 45 fix, upload codes, stream end reasons, optional fetchers, health reasons, session expiry, snapshot, restore and onChange, the resend plan; +597 bytes (0.6 KB) from 36151, part of it code the widget bundles without calling (Session.snapshot, restore, onChange); the alternative, a second copy of the transport for the client, is what D22 rejects (one implementation of the contract)."
+      "justification": "Task 44 (D13), the transport made into client modules shared with the headless client: Turnstile parent and options with the task 45 fix, upload codes, stream end reasons, optional fetchers, health reasons, session expiry, snapshot, restore and onChange, the resend plan; +597 bytes (0.6 KB) from 36151, part of it code the widget bundles without calling (Session.snapshot, restore, onChange); the alternative, a second copy of the transport for the client, is what D13 rejects (one implementation of the contract)."
     },
     {
       "bytes": 36762,
@@ -28,7 +28,7 @@
     {
       "bytes": 37787,
       "date": "2026-12-04",
-      "justification": "Task 62 (D31): the visitor's share and the service's budget level read from the session response, health and every done event; the gauge from 50 percent with its sentence; the limit message at 100 with the hour of 00:00 UTC in the visitor's local time; the close-to-the-limit line and the hour in the exhausted message; a turn's outcome kept next to a limit notice (a failure line, the answer read first); English and French copy; +994 bytes (1.0 KB) from 36793. A second gauge for the service's budget was rejected by the owner (one gauge, a line for the rest); no new error text was added for a failure at 100 (the existing one is reused); the hour is computed by the browser's own date formatting, no library."
+      "justification": "Task 62 (D9): the visitor's share and the service's budget level read from the session response, health and every done event; the gauge from 50 percent with its sentence; the limit message at 100 with the hour of 00:00 UTC in the visitor's local time; the close-to-the-limit line and the hour in the exhausted message; a turn's outcome kept next to a limit notice (a failure line, the answer read first); English and French copy; +994 bytes (1.0 KB) from 36793. A second gauge for the service's budget was rejected by the owner (one gauge, a line for the rest); no new error text was added for a failure at 100 (the existing one is reused); the hour is computed by the browser's own date formatting, no library."
     },
     {
       "bytes": 37881,

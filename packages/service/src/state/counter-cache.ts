@@ -1,4 +1,4 @@
-// The counter cache of degraded mode (docs/05 §8.5 "Counters never get more permissive", D20).
+// The counter cache of degraded mode (docs/05 §8.5 "Counters never get more permissive", D15).
 // The service keeps, in process, the highest value it saw of every rate counter of the current
 // windows, and the sessions it knows are revoked. Since exactly one machine runs, every admission
 // since the process started went through it, so the cache is complete for the life of the

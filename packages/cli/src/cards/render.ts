@@ -1,7 +1,7 @@
 // `CARD.md` from a validated card (docs/04-snapshot-and-manifest.md §6.3, §6.4): the title, the
 // provenance line of a card written by a local agent (`cardProvenanceLine` of @askfolio/shared,
 // which the snapshot validator also checks), then the eight sections in their fixed order, `Not
-// documented.` for an empty one. The second section is the owner's (D24): its title says the
+// documented.` for an empty one. The second section is the owner's (D6): its title says the
 // owner states it, and it holds the agent's `roleAndContext`, then the owner's `card.facts`
 // verbatim. Computed facts and the owner's `card.links` are added verbatim. Nothing variable (no
 // timestamp) is written, so the same inputs give the same bytes.
@@ -34,7 +34,7 @@ import type { CardJson } from "./schema.js";
 
 export const NOT_DOCUMENTED = "Not documented.";
 
-/** The title of the owner's section (docs/04 §6.4, D24, S101 (e)). */
+/** The title of the owner's section (docs/04 §6.4, D6, S101 (e)). */
 export const OWNER_SECTION_TITLE = "Role and context, as stated by the owner";
 
 export type CardRenderInput = {
@@ -212,7 +212,7 @@ export function renderCard(input: CardRenderInput): string {
   return `${blocks.join("\n\n")}\n`;
 }
 
-/** The size of a rendered card (docs/07 §2.10, D24): characters (code points) and the estimate. */
+/** The size of a rendered card (docs/07 §2.10, D6): characters (code points) and the estimate. */
 export type CardSize = { readonly chars: number; readonly estimatedTokens: number };
 
 export function cardSize(markdown: string): CardSize {
@@ -226,7 +226,7 @@ export function cardSizeLine(size: CardSize): string {
 }
 
 /**
- * Why a rendered card is refused by the guardrail `limits.maxCardChars` (docs/04 §6.3, D24), or
+ * Why a rendered card is refused by the guardrail `limits.maxCardChars` (docs/04 §6.3, D6), or
  * `null` when it is within it. The message names the limit and the key to raise.
  */
 export function cardTooLarge(size: CardSize, maxCardChars: number): string | null {

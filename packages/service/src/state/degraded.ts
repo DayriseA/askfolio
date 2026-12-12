@@ -1,4 +1,4 @@
-// Degraded mode: the store switch (docs/05 §8.5, D20). Every decision to leave or return to
+// Degraded mode: the store switch (docs/05 §8.5, D15). Every decision to leave or return to
 // Convex is taken here, so the classification of docs/05 §8.5 is testable in isolation:
 //
 // - `switchesToDegraded`: only a `StateUnavailableError` of a Convex call switches: a transport

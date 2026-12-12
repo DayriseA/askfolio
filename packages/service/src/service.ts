@@ -215,7 +215,7 @@ export async function startService(
     ...deps.stateDeps,
   });
   await readStartupBudget(serviceState, logger);
-  // The failover model over the listed providers (D34); a test's model replaces the first one.
+  // The failover model over the listed providers (D3); a test's model replaces the first one.
   const firstProvider = config.llmProviders[0] ?? "openai-compatible";
   const agentModel = createAgentModel(config, {
     fetch: resilientFetch.fetch,

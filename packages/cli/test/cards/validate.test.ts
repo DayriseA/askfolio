@@ -422,7 +422,7 @@ describe("summary-only schema refinements", () => {
     expect(errors).toContainEqual(expect.stringMatching(/^metricsAndFacts: must be quantified/));
   });
 
-  it("has minima and no maxima: a long card passes the schema (D24, task 49 criterion 4)", () => {
+  it("has minima and no maxima: a long card passes the schema (D6, task 49 criterion 4)", () => {
     const words = (count: number) => Array.from({ length: count }, (_, i) => `word${i}`).join(" ");
     const long = {
       ...validCard(),

@@ -149,7 +149,7 @@ describe("selections and counts", () => {
   });
 });
 
-describe("visitorSharePercent (docs/03 §2.2, D31)", () => {
+describe("visitorSharePercent (docs/03 §2.2, D9)", () => {
   test("a whole percentage, rounded down, 100 exactly when the ceiling is reached", () => {
     expect(visitorSharePercent(0, 1)).toBe(0);
     expect(visitorSharePercent(0.004, 1)).toBe(0);

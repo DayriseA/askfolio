@@ -168,7 +168,7 @@ describe("the image of v0.1.0 against the functions of task 62", () => {
     });
   });
 
-  test("a row without budget_weight, as the image of 0.2.1 sends it, counts its cost (D34, D35)", async () => {
+  test("a row without budget_weight, as the image of 0.2.1 sends it, counts its cost (D3, D15)", async () => {
     const t = makeConvex();
     await t.mutation(api.turns.finish, {
       ...finishInput({ now: T0, spend: [spendRow(T0, 1, { budget_weight: 0.15 })] }),

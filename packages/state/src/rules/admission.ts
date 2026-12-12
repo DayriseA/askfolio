@@ -39,7 +39,7 @@ export type AdmissionRefusalDecision = {
   ok: false;
   code: AdmissionRefusalCode;
   retryAfterSeconds?: number;
-  /** Set when the visitor's spend ceiling refused (D31). */
+  /** Set when the visitor's spend ceiling refused (D9). */
   limit?: "visitor_daily_budget";
   /** `true` when the refusal must set `daily_spend.exhausted_at` (to `now`) for the day. */
   tripsKillSwitch: boolean;
@@ -120,7 +120,7 @@ function incremented(checks: readonly QuotaCheck[], countOf: CountOf): CounterVa
 }
 
 /**
- * The visitor's spend counter of the UTC day of `now` (D31): `ip:<hash>:spend`, window `day`,
+ * The visitor's spend counter of the UTC day of `now` (D9): `ip:<hash>:spend`, window `day`,
  * `count` in micro-dollars. A visitor is the IP hash of the day (docs/06 §9).
  */
 export function visitorSpendRef(ipHash: string, now: number): CounterRef {
@@ -147,7 +147,7 @@ export function visitorSpendOf(
 
 /**
  * Whether a visitor's recorded spend of the day (micro-dollars) reached their ceiling: compared by
- * `spendReaches` of `@askfolio/shared`, as the daily budget is, with no reservation (D31: the last
+ * `spendReaches` of `@askfolio/shared`, as the daily budget is, with no reservation (D9: the last
  * admitted turn may pass the ceiling by its own cost).
  */
 export function visitorCeilingReached(spentMicroUsd: number, ceilingUsd: number): boolean {
@@ -159,7 +159,7 @@ function refuse(code: AdmissionRefusalCode): AdmissionRefusalDecision {
 }
 
 /**
- * The money checks after the quotas (docs/05 §9.2, task 63; D31), each compared by `spendReaches`
+ * The money checks after the quotas (docs/05 §9.2, task 63; D9), each compared by `spendReaches`
  * of `@askfolio/shared` (`budget.ts`), in this order, so that what a refused visitor is told is
  * true (docs/03 §2.1):
  * 1. the day is closed (the kill switch already tripped, or a single turn alone can no longer be

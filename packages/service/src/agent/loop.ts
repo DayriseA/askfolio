@@ -12,7 +12,7 @@
 //   (rule 10); the tools are the three module constants of `tools/` and nothing else (rule 2).
 // - `prepareStep` starts each step in the turn trace (S79 (g)) and forces an answer on the last
 //   allowed step (`stepNumber === maxSteps - 1`), right after `budget_exhausted`, or once the cost
-//   of the loop's model calls so far reaches `ASKFOLIO_MAX_TURN_COST_USD` (the spend net, D29):
+//   of the loop's model calls so far reaches `ASKFOLIO_MAX_TURN_COST_USD` (the spend net, D9):
 //   `toolChoice: "none"` plus the `[Runtime]` user-role message, added once. The forced step is
 //   the last model call (a stop condition), and the tools refuse every call from then on
 //   (`budget_exhausted`, reading nothing), so a provider that ignores `toolChoice: "none"` cannot
@@ -22,7 +22,7 @@
 //   (`finishReason: "length"`) gets a trailing ` …`; a final step with no text is replaced by the
 //   fixed sentence (`finish = 'error'`), in the language of the visitor's message; both are
 //   emitted as text deltas too, so the final text equals the concatenated deltas (S22).
-// - The model is the failover model (`failover.ts`, D34): each step goes to the first provider
+// - The model is the failover model (`failover.ts`, D3): each step goes to the first provider
 //   that can serve it, and to the next one when it fails before its first content part.
 // - Retries: request failures are retried by the AI SDK (`maxRetries`, 429 and 5xx) when one
 //   provider was tried; the dead-socket retry is `resilientFetch`'s. A step whose response stream

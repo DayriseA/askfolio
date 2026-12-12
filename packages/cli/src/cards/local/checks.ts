@@ -145,7 +145,7 @@ export function allowFor(id: string, rule: string, fingerprint: string): AllowSu
  * A validator error as `card check` reports it. A text it quotes from a field that matched a scan
  * rule is not repeated (`matched`: the fields of the card's `scan` errors): only the scan error
  * shows that match, by rule, fingerprint and preview. Nor is a quoted text that holds a term of
- * `card.forbiddenTerms` or matches a pattern of `card.forbiddenPatterns` (D25: no message holds
+ * `card.forbiddenTerms` or matches a pattern of `card.forbiddenPatterns` (D6: no message holds
  * either).
  */
 function reported(
@@ -198,7 +198,7 @@ export async function localValidationContext(input: {
   readonly filesDir: string;
   readonly paths: readonly string[];
   readonly inputText: string;
-  /** The text of the owner notes (D24), `null` when the project has none. */
+  /** The text of the owner notes (D6), `null` when the project has none. */
   readonly notesText: string | null;
   readonly facts: CardFacts;
 }): Promise<CardValidationContext> {

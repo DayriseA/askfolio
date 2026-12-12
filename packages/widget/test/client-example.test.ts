@@ -406,7 +406,7 @@ describe("the guide's example, against the built files", () => {
   });
 });
 
-describe("the visitor's share and the service's budget (task 62, D31)", () => {
+describe("the visitor's share and the service's budget (task 62, D9)", () => {
   function answered(usage: Record<string, unknown>): Response {
     return sseResponse([
       ": open\n\n",

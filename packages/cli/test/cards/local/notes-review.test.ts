@@ -1,4 +1,4 @@
-// The owner notes, the cases the review of task 49 found (D24, S101 (a)-(c), (h)): notes inside a
+// The owner notes, the cases the review of task 49 found (D6, S101 (a)-(c), (h)): notes inside a
 // project's repository or `.askfolio/`, unusable paths, the scan of the captured bytes with the
 // profile's rules, allow entries shared with the files scan, the guardrail and the notes scan on a
 // build that reuses the card, `card check` on several projects, and a `prepare.json` this CLI cannot

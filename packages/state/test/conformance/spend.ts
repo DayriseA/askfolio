@@ -44,7 +44,7 @@ export function spendScenarios(make: MakeHarness): void {
       ]);
     });
 
-    test("a row counts its cost times its budget weight; the ledger keeps the real cost (D34)", async () => {
+    test("a row counts its cost times its budget weight; the ledger keeps the real cost (D3)", async () => {
       const harness = await make();
       const weighted = spendRow(T0, 1, { model: "claude-haiku-5-5", budget_weight: 0.15 });
       expect(await harness.store.recordSpend({ now: T0, rows: [weighted] })).toMatchObject({
@@ -115,7 +115,7 @@ export function spendScenarios(make: MakeHarness): void {
       expect((await read(harness)).spend_ledger).toHaveLength(3);
     });
 
-    test("a replayed row counts its cost times its budget weight (D34)", async () => {
+    test("a replayed row counts its cost times its budget weight (D3)", async () => {
       const harness = await make();
       const budget = await harness.store.replayDegraded({
         now: T0 + HOUR,

@@ -352,7 +352,7 @@ describe("issues as the log lists them", () => {
   });
 });
 
-describe("the reasoning effort (D29)", () => {
+describe("the reasoning effort (D9)", () => {
   it("reaches every model call of an analysis: phases A and C, and phase B's tool loop", async () => {
     const harness = await jobOfferHarness(snapshot(), {
       generations: [phaseA(), phaseC()],

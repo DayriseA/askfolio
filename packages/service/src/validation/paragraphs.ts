@@ -10,9 +10,9 @@
 // - At most `JUDGE_MAX_PARAGRAPHS` paragraphs: a candidate with more fails without any call
 //   (`too_long`), so it is rewritten shorter or refused; paragraphs are never merged to fit.
 // - Fail closed: any call that fails, other than one this module aborted after a rejection or a
-//   failure, fails the candidate (`fail`: the turn ends with an error, D28), unless another call of
+//   failure, fails the candidate (`fail`: the turn ends with an error, D8), unless another call of
 //   the same candidate rejected it: a rejection wins (`reject`, so the candidate is rewritten),
-//   since the judge has just answered and is likely to judge the rewrite (D28).
+//   since the judge has just answered and is likely to judge the rewrite (D8).
 // - Every call that sent a request returns its cost record, aborted ones included (rule 12).
 import { JUDGE_MAX_PARAGRAPHS, JUDGE_PARAGRAPH_CONCURRENCY } from "@askfolio/shared";
 import type { JudgeCall, JudgeClient, JudgeFailureClass, JudgeResult } from "./judge-client.js";

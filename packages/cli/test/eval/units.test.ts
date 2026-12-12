@@ -162,7 +162,7 @@ describe("checks", () => {
   });
 });
 
-describe("readBeforeClaim: no claimed check without a read (task 54, D26)", () => {
+describe("readBeforeClaim: no claimed check without a read (task 54, D7)", () => {
   const PREFIX = "projects/demo/files/";
   const CLAIM = "I looked at the project's code: errors are wrapped in a typed result.";
   const CLAIM_FR = "J'ai vérifié dans le code : les erreurs sont renvoyées dans un résultat typé.";

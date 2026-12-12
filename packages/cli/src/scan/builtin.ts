@@ -36,7 +36,7 @@ export type TextScanOptions = {
   readonly ownerEmails: readonly string[];
   /**
    * The path whose rules apply, when they are not those of `path`: the owner notes take the rules
-   * of `PROFILE.md` whatever their name (D24: scanned like the profile).
+   * of `PROFILE.md` whatever their name (D6: scanned like the profile).
    */
   readonly rulesOf?: string;
 };

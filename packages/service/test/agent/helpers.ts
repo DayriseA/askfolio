@@ -172,7 +172,7 @@ const unusedFetch: typeof globalThis.fetch = async () => {
 
 /**
  * A mock model as the service uses a provider's model: inside the failover model, as the first
- * listed provider (D34). Any other model (the failover model already) is returned as it is.
+ * listed provider (D3). Any other model (the failover model already) is returned as it is.
  */
 export function asAgentModel(
   model: AgentLanguageModel,

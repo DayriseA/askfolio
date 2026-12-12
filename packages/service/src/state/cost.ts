@@ -94,7 +94,7 @@ export type SpendRowInput = {
   readonly costUsd: number;
   readonly costSource: SpendRow["cost_source"];
   /**
-   * What the call counts against the daily budget and the visitor's ceiling, per USD (D34):
+   * What the call counts against the daily budget and the visitor's ceiling, per USD (D3):
    * written as `budget_weight` only when it is not 1, so the rows of weight 1 are those of before.
    */
   readonly budgetWeight?: number;

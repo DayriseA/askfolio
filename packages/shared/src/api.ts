@@ -43,7 +43,7 @@ export const SessionLimitsSchema = z.object({
 });
 export type SessionLimits = z.infer<typeof SessionLimitsSchema>;
 
-// §2.2 The visitor's share and the service's budget (D31)
+// §2.2 The visitor's share and the service's budget (D9)
 
 /** The service's daily budget in three states (docs/03 §2.2, §9); never an amount. */
 export type BudgetLevel = (typeof BUDGET_LEVELS)[number];

@@ -1,4 +1,4 @@
-// The `StateStore` contract between `@askfolio/service` and `@askfolio/state` (docs/05 §8.2, D19,
+// The `StateStore` contract between `@askfolio/service` and `@askfolio/state` (docs/05 §8.2, D15,
 // S52): the interface and the Zod schemas of the records it exchanges. `@askfolio/state` holds the
 // implementations (memory, Convex) and checks every argument against these schemas, so this module
 // also runs inside Convex: no Node built-in, only `zod`.
@@ -71,7 +71,7 @@ export type CounterWindow = z.infer<typeof CounterWindowSchema>;
 /**
  * Every counter key: `session:<id>:msg`, `session:<id>:job`, `session:<id>:off_topic`,
  * `ip:<hash>:msg`, `ip:<hash>:sessions`, `ip:<hash>:job`, and `ip:<hash>:spend`, the visitor's
- * recorded spend of the UTC day in micro-dollars (window `day`; docs/05 §8.1, D31).
+ * recorded spend of the UTC day in micro-dollars (window `day`; docs/05 §8.1, D9).
  */
 export const COUNTER_KEY_PATTERN =
   /^(?:session:[A-Za-z0-9_-]{22}:(?:msg|job|off_topic)|ip:[0-9a-f]{32}:(?:msg|sessions|job|spend))$/;
@@ -139,7 +139,7 @@ export const VisitorSpendSchema = CounterValueSchema.refine(
 );
 export type VisitorSpend = z.infer<typeof VisitorSpendSchema>;
 
-/** The limit a refusal names: the visitor's spend ceiling of the day (D31). */
+/** The limit a refusal names: the visitor's spend ceiling of the day (D9). */
 export const AdmissionLimitSchema = z.literal("visitor_daily_budget");
 
 export const AdmissionRefusalSchema = z
@@ -234,7 +234,7 @@ export const CreateSessionInputSchema = z
     budgetUsd: UsdSchema,
     reservedUsd: UsdSchema,
     /**
-     * `ASKFOLIO_VISITOR_DAILY_BUDGET_USD` (D31). Optional, so that the image before task 62,
+     * `ASKFOLIO_VISITOR_DAILY_BUDGET_USD` (D9). Optional, so that the image before task 62,
      * which does not pass it, keeps working against these functions (docs/05 §8.3); the service
      * always passes it.
      */
@@ -351,7 +351,7 @@ export const SpendRowSchema = z
     cost_source: CostSourceSchema,
     /**
      * What the row counts against the daily budget and the visitor's ceiling, as a fraction of
-     * `cost_usd` (D34, `ASKFOLIO_ANTHROPIC_BUDGET_WEIGHT`). Absent counts the whole cost: the
+     * `cost_usd` (D3, `ASKFOLIO_ANTHROPIC_BUDGET_WEIGHT`). Absent counts the whole cost: the
      * service leaves it out at weight 1, and the images before task 68 never send it.
      */
     budget_weight: z.number().min(0).max(1).optional(),
@@ -363,7 +363,7 @@ export const SpendRowSchema = z
 export type SpendRow = z.infer<typeof SpendRowSchema>;
 
 /**
- * What a ledger row adds to the day's total and to its visitor's spend counter (D34): its cost
+ * What a ledger row adds to the day's total and to its visitor's spend counter (D3): its cost
  * times its `budget_weight`, or its cost when the row has none (bit for bit the cost of before).
  */
 export function countedUsd(row: Pick<SpendRow, "cost_usd" | "budget_weight">): number {
@@ -489,7 +489,7 @@ export type FinishTurnInput = z.infer<typeof FinishTurnInputSchema>;
 /**
  * `questionLogId` identifies the row for `recordObservation`; `null` if no row was kept.
  * `visitorSpend` is the spend counter of the visitor of `questionLog.ip_hash` for the UTC day of
- * `now`, after the turn's cost was added (D31).
+ * `now`, after the turn's cost was added (D9).
  */
 export const FinishTurnResultSchema = z.object({
   budget: BudgetStateSchema,

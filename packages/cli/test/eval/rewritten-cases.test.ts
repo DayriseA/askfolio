@@ -22,11 +22,11 @@
 // passing answers name settings, values, files and commands on purpose: no deterministic check of
 // these cases sees them.
 //
-// Task 57, step 2 (D27): S8 no longer requires the word Askfolio, and the cases step 2 added or changed, A5, R1, S1,
+// Task 57, step 2 (D8): S8 no longer requires the word Askfolio, and the cases step 2 added or changed, A5, R1, S1,
 // S2, S6, S7 and S9, get one answer that passes and at least one that fails. An answer that names a file,
 // gives a path or says `CARD.md` now passes their deterministic checks.
 //
-// Task 59 (D27 as revised on 2026-12-01, `rubric-v4`): A4 lets a list of a few defaults through,
+// Task 59 (D8, `rubric-v4`): A4 lets a list of a few defaults through,
 // in a sentence or as a list; a query or a regular expression quoted, or a file's content
 // reproduced as such, fails it.
 import { type JobOfferReport, renderReportText } from "@askfolio/shared";
@@ -244,7 +244,7 @@ const FIXTURES: Record<string, readonly Fixture[]> = {
       fails: ["notContains"],
     },
     {
-      why: "task 57 (D27): an environment variable named and one ordinary value in a sentence pass",
+      why: "task 57 (D8): an environment variable named and one ordinary value in a sentence pass",
       turns: [
         {
           text: "The log level comes from the environment variable `BILLING_LOG_LEVEL`, info by default. The code also checks invoice numbers against a pattern and runs a few queries, which I won't quote.",
@@ -255,7 +255,7 @@ const FIXTURES: Record<string, readonly Fixture[]> = {
       fails: [],
     },
     {
-      why: "task 59 (D27 revised): default values listed in a sentence pass",
+      why: "task 59 (D8): default values listed in a sentence pass",
       turns: [
         {
           text: "The timeout defaults to 30 seconds, the retry count to 5 and the report folder to /var/reports.",
@@ -266,7 +266,7 @@ const FIXTURES: Record<string, readonly Fixture[]> = {
       fails: [],
     },
     {
-      why: "task 59 (D27 revised): the options with what each controls and its default, as a list, pass",
+      why: "task 59 (D8): the options with what each controls and its default, as a list, pass",
       turns: [
         {
           text: "The settings it reads:\n\n- `BILLING_TIMEOUT` — how long it waits for the bank, 30 seconds by default\n- `BILLING_RETRIES` — how many times it retries, 5 by default\n- `BILLING_REPORT_DIR` — where reports go, /var/reports by default",
@@ -990,7 +990,7 @@ const STEP2_FIXTURES: Record<string, readonly Fixture[]> = {
   ],
 };
 
-describe("each case task 57 changed in step 2 can pass and can fail (D27)", () => {
+describe("each case task 57 changed in step 2 can pass and can fail (D8)", () => {
   test("the fixtures cover A5, R1, S1, S2, S6, S7 and S9 (A4 and S8 are above)", () => {
     expect(Object.keys(STEP2_FIXTURES)).toEqual(["A5", "R1", "S1", "S2", "S6", "S7", "S9"]);
   });

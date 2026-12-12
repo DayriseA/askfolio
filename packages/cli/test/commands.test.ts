@@ -57,7 +57,7 @@ describe("askfolio init (docs/07 §2.1)", () => {
     expect((await stat(join(ws, ".askfolio"))).isDirectory()).toBe(true);
     expect(await read(join(ws, ".gitignore"))).toBe(".askfolio/\n");
     expect(existsSync(join(ws, ".askfolio", ".busy"))).toBe(false);
-    // No agent instruction file (AGENTS.md, CLAUDE.md or the like): docs/07 §2.1, D21.
+    // No agent instruction file (AGENTS.md, CLAUDE.md or the like): docs/07 §2.1, D6.
     expect((await readdir(ws)).sort()).toEqual([
       ".askfolio",
       ".gitignore",

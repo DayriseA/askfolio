@@ -314,7 +314,7 @@ describe("re-check on open", () => {
     el.open();
     await settle();
     expect(fetch.to("/v1/health")).toHaveLength(1);
-    // The hour of the next 00:00 UTC, in the visitor's own time (D31).
+    // The hour of the next 00:00 UTC, in the visitor's own time (D9).
     expect(noticeText(el)).toBe(
       `The assistant has reached its daily limit and will be back at ${localHour(Date.UTC(2026, 9, 21))}.`,
     );

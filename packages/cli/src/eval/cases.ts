@@ -66,7 +66,7 @@ export const EvalExpectSchema = z
      * A path prefix, for example `projects/<public>/files/`: when the grader finds that the
      * answer says it looked at, read, checked or verified the project's code or files, a path of
      * the `sources` must start with it, or a `search_files` call must have covered it, in this
-     * turn or an earlier one of the case (task 54, D26: no claimed check without a read; task 56:
+     * turn or an earlier one of the case (task 54, D7: no claimed check without a read; task 56:
      * searches count, docs/07 §2.7).
      */
     readBeforeClaim: text.optional(),

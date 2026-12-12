@@ -1,11 +1,11 @@
-// The owner's limit on what a card names (D25, docs/04-snapshot-and-manifest.md §6.3): the terms
+// The owner's limit on what a card names (D6, docs/04-snapshot-and-manifest.md §6.3): the terms
 // of `card.forbiddenTerms`, matched as whole words, and the patterns of `card.forbiddenPatterns`,
 // which the rendered `CARD.md` and the project's line of `index.md` must not hold, compared on
 // folded texts (`caselessText` of `@askfolio/shared`; the matchers are `terms.ts`'). The sentences
 // of `card.restrictions` are followed by the writer and read by the reviewer; no program checks
 // them.
 //
-// Terms and patterns are private (D25): what this module returns names an entry by its key and
+// Terms and patterns are private (D6): what this module returns names an entry by its key and
 // position (`card.forbiddenTerms[1]`, `card.forbiddenPatterns[0]`, positions from 0 as in every
 // message of `askfolio.yaml` and of `card check`) and the place where it was found, never the
 // entry nor any text around it.
@@ -278,7 +278,7 @@ export function termFindingRemedy(id: string, finding: TermFinding): string {
 }
 
 /**
- * The terms of `card.forbiddenTerms` that a rendered card or its line of `index.md` holds (D25,
+ * The terms of `card.forbiddenTerms` that a rendered card or its line of `index.md` holds (D6,
  * docs/04 §6.3): the card of a prepared directory, with the facts it was rendered with.
  */
 export function cardTermFindings(

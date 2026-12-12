@@ -143,7 +143,7 @@ describe("steps and the turn trace", () => {
     expect(turn.trace.steps).toBe(4);
   });
 
-  it("stops a model that calls tools forever at the default ceiling of 60 steps, and answers (D29)", async () => {
+  it("stops a model that calls tools forever at the default ceiling of 60 steps, and answers (D9)", async () => {
     const { model, calls } = scriptedModel((_, options) =>
       options.toolChoice?.type === "none"
         ? { text: "Here is what I checked." }
@@ -163,12 +163,12 @@ describe("steps and the turn trace", () => {
     });
   });
 
-  // The spend net (D29): with the configured prices of the tests (input 1.00 USD per million
+  // The spend net (D9): with the configured prices of the tests (input 1.00 USD per million
   // tokens, output 5.00), a step of 100 000 uncached input tokens and 20 output tokens costs
   // 0.1001 USD, so the default net of 0.50 USD is reached after five such steps.
   const COSTLY = { input: 100_000, output: 20 };
 
-  it("forces the answer once the turn's cost reaches ASKFOLIO_MAX_TURN_COST_USD (D29)", async () => {
+  it("forces the answer once the turn's cost reaches ASKFOLIO_MAX_TURN_COST_USD (D9)", async () => {
     const { model, calls } = scriptedModel((_, options) =>
       options.toolChoice?.type === "none"
         ? { text: "Here is what I checked so far." }

@@ -44,7 +44,7 @@ describe("contract", () => {
     expect(readers).toEqual(["environment.ts"]);
   });
 
-  test("only askfolio eval reaches a model: no other source imports the AI SDK (D23)", () => {
+  test("only askfolio eval reaches a model: no other source imports the AI SDK (D6)", () => {
     const importers = sources(srcDir)
       .filter((path) =>
         /from\s+"(?:ai|@ai-sdk\/[^"]+)"|import\("(?:ai|@ai-sdk\/[^"]+)"\)/.test(

@@ -146,7 +146,7 @@ describe("list_files", () => {
     expect(output.nextOffset).toBe(200);
   });
 
-  it("lists 400 entries in one page at the default of 1000 (D29)", async () => {
+  it("lists 400 entries in one page at the default of 1000 (D9)", async () => {
     expect(LIMIT_DEFAULTS.ASKFOLIO_TOOL_LIST_MAX_ENTRIES).toBe(1000);
     const { output } = await list("all", { path: "projects/big/files/data" });
     expect(output.entries).toHaveLength(400);

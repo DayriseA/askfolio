@@ -1,4 +1,4 @@
-// The two failure classes of a state store call (docs/05 §8.5, D20). Degraded mode switches on
+// The two failure classes of a state store call (docs/05 §8.5, D15). Degraded mode switches on
 // `StateUnavailableError` only; `StateFunctionError` is a bug or a bad input and never switches.
 // Neither keeps the call's arguments, the underlying error or its message (a validator message can
 // quote an argument): only the operation, a fixed reason and the underlying error's class name,

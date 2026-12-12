@@ -99,7 +99,7 @@ export function smallerUsd(a: number, b: number): number {
 }
 
 /**
- * The visitor's share of their spend ceiling (docs/03 §2.2, D31): `spentUsd` over `ceilingUsd` as
+ * The visitor's share of their spend ceiling (docs/03 §2.2, D9): `spentUsd` over `ceilingUsd` as
  * a whole percentage from 0 to 100, never an amount. 100 exactly when the spend reaches the
  * ceiling by `spendReaches` (with no reservation, the admission's own comparison), so a share of
  * 100 means the next request is refused and a share below it that one more is admitted; below

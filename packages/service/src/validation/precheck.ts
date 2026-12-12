@@ -18,11 +18,11 @@
 //   code_keywords     ≥ 2 lines starting with a code keyword                                soft
 //   line_walkthrough  ≥ 3 lines starting with `line <n>`, `ligne <n>`, `L<n>` or `<n>:`     soft
 //
-// Decision (task 57, D27): the rule on a span of more than 20 characters with code punctuation was
+// Decision (task 57, D8): the rule on a span of more than 20 characters with code punctuation was
 // part of `long_inline_code` and rejected on its own. It is now the soft flag
 // `inline_code_punctuation`: such a candidate goes to the judge, and the flag joins the rewrite
 // reason only when the judge rejects. A short span with `=` or `(` is ambiguous (a variable with
-// its value, a command with an option), and D27 leaves the ambiguous to the judge; a span of more
+// its value, a command with an option), and D8 leaves the ambiguous to the judge; a span of more
 // than 40 characters stays hard. A second name rather than a level on one name, so that a flag
 // keeps one level (`HARD_FLAGS`) and the question log's `precheck_flags`, a free string, needs no
 // change of the state store.
@@ -46,7 +46,7 @@
 // the scope view (`isViewPath`, `isViewEntry` over the snapshot's walked file list: no shape
 // rule, nothing resolved, a directory with at most one trailing `/`) is a name, not code: neither
 // `long_inline_code` nor `inline_code_punctuation` measures it, and `base64_run` does not see its
-// characters. Since `system-v6` (D27) the prompt asks for a private file's name, not its path, but
+// characters. Since `system-v6` (D8) the prompt asks for a private file's name, not its path, but
 // an answer may still hold a path of the view, and such a path is often longer than 40 characters.
 // Every other span, shaped like a path or not, keeps both length rules, and every other flag
 // measures the text as before.

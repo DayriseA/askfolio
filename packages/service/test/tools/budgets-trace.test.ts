@@ -64,7 +64,7 @@ describe("tool-result bytes per turn", () => {
     expect(TOOL_ERROR_MESSAGES.budget_exhausted).toBe(
       "No more tool results can be returned for this answer. Answer now with what you found.",
     );
-    // D29: the message the model reads teaches it no word about a budget or a limit.
+    // D9: the message the model reads teaches it no word about a budget or a limit.
     expect(TOOL_ERROR_MESSAGES.budget_exhausted).not.toMatch(/\b(?:budgets?|limits?)\b/i);
     expect(trace.budgetExhausted).toBe(true);
     expect(trace.resultBytes).toBe(serialisedBytes(small));

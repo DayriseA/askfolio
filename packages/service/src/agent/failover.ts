@@ -1,4 +1,4 @@
-// The failover model (D34; docs/05-agent-runtime.md §2.6): one `LanguageModelV4` over the listed
+// The failover model (D3; docs/05-agent-runtime.md §2.6): one `LanguageModelV4` over the listed
 // providers, used by every model call of the service (the tool loop of chat and of job-offer phase
 // B, the rewrite, job-offer phases A and C). AI SDK 7 has no failover primitive.
 //

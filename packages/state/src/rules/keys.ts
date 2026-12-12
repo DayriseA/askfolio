@@ -15,7 +15,7 @@ export const counterKeys = Object.freeze({
   ipSessions: (ipHash: string) => `ip:${ipHash}:sessions`,
   /** Job offers of an IP hash: `day`. */
   ipJobOffers: (ipHash: string) => `ip:${ipHash}:job`,
-  /** Recorded spend of an IP hash, in micro-dollars: `day` (the visitor's spend, D31). */
+  /** Recorded spend of an IP hash, in micro-dollars: `day` (the visitor's spend, D9). */
   ipSpend: (ipHash: string) => `ip:${ipHash}:spend`,
 });
 

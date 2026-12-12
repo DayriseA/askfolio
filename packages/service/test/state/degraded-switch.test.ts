@@ -1,4 +1,4 @@
-// Degraded mode, the switch (docs/05 §8.5, D20; docs/06 §13 "Degraded mode" and "Input to the
+// Degraded mode, the switch (docs/05 §8.5, D15; docs/06 §13 "Degraded mode" and "Input to the
 // store"; task 16 criteria 1 and 2). Only an outage of Convex switches: a transport failure, an
 // HTTP 5xx, a timeout, a refusal by the deployment, `state_unauthorized`. What visitor input could
 // provoke (a validator or handler error, an invalid input, a lone surrogate) never does.

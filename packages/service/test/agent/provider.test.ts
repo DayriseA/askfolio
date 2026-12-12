@@ -165,7 +165,7 @@ describe("provider options (docs/05 §1.4, §2.2)", () => {
   });
 });
 
-describe("reasoning effort (docs/05 §2.2, docs/10 §2.2, D29)", () => {
+describe("reasoning effort (docs/05 §2.2, docs/10 §2.2, D9)", () => {
   it("sends no reasoning field when ASKFOLIO_LLM_REASONING_EFFORT is unset", async () => {
     const { request } = await oneTurn({ ASKFOLIO_LLM_BASE_URL: OPENROUTER });
     for (const field of ["reasoning_effort", "reasoningEffort", "reasoning"]) {

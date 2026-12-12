@@ -2,7 +2,7 @@
 // exchanged for a session token with `POST /v1/sessions`. The session token lives in a private
 // field of this object, which writes it nowhere: never in storage, cookies, the DOM or a URL. The
 // widget keeps it there only, so a page reload starts over; the headless client persists it in
-// `sessionStorage` through `snapshot`, `onChange` and `restore` (D22). Each creation consumes a
+// `sessionStorage` through `snapshot`, `onChange` and `restore` (D13). Each creation consumes a
 // fresh Turnstile token; nothing here retries on its own.
 //
 // A client module (task 44, the headless client): it imports only other client modules and

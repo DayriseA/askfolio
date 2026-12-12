@@ -1,4 +1,4 @@
-// The question-log row of a chat turn (docs/05-agent-runtime.md §8.1, D17, docs/06 §9, AGENTS.md
+// The question-log row of a chat turn (docs/05-agent-runtime.md §8.1, D12, docs/06 §9, AGENTS.md
 // rule 9), carried by `turns.finish`. The visitor's IP appears only as its hash with the daily
 // salt; the row holds the normalised question, never an answer text.
 //

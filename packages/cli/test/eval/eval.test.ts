@@ -158,7 +158,7 @@ describe("the service", () => {
     expect((report.cases as unknown[]).length).toBe(2);
   });
 
-  test("a session refused by the spend ceiling per visitor names ASKFOLIO_VISITOR_DAILY_BUDGET_USD, not the session quota (D31)", async () => {
+  test("a session refused by the spend ceiling per visitor names ASKFOLIO_VISITOR_DAILY_BUDGET_USD, not the session quota (D9)", async () => {
     const ws = await evalWorkspace();
     const service = new FakeService({
       turn: () => ({ frames: streamedTurn("hi") }),
@@ -176,7 +176,7 @@ describe("the service", () => {
     expect(result.stderr).toContain("docker compose -f deploy/docker-compose.yml up -d askfolio");
   });
 
-  test("a turn refused by the spend ceiling per visitor names ASKFOLIO_VISITOR_DAILY_BUDGET_USD, once (D31)", async () => {
+  test("a turn refused by the spend ceiling per visitor names ASKFOLIO_VISITOR_DAILY_BUDGET_USD, once (D9)", async () => {
     const ws = await evalWorkspace();
     const service = new FakeService({
       turn: () => ({ status: 429, code: "rate_limited", limit: "visitor_daily_budget" }),

@@ -6,7 +6,7 @@
 // produced the line). Entries are keyed on the kind of scan: an entry with path `CARD.md` is a card
 // entry and applies to the card scan only, so it cannot accept a finding in a repository file
 // named `CARD.md` at the project root (such a file cannot be allowlisted: exclude or fix it).
-// The owner notes of a project (D24, S101 (c)) are scanned under the project id with their path as
+// The owner notes of a project (D6, S101 (c)) are scanned under the project id with their path as
 // `askfolio.yaml` writes it (never `CARD.md`, which the schema reserves): an entry with that path
 // applies to the notes scan, and also to the project's files scan when a repository file has the
 // same path, since both scans legitimately match it; it never applies to the card scan, so an

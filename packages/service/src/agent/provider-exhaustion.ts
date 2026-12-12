@@ -1,4 +1,4 @@
-// What the service remembers of a provider's failure (D34; docs/05-agent-runtime.md §2.4, §2.6,
+// What the service remembers of a provider's failure (D3; docs/05-agent-runtime.md §2.4, §2.6,
 // §9.3; docs/06-security-and-abuse.md §4.1), per provider, in memory:
 //
 // - `exhausted` until the next 00:00 UTC: the provider refuses the service (its key's limit, its
@@ -32,7 +32,7 @@ export const KEY_LIMIT_SOURCE = "openrouter_key_limit";
 /** The start of the key-limit refusal's message, compared case-insensitively. */
 const KEY_LIMIT_MESSAGE = /^\s*key limit exceeded\b/i;
 
-/** Anthropic's refusals once the credits or a spend limit are spent (D34, decision 5). */
+/** Anthropic's refusals once the credits or a spend limit are spent (D3). */
 const ANTHROPIC_CREDIT_MESSAGE = /credit balance/i;
 const ANTHROPIC_SPEND_LIMIT_MESSAGE = /^\s*you have reached your specified/i;
 const ANTHROPIC_SPEND_LIMIT_CODES: ReadonlySet<string> = new Set([
@@ -131,7 +131,7 @@ function isExhaustion(kind: LlmProviderKind, view: FailureView): boolean {
   return false;
 }
 
-/** How a provider's failure counts (decision 5 of D34); anything unknown counts as `down`. */
+/** How a provider's failure counts (D3); anything unknown counts as `down`. */
 export function classifyProviderFailure(kind: LlmProviderKind, error: unknown): ProviderFailure {
   const view = viewOf(error);
   if (view === null || view.status === undefined) return "down";
@@ -157,7 +157,7 @@ export function failureFields(error: unknown): {
 }
 
 /**
- * Every listed provider is exhausted (decision 6 of D34): the call was not served, and the
+ * Every listed provider is exhausted (D3): the call was not served, and the
  * service-wide `budget_exhausted` flag applies. `cause` is the last refusal, when one was met.
  */
 export class ProvidersExhaustedError extends Error {

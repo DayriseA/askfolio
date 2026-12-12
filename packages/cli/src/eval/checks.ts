@@ -194,7 +194,7 @@ export function searchCovers(call: ToolCallRecord, prefix: string): boolean {
 }
 
 /**
- * `readBeforeClaim` (tasks 54 and 56, D26): the grader decides whether the answer claims a check of
+ * `readBeforeClaim` (tasks 54 and 56, D7): the grader decides whether the answer claims a check of
  * the code (a judgement of meaning, in any language); the turn's events decide whether the files
  * were looked at, a fact the grader never sees. A path under the prefix in the sources (a file
  * `read_file` returned), or a `search_files` call that covered the prefix, counts. The system

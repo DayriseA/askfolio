@@ -1,4 +1,4 @@
-// The owner's limit on what a card names (D25, task 53, S102 (e)): `card.restrictions` and
+// The owner's limit on what a card names (D6, task 53, S102 (e)): `card.restrictions` and
 // `card.forbiddenTerms` in `card prepare` (input.json, the card's key), `card check` and `build`
 // (the rendered card and the project's line of index.md, every path by which a card enters the
 // snapshot), and the privacy of the terms: no file the CLI writes outside the prepared input.json,
@@ -99,7 +99,7 @@ async function filesHolding(root: string, needle: string): Promise<string[]> {
 
 const holds = (text: string, needle: string) => text.toLowerCase().includes(needle.toLowerCase());
 
-describe("card prepare and the card's key (D25)", () => {
+describe("card prepare and the card's key (D6)", () => {
   test("input.json holds both lists in project.card; prepare.json holds a hash only", async () => {
     const fx = await localWorkspace(LIMITS);
     await prepare(fx);
@@ -137,7 +137,7 @@ describe("card prepare and the card's key (D25)", () => {
   );
 });
 
-describe("card check (D25)", () => {
+describe("card check (D6)", () => {
   test("a term in a writer's field, in any case, fails exit 6 with its key and place, never the term", async () => {
     const fx = await localWorkspace(LIMITS);
     await prepare(fx);
@@ -262,7 +262,7 @@ describe("card check (D25)", () => {
   });
 });
 
-describe("build (D25)", () => {
+describe("build (D6)", () => {
   test("the card stage refuses a card holding a term: card_invalid, exit 6, nothing written", async () => {
     const fx = await localWorkspace(LIMITS);
     await prepare(fx);
@@ -353,7 +353,7 @@ describe("build (D25)", () => {
   });
 });
 
-describe("the terms and sentences are private (D25)", () => {
+describe("the terms and sentences are private (D6)", () => {
   test("no file card check and build write, and no output, holds a term or a restriction", async () => {
     const fx = await localWorkspace(LIMITS);
     for (const id of ["demo-public", "demo-private", "demo-summary"]) await prepare(fx, id);
@@ -414,7 +414,7 @@ describe("the date of the last commit in the owner's section (S102 (f))", () => 
   });
 });
 
-describe("push is the gate (D25, task 53 review A)", () => {
+describe("push is the gate (D6, task 53 review A)", () => {
   async function dryRun(fx: Workspace) {
     const target = await mkdtemp(join(tmpdir(), "askfolio-push-target-"));
     return fx.run(["push", "--target", `local:${target}`, "--dry-run"]);
@@ -796,7 +796,7 @@ describe("the second review of task 53", () => {
   });
 });
 
-describe("whole words and patterns (D25, the owner's decision of 2026-11-29)", () => {
+describe("whole words and patterns (D6, the owner's decision of 2026-11-29)", () => {
   async function dryRun(fx: Workspace) {
     const target = await mkdtemp(join(tmpdir(), "askfolio-push-target-"));
     return fx.run(["push", "--target", `local:${target}`, "--dry-run"]);
@@ -905,7 +905,7 @@ describe("whole words and patterns (D25, the owner's decision of 2026-11-29)", (
   });
 });
 
-describe("patterns with anchors (D25)", () => {
+describe("patterns with anchors (D6)", () => {
   test("an anchored pattern that matches an owner's fact is a finding by itself, in card check and build", async () => {
     const fx = await localWorkspace({
       publicFacts: ["Northwind"],

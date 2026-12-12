@@ -45,7 +45,7 @@ function errorVariables(env: Record<string, string>): string[] {
   return result.ok ? [] : result.errors.map((error) => error.variable);
 }
 
-describe("parseServiceConfig: the reasoning effort (D29)", () => {
+describe("parseServiceConfig: the reasoning effort (D9)", () => {
   test.each(LLM_REASONING_EFFORT_VALUES)("ASKFOLIO_LLM_REASONING_EFFORT=%s parses", (value) => {
     expect(
       ok(parseServiceConfig({ ...DEVELOPMENT, ASKFOLIO_LLM_REASONING_EFFORT: value }))
@@ -220,7 +220,7 @@ describe("parseServiceConfig: development", () => {
   });
 });
 
-describe("parseServiceConfig: the providers and their order (D34)", () => {
+describe("parseServiceConfig: the providers and their order (D3)", () => {
   const ANTHROPIC_KEY = "sk-ant-api03-test-key-0123456789";
 
   test("the default is one OpenAI-compatible provider, and nothing Anthropic is required", () => {
@@ -336,7 +336,7 @@ describe("parseServiceConfig: the providers and their order (D34)", () => {
     );
   });
 
-  describe("the long-prompt factor follows the model (D37)", () => {
+  describe("the long-prompt factor follows the model (D3)", () => {
     const SONNET_PRICES = {
       ASKFOLIO_ANTHROPIC_MODEL: "claude-sonnet-5-5",
       ASKFOLIO_ANTHROPIC_PRICE_INPUT_PER_MTOK: "2",
@@ -750,7 +750,7 @@ describe("parseCliConfig (S13)", () => {
     ).toEqual([]);
   });
 
-  test("build reads no LLM variable: it writes no card through a model (D23)", () => {
+  test("build reads no LLM variable: it writes no card through a model (D6)", () => {
     expect(cliErrors({}, "build")).toEqual([]);
     const config = ok(parseCliConfig({}, "build"));
     expect(Object.keys(config).sort()).toEqual(["command", "env", "logLevel"]);
@@ -759,11 +759,11 @@ describe("parseCliConfig (S13)", () => {
     ).toEqual([]);
   });
 
-  test("no variable configures cards: no command writes one through a model (D23)", () => {
+  test("no variable configures cards: no command writes one through a model (D6)", () => {
     expect(KNOWN_VARIABLES.filter((name) => name.includes("CARD"))).toEqual([]);
   });
 
-  test("eval --grader api requires the LLM key and reads the allowed origins (S04, D33)", () => {
+  test("eval --grader api requires the LLM key and reads the allowed origins (S04, D10)", () => {
     expect(cliErrors({}, "eval --grader api")).toEqual(["ASKFOLIO_LLM_API_KEY"]);
     const config = ok(
       parseCliConfig(
@@ -779,7 +779,7 @@ describe("parseCliConfig (S13)", () => {
     ]);
   });
 
-  test("eval with the local grader reads no ASKFOLIO_LLM_* variable, only the allowed origins (D33)", () => {
+  test("eval with the local grader reads no ASKFOLIO_LLM_* variable, only the allowed origins (D10)", () => {
     const config = ok(
       parseCliConfig({ ASKFOLIO_ALLOWED_ORIGINS: "http://localhost:5173" }, "eval"),
     );
@@ -790,7 +790,7 @@ describe("parseCliConfig (S13)", () => {
     ).toEqual([]);
   });
 
-  test("eval score reads nothing with the local grader, the LLM variables with --grader api (D33)", () => {
+  test("eval score reads nothing with the local grader, the LLM variables with --grader api (D10)", () => {
     const local = ok(parseCliConfig({ ASKFOLIO_LLM_BASE_URL: "not a url" }, "eval score"));
     expect(Object.keys(local).sort()).toEqual(["command", "env", "logLevel"]);
     expect(cliErrors({}, "eval score --grader api")).toEqual(["ASKFOLIO_LLM_API_KEY"]);

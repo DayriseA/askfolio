@@ -242,9 +242,9 @@ describe("validation", () => {
     expect(row).toMatchObject({ judge_verdict: "refused", rewrites: 2, finish: "ok" });
   });
 
-  // D28 (task 60): a judge failure ends the analysis with an error, where it sent the refusal
+  // D8 (task 60): a judge failure ends the analysis with an error, where it sent the refusal
   // before; fail closed is unchanged: neither the report nor the refusal reaches the stream.
-  it("ends with error service_unavailable when the judge fails (fail closed, D28)", async () => {
+  it("ends with error service_unavailable when the judge fails (fail closed, D8)", async () => {
     const harness = await jobOfferHarness(snapshot(), {
       steps: evidenceSteps(PRIVATE_FILE),
       generations: [phaseA(), privateDraft()],
@@ -293,7 +293,7 @@ describe("validation", () => {
     });
   });
 
-  it("ends with error service_unavailable when a repeated phase C fails (D28)", async () => {
+  it("ends with error service_unavailable when a repeated phase C fails (D8)", async () => {
     const harness = await jobOfferHarness(snapshot(), {
       steps: evidenceSteps(PRIVATE_FILE),
       generations: [phaseA(), privateDraft(), { throws: new Error("provider down") }],

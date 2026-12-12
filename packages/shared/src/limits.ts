@@ -25,7 +25,7 @@ function decimal(defaultValue: number, min: number, max: number = UNBOUNDED): Li
 /** Every numeric variable of docs/10 with its default and range. */
 export const LIMIT_SPECS = Object.freeze({
   // §1 Both components
-  // One model call (D29): a step of 8 192 output tokens at 60 to 120 tokens per second takes 70 to
+  // One model call (D9): a step of 8 192 output tokens at 60 to 120 tokens per second takes 70 to
   // 140 s. The first-chunk and between-chunk timeouts catch a silent provider, so this total can be
   // generous.
   ASKFOLIO_LLM_TIMEOUT_MS: int(180_000, 1000),
@@ -39,7 +39,7 @@ export const LIMIT_SPECS = Object.freeze({
   ASKFOLIO_LLM_PRICE_CACHE_READ_PER_MTOK: decimal(0.1, 0),
   ASKFOLIO_LLM_PRICE_CACHE_WRITE_PER_MTOK: decimal(1.25, 0),
   ASKFOLIO_LLM_PRICE_OUTPUT_PER_MTOK: decimal(5.0, 0),
-  // The Anthropic provider (D34): Claude Haiku 5.5's list prices, for a prompt of at most
+  // The Anthropic provider (D3): Claude Haiku 5.5's list prices, for a prompt of at most
   // `ANTHROPIC_LONG_PROMPT_THRESHOLD_TOKENS`. With another `ASKFOLIO_ANTHROPIC_MODEL`, a price left
   // unset takes the pessimistic default of the matching `ASKFOLIO_LLM_PRICE_*` instead (docs/10 §2.2).
   ASKFOLIO_ANTHROPIC_PRICE_INPUT_PER_MTOK: decimal(0.1, 0),
@@ -47,22 +47,22 @@ export const LIMIT_SPECS = Object.freeze({
   ASKFOLIO_ANTHROPIC_PRICE_CACHE_WRITE_PER_MTOK: decimal(0.125, 0),
   ASKFOLIO_ANTHROPIC_PRICE_OUTPUT_PER_MTOK: decimal(0.5, 0),
   // What an Anthropic call whose prompt exceeds `ANTHROPIC_LONG_PROMPT_THRESHOLD_TOKENS` costs, as
-  // a multiple of the four prices above (D36, D37): Claude Haiku 5.5's tier, the default model's.
+  // a multiple of the four prices above (D3): Claude Haiku 5.5's tier, the default model's.
   // With another `ASKFOLIO_ANTHROPIC_MODEL`, the factor left unset is 1 instead, no tier (docs/10
   // §2.2).
   ASKFOLIO_ANTHROPIC_LONG_PROMPT_PRICE_FACTOR: decimal(5, 1),
   // What an Anthropic call counts against the daily budget and the visitor's ceiling, as a
-  // fraction of its cost (D34): 1 counts it whole; the recorded cost and the spend net of a turn
+  // fraction of its cost (D3): 1 counts it whole; the recorded cost and the spend net of a turn
   // stay the real cost.
   ASKFOLIO_ANTHROPIC_BUDGET_WEIGHT: decimal(1, 0, 1),
-  // Safety net against a runaway turn (D29): the longest legitimate investigation measured took
+  // Safety net against a runaway turn (D9): the longest legitimate investigation measured took
   // 30 to 70 seconds.
   ASKFOLIO_TURN_TIMEOUT_MS: int(300_000, 10_000),
   // The day's budget serves several visitors, since each is bounded by their own ceiling below
-  // (D31, the owner's decision of 2026-12-04 under AGENTS.md rule 12; 2.00 before). 0 stops all
+  // (D9, the owner's decision of 2026-12-04 under AGENTS.md rule 12; 2.00 before). 0 stops all
   // agent work (the manual kill switch).
   ASKFOLIO_DAILY_BUDGET_USD: decimal(4.0, 0),
-  // The spend ceiling per visitor (the IP hash of the UTC day) and per UTC day (D31): one visitor
+  // The spend ceiling per visitor (the IP hash of the UTC day) and per UTC day (D9): one visitor
   // stops at it, plus the turns they had in flight when they reached it. A quarter of the default daily budget, the most the
   // guidance allows. At least 0.01, never 0: at 0 every visitor would be refused as a quota while
   // health says the service is fine; the daily budget at 0 is the kill switch. A deployment that
@@ -74,9 +74,9 @@ export const LIMIT_SPECS = Object.freeze({
   ASKFOLIO_JUDGE_TIMEOUT_MS: int(10_000, 1000),
   ASKFOLIO_JUDGE_PRICE_INPUT_PER_MTOK: decimal(0.1, 0),
   // §2.4 Tool loop and tools. The ceilings of one question are safety nets against a runaway loop,
-  // not rations (D29): each sits well above what the most demanding legitimate question measured
+  // not rations (D9): each sits well above what the most demanding legitimate question measured
   // needed (17 steps, 31 tool calls, files of a few hundred lines read whole), and the daily budget,
-  // the provider key's limit and the quotas carry the cost control (D7).
+  // the provider key's limit and the quotas carry the cost control (D9).
   ASKFOLIO_MAX_TOOL_STEPS: int(60, 1, 200),
   ASKFOLIO_MAX_OUTPUT_TOKENS: int(8192, 64, 8192),
   ASKFOLIO_MAX_TOOL_CALLS_PER_STEP: int(20, 1, 20),
@@ -85,7 +85,7 @@ export const LIMIT_SPECS = Object.freeze({
   ASKFOLIO_TOOL_SEARCH_MAX_MATCHES: int(200, 1, 500),
   ASKFOLIO_TOOL_SEARCH_TIMEOUT_MS: int(3000, 100, 30_000),
   ASKFOLIO_TOOL_LIST_MAX_ENTRIES: int(1000, 10, 2000),
-  // The spend net of one question (D29): several times what a demanding question measured cost
+  // The spend net of one question (D9): several times what a demanding question measured cost
   // (0.03 to 0.12 USD). At least 0.01, never 0: at 0 every turn would be forced to answer at its
   // first step. At most 10, two and a half times the default daily budget: an operator who wants no
   // net per question sets it there, and the daily budget is then the bound.
@@ -138,7 +138,7 @@ export const LIMIT_DEFAULTS: { readonly [N in LimitName]: number } = Object.free
 
 /**
  * Budget reserved per agent turn in flight in the process, in USD (docs/05 §9.2): the price of an
- * ordinary turn. Unchanged by D29: a larger reservation would refuse every turn of a deployment
+ * ordinary turn, whatever a demanding turn may cost (D9): a larger reservation would refuse every turn of a deployment
  * with a small daily budget, and of a deployment in degraded mode with a few turns in flight. A
  * turn may cost more than it reserved (up to `ASKFOLIO_MAX_TURN_COST_USD` and the steps after it),
  * so the turns in flight when the daily budget cuts off can overshoot it; the provider key's limit
@@ -167,13 +167,13 @@ export const CONCURRENCY_RETRY_AFTER_SECONDS = 5;
 export const RESERVATION_RETRY_AFTER_SECONDS = CONCURRENCY_RETRY_AFTER_SECONDS;
 /**
  * The share of the daily budget in use (the degraded allowance in degraded mode) from which the
- * service reports its budget as `near_limit` (docs/03 §2.2, D31): close enough to the end of the
+ * service reports its budget as `near_limit` (docs/03 §2.2, D9): close enough to the end of the
  * day's budget that a visitor is warned the assistant may pause, early enough that the warning
  * comes before the pause. A constant, not a variable: no deployment needs another value.
  */
 export const BUDGET_NEAR_LIMIT_FRACTION = 0.75;
 /**
- * The visitor's share (docs/03 §2.2) from which the widget draws its gauge (docs/08 §7, D31):
+ * The visitor's share (docs/03 §2.2) from which the widget draws its gauge (docs/08 §7, D9):
  * below it the gauge would only distract, since most visitors never come close to their ceiling.
  * The headless client's reference example uses the same value (docs/14).
  */
@@ -185,15 +185,15 @@ export const LLM_FIRST_CHUNK_TIMEOUT_MS = 20_000;
 /** AI SDK `timeout.chunkMs`: wait between two streamed chunks (docs/05 §2.4). */
 export const LLM_CHUNK_TIMEOUT_MS = 15_000;
 /**
- * The failover (D34, docs/05 §2.6): the time a provider that is not the last of the order has for
+ * The failover (D3, docs/05 §2.6): the time a provider that is not the last of the order has for
  * the first content part of a streamed call before the call goes to the next one. The next
  * provider then has the whole `LLM_FIRST_CHUNK_TIMEOUT_MS` of its own.
  */
 export const LLM_PROVIDER_FIRST_PART_TIMEOUT_MS = 10_000;
-/** How long a provider that failed as "down" is tried after the others (D34, docs/05 §2.6). */
+/** How long a provider that failed as "down" is tried after the others (D3, docs/05 §2.6). */
 export const LLM_PROVIDER_COOLDOWN_MS = 60_000;
 /**
- * The long-prompt tier of an Anthropic model (D34, D36, docs/05 §9.1): a request whose prompt
+ * The long-prompt tier of an Anthropic model (D3, docs/05 §9.1): a request whose prompt
  * (input, cache reads and cache writes) exceeds this many tokens is billed at
  * `ASKFOLIO_ANTHROPIC_LONG_PROMPT_PRICE_FACTOR` times the configured prices, the whole request.
  */
@@ -239,7 +239,7 @@ export const SSE_ABORT_FLUSH_MS = 1000;
 /** A client treats a stream silent for this long, keepalives included, as dropped (docs/03 §11). */
 export const CLIENT_STREAM_STALL_MS = 45_000;
 /**
- * The headless client does not restore a stored session that expires within this time (D22,
+ * The headless client does not restore a stored session that expires within this time (D13,
  * docs/03 §4.2): it removes the entry, and the next send creates a new session.
  */
 export const CLIENT_SESSION_RESTORE_MARGIN_MS = 60_000;
@@ -350,7 +350,7 @@ export const PDF_SIGNATURE_WINDOW_BYTES = 1024;
 /**
  * `maxOutputTokens` of a phase C call (the report, docs/09 §4.3, S49): a cap of its own, sized for
  * up to 15 requirements with their evidence, independent of the per-step
- * `ASKFOLIO_MAX_OUTPUT_TOKENS` (chosen when that was 1,500; it is 8,192 since D29). A length failure
+ * `ASKFOLIO_MAX_OUTPUT_TOKENS` (chosen when that was 1,500; it is 8,192 under D9). A length failure
  * is retried once at `JOB_OFFER_LENGTH_RETRY_MAX_OUTPUT_TOKENS`.
  */
 export const JOB_OFFER_REPORT_MAX_OUTPUT_TOKENS = 4000;
@@ -409,7 +409,7 @@ export const HTTP_CONNECTIONS_CHECK_INTERVAL_MS = 1000;
 /** Errors listed for one card in the `card check` report (docs/07 §2.10, S68). */
 export const CARD_MAX_LISTED_ERRORS = 50;
 /**
- * Characters per estimated token in the size line of `card check` (docs/07 §2.10, D24, S101 (h)):
+ * Characters per estimated token in the size line of `card check` (docs/07 §2.10, D6, S101 (h)):
  * an estimate, not a tokenizer's count; the guardrail itself counts characters.
  */
 export const CARD_CHARS_PER_ESTIMATED_TOKEN = 4;
@@ -476,7 +476,7 @@ export const SEARCH_GLOB_MAX_CHARS = 100;
 export const SEARCH_TEXT_MAX_CHARS = 300;
 /**
  * ripgrep `--max-count`: matches per file (docs/05 §3.3). Wide enough that a search finds the uses
- * of a name in a file without reading it (D29); a file that reaches it makes the result
+ * of a name in a file without reading it (D9); a file that reaches it makes the result
  * `truncated`, and the match cap of the call still bounds the result.
  */
 export const SEARCH_MAX_COUNT_PER_FILE = 50;
@@ -496,7 +496,7 @@ export const SEARCH_MAX_OUTPUT_BYTES = 8 * 1024 * 1024;
 /**
  * `read_file` `limit` when absent (docs/05 §3.4); capped at `ASKFOLIO_TOOL_READ_MAX_LINES`. A
  * source file is read whole in one call: a file read in several windows costs several steps, each
- * of which sends the whole context again (D29).
+ * of which sends the whole context again (D9).
  */
 export const READ_FILE_DEFAULT_LIMIT = 2000;
 /**
@@ -507,6 +507,6 @@ export const READ_FILE_LINE_MAX_CHARS = 2000;
 /**
  * A `read_file` window stops before its `content` passes this many UTF-8 bytes (docs/05 §3.4): a
  * window of 2,000 lines of ordinary code fits; one read of a file of long lines cannot take the
- * whole per-turn tool-result ceiling (D29).
+ * whole per-turn tool-result ceiling (D9).
  */
 export const READ_FILE_MAX_CONTENT_BYTES = 256 * 1024;

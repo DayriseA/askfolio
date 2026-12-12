@@ -1,4 +1,4 @@
-// `askfolio build` and its cards (task 32, task 47; docs/07 §2.5, docs/04 §6.6, §6.7, D23): each
+// `askfolio build` and its cards (task 32, task 47; docs/07 §2.5, docs/04 §6.6, §6.7, D6): each
 // card it must write is taken from the prepared `card.json`, checked against the build's own
 // filtered set and rendered with its provenance line; refused when missing or stale. The build
 // makes no model call and reads no `ASKFOLIO_LLM_*` variable. The workspace of the `card prepare`

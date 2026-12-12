@@ -1,4 +1,4 @@
-// The owner's context in a card (D24, task 49): the owner notes of `card.notes` (S101 (a)-(c)) in
+// The owner's context in a card (D6, task 49): the owner notes of `card.notes` (S101 (a)-(c)) in
 // `card prepare`, `card check` and `build`, and the guardrail `limits.maxCardChars` with the size
 // line of `card check` (S101 (h)). Everything runs on a local workspace; no network, no model.
 import { createHash } from "node:crypto";

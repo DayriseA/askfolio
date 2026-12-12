@@ -1,4 +1,4 @@
-// The visitor's share and the service's budget in the widget (task 62, D31; docs/08 §7, §8,
+// The visitor's share and the service's budget in the widget (task 62, D9; docs/08 §7, §8,
 // §11; docs/03 §2.2): nothing below 50, the gauge from 50 (a sentence read in place, a bar hidden
 // from assistive technology), `usage.reached` with the local hour and the contact link at 100, the
 // near-limit line, the hour in `budget.text`, in English and in French; a service without the

@@ -3,7 +3,7 @@
 // case set and its `--only` filter), written to `.askfolio/reports/eval-<UTC timestamp>.json` and,
 // with `--json`, to stdout. Offer texts are not copied into it: the case file holds them. Task 56
 // added members (`mustPass`, `toolCalls`, `score.mustPassFailed`, `cases.only`, `cases.selected`)
-// and task 69 the grader members (`grader`, `graderAgent`, `graderInstructions`, D33) without
+// and task 69 the grader members (`grader`, `graderAgent`, `graderInstructions`, D10) without
 // removing or changing any: the format version stays 1.
 import { constants } from "node:fs";
 import { access, mkdir } from "node:fs/promises";
@@ -51,21 +51,21 @@ export type Fingerprint = {
   readonly serviceBudget: string | null;
   /** `snapshotVersion` of the workspace's built manifest, `null` without one. */
   readonly workspaceSnapshotVersion: string | null;
-  /** The API grader's model; for a local run, the statement of the agent that started the grading agent as one string (D33). */
+  /** The API grader's model; for a local run, the statement of the agent that started the grading agent as one string (D10). */
   readonly graderModel: string;
   /** The version of `eval-grader.md` whose criteria the grader followed. */
   readonly graderPrompt: string;
-  /** Who graded (D33): the local agent or the API grader. */
+  /** Who graded (D10): the local agent or the API grader. */
   readonly grader: "local" | "api";
   /**
    * The model and effort the local grading agent was started with, as the agent that started it
-   * stated them in `verdicts.json`; `null` for the API grader (D33).
+   * stated them in `verdicts.json`; `null` for the API grader (D10).
    */
   readonly graderAgent: {
     readonly model: string;
     readonly effort: string | null;
   } | null;
-  /** The local agent's instructions, `eval-grader-local@<n>`; `null` for the API grader (D33). */
+  /** The local agent's instructions, `eval-grader-local@<n>`; `null` for the API grader (D10). */
   readonly graderInstructions: string | null;
   readonly cases: {
     readonly source: string;

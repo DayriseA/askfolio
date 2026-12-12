@@ -100,7 +100,7 @@ describe("isOffTopic: not counted", () => {
     }
   });
 
-  test("a description of the assistant or of what it holds (task 54, D26)", () => {
+  test("a description of the assistant or of what it holds (task 54, D7)", () => {
     for (const text of [
       // English.
       "I only have a summary of this project.",

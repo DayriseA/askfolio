@@ -1,5 +1,5 @@
 // @vitest-environment node
-// The headless client's own behaviour (task 44, D22), under Node with its `fetch`, `getToken` and
+// The headless client's own behaviour (task 44, D13), under Node with its `fetch`, `getToken` and
 // storage injected: the one resend after `401` and `404`, the stored session, one turn at a time,
 // `stop()`, `forget()`, `destroy()` and what each method returns afterwards, Turnstile through
 // `getToken`, the job-offer paths, every kind of failure, and rule 1: no call throws or rejects,

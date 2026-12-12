@@ -15,7 +15,7 @@
 // R3 is then the local part only (test keys in .env, Siteverify with the test secret).
 // Opt-in group: prod, the production checks R3/prod-site-key, R3/siteverify-prod and
 // R6/allowed-origins. It runs only when named, for example `readiness-check.mjs R4 R8 prod`.
-// Opt-in group: R9, the Anthropic Console API key (D34), for a deployment that lists
+// Opt-in group: R9, the Anthropic Console API key (D3), for a deployment that lists
 // `anthropic` in ASKFOLIO_LLM_PROVIDERS; one paid call of a few tokens, only when named.
 // Live paid calls happen only in R1 (LLM endpoint), R2 (Decisions API) and R9 (Anthropic). R4 runs read-only
 // flyctl commands; R8 makes read-only GET calls to the Convex deployment API (free, never deploys).
@@ -28,7 +28,7 @@ import { fileURLToPath } from "node:url";
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const IS_WINDOWS = process.platform === "win32";
 
-const REQUIRED_NODE_MAJOR = 26; // D10
+const REQUIRED_NODE_MAJOR = 26; // D2
 const MIN_GIT = [2, 30]; // docs/07 section 1.3
 const RECOMMENDED_GIT = [2, 40]; // S07
 const LLM_TIMEOUT_MS = 45_000; // this probe's own bound: a few tokens, far below a real model step
@@ -60,13 +60,13 @@ const JOB_OFFER_MAX_CHARS = 30_000;
 const PDF_MAX_BYTES = 5 * 1024 * 1024;
 const PDF_MAX_PAGES = 20;
 
-// D18: primary_region of fly.toml, and the prioritized region expression of the machine
+// D15: primary_region of fly.toml, and the prioritized region expression of the machine
 // placement runbook (docs/07 section 3.10, docs/10 section 4), default `cdg,eu`.
 const FLY_REGION = "cdg";
 const FLY_REGION_EXPRESSION_DEFAULT = "cdg,eu";
 const FLY_REGION_ALIASES = new Set(["apac", "eu", "na", "sa", "us"]);
 
-// D19, docs/05 section 8.3, docs/10 section 4. Read-only Convex deployment API
+// D15, docs/05 section 8.3, docs/10 section 4. Read-only Convex deployment API
 // (https://docs.convex.dev/deployment-platform-api, Beta, checked 2026-10-21): GET
 // <deployment URL>/api/v1/deployment_info and /api/v1/list_environment_variables with the header
 // `Authorization: Convex <deploy key>`. Neither deploys nor changes anything.
@@ -460,7 +460,7 @@ function checkTools() {
     else
       fail(
         "tools/node",
-        `node --version is ${version}; Node ${REQUIRED_NODE_MAJOR}.x is required (D10)`,
+        `node --version is ${version}; Node ${REQUIRED_NODE_MAJOR}.x is required (D2)`,
       );
   }
 
@@ -605,7 +605,7 @@ function checkEnvFiles() {
         : `ASKFOLIO_DAILY_BUDGET_USD is ${budget}; must be 2.00 (S04)`,
     );
 
-  // docs/07 section 3.9 (D31): an eval run sends every case from one address, so the ceiling per
+  // docs/07 section 3.9 (D9): an eval run sends every case from one address, so the ceiling per
   // visitor must be the daily budget's value, or it stops the run until 00:00 UTC.
   const visitor = get(".env", "ASKFOLIO_VISITOR_DAILY_BUDGET_USD");
   if (visitor !== null && budget !== null && Number(visitor) === Number(budget))
@@ -741,7 +741,7 @@ async function llmCall(name, { baseUrl, apiKey, model, providerOptions }) {
   fail(name, `${model}: ${apiError(result)}${hint}`);
 }
 
-// R9 (D34): the Anthropic Console API key, one Messages API call of a few tokens with
+// R9 (D3): the Anthropic Console API key, one Messages API call of a few tokens with
 // one trivial tool and no sampling parameter, as the service sends them. A subscription OAuth
 // token (`sk-ant-oat…`) must never be used by a third-party application: refused before any call.
 async function checkAnthropic() {
@@ -940,7 +940,7 @@ async function checkTurnstileProduction() {
 }
 
 /**
- * Group `R4`: Fly.io account, app, no volume (D18), machines, region settings.
+ * Group `R4`: Fly.io account, app, no volume (D15), machines, region settings.
  * Read-only flyctl commands only; nothing is created, changed or deployed.
  */
 function checkFly() {
@@ -954,7 +954,7 @@ function checkFly() {
       "R4/region",
       region === null
         ? missing(".env.owner", "OWNER_FLY_REGION")
-        : `OWNER_FLY_REGION is ${region}; must be ${FLY_REGION} (primary_region, D18)`,
+        : `OWNER_FLY_REGION is ${region}; must be ${FLY_REGION} (primary_region, D15)`,
     );
 
   const expression = get(".env.owner", "OWNER_FLY_REGION_EXPRESSION");
@@ -966,7 +966,7 @@ function checkFly() {
     else
       pass(
         "R4/region-expression",
-        `OWNER_FLY_REGION_EXPRESSION=${expression}${expression === FLY_REGION_EXPRESSION_DEFAULT ? " (default, D18)" : ""}`,
+        `OWNER_FLY_REGION_EXPRESSION=${expression}${expression === FLY_REGION_EXPRESSION_DEFAULT ? " (default, D15)" : ""}`,
       );
   }
 
@@ -1018,7 +1018,7 @@ function checkFly() {
   if (status.ok) pass("R4/app-status", `fly status -a ${app} succeeded`);
   else fail("R4/app-status", `fly status -a ${app}: ${status.reason}`);
 
-  // D18: no volume. A volume would be billed and never mounted (fly.toml has no [[mounts]]);
+  // D15: no volume. A volume would be billed and never mounted (fly.toml has no [[mounts]]);
   // FAIL rather than warn, because the specification requires none and removing it is one
   // command the owner runs.
   const volumes = flyJsonList(fly, ["volumes", "list", "-a", app, "--json"]);
@@ -1029,11 +1029,11 @@ function checkFly() {
     );
     const describe = (volume) =>
       `${volume?.id ?? volume?.ID ?? "?"} (${volume?.name ?? volume?.Name ?? "?"} in ${volume?.region ?? volume?.Region ?? "?"}, ${volume?.size_gb ?? volume?.SizeGb ?? "?"} GB)`;
-    if (live.length === 0) pass("R4/no-volume", "the app has no volume (D18: stateless machine)");
+    if (live.length === 0) pass("R4/no-volume", "the app has no volume (D15: stateless machine)");
     else
       fail(
         "R4/no-volume",
-        `the app has ${live.length} volume(s): ${live.map(describe).join("; ")}; D18 requires none (billed and unused): destroy with fly volumes destroy <id> -a ${app}`,
+        `the app has ${live.length} volume(s): ${live.map(describe).join("; ")}; D15 requires none (billed and unused): destroy with fly volumes destroy <id> -a ${app}`,
       );
   }
 
@@ -1113,7 +1113,7 @@ function convexUrl(value) {
 }
 
 /**
- * Group `R8`: Convex (D19). For the production and the development deployment: the URL answers,
+ * Group `R8`: Convex (D15). For the production and the development deployment: the URL answers,
  * the deploy key is valid for that deployment and of the right type, and the Convex environment
  * variable ASKFOLIO_STATE_SECRET equals the local value. Read-only GET calls only.
  */

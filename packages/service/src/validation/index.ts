@@ -1,9 +1,9 @@
-// The validation layer (docs/02-architecture.md §8, docs/05-agent-runtime.md §5, docs/06 §6, D06,
-// D11, D14; AGENTS.md rules 5, 6, 7, 14), independent of HTTP. Nothing from a `private` project
+// The validation layer (docs/02-architecture.md §8, docs/05-agent-runtime.md §5, docs/06 §6, D8,
+// D8; AGENTS.md rules 5, 6, 7, 14), independent of HTTP. Nothing from a `private` project
 // reaches the visitor without it: the caller (chat, task 20; job offers, task 21) buffers the
 // answer whenever the policy applies, sends only `progress` events meanwhile, and delivers the
 // outcome's `text`, which is the validated candidate or the fixed refusal; when `text` is `null`,
-// it delivers nothing and ends the turn with an error (D28).
+// it delivers nothing and ends the turn with an error (D8).
 //
 //   candidate ← final answer of the tool loop
 //   for attempt in 0..ASKFOLIO_JUDGE_MAX_REWRITES:
@@ -16,13 +16,13 @@
 //     candidate ← rewrite(candidate, reason(flags, verdict))  // failure → no text (error), stop
 //
 // At most 3 candidates and 3 judge calls per turn. Fail closed (rule 7): a candidate is delivered
-// only once the judge scored it below the threshold. D28: when no verdict can be reached (a judge
+// only once the judge scored it below the threshold. D8: when no verdict can be reached (a judge
 // error, timeout, refusal, missing or unparsable verdict, a missing judge key, or a rewrite that
 // fails), the outcome is `failed` with no `text`, and the caller ends the turn with the error
 // `service_unavailable`; an abort (a disconnect or the turn deadline) gives no `text` either, with
 // `aborted`. The fixed refusal is the outcome of one case only: the rewrites are exhausted and the
 // last candidate was still rejected. In a round where one judge call rejects and another fails,
-// the rejection wins and the candidate is rewritten (`paragraphs.ts`, D28). Judge failures
+// the rejection wins and the candidate is rewritten (`paragraphs.ts`, D8). Judge failures
 // are logged at `warn` with the error class only; no candidate text is ever logged, even at debug
 // level: flags and probabilities only; the one exception is the development option of task 58
 // below. Every judge and rewrite call returns a ledger record
@@ -133,7 +133,7 @@ export type ValidationOutcome = {
   /**
    * What the visitor receives: the candidate that passed, or the fixed refusal. `null` when
    * nothing may be delivered: the validation could not conclude (`failed`) or was aborted
-   * (`aborted`); the caller then ends the turn with an error and saves nothing (D28).
+   * (`aborted`); the caller then ends the turn with an error and saves nothing (D8).
    */
   readonly text: string | null;
   /**
@@ -153,7 +153,7 @@ export type ValidationOutcome = {
   /** `true` when the abort signal stopped validation (a disconnect or the turn deadline). */
   readonly aborted: boolean;
   /**
-   * `true` when no verdict could be reached for another reason than an abort (D28): a judge call
+   * `true` when no verdict could be reached for another reason than an abort (D8): a judge call
    * failed after its retry, the judge is not configured, or a rewrite failed. `judgeVerdict` is
    * then `error_refused`, the question log's value for these turns.
    */
@@ -163,7 +163,7 @@ export type ValidationOutcome = {
 /**
  * Produces the next candidate in place of the chat rewrite (a job offer repeats its report phase,
  * docs/09 §4.5): `reason` and `privateIds` are `{REASON}` and `{IDS}` of docs/05 §5.5. The caller
- * records the ledger rows of its own model calls. A failure ends validation as `failed` (D28).
+ * records the ledger rows of its own model calls. A failure ends validation as `failed` (D8).
  */
 export type Regenerate = (input: {
   readonly reason: string;
@@ -199,7 +199,7 @@ export type ValidationDeps = {
   readonly config: ValidationConfig;
   /** The agent's model: rewrites go to the same model as the turn. */
   readonly model: AgentLanguageModel;
-  /** The Decisions API client; `null` without `ASKFOLIO_JUDGE_API_KEY` (judged turns fail, D28). */
+  /** The Decisions API client; `null` without `ASKFOLIO_JUDGE_API_KEY` (judged turns fail, D8). */
   readonly judge: JudgeClient | null;
   readonly clock?: Clock;
   readonly logger?: Pick<Logger, "info" | "warn">;
@@ -384,7 +384,7 @@ export function createValidationLayer(deps: ValidationDeps): ValidationLayer {
         "refused",
       );
     /**
-     * No verdict (D28): nothing is delivered, and the caller ends the turn with an error. The
+     * No verdict (D8): nothing is delivered, and the caller ends the turn with an error. The
      * question log keeps the verdict `error_refused` for these turns.
      */
     const inconclusive = (aborted: boolean): ValidationOutcome =>
@@ -462,7 +462,7 @@ export function createValidationLayer(deps: ValidationDeps): ValidationLayer {
       }
 
       // No judge: no candidate could ever be delivered, so no rewrite is asked for, whatever the
-      // pre-check found (D28). After the abort check and the first pre-check, as before, so the
+      // pre-check found (D8). After the abort check and the first pre-check, as before, so the
       // `verifying` event and the flags of the candidate are what they were.
       // The `verifying` event may have found the visitor gone: an abort stays an abort.
       if (judge === null) return judgeFailed(isAborted(signal) ? "aborted" : "not_configured");

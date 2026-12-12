@@ -1,6 +1,6 @@
 // The workspace's own `askfolio.yaml` never enters a snapshot (docs/04-snapshot-and-manifest.md
 // §1.3, §4.2 stage 6, task 53): it holds every project's `card.restrictions` and
-// `card.forbiddenTerms`, which are private (D25). A project whose local source holds the workspace
+// `card.forbiddenTerms`, which are private (D6). A project whose local source holds the workspace
 // (`source: .`, or a repository that contains it) would otherwise copy a committed `askfolio.yaml`
 // into its `files/`; the files stage drops that path with reason `workspace-manifest`, and the path
 // is an input of the project's `filesKey`, so a directory built before the rule is filtered again.

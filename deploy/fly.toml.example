@@ -1,5 +1,5 @@
 # Reference Fly configuration of an Askfolio deployment (docs/10-configuration-reference.md
-# section 6, docs/07-maintainer-cli.md sections 2.6 and 3.1, D18).
+# section 6, docs/07-maintainer-cli.md sections 2.6 and 3.1, D15).
 #
 # Copy it to the owner workspace as `fly.toml` (outside the Askfolio repository, never committed)
 # and set `app` and the [env] values. `askfolio push --target fly:<app>` reads it from there
@@ -37,12 +37,12 @@ kill_timeout = 300
   ASKFOLIO_DAILY_BUDGET_USD = "4.00"
   ASKFOLIO_VISITOR_DAILY_BUDGET_USD = "1.00"
   ASKFOLIO_LLM_PROVIDER_OPTIONS = '{"provider":{"order":["deepinfra","fireworks","parasail"],"allow_fallbacks":true,"data_collection":"deny","zdr":true,"require_parameters":true}}'
-  # Anthropic's Messages API first, the OpenAI-compatible endpoint as the fallback (D34,
+  # Anthropic's Messages API first, the OpenAI-compatible endpoint as the fallback (D3,
   # docs/12-operator-guide.md section 12). Unset: the OpenAI-compatible endpoint alone.
   # ASKFOLIO_LLM_PROVIDERS = "anthropic,openai-compatible"
   # ASKFOLIO_ANTHROPIC_EFFORT = "medium"
   # With a model other than Claude Haiku 5.5, its four prices (docs/10 section 2.2). The long-prompt
-  # factor is then 1 when unset (D37), right for a model without that tier such as this one.
+  # factor is then 1 when unset (D3), right for a model without that tier such as this one.
   # ASKFOLIO_ANTHROPIC_MODEL = "claude-sonnet-5-5"
   # ASKFOLIO_ANTHROPIC_PRICE_INPUT_PER_MTOK = "2.00"
   # ASKFOLIO_ANTHROPIC_PRICE_CACHE_READ_PER_MTOK = "0.10"
@@ -54,7 +54,7 @@ kill_timeout = 300
 [http_service]
   internal_port = 8787
   force_https = true
-  # Suspended when idle, resumed by the next request (about 1 USD a month, D18).
+  # Suspended when idle, resumed by the next request (about 1 USD a month, D15).
   auto_stop_machines = "suspend"
   auto_start_machines = true
   min_machines_running = 0

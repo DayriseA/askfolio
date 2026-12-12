@@ -10,7 +10,7 @@
 // `ASKFOLIO_TOOL_SEARCH_TIMEOUT_MS`, past `SEARCH_MAX_OUTPUT_BYTES` of output, or when the turn is
 // aborted; the result is then partial (`truncated: true` and a `note`, S79). A file that reached
 // ripgrep's `--max-count` (`SEARCH_MAX_COUNT_PER_FILE`) also makes the result partial, with its own
-// note: a file with exactly the cap is reported too (D29). Every returned path
+// note: a file with exactly the cap is reported too (D9). Every returned path
 // is resolved again through the view (defence in depth). A pattern ripgrep cannot compile is
 // `invalid_pattern`; any other failure to search is `search_timeout` (S79).
 import { spawn } from "node:child_process";
@@ -256,7 +256,7 @@ export async function searchFiles(
       touches.set(checked.project.id, checked.project);
     }
   }
-  // A file that reached `--max-count` may hold more matches than were returned (D29): reported as
+  // A file that reached `--max-count` may hold more matches than were returned (D9): reported as
   // partial. Conservative: a file with exactly the cap is reported too, since ripgrep does not say
   // whether it stopped.
   const perFile = new Map<string, number>();

@@ -1,4 +1,4 @@
-// The visitor's spend ceiling on the three routes (task 62, D31; docs/03 §2.1, §2.2): a visitor
+// The visitor's spend ceiling on the three routes (task 62, D9; docs/03 §2.1, §2.2): a visitor
 // whose recorded spend of the UTC day reached `ASKFOLIO_VISITOR_DAILY_BUDGET_USD` is refused a
 // session, a chat turn and a job-offer analysis with `429 rate_limited` until 00:00 UTC and the
 // limit named; another visitor is served and the day stays open. The share and `budget` (three
@@ -32,7 +32,7 @@ import { degradedSetup } from "../state/degraded-harness.js";
 const snapshot = useChatSnapshot();
 const DAY = 86_400_000;
 const T0_DAY = T0 - (T0 % DAY);
-/** A daily budget of 4.00 and a ceiling of 1.00 per visitor: the defaults of D31. */
+/** A daily budget of 4.00 and a ceiling of 1.00 per visitor: the defaults of D9. */
 const CEILING_ENV = {
   ASKFOLIO_DAILY_BUDGET_USD: "4",
   ASKFOLIO_VISITOR_DAILY_BUDGET_USD: "1",

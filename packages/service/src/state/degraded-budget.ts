@@ -1,4 +1,4 @@
-// The degraded budget (docs/05 §8.5, §9.2; docs/06 §4.2; D20; AGENTS.md rule 12). While the
+// The degraded budget (docs/05 §8.5, §9.2; docs/06 §4.2; D15; AGENTS.md rule 12). While the
 // service answers from memory, the day's remote spend is unknown, so every memory admission gets,
 // as its budget argument, the allowance of its UTC day:
 //

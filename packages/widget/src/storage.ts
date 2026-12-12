@@ -1,4 +1,4 @@
-// The headless client's stored session (D22, docs/03-api-contract.md §4.2): one entry per service,
+// The headless client's stored session (D13, docs/03-api-contract.md §4.2): one entry per service,
 // `askfolio:session:<serviceUrl>`, in `sessionStorage` by default or in a store the integrator
 // gives, holding only what a page load needs to continue: the session token, its expiry, the
 // limits, the conversation id and its scope. Never `localStorage`, never a cookie.

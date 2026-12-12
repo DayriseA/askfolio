@@ -52,7 +52,7 @@ export type CardValidationContext = {
   /** `card.links[].url` of the project. */
   readonly ownerLinks: readonly string[];
   /**
-   * `card.forbiddenTerms` and `card.forbiddenPatterns` of the project (D25): an error never quotes
+   * `card.forbiddenTerms` and `card.forbiddenPatterns` of the project (D6): an error never quotes
    * a text they forbid (`card check` replaces it); they are checked on the rendered card.
    */
   readonly forbiddenTerms: readonly string[];
@@ -151,7 +151,7 @@ function schemaErrors(
       .join("");
     const field = path === "" ? "card" : path;
     if (issue.code === "unrecognized_keys") {
-      // A key is card text: one that holds a forbidden term is not shown (D25).
+      // A key is card text: one that holds a forbidden term is not shown (D6).
       const keys = issue.keys
         .map((key) => {
           const shown = maskedText(key, terms);
@@ -333,7 +333,7 @@ function scanLeaves(
   for (const leaf of leaves) {
     const scan = scanText(leaf.text, { path: CARD_PATH, ownerEmails: context.ownerEmails });
     // A preview is the start of the matched text: not shown when the field holds a term, or when
-    // it is part of one (D25).
+    // it is part of one (D6).
     const preview = (shown: string) => shownPreview(shown, leaf.text, terms);
     const findings = scan.findings.map((match) => ({ path: CARD_PATH, ...match }));
     const { kept } = applyAllowlist(findings, context.allow, context.projectId, "card");

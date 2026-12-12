@@ -1,5 +1,5 @@
 // `cardKey` (docs/04-snapshot-and-manifest.md §6.6): the hash of every input of a card:
-// `filesHash`, tier, title, `hints`, `card` overrides (the owner's limit of D25, `restrictions`,
+// `filesHash`, tier, title, `hints`, `card` overrides (the owner's limit of D6, `restrictions`,
 // `forbiddenTerms` and `forbiddenPatterns`, included), the owner notes, `owner.name` and
 // `cardPromptVersion`. A card is written again when the key recomputed for the project differs from `lock.json` (§6.6).
 //
@@ -7,7 +7,7 @@
 // hex, like `filesKey`. Owner fields are normalised as `input.json` writes them (`inputs.ts`): an
 // absent or blank `role`/`context` is `null`, an absent list is `[]`; lists keep the owner's order,
 // which the card shows. The owner notes count by the SHA-256 of their content (`null` without
-// notes), not by their path (D24, S101 (c)). Two configurations that give the same `input.json`
+// notes), not by their path (D6, S101 (c)). Two configurations that give the same `input.json`
 // and notes give the same key. `ownerInputsSha256` of a prepared card (§6.7) hashes the same
 // normalised owner inputs alone.
 import { createHash } from "node:crypto";
@@ -17,7 +17,7 @@ import { ownerText } from "./inputs.js";
 type OwnerProject = Pick<ProjectConfig, "hints" | "card">;
 
 /**
- * The owner's limit of D25 (`restrictions`, `forbiddenTerms`, `forbiddenPatterns`) as inputs of
+ * The owner's limit of D6 (`restrictions`, `forbiddenTerms`, `forbiddenPatterns`) as inputs of
  * the key: the three lists when any holds an entry, nothing otherwise, so the key and
  * `ownerInputsSha256` of a project that declares none (or only empty lists) are those of the CLI
  * before task 53, and a card prepared by it is stale for its prompt version alone.

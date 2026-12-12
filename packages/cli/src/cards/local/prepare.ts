@@ -5,7 +5,7 @@
 // build runs them (`pinStep`, `runFilesStage`, `scanOrFail`), in `.askfolio/work/<id>/`; then that
 // work directory, completed with `instructions.md`, `card.schema.json`, `input.json`, the owner
 // notes as `owner-notes.md` when the project declares them (read first, then scanned after the
-// files, D24), and `prepare.json`, replaces `.askfolio/cards/<id>/` atomically, an existing
+// files, D6), and `prepare.json`, replaces `.askfolio/cards/<id>/` atomically, an existing
 // `card.json` moved to `previous-card.json` (without one, an existing `previous-card.json` is
 // kept). No model call; nothing under `.askfolio/snapshot/` is read or written, so
 // the filtered copy of a `summary-only` project stays under `.askfolio/cards/` (AGENTS.md rule 8).

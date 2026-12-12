@@ -407,7 +407,7 @@ describe("kill switch", () => {
         scope: "project:demo-private",
         message: "Show me the total function.",
       });
-      // D28: a failed rewrite ends the turn with an error (it was the refusal before task 60).
+      // D8: a failed rewrite ends the turn with an error (it was the refusal before task 60).
       expect(namesOf(first.events).slice(-2)).toEqual(["error", "done"]);
       expect(eventOf(first.events, "error").data.code).toBe("service_unavailable");
       expect(harness.generateCalls).toHaveLength(1);
@@ -421,7 +421,7 @@ describe("kill switch", () => {
     },
   );
 
-  // D28: the failed rewrite ends the turn with an error, where it gave the refusal before task 60;
+  // D8: the failed rewrite ends the turn with an error, where it gave the refusal before task 60;
   // what this test pins is unchanged: a generic 403 does not set the budget flag.
   it("keeps a generic 403 on a rewrite an error without the flag (task 27c review)", async () => {
     const harness = await chatHarness(snapshot(), {

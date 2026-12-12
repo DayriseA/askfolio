@@ -97,7 +97,7 @@ On `403`, add `<origin>` to `ASKFOLIO_ALLOWED_ORIGINS` in `<checkout>/.env`, kee
 
 The file comes from one of two places:
 
-- **A release.** From `v0.2.0` on, every version that went to production has a GitHub release, `v<version>`, with the built files attached (D30). Use it when the version you need has one.
+- **A release.** From `v0.2.0` on, every version that went to production has a GitHub release, `v<version>`, with the built files attached (D14). Use it when the version you need has one.
 - **A build** of the checkout, for a commit without a release: a checkout ahead of the last release (its version has no release yet), or any version before 0.2.0 (`v0.1.0` has no files).
 
 The version you need is the one of the service the site will talk to. Locally, that service is built from the checkout: if `git -C <checkout> describe --tags --exact-match` prints `v<version>` and that release exists, use the release; otherwise build. If the human names a released version, typically the one their production service reports in health, use its release. When unsure, build: it always works.

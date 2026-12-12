@@ -51,7 +51,7 @@ export const SNAPSHOT_LIMIT_DEFAULTS = Object.freeze({
 });
 
 /**
- * Defaults of the card guardrails of `defaults.limits` (docs/04 §1.2, §6.3, D24): the rendered
+ * Defaults of the card guardrails of `defaults.limits` (docs/04 §1.2, §6.3, D6): the rendered
  * `CARD.md` and the owner notes of a project, in characters (Unicode code points). 40,000
  * characters is about 10,000 tokens.
  */
@@ -73,7 +73,7 @@ export const ALLOW_REASON_MAX_CHARS = 200;
 export const MAX_STACK_DEPENDENCIES = 40;
 
 /**
- * The writer of a card (docs/04 §3.1, §6, D23): a local agent, or none (the `build --no-cards`
+ * The writer of a card (docs/04 §3.1, §6, D6): a local agent, or none (the `build --no-cards`
  * placeholder, and a pin never built).
  */
 export const CARD_SOURCES = ["local", "none"] as const;
@@ -214,7 +214,7 @@ export function isWorkspaceRelativePath(path: string): boolean {
  */
 export const RESERVED_NOTES_PATHS: readonly string[] = Object.freeze(["CARD.md"]);
 
-/** `card.notes`: the owner notes of a project, a UTF-8 text file of the workspace (D24). */
+/** `card.notes`: the owner notes of a project, a UTF-8 text file of the workspace (D6). */
 const NotesPathSchema = z
   .string()
   .refine(isWorkspaceRelativePath, {
@@ -227,7 +227,7 @@ const NotesPathSchema = z
   });
 
 /**
- * A term of `card.forbiddenTerms` (D25, docs/04 §1.3): refused when it folds to nothing
+ * A term of `card.forbiddenTerms` (D6, docs/04 §1.3): refused when it folds to nothing
  * (`caselessText`: empty, white space or invisible characters only), since an empty term would
  * match every card. The message never repeats the entry.
  */
@@ -237,7 +237,7 @@ export function isBlankTerm(term: string): boolean {
 }
 
 /**
- * A sentence of `card.restrictions` (D25): refused when empty or made only of characters with the
+ * A sentence of `card.restrictions` (D6): refused when empty or made only of characters with the
  * Unicode `White_Space` property (U+0085 included, which `trim()` keeps).
  */
 const RestrictionSchema = z.string().refine((sentence) => !isWhiteSpaceOnly(sentence), {
@@ -245,7 +245,7 @@ const RestrictionSchema = z.string().refine((sentence) => !isWhiteSpaceOnly(sent
 });
 
 /**
- * A pattern of `card.forbiddenPatterns` (D25, docs/04 §1.3): refused when it is not a valid
+ * A pattern of `card.forbiddenPatterns` (D6, docs/04 §1.3): refused when it is not a valid
  * regular expression with the flags `i` and `u`, or when it matches the empty text (it would match
  * every card). No other limit; the messages never repeat the entry.
  */
@@ -266,7 +266,7 @@ const ForbiddenPatternSchema = z.string().superRefine((pattern, ctx) => {
   }
 });
 
-/** A term of `card.forbiddenTerms` (D25). */
+/** A term of `card.forbiddenTerms` (D6). */
 const ForbiddenTermSchema = z.string().refine((term) => !isBlankTerm(term), {
   message: "empty term: it would match every card; write the term, or remove the entry",
 });
@@ -284,13 +284,13 @@ export const ProjectConfigSchema = z.strictObject({
     .optional(),
   card: z
     .strictObject({
-      // No length or count limit on the owner's texts (D24); the card's size has its guardrail.
+      // No length or count limit on the owner's texts (D6); the card's size has its guardrail.
       role: z.string().optional(),
       context: z.string().optional(),
       facts: z.array(NonEmptySchema).optional(),
       links: z.array(LinkSchema).max(10).optional(),
       notes: NotesPathSchema.optional(),
-      // The owner's limit on what the card names (D25): no count or length limit beyond a
+      // The owner's limit on what the card names (D6): no count or length limit beyond a
       // non-blank entry, since an empty term would match every card, and a pattern that compiles
       // and does not match the empty text.
       restrictions: z.array(RestrictionSchema).optional(),

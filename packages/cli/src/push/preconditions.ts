@@ -14,7 +14,7 @@
 //    (`scans` of its lock entry, re-checked as the build does, docs/04 §5.4, task 52), and every
 //    built entry has that record, else `build_stale`;
 // 7. no built project's `CARD.md`, nor its line of `index.md`, as the snapshot holds them, holds a
-//    term of its current `card.forbiddenTerms` (D25, docs/04 §6.3, task 53), else `build_stale`,
+//    term of its current `card.forbiddenTerms` (D6, docs/04 §6.3, task 53), else `build_stale`,
 //    one line per project naming the term's key, never the term;
 //
 // all exit 10. Then the snapshot is validated against docs/04 §3.3 (exit 8, `snapshot_invalid`).

@@ -12,10 +12,10 @@
 // disconnect, failed mid-stream) is estimated from its streamed characters, `ceil(chars / 3)`
 // output tokens (§9.1).
 //
-// Per provider (D34, §9.1): a call is priced by the rule of the provider that served it, named by
+// Per provider (D3, §9.1): a call is priced by the rule of the provider that served it, named by
 // the failover model (`servedProviderOf`). The OpenAI-compatible provider: as above, at budget
 // weight 1. The Anthropic provider reports no cost: `configured`, from the usage and the
-// `ASKFOLIO_ANTHROPIC_PRICE_*` prices, times `ASKFOLIO_ANTHROPIC_LONG_PROMPT_PRICE_FACTOR` (D36) when
+// `ASKFOLIO_ANTHROPIC_PRICE_*` prices, times `ASKFOLIO_ANTHROPIC_LONG_PROMPT_PRICE_FACTOR` (D3) when
 // the request's prompt (input, cache reads and cache writes) exceeds
 // `ANTHROPIC_LONG_PROMPT_THRESHOLD_TOKENS`, at the budget weight `ASKFOLIO_ANTHROPIC_BUDGET_WEIGHT`.
 // A call whose provider is unknown (no usage came back, or every provider failed) is priced
@@ -130,7 +130,7 @@ export type ModelCallRecord = TokenUsage & {
   /** The real cost: the ledger, the question log and the spend net of a turn read it. */
   readonly costUsd: number;
   readonly costSource: "provider" | "configured";
-  /** What the call counts against the daily budget and the visitor's ceiling, per USD (D34). */
+  /** What the call counts against the daily budget and the visitor's ceiling, per USD (D3). */
   readonly budgetWeight: number;
   /** `true` when the call returned no usage and its tokens were estimated from its characters. */
   readonly estimated: boolean;
@@ -142,7 +142,7 @@ export type ProviderPricing = {
   readonly prices: LlmPrices;
   /** The provider's own cost is used when it reports one (the OpenAI-compatible provider). */
   readonly reportsCost: boolean;
-  /** The multiple of the prices above the long-prompt threshold; 1 when there is no tier (D36). */
+  /** The multiple of the prices above the long-prompt threshold; 1 when there is no tier (D3). */
   readonly longPromptFactor: number;
   readonly budgetWeight: number;
 };
@@ -194,7 +194,7 @@ function providerPricing(kind: LlmProviderKind, config: CallPricingConfig): Prov
   };
 }
 
-/** The pricing of the configured providers (D34, docs/05 §9.1). */
+/** The pricing of the configured providers (D3, docs/05 §9.1). */
 export function callPricingOf(config: CallPricingConfig): CallPricing {
   const listed = config.llmProviders.map((kind) => providerPricing(kind, config));
   const first = listed[0] as ProviderPricing;

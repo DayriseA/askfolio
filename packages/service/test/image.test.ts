@@ -63,7 +63,7 @@ describe("deploy/Dockerfile", () => {
   test("labels the image with the workspace version through a build argument", () => {
     const cli = version("packages/cli");
     expect(argDefault("ASKFOLIO_VERSION")).toBe(cli);
-    // One version for the whole repository (D30): the root, every package, the demo.
+    // One version for the whole repository (D14): the root, every package, the demo.
     const others = [
       ".",
       "packages/service",

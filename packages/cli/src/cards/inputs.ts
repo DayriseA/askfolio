@@ -32,7 +32,7 @@ export type InputProject = {
     readonly context: string | null;
     readonly facts: readonly string[];
     readonly links: readonly { readonly label: string; readonly url: string }[];
-    /** The owner's limit on what the card names (D25). */
+    /** The owner's limit on what the card names (D6). */
     readonly restrictions: readonly string[];
     readonly forbiddenTerms: readonly string[];
     readonly forbiddenPatterns: readonly string[];

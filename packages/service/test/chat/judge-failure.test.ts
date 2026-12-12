@@ -1,4 +1,4 @@
-// A validation that cannot conclude ends a chat turn as a failed turn (D28, task 60 acceptance
+// A validation that cannot conclude ends a chat turn as a failed turn (D8, task 60 acceptance
 // criteria 1 to 5; docs/03 §8.3; docs/05 §5.5, §5.6; AGENTS.md rules 5, 6, 7, 12): a judge that
 // fails after its retry, no judge, or a rewrite whose model call fails give `error`
 // `service_unavailable` then `done { status: "error" }`, with no `message` and no `sources`, and
@@ -55,7 +55,7 @@ async function expectNothingSaved(harness: ChatHarness) {
   return tables;
 }
 
-describe("a judge that cannot give a verdict ends the turn with an error (D28)", () => {
+describe("a judge that cannot give a verdict ends the turn with an error (D8)", () => {
   it("a judge failure after its retry: error, done error, no message or sources, nothing saved", async () => {
     const { harness, events, raw } = await failedTurn({
       judge: [{ failure: "http_error", status: 503 }],
@@ -80,7 +80,7 @@ describe("a judge that cannot give a verdict ends the turn with an error (D28)",
     const tables = await expectNothingSaved(harness);
     // Criterion 4: the two tool-loop steps and the judge call are in the ledger.
     expect(tables.spend_ledger.map((row) => row.kind).sort()).toEqual(["agent", "agent", "judge"]);
-    // The row is what it was before D28 but for what was delivered: no answer, finish `error`.
+    // The row records a failed validation: no answer, finish `error`.
     expect(tables.question_log[0]).toMatchObject({
       kind: "chat",
       question: MESSAGE,
@@ -220,7 +220,7 @@ describe("a judge that cannot give a verdict ends the turn with an error (D28)",
   });
 });
 
-describe("what still gives the refusal or a rewrite (D28)", () => {
+describe("what still gives the refusal or a rewrite (D8)", () => {
   it("every candidate rejected: the fixed refusal, saved, as before", async () => {
     const harness = await chatHarness(snapshot(), {
       steps: [{ toolCalls: [readFile(PRIVATE_FILE)] }, { text: CANDIDATE }],

@@ -41,7 +41,7 @@ export function offTopicRevokes(countAfter: number, maxOffTopicPerSession: numbe
 }
 
 /**
- * What a turn's ledger rows add to its visitor's spend counters (D31): for each UTC day of the
+ * What a turn's ledger rows add to its visitor's spend counters (D9): for each UTC day of the
  * rows (a turn may cross midnight), that day's counter of `ipHash` and the rows' cost in
  * micro-dollars, summed then rounded up once (`spendMicroUsd`, against the visitor). Days whose
  * rows cost nothing are left out. `turns.finish` adds them in the same transaction as the ledger

@@ -106,7 +106,7 @@ describe("budget mirror", () => {
   });
 });
 
-describe("budget in three states (docs/03 §2.2, D31)", () => {
+describe("budget in three states (docs/03 §2.2, D9)", () => {
   it("ok, then near_limit from 75 % of the budget, then exhausted when the day closes", () => {
     const { budget } = mirror(4);
     expect(budget.current()).toBe("ok");

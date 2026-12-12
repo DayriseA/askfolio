@@ -166,7 +166,7 @@ describe("prompt and framing", () => {
     expect(prompt.text).toContain("Phase C");
     expect(prompt.text).toContain("Never put code from a `private` project in the report");
     expect(prompt.text).toContain("Never give a global score");
-    // D29 (job-offer-v3): no word about a budget, in the prompt or in phase B's forced note.
+    // D9 (job-offer-v3): no word about a budget, in the prompt or in phase B's forced note.
     expect(prompt.text).toContain(
       "- Stop when every requirement has been looked for, or when a runtime message tells you to stop searching.",
     );

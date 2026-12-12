@@ -1,4 +1,4 @@
-// Degraded mode, counters never get more permissive (docs/05 §8.5, docs/06 §4.4, D20; task 16
+// Degraded mode, counters never get more permissive (docs/05 §8.5, docs/06 §4.4, D15; task 16
 // criterion 3). Memory starts from the counters and revocations last seen from Convex, recovery
 // raises the Convex counters to the memory values and replays revocations, and cycling the store
 // (a flapping deployment) never resets a quota.

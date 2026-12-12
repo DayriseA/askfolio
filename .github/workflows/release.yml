@@ -1,8 +1,8 @@
-# The release of a version (D32, docs/12-operator-guide.md section 8.1). The push of the tag
+# The release of a version (D14, docs/12-operator-guide.md section 8.1). The push of the tag
 # v<version> builds the files of the widget and the headless client and publishes the GitHub
 # release; a run started by hand rehearses it with a draft, which publishes nothing.
 # Like every workflow of this repository: no secret but the run's token, no provider key, no Fly or
-# Convex credential, never `askfolio eval` (D8), the least permissions, actions pinned by commit.
+# Convex credential, never `askfolio eval` (D10), the least permissions, actions pinned by commit.
 name: Release
 
 on:

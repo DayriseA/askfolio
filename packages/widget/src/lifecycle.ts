@@ -97,7 +97,7 @@ export class Controller {
   #budgetResetAt: number | null = null;
   /** The visitor's share and the budget last received (docs/03 §2.2), for the day they are of. */
   readonly #usage = new DayUsage();
-  /** When the `limited` state ends, and whether the visitor's spend ceiling caused it (D31). */
+  /** When the `limited` state ends, and whether the visitor's spend ceiling caused it (D9). */
   #limitedUntil = 0;
   #visitorLimited = false;
   /** How the turn that reached the visitor's limit ended: its answer, or a failure; else null. */
@@ -1090,7 +1090,7 @@ export class Controller {
     this.#setState("limited");
   }
 
-  // The visitor's share and the service's budget (docs/08 §7, D31), kept in `#usage` (usage.ts).
+  // The visitor's share and the service's budget (docs/08 §7, D9), kept in `#usage` (usage.ts).
 
   /**
    * After a turn, from what its `done` said: the visitor at 100 % gives `limited` until 00:00 UTC,

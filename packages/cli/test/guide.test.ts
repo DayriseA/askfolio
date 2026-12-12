@@ -287,7 +287,7 @@ describe("the headless client's guide's contract", () => {
     expect(doc).toContain(TURNSTILE_DUMMY_TOKEN);
   });
 
-  test("it names the GitHub release and no npm package (D30), and holds no value of this owner's deployment", () => {
+  test("it names the GitHub release and no npm package (D14), and holds no value of this owner's deployment", () => {
     expect(doc).toContain("/releases/download/v<version>/");
     expect(doc).toContain("there is no npm package, so do not try to install one");
     expect(doc).not.toMatch(/\b(npm (install|i)|pnpm add)\b[^\n]*@askfolio/);
@@ -330,7 +330,7 @@ describe("the integration guide's contract", () => {
     expect(doc).toContain(TURNSTILE_DUMMY_TOKEN);
   });
 
-  test("it names the GitHub release and no npm package (D30)", () => {
+  test("it names the GitHub release and no npm package (D14)", () => {
     expect(doc).toContain("/releases/download/v<version>/askfolio-chat.js");
     expect(doc).toContain("there is no npm package, so do not try to install one");
     // Installing pnpm itself is fine; installing a package of Askfolio is not: none is published.
@@ -386,7 +386,7 @@ describe("the operator guide's contract with the CLI", () => {
       "**Stop point:** a card still failing after five rounds goes to the owner",
       "**Stop point: the owner's review.**",
       "**Stop point: every production deployment needs the owner's explicit approval, each time,**",
-      // D24, task 49: the owner's context and the names it holds.
+      // D6, task 49: the owner's context and the names it holds.
       "**Stop point: the owner's notes.**",
       "**Stop point: names of people and organisations.**",
     ]) {
@@ -395,7 +395,7 @@ describe("the operator guide's contract with the CLI", () => {
     expect(doc).toContain("is published only if the owner says so");
   });
 
-  test("it describes the owner's context, the names and the independent review (D24, S101)", () => {
+  test("it describes the owner's context, the names and the independent review (D6, S101)", () => {
     const context = section(doc, "### 4.5");
     expect(context).toContain("`notes: notes/<id>.md`");
     expect(context).toContain("`## Names approved for publication`");
@@ -439,7 +439,7 @@ describe("the operator guide's contract with the CLI", () => {
     expect(variant?.replace(/\n\s*/g, " ")).toContain(
       "keep every other field word for word unless a rule of instructions.md or an error of the check requires a change",
     );
-    // The schema keeps one maximum, oneLiner's (D24, S101 (g)).
+    // The schema keeps one maximum, oneLiner's (D6, S101 (g)).
     expect(section(doc, "### 4.4")).toContain("no maxima except `oneLiner`");
   });
 });

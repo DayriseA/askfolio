@@ -318,7 +318,7 @@ export class PanelView {
     this.#notice = make(doc, "div", "notice", this.#shared);
     this.#notice.hidden = true;
 
-    // The visitor's share of their daily ceiling (docs/08 §7, D31): a sentence, read in place by a
+    // The visitor's share of their daily ceiling (docs/08 §7, D9): a sentence, read in place by a
     // screen reader and never announced, and a bar beside it for sighted visitors only.
     this.#usage = make(doc, "div", "usage", this.#shared);
     this.#usage.hidden = true;

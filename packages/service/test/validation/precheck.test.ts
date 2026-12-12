@@ -157,7 +157,7 @@ describe("long_inline_code (hard)", () => {
   });
 });
 
-// Task 57, D27: the rule on a span of 21 to 40 characters with code punctuation no longer rejects
+// Task 57, D8: the rule on a span of 21 to 40 characters with code punctuation no longer rejects
 // on its own. It is a soft flag: the candidate goes to the judge (validate.test.ts shows both
 // outcomes), and the flag joins the rewrite reason only if the judge rejects.
 describe("inline_code_punctuation (soft, task 57)", () => {

@@ -72,7 +72,7 @@ const GLOBAL_OPTIONS: readonly OptionName[] = ["workspace", "verbose", "json", "
 
 type CommandSpec = {
   readonly name: string;
-  /** The command name of `parseCliConfig` (S13); for `eval`, it depends on `--grader` (D33). */
+  /** The command name of `parseCliConfig` (S13); for `eval`, it depends on `--grader` (D10). */
   readonly configCommand: CliCommand | ((values: Values) => CliCommand);
   readonly options: readonly OptionName[];
   /** Positional arguments after the command words: names, and how many are required. */
@@ -398,7 +398,7 @@ function wantsJson(argv: readonly string[]): boolean {
 function findCommand(positionals: readonly string[]): { spec: CommandSpec; rest: string[] } {
   const [first, second] = positionals;
   if (first === undefined) throw usageError(`missing command\n${GLOBAL_USAGE}`);
-  // `eval` is a command and `eval score` its subcommand (D33).
+  // `eval` is a command and `eval score` its subcommand (D10).
   const words = COMMAND_GROUPS.includes(first) || (first === "eval" && second === "score") ? 2 : 1;
   if (first === "project" && second === undefined) {
     throw usageError("missing project subcommand: add, update or remove");

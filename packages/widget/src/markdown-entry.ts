@@ -1,4 +1,4 @@
-// Entry of `dist/askfolio-markdown.js` (D22, task 44): the widget's Markdown renderer for a page
+// Entry of `dist/askfolio-markdown.js` (D13, task 44): the widget's Markdown renderer for a page
 // built on the headless client, without the widget's Copy button. `markdown.ts` is unchanged: this
 // entry only gives it a document and no Copy button. Its declarations are what
 // `dist/askfolio-markdown.d.ts` ships; they import nothing (scripts/build-types.mjs checks it).

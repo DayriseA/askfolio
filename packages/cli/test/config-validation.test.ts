@@ -287,7 +287,7 @@ const CASES: readonly Case[] = [
   },
   {
     rule: "An entry of `card.forbiddenPatterns` is not a valid regular expression",
-    // D25: the message never repeats the entry.
+    // D6: the message never repeats the entry.
     name: "an invalid forbidden pattern",
     yaml: () => base({ project: '    card: { forbiddenPatterns: ["\\\\bok\\\\w*", "vexil("] }' }),
     values: { field: "projects[0].card.forbiddenPatterns[1]" },
@@ -303,7 +303,7 @@ const CASES: readonly Case[] = [
   },
   {
     rule: "An entry of `card.restrictions` or `card.forbiddenTerms` is empty",
-    // D25: an empty term would match every card; the message names the entry, never a term.
+    // D6: an empty term would match every card; the message names the entry, never a term.
     name: "a blank restriction",
     yaml: () => base({ project: '    card: { restrictions: ["Name no client.", "  "] }' }),
     values: { field: "projects[0].card.restrictions[1]" },

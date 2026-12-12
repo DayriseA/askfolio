@@ -130,7 +130,7 @@ export const finish = serviceMutation({
     }
 
     await insertSpend(ctx.db, input.spend);
-    // The visitor's spend of the day (D31), in the same transaction as the ledger rows. The image
+    // The visitor's spend of the day (D9), in the same transaction as the ledger rows. The image
     // before task 62 calls this function too: its turns count as well.
     const ipHash = input.questionLog.ip_hash;
     for (const { ref, microUsd } of visitorSpendIncrements(ipHash, input.spend)) {

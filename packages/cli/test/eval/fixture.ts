@@ -319,7 +319,7 @@ export type EvalRun = {
 
 /**
  * Runs `askfolio eval --grader api` in-process with the fake service, the clock and the grader
- * model: the behaviour of `askfolio eval` before D33, which every test of it keeps checking
+ * model: the fallback grader of D10, which every test of it keeps checking
  * (criterion 5 of task 69). `args` that name `--grader` are passed as they are.
  */
 export async function runEval(

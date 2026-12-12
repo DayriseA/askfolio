@@ -89,7 +89,7 @@ export class BudgetMirror implements BudgetStateProvider {
   }
 
   /**
-   * The health `budget` field, state only, never amounts (docs/03 §2.2, §9, D31): `exhausted`
+   * The health `budget` field, state only, never amounts (docs/03 §2.2, §9, D9): `exhausted`
    * when the day is closed or the provider-402 flag is set, `near_limit` once today's total
    * reached `BUDGET_NEAR_LIMIT_FRACTION` of the budget (`clientBudgetOf`), `ok` otherwise.
    */

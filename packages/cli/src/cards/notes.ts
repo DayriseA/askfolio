@@ -1,4 +1,4 @@
-// The owner notes of a card (docs/04-snapshot-and-manifest.md §1, §6.1, §6.7, D24, S101 (a)-(c)):
+// The owner notes of a card (docs/04-snapshot-and-manifest.md §1, §6.1, §6.7, D6, S101 (a)-(c)):
 // a UTF-8 text file of the workspace that `card.notes` of a project names, holding the owner's
 // context for its card. Each command reads the notes of a project once (`readOwnerNotes`) and uses
 // those captured bytes for everything: `card prepare` copies them into the prepared directory as
@@ -197,7 +197,7 @@ async function overlapOf(
 }
 
 /**
- * The `card.notes` paths of `config` that break a workspace rule (docs/04 §1.3, D24), each with the
+ * The `card.notes` paths of `config` that break a workspace rule (docs/04 §1.3, D6), each with the
  * index of its project and its message: notes inside the local source directory of any declared
  * project, or equal to the profile's path. Paths are compared as `askfolio.yaml` writes them and
  * after resolving links, whether or not the files exist; `checkConfig` runs it for every command,

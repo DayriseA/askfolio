@@ -52,7 +52,7 @@ export function budgetStateRefuses(
 }
 
 /**
- * The `budget` of a day for clients (docs/03 §2.2, §9, D31): `exhausted` when the day is closed
+ * The `budget` of a day for clients (docs/03 §2.2, §9, D9): `exhausted` when the day is closed
  * (`budgetStateCloses`, so exactly when health says `exhausted`), `near_limit` once the recorded
  * spend reaches `BUDGET_NEAR_LIMIT_FRACTION` of `budgetUsd` (compared by `spendReaches`, with no
  * reservation), `ok` otherwise. The service's health mirrors apply it with the budget in use: the

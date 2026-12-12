@@ -114,7 +114,7 @@ export function createSessionInput(options: {
   limits?: Partial<StateLimits>;
   budgetUsd?: number;
   reservedUsd?: number;
-  /** The visitor's ceiling (D31); absent, as the image before task 62 calls. */
+  /** The visitor's ceiling (D9); absent, as the image before task 62 calls. */
   visitorBudgetUsd?: number;
 }): CreateSessionInput {
   const limits = { ...GENEROUS, ...options.limits };
@@ -145,7 +145,7 @@ export function admitInput(options: {
   limits?: Partial<StateLimits>;
   budgetUsd?: number;
   reservedUsd?: number;
-  /** The visitor's ceiling (D31); absent, as the image before task 62 calls. */
+  /** The visitor's ceiling (D9); absent, as the image before task 62 calls. */
   visitorBudgetUsd?: number;
 }): AdmitTurnInput {
   const limits = { ...GENEROUS, ...options.limits };

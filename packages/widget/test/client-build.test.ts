@@ -23,7 +23,7 @@ const ZOD = /ZodError|\$ZodType|zod\.dev/;
 
 /**
  * The names of section 1.3 of the approved API draft, `OFFER_NOTICE` (task 46), and `BudgetLevel`
- * and `Usage`, the day's limits as the service says them (task 62, D31).
+ * and `Usage`, the day's limits as the service says them (task 62, D9).
  */
 const CLIENT_VALUES = [
   "AI_DISCLOSURE",

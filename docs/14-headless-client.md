@@ -2,7 +2,7 @@
 
 This guide is for an agent, or a person, who builds a portfolio's own chat interface on the Askfolio headless client. The reader works in the portfolio's own repository, with a clone of the Askfolio repository next to it, typically after a request such as "build our own chat interface on Askfolio". It gives the whole path in order: a running service, the client files, the interface, what the site owns, the checks, and the points where you stop and ask the human. Everything the client does is in this guide; you do not need to read Askfolio's code. `askfolio guide headless` prints this file.
 
-**Which option.** Askfolio offers two (D22). The widget, `<askfolio-chat>`, is a finished chat panel in a fixed corner that needs no code: if that is what the human wants, stop here and follow the integration guide, `docs/13-integration-guide.md` (`askfolio guide integration`). The headless client has no visuals: it talks to the service (health, Turnstile, sessions, the streamed answers, job offers) and the page draws everything. Choosing it makes the site responsible for what the widget did on screen: the AI disclosure, safe rendering of answers, the site working without the service, accessibility and the notices (section 4).
+**Which option.** Askfolio offers two (D13). The widget, `<askfolio-chat>`, is a finished chat panel in a fixed corner that needs no code: if that is what the human wants, stop here and follow the integration guide, `docs/13-integration-guide.md` (`askfolio guide integration`). The headless client has no visuals: it talks to the service (health, Turnstile, sessions, the streamed answers, job offers) and the page draws everything. Choosing it makes the site responsible for what the widget did on screen: the AI disclosure, safe rendering of answers, the site working without the service, accessibility and the notices (section 4).
 
 The integration guide stays the reference for what both options share: the running service (its section 1), the origins and Turnstile hostnames (sections 4.2 and 4.3), the privacy page (section 4.4) and production (section 7). This guide points there instead of copying, and says what differs. Getting the owner's content into a service is the job of the operator guide (`docs/12-operator-guide.md`, `askfolio guide`).
 
@@ -50,7 +50,7 @@ Three points matter more here:
 
 ## 2. The client files
 
-They come from the same two places as the widget's file, chosen the same way (integration guide, section 2): the GitHub release `v<version>` of the version you need, from `v0.2.0` on, when it has one (D30); otherwise a build of the checkout.
+They come from the same two places as the widget's file, chosen the same way (integration guide, section 2): the GitHub release `v<version>` of the version you need, from `v0.2.0` on, when it has one (D14); otherwise a build of the checkout.
 
 The commands of this section are POSIX shell: run them in bash (Git Bash on Windows), not PowerShell.
 
@@ -1015,7 +1015,7 @@ The scope a visitor picks stays: on the page, and on the next pages once they ha
 
 ## 4. What you own
 
-Askfolio guarantees what its own code can: loading the client makes no request and cannot break the page, failures come back as results, never as exceptions, the client reports the service's state, exports the official disclosure, and refuses a job-offer report without its disclaimer. What the interface does with them is the site's responsibility, and nothing in the service or the client checks it (D22).
+Askfolio guarantees what its own code can: loading the client makes no request and cannot break the page, failures come back as results, never as exceptions, the client reports the service's state, exports the official disclosure, and refuses a job-offer report without its disclaimer. What the interface does with them is the site's responsibility, and nothing in the service or the client checks it (D13).
 
 ### 4.1 The AI disclosure and the job-offer disclaimer
 
@@ -1635,7 +1635,7 @@ export declare function messageLength(text: string): number;
 export declare function offerTextLength(text: string): number;
 /**
  * The official AI disclosure (docs/06 §10, item 1). Show it permanently wherever the chat is
- * visible, in the page's language: this is your duty (rule 13, D22). You may say more next to it.
+ * visible, in the page's language: this is your duty (rule 13, D13). You may say more next to it.
  */
 export declare const AI_DISCLOSURE: Readonly<{
     readonly en: "AI assistant. Answers may contain mistakes.";

@@ -1,4 +1,4 @@
-// The one object through which the service reaches its state (docs/05 §8, §8.5, D19, D20). Every
+// The one object through which the service reaches its state (docs/05 §8, §8.5, D15). Every
 // caller uses the holder, never a store directly. Behind it sits the configured store and, when
 // that store is Convex, the switch of degraded mode (`degraded.ts`): a call that fails with
 // `StateUnavailableError` moves the single reference to a `MemoryStateStore` seeded from the
@@ -13,7 +13,7 @@
 // - the `BudgetState` the call returned, refusals included, fed to the remote budget mirror for
 //   the configured store or to the degraded budget for the memory store of degraded mode (health);
 // - the counters and revocations admissions and finishes show, fed to the counter cache, the
-//   visitor's spend counter (D31) among them;
+//   visitor's spend counter (D9) among them;
 // - a log line with the operation name, the store kind, its duration and, on failure, the error
 //   class only: never the arguments (IP hashes, visitor text) nor the error message.
 //
@@ -442,7 +442,7 @@ export class StateHolder {
   }
 
   /**
-   * The visitor's spend counter an operation returned (D31): into the counter cache, so that a
+   * The visitor's spend counter an operation returned (D9): into the counter cache, so that a
    * memory store of degraded mode starts from it, and into the running memory store when the
    * operation ran on Convex, as any counter. A replay keeps the larger value (docs/05 §8.5).
    */

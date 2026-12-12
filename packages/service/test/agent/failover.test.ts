@@ -1,4 +1,4 @@
-// The failover model (D34; docs/05 §2.4, §2.6, §9.3; task 68 acceptance criteria 2, 3, 4, 6): every
+// The failover model (D3; docs/05 §2.4, §2.6, §9.3; task 68 acceptance criteria 2, 3, 4, 6): every
 // model call goes to the first provider of the order that can serve it, and to the next one when
 // the first fails before its first content part; never after it, never after an abort. Exhausted
 // providers are skipped until 00:00 UTC, providers that are down are tried last, and

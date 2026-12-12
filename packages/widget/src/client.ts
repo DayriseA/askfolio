@@ -1,4 +1,4 @@
-// Entry of `dist/askfolio-client.js`, the headless client (D22, task 44): a client of one Askfolio
+// Entry of `dist/askfolio-client.js`, the headless client (D13, task 44): a client of one Askfolio
 // service with no interface, for an integrator who builds their own. It rests on the client
 // modules the widget uses (health, session, Turnstile, the SSE stream, the upload checks, the
 // resend rule), so the contract of docs/03-api-contract.md has one implementation; only the
@@ -1386,7 +1386,7 @@ export function offerTextLength(text: string): number {
 
 /**
  * The official AI disclosure (docs/06 §10, item 1). Show it permanently wherever the chat is
- * visible, in the page's language: this is your duty (rule 13, D22). You may say more next to it.
+ * visible, in the page's language: this is your duty (rule 13, D13). You may say more next to it.
  */
 export const AI_DISCLOSURE: Readonly<{
   readonly en: "AI assistant. Answers may contain mistakes.";

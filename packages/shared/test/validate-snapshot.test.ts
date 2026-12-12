@@ -634,7 +634,7 @@ describe("the provenance line of CARD.md (docs/04 §6.4, §3.3 rule 5)", () => {
     ]);
   });
 
-  test("a card recorded as written through an API (cardSource api) is refused (D23)", async () => {
+  test("a card recorded as written through an API (cardSource api) is refused (D6)", async () => {
     const dir = await fixture();
     const version = CARD_PROMPT_VERSIONS.public;
     await editJson(join(dir, "projects/demo-public/meta.json"), (meta) => {

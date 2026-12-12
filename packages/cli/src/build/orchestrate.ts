@@ -1,6 +1,6 @@
 // `askfolio build` (docs/07-maintainer-cli.md §2.5; docs/04-snapshot-and-manifest.md §2-§7): the
 // snapshot `.askfolio/snapshot/` built incrementally, project by project, from the files stage
-// (task 08), the scan (task 09) and the cards written by a local agent (docs/04 §6.7, D23). For
+// (task 08), the scan (task 09) and the cards written by a local agent (docs/04 §6.7, D6). For
 // each selected project:
 //
 // 1. a missing pin, or one whose `ref` (or source) differs from `askfolio.yaml`, is resolved and
@@ -27,14 +27,14 @@
 // Decisions (S69): see `00-spec-feedback.md` and docs/07 §2.5 (re-pin on a source change, the
 // hand-modification check whenever a part of the previous directory is reused, the card of a
 // pending project, which failures update `configSha256`, exit codes and output). The owner notes
-// of every project are read once, before the first project (D24): `cardKey` needs their hash, for
+// of every project are read once, before the first project (D6): `cardKey` needs their hash, for
 // the freshness of the projects not selected too; notes that cannot be used fail their project
 // with `invalid_config` (exit 3) and leave it not fresh. A project that is not selected and stays
 // in the snapshot is checked too (`Builder.retained`): its card against `limits.maxCardChars` and
 // `card.forbiddenTerms` and its notes through the scan, so `configSha256` never records a
 // configuration under which a retained project was not checked. Every card the snapshot keeps from
 // the previous build is checked the same way (`#keptCardFits`), and a card the build takes is
-// checked by `takeLocalCard` before it is written (D25: no file of the build holds a term). The
+// checked by `takeLocalCard` before it is written (D6: no file of the build holds a term). The
 // card of a project not selected is checked against its current `card.forbiddenTerms` even when
 // its lock entry is no longer current (`keptCardTerms`); `push` is the gate for every other
 // sequence (docs/07 §2.6). No diff line printed holds a term of the project's current list.
@@ -182,7 +182,7 @@ function isPlaceholder(markdown: string): boolean {
 
 /**
  * Refuses a card the snapshot keeps when it, or the line `index.md` gives the project, holds a
- * term of the project's current `card.forbiddenTerms` (D25, docs/04 §6.3). `shown` is the project
+ * term of the project's current `card.forbiddenTerms` (D6, docs/04 §6.3). `shown` is the project
  * as the directory was built (its id, title and tier, which the line of `index.md` shows); the
  * line is computed from `languages` and `card` (its card record, `null` without a current one),
  * as `index.md` computes it.
@@ -456,7 +456,7 @@ export function usedEntries(result: ScanResult): Set<number> {
 }
 
 /**
- * Scans the owner notes of a project as `askfolio.yaml` names them (docs/04 §5.1, D24): the bytes
+ * Scans the owner notes of a project as `askfolio.yaml` names them (docs/04 §5.1, D6): the bytes
  * the command read (`readOwnerNotes`), never the file opened again, written at their declared path
  * in a private temporary directory, so the findings and the allow entries keep that path; with the
  * built-in rules of `PROFILE.md`, whatever the notes' name. `otherUsed`: the entries the files scan
@@ -737,7 +737,7 @@ class Builder {
    * Refuses a card the build keeps from the previous snapshot when it is over the guardrail
    * `limits.maxCardChars` (docs/04 §6.3): the limit is not an input of `cardKey`, so lowering it
    * leaves the card current, and the build measures it again. Refuses it too when it, or the line
-   * `index.md` will give the project, holds a term of `card.forbiddenTerms` (D25): the line is
+   * `index.md` will give the project, holds a term of `card.forbiddenTerms` (D6): the line is
    * computed from `languages` (those of the `meta.json` the directory will have) and `card` (its
    * current card record, `null` without one), as `index.md` computes it. The placeholder of
    * `--no-cards` is exempt from both: `push` refuses a pending card.
@@ -838,7 +838,7 @@ class Builder {
         return { languages: languagesOf(meta.meta), card: built };
       };
       if (fresh) termError = await this.#keptCardFits(project, card, indexInputs);
-      // The owner's limit as it is now, whether or not the card's key is current (D25): a term
+      // The owner's limit as it is now, whether or not the card's key is current (D6): a term
       // added after the card was built leaves the project stale, and its card and line of
       // index.md, as the snapshot keeps them, are refused (the title and tier of its meta.json).
       else if (declaresLimit(project) && !isPlaceholder(card)) {
@@ -1258,7 +1258,7 @@ class Builder {
         scans: { files: filesScan, card: cardScan },
       },
       line: `${filesPart}   ${cardPart}`,
-      // No diff line shows a term of the project's current card.forbiddenTerms (D25).
+      // No diff line shows a term of the project's current card.forbiddenTerms (D6).
       diff: cardDiff(`projects/${id}/${CARD_FILE}`, previousCard, card.text).map((line) =>
         maskedDiffLine(line, terms),
       ),
