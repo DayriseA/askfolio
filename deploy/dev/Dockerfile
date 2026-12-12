@@ -35,7 +35,7 @@ RUN mkdir -p \
     /workspace/examples/portfolio-demo/node_modules \
   && chown -R node:node /workspace
 
-ENV BACKLOG_DEV_CONTAINER=1 \
+ENV DEV_CONTAINER=1 \
     TMPDIR=/tmp
 
 # Non-root with the image's fixed UID 1000, whatever the host user: permission tests (0444, 0555)

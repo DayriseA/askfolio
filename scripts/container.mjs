@@ -151,8 +151,8 @@ function composeEnv() {
   return {
     ...process.env,
     COMPOSE_PROJECT_NAME: `askfolio-dev-${pathHash}`,
-    BACKLOG_DEV_PNPM_VERSION: version,
-    BACKLOG_DEV_IMAGE_TAG: tag,
+    DEV_CONTAINER_PNPM_VERSION: version,
+    DEV_CONTAINER_IMAGE_TAG: tag,
   };
 }
 
@@ -177,7 +177,7 @@ function main() {
   const resolved = resolveCommand(command, stdinIsTty);
 
   // Already in the container: run the command here.
-  if (process.env.BACKLOG_DEV_CONTAINER === "1") {
+  if (process.env.DEV_CONTAINER === "1") {
     if (resolved.action) fail(`'${resolved.action}' must run on the host`);
     const [file, ...args] = resolved.argv;
     return exitCodeOf(spawnSync(file, args, { stdio: "inherit" }));
@@ -203,7 +203,7 @@ function main() {
   if (resolved.action === "reset") {
     return docker([...compose, "down", "--volumes", "--remove-orphans"], env);
   }
-  const image = `askfolio-dev:${env.BACKLOG_DEV_IMAGE_TAG}`;
+  const image = `askfolio-dev:${env.DEV_CONTAINER_IMAGE_TAG}`;
   const missing = docker(["image", "inspect", image], env, { quiet: true }) !== 0;
   if (resolved.action === "build" || options.build || missing) {
     process.stderr.write(`container: building ${image}\n`);
