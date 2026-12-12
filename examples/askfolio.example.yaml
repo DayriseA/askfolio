@@ -7,7 +7,7 @@ defaults:
   ref: main                              # used when a project omits ref
   exclude: ["**/*.snap"]                 # globs applied to every project, after its own
   limits:
-    maxFileBytes: 524288                 # 512 KiB, Decision (this document)
+    maxFileBytes: 524288                 # 512 KiB
     maxProjectBytes: 20971520            # 20 MiB of filtered text per project
     maxProjectFiles: 5000
     maxCardChars: 40000                  # guardrail on a rendered CARD.md, in characters (section 6.3)
@@ -30,7 +30,7 @@ projects:                                # order is preserved in index.md
     exclude: ["docs/internal/**"]      # default []
     hints:                               # optional, given to the card prompt
       languages: [TypeScript]
-      stack: [Node.js, Vercel AI SDK, SQLite]
+      stack: [Node.js, Vercel AI SDK, Convex]
     card:                                # optional owner overrides, authoritative
       role: Sole author and maintainer
       context: Open-source side project, 2026
