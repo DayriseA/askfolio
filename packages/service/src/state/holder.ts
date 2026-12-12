@@ -372,7 +372,8 @@ export class StateHolder {
       return value;
     } catch (error) {
       if (isStateFunctionError(error) && input.spend.length > 0) {
-        // docs/05 §8.5: a function error of `turns.finish` never loses the turn's spend.
+        // docs/05 §8.5: after a function error of `turns.finish`, the turn's ledger rows are
+        // recorded alone; when that write fails too, the loss is logged.
         try {
           const { value, side } = await this.#recordSpend(
             { now: input.now, rows: input.spend },

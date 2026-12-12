@@ -16,20 +16,19 @@
 //     candidate ← rewrite(candidate, reason(flags, verdict))  // failure → no text (error), stop
 //
 // At most `ASKFOLIO_JUDGE_MAX_REWRITES` + 1 rounds, so 3 by default (docs/10 §2.3), each judging
-// one candidate; a round may make several judge calls, one for the whole candidate and one per
-// paragraph (`paragraphs.ts`, docs/05 §5.3). Fail closed (rule 7): a candidate is delivered
-// only once the judge scored it below the threshold. D8: when no verdict can be reached (a judge
-// error, timeout, refusal, missing or unparsable verdict, a missing judge key, or a rewrite that
-// fails), the outcome is `failed` with no `text`, and the caller ends the turn with the error
-// `service_unavailable`; an abort (a disconnect or the turn deadline) gives no `text` either, with
-// `aborted`. The fixed refusal is the outcome of one case only: the rewrites are exhausted and the
-// last candidate was still rejected. In a round where one judge call rejects and another fails,
-// the rejection wins and the candidate is rewritten (`paragraphs.ts`, D8). Judge failures
-// are logged at `warn` with the error class only; no candidate text is ever logged, even at debug
-// level: flags and probabilities only; the one exception is the development option
-// below. Every judge and rewrite call returns a ledger record
-// (`kind: "judge"`, estimated; `kind: "rewrite"`), which the caller writes with the turn, so they
-// count toward the budget (rule 12).
+// one candidate; a round may make several judge calls, up to one for the whole candidate and one
+// per distinct paragraph (`paragraphs.ts`, docs/05 §5.3). Fail closed (rule 7): a candidate is
+// delivered only once the judge scored it below the threshold. D8: when no verdict can be reached
+// (a judge error, timeout, refusal, missing or unparsable verdict, a missing judge key, or a
+// rewrite that fails), the outcome is `failed` with no `text`, and the caller ends the turn with
+// the error `service_unavailable`; an abort (a disconnect or the turn deadline) gives no `text`
+// either, with `aborted`. The fixed refusal is the outcome of one case only: the rewrites are
+// exhausted and the last candidate was still rejected. In a round where one judge call rejects and
+// another fails, the rejection wins and the candidate is rewritten (`paragraphs.ts`, D8). Judge
+// failures are logged at `warn` with the error class only; no candidate text is ever logged, even
+// at debug level: flags and probabilities only; the one exception is the development option below.
+// Every judge and rewrite call returns a ledger record (`kind: "judge"`, estimated; `kind:
+// "rewrite"`), which the caller writes with the turn, so they count toward the budget (rule 12).
 //
 // Rejected candidates (docs/05 §5.5, docs/06 §9): with
 // `ASKFOLIO_DEBUG_LOG_REJECTED_CANDIDATES=true`, which the configuration refuses in production,
