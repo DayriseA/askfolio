@@ -315,7 +315,7 @@ sequenceDiagram
   A-->>V: SSE done
 ```
 
-The end-of-turn mutation runs before `done`. A `done` whose status is `ok` or `refused` means the turn was recorded, and saved to the conversation when it carries `conversationId`. When the recording fails after an answer was delivered, the stream ends with `error` `internal_error` and a `done` whose status is `error`, with no `conversationId`; the turn's spend is still recorded (`AGENTS.md` rule 12). A failed turn records its spend and its question-log row but saves no message.
+On the normal path the end-of-turn mutation runs before `done`: a `done` whose status is `ok` or `refused` follows a recorded turn, saved to the conversation when it carries `conversationId`. A `done` whose status is `error` makes no such promise: the turn failed, the end-of-turn write failed after an answer was delivered (the stream then sends `error` `internal_error` first), or the stream reached its time bound and was closed before that write completed. When the end-of-turn mutation fails, the service tries to record the turn's ledger rows alone (`AGENTS.md` rule 12); if that fails too, the loss is logged (`turn_spend_lost`). The end-of-turn write of a failed turn records its spend and its question-log row but saves no message.
 
 Key rules, all defined in detail in `docs/05-agent-runtime.md`:
 

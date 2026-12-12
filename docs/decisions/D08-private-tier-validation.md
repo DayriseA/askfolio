@@ -42,7 +42,7 @@ Rejected alternatives:
 
 ### Negative
 
-- Private-tier answers arrive all at once after a delay; each costs judge calls, one for the whole candidate and one per paragraph, and a rejection costs a rewrite.
+- Private-tier answers arrive all at once after a delay; each candidate costs up to one judge call for the whole candidate and one per distinct paragraph (none when the pre-check rejects it, fewer when a rejection stops the calls still waiting), and a rejection costs a rewrite.
 - The judge is a model: it can be wrong or manipulated, and structural gaps remain (logic described in prose, assembly across sessions). The owner accepts the residual risk; option names, ordinary values, commands and file names reach the visitor.
 - Every deployment that serves `private` projects needs an OpenAI account, and an outage of the Decisions API fails every answer that needs validation.
 - A visitor who asks again after a failed turn spends another turn of their quota and of the budget. The question log keeps the value `error_refused` for such turns, a name that predates this rule.
