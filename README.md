@@ -15,14 +15,13 @@ Askfolio is a self-hostable AI agent for personal portfolio websites. A visitor,
 
 ## Try it locally
 
-This runs the service and a demo portfolio page on your machine, on a small fixture snapshot, so you need neither your own repositories nor cards. You need git, Docker with compose, and Node 26 with corepack.
+This runs the service and a demo portfolio page on your machine, on a small fixture snapshot, so you need neither your own repositories nor cards. You need git, Docker with compose, Node 26, and pnpm at the version `packageManager` in `package.json` pins (`npm install -g pnpm@12.11.2`, or `corepack enable` where corepack is installed).
 
 1. Clone the repository and build it:
 
    ```bash
    git clone https://github.com/DayriseA/askfolio.git
    cd askfolio
-   corepack enable
    pnpm install --frozen-lockfile
    pnpm build
    ```
