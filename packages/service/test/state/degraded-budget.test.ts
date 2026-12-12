@@ -122,7 +122,7 @@ describe("the rounded allowance against the floating-point one (AGENTS.md rule 1
         expect(degradedAllowanceUsd(budget, fraction, state(0, true))).toBe(0);
       }
     }
-    // The former allowance is the expression of the code before the task.
+    // The former allowance is the plain floating-point expression.
     expect(formerDegradedAllowanceUsd(2, 0.25, state(1.9))).toBe(Math.min(2 * 0.25, 2 - 1.9));
     expect(formerDegradedAllowanceUsd(0.2000006, 0.5, null)).toBe(0.2000006 * 0.5);
     // Rounded down: 0.1000003 gives 0.10, never 0.100001 (nearest rounding of the halved
@@ -137,7 +137,7 @@ describe("the rounded allowance against the floating-point one (AGENTS.md rule 1
   });
 
   it("whatever the former memory rule refused against the former allowance is refused", () => {
-    // The code before the task: refused when the memory kill switch tripped, or the binary sum of
+    // The former memory rule: refused when the memory kill switch tripped, or the binary sum of
     // the memory spend and the reservations reached the former allowance. The process may have
     // started degraded (no remote state).
     const R = TURN_RESERVATION_USD;
@@ -226,7 +226,7 @@ describe("the rounded allowance against the floating-point one (AGENTS.md rule 1
 describe("the degraded budget in admission and health", () => {
   it("a process that starts degraded: the fraction of an awkward budget is rounded down", async () => {
     // Budget 0.2000006, fraction 0.5: the former allowance is 0.1000003. With 0.0500004 spent in
-    // memory, the code before the task refused the next lone turn (the binary sum reaches the
+    // memory, the binary comparison refuses the next lone turn (the binary sum reaches the
     // allowance). Nearest rounding made the allowance 100 001 µ$ and admitted it.
     const { net, state, health } = degradedSetup({
       ASKFOLIO_DAILY_BUDGET_USD: "0.2000006",

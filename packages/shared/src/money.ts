@@ -26,7 +26,7 @@
 // that magnitude, the exact sum is below the ceiling by more than 0.99 µ$, which the binary sum
 // cannot bridge. Below that bound every path therefore decides on the same integers, whatever the
 // order of its additions. Above it (a daily budget above 100 000 USD) the binary noise approaches
-// the tolerance, the integers are not used and case 1 alone decides, as before the task.
+// the tolerance, the integers are not used and case 1, the binary comparison, alone decides.
 
 /** Micro-dollars per USD. */
 export const MICRO_USD_PER_USD = 1_000_000;

@@ -83,7 +83,7 @@ describe("spendReaches", () => {
     expect(spendReaches(0.0001245, R, 0.0501245)).toBe(true);
     expect(0.0001245 + R * 2 >= 0.1001245).toBe(true);
     expect(spendReaches(0.0001245, R * 2, 0.1001245)).toBe(true);
-    // Beyond the micro-dollar range the binary comparison alone decides, as before the task.
+    // Beyond the micro-dollar range the binary comparison alone decides.
     expect(100000000000.00017 + R >= 100000000000.05017).toBe(true);
     expect(spendReaches(100000000000.00017, R, 100000000000.05017)).toBe(true);
     expect(spendReaches(100000000000, R, 200000000000)).toBe(false);
