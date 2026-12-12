@@ -405,7 +405,7 @@ The counter lags the calls by a few seconds to a minute: read it again before ta
 
 `nothing to push` (exit 0) means the snapshot, the base image reference and its revision equal the last push to that target, so a generic image rebuilt from a new commit is pushed even when the snapshot did not change (`base image revision changed since the last push`); `--force` pushes anyway (after a rollback). A failing step stops with `deploy_failed` (exit 9) naming it, and leaves `.askfolio/outgoing/<pushId>/` for inspection; retrying is safe while the Convex functions stay compatible with the running image, which is the default; a version whose `CHANGELOG.md` entry says it breaks that compatibility is pushed as a short, deliberate interruption, the owner told first (D15).
 
-Rolling back is `docs/07-maintainer-cli.md` section 3.8: first read the `CHANGELOG.md` entry of the version being left, since the functions are compatible with the previous image by default, not by guarantee, and an incompatible change needs the former functions deployed first; then `fly releases --image`, `fly deploy --image …`, and `push --force` after the fix.
+Rolling back is `docs/07-maintainer-cli.md` section 3.8: first read the `CHANGELOG.md` entry of the version being left, since the functions are compatible with the previous image by default, not by guarantee. When it announces no break of compatibility, rolling back the image alone is the procedure: `fly releases --image`, `fly deploy --image …`, and `push --force` after the fix. When it announces one, the image is not rolled back alone: follow what that entry says about going back, or fix forward with a new push.
 
 ### 8.1 The release
 

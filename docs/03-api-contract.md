@@ -38,7 +38,7 @@ type Budget = "ok" | "near_limit" | "exhausted"; // sections 2.2 and 9
 |---|---|---|---|---|
 | `invalid_request` | 400 (405 for wrong method) | all POST | Body does not match the schema, missing field, empty message, unknown `conversationId` format, scope differs from the conversation's scope, text below minimum length. | no |
 | `invalid_scope` | 400 | chat | Scope fails the grammar or names a project absent from the loaded `manifest.json`. | no |
-| `turnstile_failed` | 403 | sessions | Turnstile token missing, invalid, expired, already used, or hostname/action mismatch. | no |
+| `turnstile_failed` | 403 | sessions | Turnstile token invalid, expired, already used, or hostname/action mismatch. A missing or empty token fails the body schema first: `400 invalid_request`. | no |
 | `origin_not_allowed` | 403 | all POST, preflight | `Origin` header absent or not in `ASKFOLIO_ALLOWED_ORIGINS`. | no |
 | `unauthorized` | 401 | chat, job-offer | Bearer token missing, malformed, bad signature, expired, or session revoked or purged. | no |
 | `not_found` | 404 | chat, any unknown path | `conversationId` well formed but unknown to this session (expired or purged), or unknown to the state store in use after a switch to or from degraded mode (`docs/05-agent-runtime.md` section 8.5). | no |
@@ -168,7 +168,7 @@ mac     = base64url(HMAC-SHA256(key = ASKFOLIO_SESSION_SECRET, data = "af1." + p
 Rules:
 
 - The token is opaque to clients. It carries no IP, no origin and no quota; those live in the session record of the state store (created at, expires at, IP hash, counters, revoked flag).
-- Verification: split on `.`, reject anything other than three parts or longer than 256 characters, recompute the MAC and compare in constant time, check `v`, check `exp > now`; then, during admission, reject if the session record is revoked. Any failure is `401 unauthorized` with the same message, so failures are indistinguishable.
+- Verification: split on `.`, reject anything other than three parts or longer than 256 characters, recompute the MAC and compare in constant time, parse the payload as a strict object (exactly the four claims of the table, `exp` after `iat`; any other field fails), check `v`, check `exp > now`; then, during admission, reject if the session record is revoked. Any failure is `401 unauthorized` with the same message, so failures are indistinguishable.
 - A token that passes the MAC and expiry checks but whose `sid` has no record in the state store in use gets a record created on first use (created and expiry times from `iat` and `exp`, IP hash of the current request, counters at zero). This keeps sessions working across a switch to or from degraded mode (`docs/05-agent-runtime.md` section 8.5); only a MAC made with `ASKFOLIO_SESSION_SECRET` can name a session, so no unissued session can be created this way.
 - `ASKFOLIO_SESSION_SECRET` must be at least 32 characters (`docs/10-configuration-reference.md`); the service refuses to start otherwise. Rotating it invalidates every session; clients recover by creating a new one.
 - Session records are purged 24 hours after `exp`; their conversations are deleted once the session has expired, or earlier after 24 hours without activity (`docs/05-agent-runtime.md` section 8.4).

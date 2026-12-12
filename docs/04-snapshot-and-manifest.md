@@ -147,7 +147,7 @@ Validation runs before any network or LLM access. Every failure exits with code 
 | An entry of `card.forbiddenPatterns` is not a valid regular expression (ECMAScript syntax, compiled with the flags `i` and `u`), or matches the empty text (it would match every card) | `<field>: invalid pattern: not a regular expression in ECMAScript syntax with the flags i and u; fix it, or remove the entry` / `<field>: empty-matching pattern: it matches the empty text, so it would match every card; fix it, or remove the entry` |
 | `scan.allow[].target` unknown, or `reason` empty | `invalid allow entry #<n>: <detail>` |
 
-Globs use picomatch semantics, case-sensitive, `dot: true`, matched against POSIX paths relative to the repository root.
+Globs use picomatch semantics, case-sensitive, `dot: true`, `strictBrackets: true`, matched against POSIX paths relative to the repository root. An unbalanced bracket, brace or parenthesis does not compile, so it is refused with the row "Glob fails to compile" instead of being read as a literal character.
 
 **Owner notes that a file of the snapshot would publish** (D6). The notes reach the snapshot only through the card, so two overlaps are faults of the workspace's configuration, found when `askfolio.yaml` is loaded (the three rows of the table that name a local source or the `profile` file), by every command that loads it and whatever projects it selects: `build --project <other>` and `card prepare <other>` are refused like the commands of the project that declares the notes.
 

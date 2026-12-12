@@ -293,7 +293,7 @@ Turnstile must be named in the privacy notice. This is a security specification,
 **Budget exhausted.**
 1. Health reports `budget: "exhausted"` only once the day's recorded spend leaves no room for one more turn (or the provider refused the key); while other turns in flight hold the rest of the budget, requests get `429 rate_limited` with `Retry-After: 5` and health does not say `exhausted` (it says `near_limit` from 75 % of the budget). A `429` with 5 seconds does not tell its cause: the concurrency caps give the same response with plenty of budget, a quota can have 5 seconds left, and a visitor stopped by concurrency or a quota (checked before the budget) gets `429` even on a closed day; `daily_spend` and health tell the budget's state. Check whether it is legitimate: `daily_spend` (Convex dashboard), then `question_log` for the day grouped by `ip_hash` and `finish` (export it with `askfolio log export` from the owner's machine, `07-maintainer-cli.md`).
 2. If one or a few IP hashes dominate, or `off_topic` rows surge: lower `ASKFOLIO_VISITOR_DAILY_BUDGET_USD`, `ASKFOLIO_RATE_IP_PER_DAY` and `ASKFOLIO_RATE_SESSION_PER_HOUR`, rotate `ASKFOLIO_SESSION_SECRET` to drop existing sessions. Each address already stops at about its own ceiling, plus its turns in flight then (D9): a day closed despite it means several addresses, or a ceiling set close to the budget.
-3. If traffic is legitimate (a post went viral): raise `ASKFOLIO_DAILY_BUDGET_USD` and the OpenRouter key limit together. Otherwise wait for 00:00 UTC; the widget shows its disabled state meanwhile.
+3. If traffic is legitimate (a post went viral): raise `ASKFOLIO_DAILY_BUDGET_USD` together with the provider-side limit of each configured provider: the daily limit of the OpenAI-compatible key, and, for Anthropic, the credits the organisation holds (section 4.1). Otherwise wait for 00:00 UTC; the widget shows its disabled state meanwhile.
 
 **Suspected abuse** (scripted traffic, session farming, prompt extraction campaigns).
 1. Lower per-IP and per-session limits; reduce `ASKFOLIO_MAX_CONCURRENT_STREAMS`.
@@ -302,7 +302,7 @@ Turnstile must be named in the privacy notice. This is a security specification,
 
 **Suspected leak** (private code seen outside, or `rewritten_pass` and `refused` rows clustering on one project).
 1. Stop the bleeding: change the project's tier to `summary-only` (or remove it) and push, or redeploy the previous owner image (`07-maintainer-cli.md` section 3.8); the service restarts on it within a minute.
-2. Rotate keys if any secret may be involved: LLM key, judge key, Turnstile secret, session secret. If a secret was in the snapshot, revoke it at its issuer: it must be treated as public.
+2. Rotate keys if any secret may be involved: the key of each configured LLM provider, the judge key, the Turnstile secret, the session secret. If a secret was in the snapshot, revoke it at its issuer: it must be treated as public.
 3. Lower limits as above, review the project's rows with `askfolio log export`, and add the attack to an eval case file (`--cases`) before restoring the tier.
 
 **State store unreachable** (`GET /v1/health` reports `state: "degraded"`, `state_degraded` in the logs).
@@ -312,7 +312,7 @@ Turnstile must be named in the privacy notice. This is a security specification,
 
 **Suspected theft of the state secret** (counters or `daily_spend` reset, unknown reads).
 1. Rotate `ASKFOLIO_STATE_SECRET` (section 8) and check the owner's Convex account access.
-2. Lower the OpenRouter key's daily limit until the rotation is done: it is the ceiling a stolen secret cannot touch.
+2. Until the rotation is done, lower the provider-side limit of each configured provider, the daily limit of the OpenAI-compatible key and, for Anthropic, the credits left to it with auto-reload off (section 4.1): it is the ceiling a stolen secret cannot touch.
 
 **Region or host outage on Fly.** A host problem is handled by Fly's automatic migration of the volume-less machine. A whole-region outage is handled by the one-command runbook of `07-maintainer-cli.md` section 3.10; no data is restored, since the machine holds none.
 

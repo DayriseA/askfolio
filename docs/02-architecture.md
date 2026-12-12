@@ -295,7 +295,7 @@ sequenceDiagram
   end
   alt judge does not apply
     R-->>A: stream answer deltas
-    A-->>V: SSE delta… message, sources, done
+    A-->>V: SSE delta… message, sources
   else judge applies (private project touched)
     A-->>V: SSE progress events only
     R->>R: deterministic pre-check
@@ -315,7 +315,7 @@ sequenceDiagram
   A-->>V: SSE done
 ```
 
-The end-of-turn mutation runs before `done`, so a client that receives `done` can rely on the turn being recorded. A failed turn records its spend and its question-log row but saves no message.
+The end-of-turn mutation runs before `done`. A `done` whose status is `ok` or `refused` means the turn was recorded, and saved to the conversation when it carries `conversationId`. When the recording fails after an answer was delivered, the stream ends with `error` `internal_error` and a `done` whose status is `error`, with no `conversationId`; the turn's spend is still recorded (`AGENTS.md` rule 12). A failed turn records its spend and its question-log row but saves no message.
 
 Key rules, all defined in detail in `docs/05-agent-runtime.md`:
 
@@ -324,7 +324,7 @@ Key rules, all defined in detail in `docs/05-agent-runtime.md`:
 - **Validation policy.** The judge applies when the scope is `project:<id>` and that project is `private`, or when the turn's tool calls touched the `files/` of any `private` project. It never applies to `summary-only` projects, which have no files.
 - **Streaming policy.** In a `project:<id>` scope whose project is `private`, the whole turn is buffered from the start. In every other scope the runtime streams text deltas as they arrive and switches to buffered mode at the moment a tool call touches a private project's files; from then on, all text is held and judged. Text streamed before that moment is safe by construction: the model had not read any private file yet, the scope block never contains code, and earlier turns were validated when they were produced. In streamed mode, `progress` events may appear between deltas when the model calls tools between text chunks; the widget shows them as a transient status line and keeps the text. In buffered mode, only `progress` events are sent until the final `message`.
 - **Rewrite loop.** On rejection, the rejection reason goes back to the model as an instruction to rewrite. Bounded number of attempts, then a fixed refusal message, which is delivered only when the rewrites are exhausted and the last candidate was still rejected. The judge fails closed: an answer is never sent unchecked. When no verdict can be reached (the judge errors or is unreachable after its retry, or the model call of a rewrite fails), the turn ends as a failed turn, with the error `service_unavailable` and nothing delivered or saved, so that the visitor can ask again (D8). In a round where one judge call fails and another rejects, the rejection wins and the candidate is rewritten. A refused job-offer analysis is delivered as a `message` event, not a `result`.
-- **Sources.** The final event lists the files the agent read, so the widget can show where the answer came from. For private projects only file names are listed, never content.
+- **Sources.** The `sources` event lists the files the agent read, so the widget can show where the answer came from. For private projects only file names are listed, never content.
 
 ## 9. Request flow: job offer
 
@@ -334,12 +334,16 @@ Key rules, all defined in detail in `docs/05-agent-runtime.md`:
 
 ```mermaid
 flowchart LR
-  A["askfolio.yaml\nPROFILE.md"] --> B["askfolio build"]
-  R["git repositories\n(owner's credentials)"] --> B
+  A["askfolio.yaml\nPROFILE.md"] --> P["askfolio card prepare\nfiltered, scanned copy and inputs\nin .askfolio/cards/<id>/"]
+  R["git repositories\n(owner's credentials)"] --> P
+  P --> Q["local agent writes card.json\n(public prompt)"]
+  Q --> B["askfolio build"]
+  A --> B
+  R --> B
   B --> C["clone at ref\nresolve commit"]
   C --> D["filter files\nstrip .git, junk, large, binary"]
   D --> E["secret scan\n(fail on findings)"]
-  E --> F["CARD.md by a local agent\n(public prompt, checked, rendered)"]
+  E --> F["card.json checked\nCARD.md rendered by the CLI"]
   F --> G["index.md\nmanifest.json\nlock.json"]
   G --> H[".askfolio/snapshot/"]
   H --> I["askfolio push\nvalidate, snapshot.tar"]
