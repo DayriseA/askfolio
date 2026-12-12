@@ -1,5 +1,5 @@
-// The `StateStore` contract between `@askfolio/service` and `@askfolio/state` (docs/05 §8.2, D15,
-// S52): the interface and the Zod schemas of the records it exchanges. `@askfolio/state` holds the
+// The `StateStore` contract between `@askfolio/service` and `@askfolio/state` (docs/05 §8.2, D15):
+// the interface and the Zod schemas of the records it exchanges. `@askfolio/state` holds the
 // implementations (memory, Convex) and checks every argument against these schemas, so this module
 // also runs inside Convex: no Node built-in, only `zod`.
 //
@@ -8,7 +8,7 @@
 // implementations and the tests share one clock. Identifiers and salts come from the service.
 // Interface values are camelCase (docs/05 §8.2); the stored records (`SpendRow`, `QuestionLogRow`)
 // keep the snake_case field names of the tables (docs/05 §8.1). Inputs are strict objects, like
-// the Convex `v` validators that check them at the function boundary (task 06).
+// the Convex `v` validators that check them at the function boundary.
 import { z } from "zod";
 import { ConversationIdSchema, SessionIdSchema } from "./api.js";
 import { ScopeSchema } from "./scope.js";
@@ -130,7 +130,7 @@ export const RETRY_AFTER_CODES: readonly AdmissionRefusalCode[] = Object.freeze(
 /**
  * The visitor's spend counter (`ip:<hash>:spend`, window `day`, `count` in micro-dollars) as the
  * operation left it. An admission returns it exactly when its input carried `visitorBudgetUsd`, so
- * the image before task 62, which passes no ceiling and reads results with strict schemas, never
+ * an image of 0.1.0, which passes no visitor ceiling and reads results with strict schemas, never
  * receives it (docs/05 §8.3); `finishTurn` returns it always, in a result read without strictness.
  */
 export const VisitorSpendSchema = CounterValueSchema.refine(
@@ -234,7 +234,7 @@ export const CreateSessionInputSchema = z
     budgetUsd: UsdSchema,
     reservedUsd: UsdSchema,
     /**
-     * `ASKFOLIO_VISITOR_DAILY_BUDGET_USD` (D9). Optional, so that the image before task 62,
+     * `ASKFOLIO_VISITOR_DAILY_BUDGET_USD` (D9). Optional, so that an image of 0.1.0,
      * which does not pass it, keeps working against these functions (docs/05 §8.3); the service
      * always passes it.
      */
@@ -282,7 +282,7 @@ export const AdmitTurnInputSchema = z
     limits: TurnLimitsInputSchema,
     budgetUsd: UsdSchema,
     reservedUsd: UsdSchema,
-    /** As for `CreateSessionInput`: optional for the image before task 62. */
+    /** As for `CreateSessionInput`: optional for an image of 0.1.0. */
     visitorBudgetUsd: UsdSchema.optional(),
   })
   .refine((input) => input.kind === "chat" || input.conversationId === null, {
@@ -352,7 +352,7 @@ export const SpendRowSchema = z
     /**
      * What the row counts against the daily budget and the visitor's ceiling, as a fraction of
      * `cost_usd` (D3, `ASKFOLIO_ANTHROPIC_BUDGET_WEIGHT`). Absent counts the whole cost: the
-     * service leaves it out at weight 1, and the images before task 68 never send it.
+     * service leaves it out at weight 1, and an image of 0.2.1 or earlier never sends it.
      */
     budget_weight: z.number().min(0).max(1).optional(),
   })
@@ -425,7 +425,7 @@ export const QuestionLogRowSchema = z
     system_prompt_version: z.string(),
     rubric_version: z.string(),
     snapshot_version: SnapshotVersionNameSchema,
-    /** `prompts/job-offer.md` version of a `job_offer` row (S20); absent on chat rows. */
+    /** `prompts/job-offer.md` version of a `job_offer` row; absent on chat rows. */
     job_offer_prompt_version: z.string().optional(),
   })
   .refine((row) => row.day === utcDayOf(row.at), {
@@ -444,7 +444,7 @@ export type QuestionLogRow = z.infer<typeof QuestionLogRowSchema>;
  * `message` event was fully sent: `messages` then holds the normalised visitor message and the
  * delivered answer, and `conversationId` the conversation (issued by the service when new); a
  * turn whose `finish` is `error` or `client_abort` is never saved.
- * `offTopic` is `true` exactly when `questionLog.finish` is `off_topic` (S23).
+ * `offTopic` is `true` exactly when `questionLog.finish` is `off_topic`.
  */
 export const FinishTurnInputSchema = z
   .strictObject({

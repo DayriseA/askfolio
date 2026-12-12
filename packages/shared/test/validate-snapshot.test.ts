@@ -214,7 +214,7 @@ describe("each rule of docs/04 §3.3 rejects its mutation", () => {
     [2, "profile/ with another file", (dir) => writeFile(join(dir, "profile/photo.md"), "x")],
     [
       2,
-      "a project directory with another entry (S58)",
+      "a project directory with another entry",
       async (dir) => {
         await writeFile(join(dir, "projects/demo-public/notes.md"), "x");
         await rehash(dir, "demo-public");
@@ -596,7 +596,7 @@ describe("the provenance line of CARD.md (docs/04 §6.4, §3.3 rule 5)", () => {
     ]);
   });
 
-  test("the placeholder says how a card is made now; the local agent's line is unchanged (task 51, S102 (c))", () => {
+  test("the placeholder says how a card is made now; the local agent's line is unchanged", () => {
     expect(
       cardProvenanceLine({
         cardSource: "none",

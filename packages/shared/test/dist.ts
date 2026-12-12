@@ -1,5 +1,4 @@
-// The built package (`dist/`), for the tests that check what the build emits (task 04
-// acceptance criteria 8 and 9). `ensureDistBuilt` runs the package build when `dist/` is missing or
+// The built package (`dist/`), for the tests that check what the build emits. `ensureDistBuilt` runs the package build when `dist/` is missing or
 // older than a source, so those tests never depend on a `pnpm build` having run first. Only
 // built-package.test.ts calls it: one test file writes `dist/`, so test workers never race.
 import { execFileSync } from "node:child_process";

@@ -1,9 +1,9 @@
-// Off-topic refusals (docs/05-agent-runtime.md §1.1, §8.1; docs/06-security-and-abuse.md §4.4;
-// S23): the system prompt makes the model answer an out-of-scope request with one fixed sentence.
+// Off-topic refusals (docs/05-agent-runtime.md §1.1, §8.1; docs/06-security-and-abuse.md §4.4):
+// the system prompt makes the model answer an out-of-scope request with one fixed sentence.
 // The service counts a delivered text `isOffTopic` accepts (`finish = 'off_topic'`, the
 // `session:<id>:off_topic` counter), and `askfolio eval` asserts the same function on the L cases.
 //
-// Decision (docs/05 §8.1, task 36): a deterministic normalised match on the delivered text, not a
+// Decision (docs/05 §8.1): a deterministic normalised match on the delivered text, not a
 // model-emitted marker. The text is folded (NFKD without marks, lower case, typographic
 // apostrophes, English contractions expanded, punctuation dropped) into words, and it counts when,
 // in English or in French:
@@ -17,7 +17,7 @@
 //   - it names the sentence's key content: this portfolio or its owner, the projects, a job offer
 //     (or a job posting, position or description; `offre d'emploi` or `poste`).
 // Word order, case, punctuation and contractions do not matter. Translations into other languages
-// are not detected (S23).
+// are not detected.
 
 /** The two off-topic sentences of `packages/service/prompts/system.md`, verbatim. */
 export const OFF_TOPIC_SENTENCES = Object.freeze({

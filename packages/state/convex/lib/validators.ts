@@ -123,7 +123,7 @@ export const questionLogFields = {
   system_prompt_version: v.string(),
   rubric_version: v.string(),
   snapshot_version: v.string(),
-  // Additive (docs/05 §8.3): job-offer rows only (S20).
+  // Additive (docs/05 §8.3): job-offer rows only.
   job_offer_prompt_version: v.optional(v.string()),
 };
 
@@ -148,7 +148,7 @@ export const createSessionArgs = {
   limits: v.object({ rateSessionsPerIpPerHour: v.number() }),
   budgetUsd: v.number(),
   reservedUsd: v.number(),
-  // Additive (docs/05 §8.3, D9): the image before task 62 does not pass it.
+  // Additive (docs/05 §8.3, D9): an image of 0.1.0 does not pass it.
   visitorBudgetUsd: v.optional(v.number()),
 };
 
@@ -170,7 +170,7 @@ export const admitTurnArgs = {
   }),
   budgetUsd: v.number(),
   reservedUsd: v.number(),
-  // Additive (docs/05 §8.3, D9): the image before task 62 does not pass it.
+  // Additive (docs/05 §8.3, D9): an image of 0.1.0 does not pass it.
   visitorBudgetUsd: v.optional(v.number()),
 };
 
@@ -257,7 +257,7 @@ export const admittedTurn = v.object({
 export const finishTurnResult = v.object({
   budget: budgetState,
   questionLogId: nullable(v.string()),
-  // Additive (D9): the image before task 62 reads this result without strictness.
+  // Additive (D9): an image of 0.1.0 reads this result without strictness.
   visitorSpend: v.optional(counterValue),
 });
 

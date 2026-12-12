@@ -181,7 +181,7 @@ describe("parseServiceConfig: development", () => {
     expect(config.llmProviderOptions).toEqual({});
   });
 
-  test("ASKFOLIO_DEBUG_LOG_REJECTED_CANDIDATES=true is one warning naming it and what it logs (task 58)", () => {
+  test("ASKFOLIO_DEBUG_LOG_REJECTED_CANDIDATES=true is one warning naming it and what it logs", () => {
     const result = parseServiceConfig({
       ...DEVELOPMENT,
       ASKFOLIO_DEBUG_LOG_REJECTED_CANDIDATES: "true",
@@ -463,7 +463,7 @@ describe("parseServiceConfig: production", () => {
     ).toEqual(["ASKFOLIO_TURNSTILE_SECRET", "ASKFOLIO_TURNSTILE_SITE_KEY"]);
   });
 
-  test("ASKFOLIO_DEBUG_LOG_REJECTED_CANDIDATES=true fails in production, naming it (task 58)", () => {
+  test("ASKFOLIO_DEBUG_LOG_REJECTED_CANDIDATES=true fails in production, naming it", () => {
     const result = parseServiceConfig({
       ...PRODUCTION,
       ASKFOLIO_DEBUG_LOG_REJECTED_CANDIDATES: "true",
@@ -690,7 +690,7 @@ describe("secrets", () => {
   });
 });
 
-describe("parseCliConfig (S13)", () => {
+describe("parseCliConfig", () => {
   const state = {
     ASKFOLIO_STATE_URL: PRODUCTION.ASKFOLIO_STATE_URL,
     ASKFOLIO_STATE_SECRET: SECRETS.ASKFOLIO_STATE_SECRET,
@@ -763,7 +763,7 @@ describe("parseCliConfig (S13)", () => {
     expect(KNOWN_VARIABLES.filter((name) => name.includes("CARD"))).toEqual([]);
   });
 
-  test("eval --grader api requires the LLM key and reads the allowed origins (S04, D10)", () => {
+  test("eval --grader api requires the LLM key and reads the allowed origins (D10)", () => {
     expect(cliErrors({}, "eval --grader api")).toEqual(["ASKFOLIO_LLM_API_KEY"]);
     const config = ok(
       parseCliConfig(

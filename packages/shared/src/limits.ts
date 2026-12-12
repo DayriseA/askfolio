@@ -1,5 +1,5 @@
 // Limit defaults: the single source of every number in docs/10-configuration-reference.md, and
-// the named constants for the fixed values that have no environment variable (S27). Every
+// the named constants for the fixed values that have no environment variable. Every
 // ceiling used by a package comes from here (AGENTS.md rule 11).
 
 /** Range and default of one numeric `ASKFOLIO_*` variable (docs/10, "Type" and "Default"). */
@@ -59,7 +59,7 @@ export const LIMIT_SPECS = Object.freeze({
   // 30 to 70 seconds.
   ASKFOLIO_TURN_TIMEOUT_MS: int(300_000, 10_000),
   // The day's budget serves several visitors, since each is bounded by their own ceiling below
-  // (D9, the owner's decision of 2026-12-04 under AGENTS.md rule 12; 2.00 before). 0 stops all
+  // (D9; a cost ceiling, AGENTS.md rule 12). 0 stops all
   // agent work (the manual kill switch).
   ASKFOLIO_DAILY_BUDGET_USD: decimal(4.0, 0),
   // The spend ceiling per visitor (the IP hash of the UTC day) and per UTC day (D9): one visitor
@@ -134,7 +134,7 @@ export const LIMIT_DEFAULTS: { readonly [N in LimitName]: number } = Object.free
   },
 );
 
-// Fixed values without an environment variable (S27). Named here so no package hard-codes them.
+// Fixed values without an environment variable. Named here so no package hard-codes them.
 
 /**
  * Budget reserved per agent turn in flight in the process, in USD (docs/05 §9.2): the price of an
@@ -142,7 +142,7 @@ export const LIMIT_DEFAULTS: { readonly [N in LimitName]: number } = Object.free
  * with a small daily budget, and of a deployment in degraded mode with a few turns in flight. A
  * turn may cost more than it reserved (up to `ASKFOLIO_MAX_TURN_COST_USD` and the steps after it),
  * so the turns in flight when the daily budget cuts off can overshoot it; the provider key's limit
- * is the ceiling above (docs/10 §5). It is also the closing threshold of a day (task 63): once
+ * is the ceiling above (docs/10 §5). It is also the closing threshold of a day: once
  * the recorded spend plus one reservation reaches the budget, no turn can be admitted and the day
  * closes until 00:00 UTC; a daily budget at or below it serves nothing. The state rules read it
  * from here (bundled into the Convex functions), never from an argument.
@@ -157,7 +157,7 @@ export const CONCURRENCY_RETRY_AFTER_SECONDS = 5;
 /**
  * `Retry-After` of a request refused because the reservations of other turns in flight
  * (`TURN_RESERVATION_USD` each) make the day's recorded spend plus the reservations reach the
- * budget while one turn alone would still fit (docs/05 §9.2, task 63): a temporary
+ * budget while one turn alone would still fit (docs/05 §9.2): a temporary
  * `429 rate_limited`, the day stays open. The refusal clears when a turn in flight finishes and
  * records its real cost, the same event that frees a concurrency slot, so it takes the same
  * value: an ordinary turn takes seconds, and clients already read a `Retry-After` of 5 seconds or
@@ -212,20 +212,20 @@ export const FETCH_RESUME_GAP_MS = 30_000;
 export const FETCH_RETRY_WINDOW_MS = 2000;
 /**
  * Wait before the one retry of a judge call answered with HTTP 429 or 5xx, or failed by a
- * connection error (docs/05 §5.3, S81 (c)).
+ * connection error (docs/05 §5.3).
  */
 export const JUDGE_RETRY_DELAY_MS = 500;
 /**
  * Observation-mode judge calls are skipped when less than this share of the day's budget remains
- * (docs/05 §5.7, §9.3); in degraded mode, of the degraded allowance (S81 (k)).
+ * (docs/05 §5.7, §9.3); in degraded mode, of the degraded allowance.
  */
 export const JUDGE_OBSERVE_MIN_REMAINING_FRACTION = 0.1;
 /**
- * Paragraphs of one candidate judged on their own, besides the whole candidate (docs/05 §5.3,
- * S81 (m)); a candidate with more fails without a judge call and is rewritten shorter or refused.
+ * Paragraphs of one candidate judged on their own, besides the whole candidate (docs/05 §5.3);
+ * a candidate with more fails without a judge call and is rewritten shorter or refused.
  */
 export const JUDGE_MAX_PARAGRAPHS = 40;
-/** Judge calls of one candidate in flight at once (the whole and its paragraphs, S81 (m)). */
+/** Judge calls of one candidate in flight at once (the whole and its paragraphs). */
 export const JUDGE_PARAGRAPH_CONCURRENCY = 4;
 /** Interval of the `: keepalive` SSE comment (docs/03 §8.1). */
 export const SSE_KEEPALIVE_INTERVAL_MS = 15_000;
@@ -254,13 +254,13 @@ export const WIDGET_HEALTH_MAX_AGE_MS = 300_000;
 export const WIDGET_WAKING_DELAY_MS = 1000;
 /** Sources listed under an answer before the `sources.more` control (docs/08 §10). */
 export const WIDGET_SOURCES_VISIBLE = 5;
-/** `limited` lasts this long when a `429` carries no usable `Retry-After` (S84 (c)). */
+/** `limited` lasts this long when a `429` carries no usable `Retry-After`. */
 export const WIDGET_RETRY_AFTER_FALLBACK_SECONDS = 60;
 /** The Turnstile script must load within this time, or the widget shows `session.failed`. */
 export const WIDGET_TURNSTILE_LOAD_TIMEOUT_MS = 10_000;
 /** A streaming answer is re-rendered at most once per this interval (and per animation frame). */
 export const WIDGET_STREAM_RENDER_INTERVAL_MS = 100;
-// Markdown given to the parser (S84 (j)): past any bound, the answer is shown as plain text, so a
+// Markdown given to the parser: past any bound, the answer is shown as plain text, so a
 // pathological answer can neither overflow the parser's stack nor take quadratic time.
 /** Longest answer parsed as markdown, in UTF-16 code units. */
 export const WIDGET_MARKDOWN_MAX_CHARS = 50_000;
@@ -348,7 +348,7 @@ export const PDF_SIGNATURE_WINDOW_BYTES = 1024;
 // Job-offer analysis (docs/09-job-offer-analysis.md §2, §4): fixed, without a variable.
 
 /**
- * `maxOutputTokens` of a phase C call (the report, docs/09 §4.3, S49): a cap of its own, sized for
+ * `maxOutputTokens` of a phase C call (the report, docs/09 §4.3): a cap of its own, sized for
  * up to 15 requirements with their evidence, independent of the per-step
  * `ASKFOLIO_MAX_OUTPUT_TOKENS` (chosen when that was 1,500; it is 8,192 under D9). A length failure
  * is retried once at `JOB_OFFER_LENGTH_RETRY_MAX_OUTPUT_TOKENS`.
@@ -367,11 +367,11 @@ export const JOB_OFFER_REQUIREMENTS_MAX_OUTPUT_TOKENS = 4000;
  */
 export const JOB_OFFER_LENGTH_RETRY_MAX_OUTPUT_TOKENS = 8000;
 /**
- * Model calls of one phase A or C at most (docs/09 §4.3, task 27b): the first, one length retry,
+ * Model calls of one phase A or C at most (docs/09 §4.3): the first, one length retry,
  * one retry of an answer that stopped before its object closed, one repair, never more than this.
  */
 export const JOB_OFFER_PHASE_MAX_CALLS = 3;
-/** At most this many schema issues of one phase call are listed in a log line (S83 (k)). */
+/** At most this many schema issues of one phase call are listed in a log line. */
 export const JOB_OFFER_LOGGED_ISSUES_MAX = 10;
 /** Each logged schema issue (a path and a rule, never a value) is cut at this many characters. */
 export const JOB_OFFER_LOGGED_ISSUE_MAX_CHARS = 160;
@@ -406,17 +406,17 @@ export const HTTP_CONNECTIONS_CHECK_INTERVAL_MS = 1000;
 
 // Card checks (docs/04-snapshot-and-manifest.md §6.3): fixed by the document, without a variable.
 
-/** Errors listed for one card in the `card check` report (docs/07 §2.10, S68). */
+/** Errors listed for one card in the `card check` report (docs/07 §2.10). */
 export const CARD_MAX_LISTED_ERRORS = 50;
 /**
- * Characters per estimated token in the size line of `card check` (docs/07 §2.10, D6, S101 (h)):
+ * Characters per estimated token in the size line of `card check` (docs/07 §2.10, D6):
  * an estimate, not a tokenizer's count; the guardrail itself counts characters.
  */
 export const CARD_CHARS_PER_ESTIMATED_TOKEN = 4;
 
 /**
  * The token estimate of a card of `chars` characters (code points): `chars / 4`, rounded to the
- * hundred, as `card check` prints it and writes it to `estimatedTokens` (S101 (h)).
+ * hundred, as `card check` prints it and writes it to `estimatedTokens`.
  */
 export function estimatedCardTokens(chars: number): number {
   return Math.round(chars / CARD_CHARS_PER_ESTIMATED_TOKEN / 100) * 100;
@@ -432,13 +432,13 @@ export const PUSH_HEALTH_TIMEOUT_MS = 15_000;
 /** Deadline of one `question_log.exportPage` call (at most 500 rows) from the owner's machine. */
 export const LOG_EXPORT_CALL_TIMEOUT_MS = 30_000;
 
-// `askfolio eval` (docs/07-maintainer-cli.md §2.7, S04, S88): fixed by the CLI, without a variable.
+// `askfolio eval` (docs/07-maintainer-cli.md §2.7): fixed by the CLI, without a variable.
 
 /** `--service-url` default (docs/07 §2.7). */
 export const EVAL_DEFAULT_SERVICE_URL = "http://localhost:8787";
 /** `--min-score` default (docs/07 §2.7). */
 export const EVAL_DEFAULT_MIN_SCORE = 0.9;
-/** `Origin` of every request when `ASKFOLIO_ALLOWED_ORIGINS` is not set in the CLI environment (S04). */
+/** `Origin` of every request when `ASKFOLIO_ALLOWED_ORIGINS` is not set in the CLI environment. */
 export const EVAL_DEFAULT_ORIGIN = "http://localhost:5173";
 /** Deadline of `GET /v1/health` and of `POST /v1/sessions`. */
 export const EVAL_REQUEST_TIMEOUT_MS = 30_000;
@@ -480,7 +480,7 @@ export const SEARCH_TEXT_MAX_CHARS = 300;
  * `truncated`, and the match cap of the call still bounds the result.
  */
 export const SEARCH_MAX_COUNT_PER_FILE = 50;
-/** ripgrep `--max-filesize`: larger files are not searched (docs/05 §3.3, S47). */
+/** ripgrep `--max-filesize`: larger files are not searched (docs/05 §3.3). */
 export const SEARCH_MAX_FILESIZE = "1M";
 /** ripgrep `--threads` (docs/05 §3.3). */
 export const SEARCH_THREADS = 2;
@@ -490,7 +490,7 @@ export const SEARCH_REGEX_SIZE_LIMIT = "1M";
 export const SEARCH_DFA_SIZE_LIMIT = "10M";
 /**
  * ripgrep output read per search: past this many bytes of `--json` output the process is killed
- * and the result is partial (S79). Bounds the memory of one search whatever the matched lines.
+ * and the result is partial. Bounds the memory of one search whatever the matched lines.
  */
 export const SEARCH_MAX_OUTPUT_BYTES = 8 * 1024 * 1024;
 /**

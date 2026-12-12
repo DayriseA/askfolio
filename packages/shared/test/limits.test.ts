@@ -1,4 +1,4 @@
-// The ceilings of one question (D9, task 43): their defaults are safety nets set above what the
+// The ceilings of one question (D9): their defaults are safety nets set above what the
 // most demanding legitimate question measured needed, and the deadlines that must stay above or
 // below the turn timeout stay coherent with it.
 import { describe, expect, test } from "vitest";

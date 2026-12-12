@@ -1,7 +1,7 @@
 // Job-offer report schema (docs/09-job-offer-analysis.md §5). The enumerations, the disclaimers
 // and the notice before an analysis (§6) and `renderReportText` (§4.5, §8) live in the zod-free
 // `job-offer-report.ts`, re-exported here, so that the widget uses them without bundling the
-// schemas (S84 (a)).
+// schemas.
 import { z } from "zod";
 import { REQUIREMENT_IMPORTANCES, REQUIREMENT_MATCHES } from "./job-offer-report.js";
 import { PROJECT_ID_PATTERN } from "./scope.js";
@@ -16,7 +16,7 @@ export {
   renderReportText,
 } from "./job-offer-report.js";
 
-/** `"profile"` or a project id of the manifest (S26 reserves `profile` as a project id in 04). */
+/** `"profile"` or a project id of the manifest (docs/04 reserves `profile` as a project id). */
 export const ProjectRefSchema = z.union([
   z.literal("profile"),
   z.string().regex(PROJECT_ID_PATTERN),

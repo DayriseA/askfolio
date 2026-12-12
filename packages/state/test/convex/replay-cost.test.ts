@@ -1,5 +1,5 @@
 // @vitest-environment edge-runtime
-// The cost model of the chunked replay (task 16a, docs/05 §8.5 "Recovery"): `REPLAY_COSTS` bounds
+// The cost model of the chunked replay (docs/05 §8.5 "Recovery"): `REPLAY_COSTS` bounds
 // what `spend.replayDegraded` writes and reads per element, so a chunk planned within the replay
 // ceilings of `@askfolio/shared` stays within them on the real handler. convex-test enforces the
 // ceilings as its transaction limits; each chunk holds the most elements of one kind, each one at

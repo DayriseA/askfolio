@@ -1,4 +1,4 @@
-// The schema and the `v` validators against the contract (task 06 criterion 3, docs/05 §8.1,
+// The schema and the `v` validators against the contract (docs/05 §8.1,
 // §8.2): `QUESTION_LOG_COLUMNS` is the field order of the `question_log` table; the tables and
 // indexes are those of the document; every function's arguments and results have the fields,
 // optionality and types of the Zod schemas of `@askfolio/shared` (the refinements are checked
@@ -177,7 +177,7 @@ function fromJsonSchema(json: JsonSchema): Shape {
  * a Convex `string`, and Zod bytes `v.bytes()`. Union members are paired by kind and shape,
  * whatever their order. Objects have the same fields and optionality. Arguments (`exact`): the
  * Zod object is strict exactly when the Convex one is (always). Results: a strict Zod object
- * needs a strict Convex one; a loose one (responses accept unknown fields, S56) accepts it too.
+ * needs a strict Convex one; a loose one (responses accept unknown fields, docs/03 §1) accepts it too.
  */
 function matches(convex: Shape, zod: Shape, exact: boolean): boolean {
   if (zod.kind === "custom") return convex.kind === "string";

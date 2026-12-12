@@ -2,7 +2,7 @@
 // §4.5): the payload enumerations, the fixed disclaimers, the notice shown before an analysis and
 // the plain-text rendering.
 // `job-offer.ts` builds the schemas over these values and re-exports them; the widget imports them
-// without bundling zod (docs/08-widget.md §12, S84 (a)).
+// without bundling zod (docs/08-widget.md §12).
 import type { JobOfferReport } from "./job-offer.js";
 
 export const REQUIREMENT_IMPORTANCES = ["must", "nice"] as const;

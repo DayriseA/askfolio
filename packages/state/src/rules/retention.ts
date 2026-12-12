@@ -1,6 +1,6 @@
-// Retention (docs/05 §8.4), with the named constants of `@askfolio/shared` (S27). Each rule
+// Retention (docs/05 §8.4), with the named constants of `@askfolio/shared`. Each rule
 // deletes what is strictly older than its threshold: a document exactly at the threshold is kept.
-// Pure: the hourly Convex cron (task 06, server time) and MemoryStateStore (`runRetention`) apply
+// Pure: the hourly Convex cron (server time) and MemoryStateStore (`runRetention`) apply
 // the same cut-offs.
 import {
   CONVERSATION_IDLE_RETENTION_MS,
@@ -18,7 +18,7 @@ export type RetentionCutoffs = {
   questionLogAtBefore: number;
   /** `conversations.updated_at` before this is deleted (24 hours without activity). */
   conversationUpdatedBefore: number;
-  /** `sessions.expires_at` before this is purged, with the session's counters (S48). */
+  /** `sessions.expires_at` before this is purged, with the session's counters. */
   sessionExpiresBefore: number;
   /** `rate_counters.window_start` before this is deleted, `life` counters excepted. */
   counterWindowStartBefore: number;

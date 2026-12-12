@@ -363,7 +363,7 @@ export class MemoryStateStore implements StateStore {
     return Promise.resolve();
   }
 
-  // Degraded-mode hooks (task 16)
+  // Degraded-mode hooks
 
   /** The ledger rows, counters and revocations recorded since creation, for `replayDegraded`. */
   exportForReplay(): ReplayExport {
@@ -381,7 +381,7 @@ export class MemoryStateStore implements StateStore {
     };
   }
 
-  // Chunked replay (task 16a): a chunk that committed in Convex is marked replayed, so the next
+  // Chunked replay: a chunk that committed in Convex is marked replayed, so the next
   // replay resumes after it instead of starting again.
 
   /**

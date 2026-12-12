@@ -1,6 +1,5 @@
 // @vitest-environment edge-runtime
-// The functions after task 62 against the image of the tag v0.1.0 (task 62 criterion 7, docs/05
-// §8.3): `askfolio push` deploys the functions before the new image starts, so for a while the
+// Today's functions against the image of the tag v0.1.0 (docs/05 §8.3): `askfolio push` deploys the functions before the new image starts, so for a while the
 // former image calls them. It passes the arguments of its time (no `visitorBudgetUsd`) and reads
 // the results with the schemas of its time, copied below from the tag v0.1.0 and frozen
 // (`git show v0.1.0:packages/shared/src/state-store.ts`, with `ConversationIdSchema` of `api.ts`
@@ -125,7 +124,7 @@ const V010FinishTurnResult = z.object({
   questionLogId: z.string().min(1).nullable(),
 });
 
-describe("the image of v0.1.0 against the functions of task 62", () => {
+describe("the image of v0.1.0 against today's functions", () => {
   test("its arguments are accepted and its strict schemas read every result", async () => {
     const t = makeConvex();
     // The new image recorded a visitor's spend above their ceiling earlier the same day.

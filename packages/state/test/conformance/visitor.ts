@@ -123,7 +123,7 @@ export function visitorScenarios(make: MakeHarness): void {
         createSessionInput({ now: T0 + 1, session: 2, visitorBudgetUsd: CEILING }),
       );
       expect(created).toMatchObject({ ok: true, visitorSpend: spendCounter(1, T0_DAY, 400_000) });
-      // The image before task 62 passes no ceiling and reads strict results: nothing new comes back.
+      // An image of 0.1.0 passes no ceiling and reads strict results: nothing new comes back.
       const former = await harness.store.admitTurn(admitInput({ now: T0 + 2 }));
       expect(former.ok).toBe(true);
       expect(Object.keys(former).sort()).toEqual(["budget", "counters", "ok", "value"]);
@@ -246,7 +246,7 @@ export function visitorScenarios(make: MakeHarness): void {
       ).toMatchObject({ ok: false, limit: "visitor_daily_budget" });
     });
 
-    test("without a ceiling in the input, no visitor check runs (the image before task 62)", async () => {
+    test("without a ceiling in the input, no visitor check runs (an image of 0.1.0)", async () => {
       const harness = await make();
       await spend(harness, 1.5);
       expect(await harness.store.admitTurn(admitInput({ now: T0 + 1 }))).toMatchObject({

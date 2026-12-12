@@ -1,4 +1,4 @@
-// The shared money helper (docs/05 §9.2; task 63; AGENTS.md rule 12): the one comparison of the
+// The shared money helper (docs/05 §9.2, AGENTS.md rule 12): the one comparison of the
 // daily budget and of the degraded allowance, rounded against the visitor.
 import { describe, expect, test } from "vitest";
 import {

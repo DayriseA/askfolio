@@ -1,6 +1,6 @@
 // @vitest-environment edge-runtime
 /// <reference types="vite/client" />
-// Access control (task 06 criterion 1, docs/06 §7.1, AGENTS.md rule 17): the functions are
+// Access control (docs/06 §7.1, AGENTS.md rule 17): the functions are
 // enumerated from the modules of `convex/` (loaded with `import.meta.glob`, not from the generated
 // `api` object, which is a proxy), never listed by hand. Every public one rejects a call without
 // `secret`, with a wrong one, and on a deployment without a valid `ASKFOLIO_STATE_SECRET`, with

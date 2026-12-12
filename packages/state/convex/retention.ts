@@ -1,4 +1,4 @@
-// The retention job (docs/05 §8.4, S48): internal, run by the hourly cron (crons.ts) at the server
+// The retention job (docs/05 §8.4): internal, run by the hourly cron (crons.ts) at the server
 // time, the only place where Convex functions read the clock. One run deletes at most
 // `RETENTION_BATCH_SIZE` (500) documents, then reschedules itself with
 // `ctx.scheduler.runAfter(0, …)` until nothing is left. The cut-offs and the predicates are the
@@ -79,7 +79,7 @@ async function deleteConversation(
   if (!batch.full) await batch.delete(db, conversation._id);
 }
 
-/** Sessions expired more than 24 hours ago, each with every `session:<id>:*` counter (S48). */
+/** Sessions expired more than 24 hours ago, each with every `session:<id>:*` counter. */
 async function purgeSessions(db: Writer, batch: Batch, cutoffs: RetentionCutoffs): Promise<void> {
   const sessions = await db
     .query("sessions")

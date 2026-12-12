@@ -1,4 +1,4 @@
-// The HTTP caller against a fake `fetch` (task 06 criterion 5, docs/05 §8.5): a connection error,
+// The HTTP caller against a fake `fetch` (docs/05 §8.5): a connection error,
 // HTTP 5xx, a timeout, a refusal by the deployment and `state_unauthorized` are
 // `StateUnavailableError`; an argument-validation or handler error is `StateFunctionError`;
 // neither carries the secret or an argument value. No request leaves the process.

@@ -28,7 +28,7 @@ export const TOOL_ERROR_CODES = [
 export const ToolErrorCodeSchema = z.enum(TOOL_ERROR_CODES);
 export type ToolErrorCode = z.infer<typeof ToolErrorCodeSchema>;
 
-/** The exact messages of docs/05 §3.1, §3.3 and §3.5, and those S79 fixes for the other codes. */
+/** The exact messages of docs/05 §3.1, §3.3 and §3.5, and fixed ones for the other codes. */
 export const TOOL_ERROR_MESSAGES = Object.freeze({
   outside_scope: 'Path is outside your file view. Use list_files on "" to see what exists.',
   invalid_pattern:
@@ -59,7 +59,7 @@ export type Located = z.infer<typeof LocatedSchema>;
 
 /**
  * A failed call. The location is set when the path resolved inside the view (`not_found`,
- * `not_a_file`, `not_a_directory`), never for `outside_scope` (S79).
+ * `not_a_file`, `not_a_directory`), never for `outside_scope`.
  */
 export const ToolErrorSchema = z.object({
   error: z.object({ code: ToolErrorCodeSchema, message: z.string() }),
@@ -95,13 +95,13 @@ export type ListFilesInput = z.infer<typeof ListFilesInputSchema>;
  * Characters a glob may use (docs/05 §3.3). Its source is the `pattern` of the JSON Schema the
  * model receives, so every class syntax character is escaped: a provider's schema validator refused
  * `/^[A-Za-z0-9_.*?{},/!\-[\]]+$/`, which accepts the same strings, and ECMAScript's `v` flag
- * refuses it too, for its unescaped `[` (task 61).
+ * refuses it too, for its unescaped `[`.
  */
-// biome-ignore lint/complexity/noUselessEscapeInRegex: the escapes make the JSON Schema pattern portable (task 61).
+// biome-ignore lint/complexity/noUselessEscapeInRegex: the escapes make the JSON Schema pattern portable.
 export const SEARCH_GLOB_PATTERN = /^[A-Za-z0-9_.*?\{\},\/!\-\[\]]+$/;
 
 /**
- * `true` when ripgrep's glob parser accepts the brackets of `glob` (S79): every `[` closes (a `]`
+ * `true` when ripgrep's glob parser accepts the brackets of `glob`: every `[` closes (a `]`
  * right after `[` or `[!` is a member), every `{` closes and none nests; `{` and `}` are literal in
  * a class, and a `}` or `]` that closes nothing is literal. One pass, linear.
  */

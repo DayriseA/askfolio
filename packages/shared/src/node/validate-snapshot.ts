@@ -305,7 +305,7 @@ export async function validateSnapshot(
         entry.relative.subarray(0, prefix.length).equals(prefix),
     );
 
-    // Layout of the project directory (S58: reported under rule 2).
+    // Layout of the project directory (reported under rule 2).
     for (const entry of inProject) {
       if (entry.depth !== 3) continue;
       const expected = PROJECT_ENTRIES.get(entry.name.toString("latin1"));

@@ -35,7 +35,7 @@ export const ALLOW_FINGERPRINT_PATTERN = /^[0-9a-f]{16}$|^\*$/;
 /** Allowlist rule: `builtin:<id>`, `gitleaks:<RuleID>` or `trufflehog:<Detector>` (§1.2). */
 export const ALLOW_RULE_PATTERN = /^(?:builtin|gitleaks|trufflehog):\S+$/;
 
-/** Project ids that the grammar admits but `askfolio.yaml` refuses (S26). */
+/** Project ids that the grammar admits but `askfolio.yaml` refuses. */
 export const RESERVED_PROJECT_IDS: readonly string[] = Object.freeze(["profile"]);
 
 /** Maximum number of projects in `askfolio.yaml` (docs/04 §1.2). */
@@ -114,7 +114,7 @@ const CardPromptVersionSchema = z.string().regex(CARD_PROMPT_VERSION_PATTERN, {
   message: "must be card-<tier>@<version>",
 });
 
-/** A project id declared by the owner: the scope grammar, minus the reserved ids (S26). */
+/** A project id declared by the owner: the scope grammar, minus the reserved ids. */
 export const DeclaredProjectIdSchema = z
   .string({ error: "project id must be a string" })
   .regex(PROJECT_ID_PATTERN, {
@@ -197,7 +197,7 @@ export type SnapshotLimits = z.infer<typeof SnapshotLimitsSchema>;
 const HintListSchema = z.array(chars(1, 40)).max(20);
 
 /**
- * `true` for a path the owner notes may have (docs/04 §1.3, S101 (a)): relative to the workspace,
+ * `true` for a path the owner notes may have (docs/04 §1.3): relative to the workspace,
  * with `/` separators and no empty, `.` or `..` segment, so it stays inside the workspace and is
  * written as the scan reports it and `scan.allow` names it.
  */
@@ -274,7 +274,7 @@ const ForbiddenTermSchema = z.string().refine((term) => !isBlankTerm(term), {
 export const ProjectConfigSchema = z.strictObject({
   id: DeclaredProjectIdSchema,
   title: chars(1, 80),
-  source: NonEmptySchema, // kinds and credentials are checked by the CLI (task 07)
+  source: NonEmptySchema, // kinds and credentials are checked by the CLI
   ref: RefSchema.optional(), // default: defaults.ref
   tier: ConfigTierSchema,
   include: z.array(GlobSchema).default(["**"]),
@@ -396,8 +396,8 @@ export type ScanRecord = z.infer<typeof ScanRecordSchema>;
 
 /**
  * The scans of the directory a lock entry describes: its files, and its card (`null` for the
- * placeholder of `build --no-cards`, which is not scanned). Absent from an entry written by a CLI
- * before task 52, or never built.
+ * placeholder of `build --no-cards`, which is not scanned). Absent from an entry an earlier CLI wrote,
+ * or never built.
  */
 export const LockScansSchema = z.strictObject({
   files: ScanRecordSchema,
@@ -429,7 +429,7 @@ export const LockFileSchema = z.strictObject({
   cliVersion: NonEmptySchema,
   configSha256: Sha256Schema,
   profileSha256: Sha256Schema.nullable(),
-  /** The scan of the profile the snapshot holds (`profileSha256`); absent before task 52. */
+  /** The scan of the profile the snapshot holds (`profileSha256`); absent from a lock file an earlier CLI wrote. */
   profileScan: ScanRecordSchema.optional(),
   projects: z.record(DeclaredProjectIdSchema, LockProjectSchema),
 });

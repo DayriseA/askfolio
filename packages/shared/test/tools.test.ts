@@ -42,7 +42,7 @@ describe("tool contracts (docs/05 §3)", () => {
   });
 
   test("the messages the document fixes are written in it", () => {
-    // `not_a_file` and `not_a_directory` have messages the document leaves open (S79).
+    // `not_a_file` and `not_a_directory` have messages the document leaves open.
     const { not_a_file: _file, not_a_directory: _directory, ...documented } = TOOL_ERROR_MESSAGES;
     for (const message of Object.values(documented)) expect(tools, message).toContain(message);
     expect(tools).toContain(notFoundMessage("<path>"));
@@ -92,7 +92,7 @@ describe("tool contracts (docs/05 §3)", () => {
     expect(SEARCH_GLOB_PATTERN.test("A-Za-z0-9_.*?{},/!-[]")).toBe(true);
   });
 
-  test("the glob pattern is spelled for strict dialects and accepts exactly what the old spelling did (task 61)", () => {
+  test("the glob pattern is spelled for strict dialects and accepts exactly what the old spelling did", () => {
     // The spelling a provider's schema validator refused: the `[` inside the class is unescaped.
     const OLD_SPELLING = /^[A-Za-z0-9_.*?{},/!\-[\]]+$/;
     expect(() => new RegExp(OLD_SPELLING.source, "v")).toThrow(SyntaxError);

@@ -1,7 +1,7 @@
 // API request and response schemas (docs/03-api-contract.md §1.1, §4, §6, §7, §9).
 //
 // Request bodies are strict objects: an unknown field is a schema failure, hence
-// `400 invalid_request` (S56). Responses and SSE payloads accept unknown fields, so a newer
+// `400 invalid_request`. Responses and SSE payloads accept unknown fields, so a newer
 // service does not break an older client.
 import { z } from "zod";
 import { SESSION_TOKEN_MAX_CHARS, TURNSTILE_TOKEN_MAX_CHARS } from "./limits.js";

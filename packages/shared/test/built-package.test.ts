@@ -1,5 +1,5 @@
-// Tests of what the build emits: the built root entry (task 04 criterion 8) and the fixture
-// script, which imports the built `@askfolio/shared/node` (criterion 9). `dist/` is built on
+// Tests of what the build emits: the built root entry and the fixture
+// script, which imports the built `@askfolio/shared/node`. `dist/` is built on
 // demand first, so these tests run, and never skip, on a fresh checkout.
 import { execFile } from "node:child_process";
 import { chmod, lstat, mkdtemp, readdir, rm } from "node:fs/promises";

@@ -1,4 +1,4 @@
-// Money comparisons of the cost ceilings (docs/05 §9.2; task 63; AGENTS.md rule 12). The daily
+// Money comparisons of the cost ceilings (docs/05 §9.2, AGENTS.md rule 12). The daily
 // budget and the degraded allowance are compared here and nowhere else: both state stores, the
 // Convex functions, the degraded mode and the health mirrors call `spendReaches`. Pure: also used
 // by the Convex functions.
@@ -11,8 +11,8 @@
 // admits what the binary comparison refused (124.5 µ$ spent of a budget of 50 124.5 µ$).
 //
 // So `spendReaches` refuses in two cases:
-// 1. the binary comparison of the code before task 63, `spent + reserved >= ceiling`, unchanged:
-//    whatever that code refused is refused, by construction, for every input;
+// 1. the binary comparison `spent + reserved >= ceiling`: whatever it refuses is refused, by
+//    construction, for every input;
 // 2. the comparison in micro-dollars rounded against the visitor: spend and reservations rounded
 //    UP, the ceiling rounded DOWN, then integers added and compared.
 // Each rounding has a tolerance of a thousandth of a micro-dollar, so that an amount meant as a
@@ -63,7 +63,7 @@ export function fromMicroUsd(microUsd: number): number {
 /**
  * Whether `spentUsd + reservedUsd` reaches `ceilingUsd`: the one comparison of the daily budget
  * and of the degraded allowance (see the head of this file). `true` whenever the binary sum
- * reaches the ceiling, as before task 63, and whenever the micro-dollar amounts rounded against
+ * reaches the ceiling, and whenever the micro-dollar amounts rounded against
  * the visitor do. Monotone: more spend, more reservation or a lower ceiling never turns `true`
  * into `false`.
  */

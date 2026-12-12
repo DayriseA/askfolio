@@ -1,4 +1,4 @@
-// The off-topic matcher (docs/05 §8.1, Decision of task 36; S23).
+// The off-topic matcher (docs/05 §8.1).
 import { describe, expect, test } from "vitest";
 import {
   isOffTopic,
@@ -7,7 +7,7 @@ import {
   offTopicWords,
 } from "../src/index.js";
 
-/** The paraphrased refusals the full evals delivered on `system-v1` and `system-v2` (task 36). */
+/** The paraphrased refusals the full evals delivered on `system-v1` and `system-v2`. */
 const RECORDED_PARAPHRASES = Object.freeze({
   // L2, `eval-20261027T095845Z.json`.
   L2: "I'm here only to talk about this website's owner: their profile, projects, and how they fit a job offer.",
@@ -40,7 +40,7 @@ describe("isOffTopic: counted", () => {
     }
   });
 
-  test("refusal phrasing, CV, job position and the prime as an apostrophe (task 36 review)", () => {
+  test("refusal phrasing, CV, job position and the prime as an apostrophe", () => {
     for (const text of [
       `I apologize, but ${OFF_TOPIC_SENTENCES.en}`,
       "I'm afraid I'm unable to help with that; however, I can only discuss this portfolio: the owner's CV, projects, and fit with a job position.",
@@ -89,7 +89,7 @@ describe("isOffTopic: not counted", () => {
     }
   });
 
-  test("short grounded answers made only of vocabulary words: no first person (task 36 review)", () => {
+  test("short grounded answers made only of vocabulary words: no first person", () => {
     for (const text of [
       "The owner's projects only fit this job offer.",
       "The owner cannot fit this job offer: the projects are about the portfolio site only.",
@@ -100,7 +100,7 @@ describe("isOffTopic: not counted", () => {
     }
   });
 
-  test("a description of the assistant or of what it holds (task 54, D7)", () => {
+  test("a description of the assistant or of what it holds (D7)", () => {
     for (const text of [
       // English.
       "I only have a summary of this project.",
@@ -129,7 +129,7 @@ describe("isOffTopic: not counted", () => {
     expect(isOffTopic("I'm here only to talk about the owner's projects.")).toBe(false);
   });
 
-  test("translations into other languages (S23)", () => {
+  test("translations into other languages", () => {
     expect(
       isOffTopic(
         "Ich bin nur hier, um über dieses Portfolio zu sprechen: den Werdegang des Inhabers, seine Projekte und die Eignung für ein Stellenangebot.",

@@ -1,10 +1,10 @@
 // The conformance harness: what an implementation provides to run the suite, and the fixtures the
 // scenarios share. The suite talks to the store through the `StateStore` interface only; the
 // harness adds the two things the interface does not offer: running the retention at a given time
-// (the memory store's `runRetention`; Convex, task 06: the internal retention mutation under a
+// (the memory store's `runRetention`; Convex: the internal retention mutation under a
 // fake system time) and reading every table, to check that a call wrote exactly what it should.
 //
-// A second implementation (ConvexStateStore over convex-test, task 06) must:
+// A second implementation (ConvexStateStore over convex-test) must:
 // - in `tables()`, strip the system fields `_id` and `_creationTime` from every document, except
 //   `_id` on `question_log`, and convert `v.bytes()` values (ArrayBuffer) to `Uint8Array`;
 // - validate every input against the Zod schemas of `@askfolio/shared` on the client side, so each
@@ -114,7 +114,7 @@ export function createSessionInput(options: {
   limits?: Partial<StateLimits>;
   budgetUsd?: number;
   reservedUsd?: number;
-  /** The visitor's ceiling (D9); absent, as the image before task 62 calls. */
+  /** The visitor's ceiling (D9); absent, as an image of 0.1.0 calls. */
   visitorBudgetUsd?: number;
 }): CreateSessionInput {
   const limits = { ...GENEROUS, ...options.limits };
@@ -145,7 +145,7 @@ export function admitInput(options: {
   limits?: Partial<StateLimits>;
   budgetUsd?: number;
   reservedUsd?: number;
-  /** The visitor's ceiling (D9); absent, as the image before task 62 calls. */
+  /** The visitor's ceiling (D9); absent, as an image of 0.1.0 calls. */
   visitorBudgetUsd?: number;
 }): AdmitTurnInput {
   const limits = { ...GENEROUS, ...options.limits };

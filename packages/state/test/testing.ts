@@ -1,5 +1,5 @@
 // `@askfolio/state/testing`: the test harnesses other packages' tests reuse (the CLI's
-// `log export` tests, task 13; the service's degraded-mode tests, task 16): the convex-test
+// `log export` tests; the service's degraded-mode tests): the convex-test
 // deployment of `convex/` with its two-method caller and its tables, and the input fixtures of the
 // conformance harness. Test-only: the subpath is exported
 // under the `askfolio-source` condition alone (Vitest and `tsc` resolve it; Node does not), and

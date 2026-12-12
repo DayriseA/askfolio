@@ -1,4 +1,4 @@
-// `finishTurn` (docs/05 §8.1 conversation model, §8.2 `turns.finish`; docs/03 §5; S23).
+// `finishTurn` (docs/05 §8.1 conversation model, §8.2 `turns.finish`; docs/03 §5).
 import { utcDayOf } from "@askfolio/shared";
 import { describe, expect, test } from "vitest";
 import {
@@ -149,7 +149,7 @@ export function finishScenarios(make: MakeHarness): void {
         }),
       );
       const tables = await read(harness);
-      // The job-offer prompt version is an additive, optional column (S20).
+      // The job-offer prompt version is an additive, optional column.
       expect(tables.question_log[0]).toMatchObject({
         kind: "job_offer",
         question: null,
@@ -158,7 +158,7 @@ export function finishScenarios(make: MakeHarness): void {
       expect(tables.conversations).toEqual([]);
     });
 
-    test("off-topic answers are counted and revoke the session at the limit (S23)", async () => {
+    test("off-topic answers are counted and revoke the session at the limit", async () => {
       const harness = await make();
       expect((await harness.store.admitTurn(admitInput({ now: T0 }))).ok).toBe(true);
       const offTopic = { offTopic: true, maxOffTopicPerSession: 2 };

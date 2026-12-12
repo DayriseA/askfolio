@@ -166,7 +166,7 @@ describe("AskfolioConfigSchema (docs/04 §1)", () => {
     });
   });
 
-  test("the reserved project id profile is refused (S26)", () => {
+  test("the reserved project id profile is refused", () => {
     expect(messages(project({ id: "profile" }))).toEqual([fill(docMessage("reserved"), {})]);
     expect(docMessage("reserved")).toBe('`reserved project id "profile": choose another id`');
   });
@@ -334,7 +334,7 @@ describe("AskfolioConfigSchema (docs/04 §1)", () => {
     for (const message of messages_) expect(message).not.toContain("smic");
   });
 
-  test("card.notes is a path relative to the workspace, inside it (S101 (a))", () => {
+  test("card.notes is a path relative to the workspace, inside it", () => {
     const ok = (notes: string) =>
       AskfolioConfigSchema.safeParse(project({ card: { notes } })).success;
     for (const path of ["notes/app.md", "app-notes.txt", "a/b/c.md"])
@@ -620,7 +620,7 @@ describe("lock.json (docs/04 §2)", () => {
     );
   });
 
-  test("scans is optional: an entry without it (a CLI before task 52) passes; a record is strict and holds no matched text (§2, §5.4)", () => {
+  test("scans is optional: an entry without it passes; a record is strict and holds no matched text (§2, §5.4)", () => {
     expect(section(doc04, "## 2.")).toContain("scans?:");
     const finding = {
       path: "docs/contact.md",
