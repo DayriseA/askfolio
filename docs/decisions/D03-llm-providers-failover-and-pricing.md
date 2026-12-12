@@ -38,7 +38,7 @@ Rejected alternatives:
 
 - Switching model or provider is a configuration change and a redeploy.
 - An owner picks a provider for its data policy, price or quality, and can spend credits they already have, with another provider as the fallback in either order.
-- A provider that is down or out of credits no longer stops the service while the other one can answer.
+- A provider that is down or out of credits does not stop the service while the other one can answer.
 - The prompt layout benefits from caching on every major provider.
 
 ### Negative

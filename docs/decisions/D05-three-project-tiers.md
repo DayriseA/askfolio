@@ -19,7 +19,7 @@ Every project in `askfolio.yaml` has exactly one tier:
 | `private` | `CARD.md`, `meta.json`, `files/` | read everything | descriptions, no code that can be copied, enforced by the validation layer (D8) |
 | `summary-only` | `CARD.md`, `meta.json`, no `files/` | read the card only | the card's content |
 
-- The code of a `summary-only` project never enters a snapshot, so it is never deployed: not in an image, not on the host, not in the state store (`AGENTS.md` rule 8). Its card is written on the owner's machine from the full repository (D6); what the owner's local tools do with that code is the owner's business and depends on their provider's terms.
+- The code of a `summary-only` project never enters a snapshot, so it is never deployed: not in an image, not on the host, not in the state store (`AGENTS.md` rule 8). Its card is written on the owner's machine from the filtered and scanned copy of the repository (D6); what the owner's local tools do with that code is the owner's choice and depends on their provider's terms.
 - A project the owner wants hidden is not declared at all.
 - There are no canaries. A project sensitive enough to justify them is declared `summary-only`, so no code from it exists at runtime.
 
@@ -29,7 +29,7 @@ Every project in `askfolio.yaml` has exactly one tier:
 
 - The owner chooses the risk per project, in configuration.
 - `summary-only` gives a strong guarantee with no runtime machinery.
-- The validation policy has a simple trigger: touching a `private` project's `files/`.
+- The validation policy has a simple trigger: a scope that is a `private` project, even when no file is read, or a turn that touches a `private` project's `files/`.
 - No change to the owner's repositories and no detection index or alerting path to maintain.
 
 ### Negative

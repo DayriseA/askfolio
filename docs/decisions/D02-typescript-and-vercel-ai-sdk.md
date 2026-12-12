@@ -38,7 +38,7 @@ For the runtime, Node 26 became the active LTS line in October 2026, with suppor
 ### Negative
 
 - The judge loop and the cost limits are written and tested by hand.
-- Token counting relies on community ports; cost accounting prefers provider-reported usage.
+- Cost accounting uses the usage the provider reports, and, for a call without usage, an estimate of one token per three characters (`docs/05-agent-runtime.md` section 9.1).
 - Decision-model support in the AI SDK is experimental, so the judge is called over HTTP directly (D8).
 - A third-party package without a Node 26 build is a blocker to report, not a reason to lower the version.
 

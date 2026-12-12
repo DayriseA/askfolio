@@ -45,7 +45,7 @@ Rejected alternatives:
 
 ### Negative
 
-- An owner without a coding agent cannot build a snapshot, and every new commit of a project needs an agent pass, since its card becomes stale.
+- An owner without a coding agent cannot complete a snapshot. A card becomes stale when an input of its key changes: the filtered content of the project, its tier, title, hints, the owner's overrides, notes and limits, or the prompt version (`docs/04-snapshot-and-manifest.md` section 6.6); a new commit that changes only excluded files keeps the card current, and a commit that changes the filtered content needs an agent pass. `build --no-cards` builds the files without taking cards and marks the projects whose card is pending; `push` refuses a placeholder card.
 - The CLI cannot see the agent: the checks prove form, not truth, and the owner reviews every card. Repository content may try to instruct the agent; the filtered copy, the prompt's rule that files are data and the guide's confinement to the prepared directory are the defence.
 - The files the agent reads, private and `summary-only` code included, go to the provider of the owner's agent, from the owner's machine; which agent and which terms are the owner's choice.
 - What the notes hold is public through the card, for every tier, and no check proves it true. For names, the guard is an instruction and a second reading, not a check.

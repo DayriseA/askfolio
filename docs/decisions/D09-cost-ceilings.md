@@ -27,7 +27,7 @@ Rejected alternatives:
   - the service's daily budget, `ASKFOLIO_DAILY_BUDGET_USD` (4.00 USD), which stops new turns once reached; 0 is the kill switch;
   - a spend ceiling per visitor and per UTC day, `ASKFOLIO_VISITOR_DAILY_BUDGET_USD` (1.00 USD), the visitor being the IP hash of the day;
   - per-session and per-IP quotas.
-- **The ceilings of one question are safety nets against a runaway loop, not rations.** Each sits well above what the most demanding legitimate question measured: 60 steps, 20 tool calls per step, 1 MiB of tool results, reads of 2,000 lines, 8,192 output tokens per step, 300 seconds per turn, and a spend net of 0.50 USD per question (`ASKFOLIO_MAX_TURN_COST_USD`). A turn that reaches one answers at once with what it found; no word about a budget reaches the visitor, and the system prompt does not tell the model its budget is limited. The reasoning effort is a stated setting, unset by default.
+- **The ceilings of one question are safety nets against a runaway loop, not rations.** Each sits well above what the most demanding legitimate question measured: 60 steps, 20 tool calls per step, 1 MiB of tool results, reads of 2,000 lines, 8,192 output tokens per step, 300 seconds per turn, and a spend net of 0.50 USD per question (`ASKFOLIO_MAX_TURN_COST_USD`). The step ceiling, the bytes of tool results and the spend net make the turn answer at once with what it found; the calls per step refuse the extra calls of that step, the output cap can cut an answer short (marked ` …`), and the turn's timeout ends it with an error. No word about a budget reaches the visitor, and the system prompt does not tell the model its budget is limited. The reasoning effort is a stated setting, unset by default.
 - **The visitor's ceiling.** The service records each visitor's spend of the day with the turn's cost, a job-offer analysis included. Once it reaches the ceiling, a session creation, a message or a job offer from that visitor is refused with `429 rate_limited`, `Retry-After` until 00:00 UTC and `limit: "visitor_daily_budget"`; the others are served. No reservation: the last turn may pass the ceiling by its own cost.
 - **What a client receives**: the visitor's share of their ceiling as a whole percentage (`visitorShare`), never an amount, and the service's budget as `ok`, `near_limit` (from 75 percent) or `exhausted` (`budget`). The widget shows nothing below 50 percent, a discreet gauge from 50, and at 100 a message with the hour it starts again in the visitor's local time. The model is told nothing of either.
 - **Guidance for an operator**: the visitor's ceiling at a quarter of the daily budget or less, and the provider key's limit above the daily budget, since the turns in flight when the budget cuts off can overshoot it.
@@ -38,7 +38,7 @@ Rejected alternatives:
 
 - Worst-case spend per day is bounded by configuration, and the worst single turn has a bound that can be written.
 - A question that needs a real investigation gets a complete answer, and each per-question ceiling has a stated purpose and a measured basis.
-- One visitor can no longer spend the whole day: they stop at about their ceiling, and the day's budget is shared among several visitors. A visitor sees their use coming and knows when it starts again.
+- One visitor cannot spend the whole day: they stop at about their ceiling, and the day's budget is shared among several visitors. A visitor sees their use coming and knows when it starts again.
 - Counters live in the state store (D15), so they survive restarts and deploys.
 
 ### Negative

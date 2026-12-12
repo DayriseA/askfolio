@@ -5,7 +5,7 @@
 
 ## Context
 
-The service is one Node.js process with SSE streaming, serving very low traffic, with a read-only snapshot shipped in its image (D4). What unites the three parts of this record is that the service keeps no local persistent state: the machine can be lost, moved or replaced without losing anything.
+The service is one Node.js process with SSE streaming, serving very low traffic, with a read-only snapshot shipped in its image (D4). What unites the three parts of this record is that the service keeps no local persistent state: the machine can be lost, moved or replaced without losing data, except what a degraded mode holds in memory and has not replayed, such as its question-log rows, which are never replayed.
 
 ### Hosting
 
@@ -48,7 +48,7 @@ A Convex outage would otherwise take the agent down, although most of the state 
 ### Positive
 
 - About one dollar a month and near-zero operations; the service stays a plain container, with only the image deploy step Fly-specific (principle 8).
-- The machine is disposable: a lost host or region costs a migration or one command, never data. Deploys and moves keep conversations, counters and the ledger, and retention runs whether or not the service is awake.
+- The machine is disposable: a lost host or region costs a migration or one command, and no data the state store holds; only what a degraded mode kept in memory is lost with the process. Deploys and moves keep conversations, counters and the ledger, and retention runs whether or not the service is awake.
 - One interface keeps the storage replaceable and gives a fast in-memory test double.
 - A Convex outage costs neither the portfolio nor the agent, and cost stays bounded meanwhile.
 - A change of the state store is designed for the code that stays, not for the image that leaves.
@@ -59,6 +59,6 @@ A Convex outage would otherwise take the agent down, although most of the state 
 - A region outage needs a manual command; Fly documents neither a read-only root filesystem nor capability dropping, so isolation relies on its micro-VM per machine.
 - Convex is an external processor (named in the privacy notice) with a secret and a second deploy step; each admission and end of turn adds a round trip to Dublin; code it imports from `@askfolio/shared` must stay free of Node built-ins; a deployment's region is fixed at creation. The free plan has hard caps, and a cap reached may fail mutations, which degraded mode covers.
 - A process that starts during an outage counts per-session and per-IP quotas from zero, bounded by the degraded budget; conversations started on one side of a switch are unknown on the other.
-- A push of an incompatible change can fail turns between the two deploys, and rolling the image back after it needs the former functions too.
+- A push of an incompatible change can fail turns between the two deploys, and the image cannot then be rolled back alone: such a change says, in its `CHANGELOG.md` entry, what a rollback needs.
 
 `deploy/fly.toml.example` and `docs/07-maintainer-cli.md` sections 2.6, 3.1 and 3.10 hold the hosting; `docs/05-agent-runtime.md` section 8 the state store, its functions, retention and degraded mode.

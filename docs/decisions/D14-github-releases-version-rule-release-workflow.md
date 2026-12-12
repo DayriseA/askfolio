@@ -31,8 +31,8 @@ Rejected alternatives:
 - **The limits of every workflow of this repository:**
   - no secret but the token GitHub gives each run: no model provider key, no Fly or Convex credential;
   - never `askfolio eval` (D10), so no workflow spends on a model;
-  - the token has only the permissions a job declares;
-  - every third-party action is pinned by its full commit SHA;
+  - the token has only the permissions a job declares, nothing at the workflow's level (`permissions: {}`);
+  - every third-party action is pinned by its full commit SHA, with its version in a comment;
   - an input someone can choose, such as a tag name, reaches a script through an environment variable, never written into it;
   - a time limit on every job;
   - `actionlint` passes on every workflow file.
