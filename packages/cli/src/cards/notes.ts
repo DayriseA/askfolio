@@ -1,4 +1,4 @@
-// The owner notes of a card (docs/04-snapshot-and-manifest.md §1, §6.1, §6.7, D6, S101 (a)-(c)):
+// The owner notes of a card (docs/04-snapshot-and-manifest.md §1, §6.1, §6.7, D6):
 // a UTF-8 text file of the workspace that `card.notes` of a project names, holding the owner's
 // context for its card. Each command reads the notes of a project once (`readOwnerNotes`) and uses
 // those captured bytes for everything: `card prepare` copies them into the prepared directory as
@@ -12,10 +12,10 @@
 // `public` or `private` project), or equal to the profile's path (the profile is published whole).
 // They are found when `askfolio.yaml` is loaded (`checkConfig`), so every command refuses the
 // workspace whatever project it selects, the one whose repository holds the notes included, and
-// `project remove` too: the message says that `askfolio.yaml` is to be edited by hand, and how
-// (S102 (b)). A local source that holds the whole workspace (`source: .`) holds every notes path:
-// its message says so and names the remedies that work, a checkout of its own or no notes
-// (S102 (a)). `project add` refuses a new source that holds declared notes, before it writes
+// `project remove` too: the message says that `askfolio.yaml` is to be edited by hand, and how.
+// A local source that holds the whole workspace (`source: .`) holds every notes path:
+// its message says so and names the remedies that work, a checkout of its own or no notes.
+// `project add` refuses a new source that holds declared notes, before it writes
 // anything, with the remedies of that case (`notesOverlaps` with `context: "add"`).
 //
 // A declared file that cannot be used fails its project with `invalid_config` (exit 3), the
@@ -80,14 +80,14 @@ async function realOrNull(path: string): Promise<string | null> {
  */
 export type OverlapContext = "workspace" | "add";
 
-/** What every command of a refused workspace must be told (S102 (b)). */
+/** What every command of a refused workspace must be told. */
 const EDIT_BY_HAND =
   "no command runs until askfolio.yaml is edited by hand, askfolio project remove included: ";
 
 /**
  * The message of notes inside the local source directory of project `other` (docs/04 §1.3);
  * `whole` is the source as written when that directory holds the whole workspace (`source: .`),
- * where no notes path can work (S102 (a)).
+ * where no notes path can work.
  */
 function insideSourceMessage(
   id: string,

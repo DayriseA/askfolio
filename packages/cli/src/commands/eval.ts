@@ -11,9 +11,9 @@
 // fails for every case run, 2 for an `--only` entry that selects no case (before any request).
 // Never part of an automated pipeline (AGENTS.md): it spends real model and judge calls.
 //
-// Decisions (S04, S05, S88): the `Origin` of every request is the first entry of
+// The `Origin` of every request is the first entry of
 // `ASKFOLIO_ALLOWED_ORIGINS` in the CLI environment, else `http://localhost:5173`; the workspace's
-// built manifest binds the tier placeholders and its built profile decides `skipIf` (task 41); the
+// built manifest binds the tier placeholders and its built profile decides `skipIf`; the
 // workspace lock is not taken (eval only reads the snapshot and writes its own files).
 import {
   type CliConfig,
@@ -332,7 +332,7 @@ const VISITOR_HINT =
   "a request answered 429 rate_limited with limit visitor_daily_budget: an eval run sends every case from one address, which the spend ceiling per visitor stops until 00:00 UTC; raise ASKFOLIO_VISITOR_DAILY_BUDGET_USD (to the value of ASKFOLIO_DAILY_BUDGET_USD on a local stack) in the service environment, then start the service again with the new value (the local stack: docker compose -f deploy/docker-compose.yml up -d askfolio; restart keeps the former environment)";
 
 const RATE_HINT =
-  "session creation answered 429: an eval run creates one session per case; raise ASKFOLIO_RATE_SESSIONS_PER_IP_PER_HOUR (200 for eval, S04) and ASKFOLIO_DAILY_BUDGET_USD in the service environment, then restart the service";
+  "session creation answered 429: an eval run creates one session per case; raise ASKFOLIO_RATE_SESSIONS_PER_IP_PER_HOUR (200 for an eval run) and ASKFOLIO_DAILY_BUDGET_USD in the service environment, then restart the service";
 
 /** The progress result of a case of a local run (docs/07 §2.7). */
 type LocalResult = "pass" | "fail" | "skip" | "pending";

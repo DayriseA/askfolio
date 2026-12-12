@@ -2,7 +2,7 @@
 // diff of every changed `CARD.md` against the previous snapshot, a new card in full, so the owner
 // reviews every card before `push`.
 //
-// Decision (S69): lines are compared with a longest-common-subsequence table; each run of changed
+// Lines are compared with a longest-common-subsequence table; each run of changed
 // lines is one hunk without context lines, headed `@@ <heading> @@` with the nearest heading of
 // the card (`#`, `##` or `###` line) before the run, as in the example of docs/07 §2.5. A new card
 // is printed under `--- <path> (none)` with every line added. Cards are small (a few hundred

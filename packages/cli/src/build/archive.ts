@@ -9,7 +9,7 @@
 // 11 normalises line endings) and Git LFS files stay pointers (stage 8 drops them).
 // `core.protectNTFS=false` lets git for Windows read a tree holding names NTFS refuses (`aux.c`,
 // `a:b`), as git on Linux does: git checks nothing out, and stage 1 drops those names on every
-// platform (S66).
+// platform.
 //
 // Every entry path is checked before the caller sees it: an absolute path, or a `.`, `..` or empty
 // segment (with `/` or `\` as separator) would escape or alias the target directory, and fails the

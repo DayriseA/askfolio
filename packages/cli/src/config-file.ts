@@ -178,7 +178,7 @@ export function parseConfigText(
     };
   }
   // Resolving aliases can throw (an alias to an anchor that is not defined): a file that cannot be
-  // read, reported like the other YAML errors, never an internal error (task 52 review).
+  // read, reported like the other YAML errors, never an internal error.
   let value: unknown;
   try {
     value = parsed.doc.toJS();
@@ -268,7 +268,7 @@ export async function checkConfig(
   }
 
   if (profileIsManifest(root, config.profile)) {
-    // Task 53: the manifest holds every project's owner's limit (D6), and the profile is copied
+    // The manifest holds every project's owner's limit (D6), and the profile is copied
     // whole into the snapshot.
     at(
       ["profile"],

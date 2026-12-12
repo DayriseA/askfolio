@@ -1,4 +1,4 @@
-// `askfolio log export` (task 13, docs/07-maintainer-cli.md §2.8). The command runs in-process
+// `askfolio log export` (docs/07-maintainer-cli.md §2.8). The command runs in-process
 // against the convex-test deployment of `@askfolio/state` (`@askfolio/state/testing`: the real
 // `question_log.exportPage` over an in-memory backend, seeded with rows), against fake callers
 // (calls recorded, failures, malformed pages), and through the real HTTP caller with a stubbed
@@ -606,7 +606,7 @@ describe("stdout", () => {
     expect(calls).toHaveLength(1);
   });
 
-  test("the exporter owns the errors of its stdout, and only it: guide after log export, log export --help (task 51)", async () => {
+  test("the exporter owns the errors of its stdout, and only it: guide after log export, log export --help", async () => {
     const stdout = failingStdout("ENOSPC");
     const { caller } = threePages();
     const exported = await runWith(stdout, caller);

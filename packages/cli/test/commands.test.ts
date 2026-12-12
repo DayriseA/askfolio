@@ -1,6 +1,6 @@
-// The commands of task 07 run in-process against temporary workspaces and fixture repositories:
-// init (criterion 2), project add (3, 4), project update (5), project remove (6), the global flags
-// and JSON mode (7), the workspace lock (8).
+// The workspace commands run in-process against temporary workspaces and fixture repositories:
+// init, project add, project update, project remove, the global flags and JSON mode, the
+// workspace lock.
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
@@ -573,7 +573,7 @@ describe("global flags, JSON mode and exit codes (docs/07 §1.1, §1.2)", () => 
     expect(invalid.stderr).not.toContain("loud");
   });
 
-  test("--help on a command group lists its subcommands (task 35)", async () => {
+  test("--help on a command group lists its subcommands", async () => {
     const cwd = await tempDir();
     for (const [group, subcommands] of [
       [
@@ -600,7 +600,7 @@ describe("global flags, JSON mode and exit codes (docs/07 §1.1, §1.2)", () => 
     expect(bare.stderr).toContain("missing card subcommand: prepare or check");
   });
 
-  test("a variable another component reads is a debug line, a typo a warning (task 35)", async () => {
+  test("a variable another component reads is a debug line, a typo a warning", async () => {
     const ws = await workspace();
     const env = await testEnv({
       ASKFOLIO_TURNSTILE_SECRET: "1x0000000000000000000000000000000AA",

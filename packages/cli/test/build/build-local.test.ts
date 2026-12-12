@@ -1,4 +1,4 @@
-// `askfolio build` and its cards (task 32, task 47; docs/07 §2.5, docs/04 §6.6, §6.7, D6): each
+// `askfolio build` and its cards (docs/07 §2.5, docs/04 §6.6, §6.7, D6): each
 // card it must write is taken from the prepared `card.json`, checked against the build's own
 // filtered set and rendered with its provenance line; refused when missing or stale. The build
 // makes no model call and reads no `ASKFOLIO_LLM_*` variable. The workspace of the `card prepare`
@@ -500,7 +500,7 @@ describe("build: missing, stale and invalid cards (docs/04 §6.7)", () => {
   });
 });
 
-describe("build: usage (docs/07 §2.5, S100 (a))", () => {
+describe("build: usage (docs/07 §2.5)", () => {
   test("--cards, in any form, is an unknown option (exit 2)", async () => {
     const fx = await localWorkspace();
     for (const argv of [

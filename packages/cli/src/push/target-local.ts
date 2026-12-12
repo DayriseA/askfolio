@@ -1,7 +1,7 @@
 // Target `local:<dir>` (docs/07-maintainer-cli.md §2.6, docs/04 §9.2): the validated snapshot
 // copied into a directory that docker compose mounts read-only at `/snapshot` in the generic image
 // (docs/10 §6). No image, no Convex deploy, no request to the service. Platform-neutral: plain
-// file copies, no POSIX mode is needed (S02).
+// file copies, no POSIX mode is needed.
 //
 // `<dir>` is refused (`target_not_snapshot`, exit 10) unless it does not exist, is empty or holds
 // a `manifest.json`, so a wrong path cannot wipe unrelated files; a directory overlapping the
@@ -27,7 +27,7 @@ export const STAGING_PREFIX = ".askfolio-staging-";
 
 const isStaging = (name: string): boolean => name.startsWith(STAGING_PREFIX);
 
-/** A Git Bash (MSYS) drive path: `/c/Users/…` is `C:\Users\…` on Windows (S71). */
+/** A Git Bash (MSYS) drive path: `/c/Users/…` is `C:\Users\…` on Windows. */
 const MSYS_DRIVE_PATH = /^\/([A-Za-z])(?:\/|$)/;
 
 /**

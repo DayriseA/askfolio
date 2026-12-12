@@ -1,5 +1,5 @@
 // `snapshot.tar` (docs/04-snapshot-and-manifest.md §9.1 rule 2): the validated snapshot as a
-// reproducible archive, with `tar-stream` (S09). Regular files and directories only, POSIX paths
+// reproducible archive, with `tar-stream`. Regular files and directories only, POSIX paths
 // relative to the snapshot root (directories with a trailing `/`), sorted by the byte order of
 // their path, mtime 0, uid and gid 0, empty user and group names, files `0444`, directories
 // `0555`. Modes and ownership are set in the archive, never read from the owner's file system, so

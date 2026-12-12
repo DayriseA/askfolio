@@ -1,4 +1,4 @@
-// The files stage (docs/04 §4, task 08 acceptance criteria 1-7, 9 and 10) over fixture
+// The files stage (docs/04 §4) over fixture
 // repositories built by the tests: one example of every stage's target, then focused fixtures.
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
@@ -69,7 +69,7 @@ const PACKAGE_LOCK = JSON.stringify({
   },
 });
 
-/** One example of every stage's target (criterion 1). */
+/** One example of every stage's target. */
 async function goldenRepo(): Promise<{ repo: FixtureRepo; commit: string }> {
   const repo = await FixtureRepo.create();
   const add = (path: string, content: string | Buffer) => repo.file(path, content);
@@ -193,7 +193,7 @@ async function tree(root: string): Promise<string[]> {
   return (await walk(root)).map((entry) => `${entry.kind}:${entry.relative.toString("utf8")}`);
 }
 
-describe("golden fixture (criterion 1)", () => {
+describe("golden fixture", () => {
   test("one entry per expected reason and exactly the expected kept files", async () => {
     const { result, commit, paths } = await runGolden();
     expect(result.report.kept).toEqual(GOLDEN_KEPT);
@@ -221,7 +221,7 @@ describe("golden fixture (criterion 1)", () => {
       "too-large": 1,
     });
     // Every reason of the pipeline is exercised, in stage order, but the workspace's own
-    // askfolio.yaml, which needs a source holding the workspace (limits.test.ts, task 53).
+    // askfolio.yaml, which needs a source holding the workspace (limits.test.ts).
     expect(Object.keys(result.report.countsByReason)).toEqual(
       FILTER_REASONS.filter((reason) => reason !== "workspace-manifest"),
     );
@@ -271,7 +271,7 @@ describe("golden fixture (criterion 1)", () => {
   });
 });
 
-describe("criteria 2 to 6", () => {
+describe("the stages on the golden repository: export-ignore, links, sensitive files, encodings, notebooks, limits", () => {
   test("committed export-ignore excludes a path; uncommitted .gitattributes changes do not count", async () => {
     const { repo, result, run } = await runGolden();
     expect(result.report.kept).not.toContain("src/ignored.txt");
@@ -353,7 +353,7 @@ async function runFiles(
   });
 }
 
-describe("limits (criterion 7)", () => {
+describe("limits", () => {
   test("maxFileBytes is measured after transformation", async () => {
     const limit = 1000;
     const result = await runFiles(
@@ -425,7 +425,7 @@ describe("limits (criterion 7)", () => {
   });
 });
 
-describe("filesHash (criterion 9)", () => {
+describe("filesHash", () => {
   test("is identical on two runs and equals the tree hash of the kept files with normalised paths", async () => {
     const { result, run } = await runGolden();
     const again = await run();
@@ -448,7 +448,7 @@ describe("filesHash (criterion 9)", () => {
   });
 });
 
-describe("writes (criterion 10)", () => {
+describe("writes", () => {
   test("nothing is written outside work/<id>/, cache/ and reports/", async () => {
     const { repo, commit } = await goldenRepo();
     const paths = await filterWorkspace();

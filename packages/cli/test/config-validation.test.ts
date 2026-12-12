@@ -1,4 +1,4 @@
-// Task 07 criterion 1: every row of the docs/04 §1.3 validation table produces its exact message,
+// Every row of the docs/04 §1.3 validation table produces its exact message,
 // at the right `line:col`, with exit code 3. The configuration is checked by a CLI command
 // (`project update --all`), which validates `askfolio.yaml` before anything else.
 import { mkdir, writeFile } from "node:fs/promises";
@@ -260,7 +260,7 @@ const CASES: readonly Case[] = [
   },
   {
     rule: "A local source holds the whole workspace",
-    // S102 (a): the workspace is the source of `site`, so every notes path lies inside it; the
+    // The workspace is the source of `site`, so every notes path lies inside it; the
     // message names the remedies that work. `site`'s own issue (no git work tree here) follows.
     name: "owner notes in a workspace that is the local source of a project",
     yaml: () =>
@@ -278,9 +278,9 @@ const CASES: readonly Case[] = [
   },
   {
     rule: "`profile` names `askfolio.yaml`",
-    // Task 53: the manifest holds every project's owner's limit; the profile is published whole.
+    // The manifest holds every project's owner's limit; the profile is published whole.
     name: "a profile that is the manifest itself",
-    // Whatever askfolio.yaml declares (task 53: the one exception to the unchanged behaviour).
+    // Whatever askfolio.yaml declares: the one rule of the owner's limit that applies without one.
     yaml: () => base().replace("profile: profile/PROFILE.md", "profile: askfolio.yaml"),
     values: { path: "askfolio.yaml" },
     needle: "askfolio.yaml",

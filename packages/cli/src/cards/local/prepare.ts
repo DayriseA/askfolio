@@ -12,7 +12,7 @@
 // A project that fails keeps its previous prepared directory and the others still prepare.
 //
 // Decisions (this module, docs/07 §2.9): `previous-card.json` is the `card.json` this prepare
-// found; a prepare that finds none keeps the `previous-card.json` it finds (task 51, so a second
+// found; a prepare that finds none keeps the `previous-card.json` it finds (so a second
 // prepare before any card is written does not lose the card the first kept), and leaves none
 // when it finds neither; only a regular file is moved or kept, and a lookup or a copy that fails
 // for another reason than an absent entry fails the project before the directory is replaced; the
@@ -106,7 +106,7 @@ const systemCode = (error: unknown): string =>
 
 /**
  * The failure of a lookup in the prepared directory or beside it, before anything is replaced:
- * the previous prepared directory stays as it was (task 51 review).
+ * the previous prepared directory stays as it was.
  */
 function inspectionError(id: string, label: string, error: unknown): CliError {
   return new CliError(

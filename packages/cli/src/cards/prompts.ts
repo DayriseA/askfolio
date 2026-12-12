@@ -2,8 +2,8 @@
 // `packages/cli/prompts/`, shipped with the package. Each starts with a front matter holding `id`
 // (the file stem) and an integer `version`; the body after it is the instructions a local agent
 // follows to write the card.
-// `cardPromptVersion` is `<id>@<version>`, read from the front matter, which is authoritative
-// (S41); `CARD_PROMPT_VERSIONS` of `@askfolio/shared` mirrors it and a test asserts equality.
+// `cardPromptVersion` is `<id>@<version>`, read from the front matter, which is authoritative;
+// `CARD_PROMPT_VERSIONS` of `@askfolio/shared` mirrors it and a test asserts equality.
 import { createHash } from "node:crypto";
 import { CARD_PROMPT_VERSION_PATTERN, type Tier } from "@askfolio/shared";
 import { CliError } from "../errors.js";

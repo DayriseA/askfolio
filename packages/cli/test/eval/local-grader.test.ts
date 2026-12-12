@@ -1,4 +1,4 @@
-// The evaluation graded by a local agent (task 69, D10, docs/07-maintainer-cli.md §2.7): the
+// The evaluation graded by a local agent (D10, docs/07-maintainer-cli.md §2.7): the
 // grading directory `askfolio eval` writes (golden files), its questions equal to what the API
 // grader is sent for the same turns, `askfolio eval score` on complete, partial, foreign and
 // off-schema verdicts, the same verdicts giving the same results through both graders, the flags
@@ -292,7 +292,7 @@ describe("askfolio eval with the local grader (D10)", () => {
       payloads.map((payload) => JSON.stringify(payload)),
     );
     // The files the agent is told to read hold no case id, source, tool call, other expectation
-    // or check result (criteria 1 and 4); run.json, which it is told not to read, holds them.
+    // or check result; run.json, which it is told not to read, holds them.
     const read = await Promise.all(
       ["instructions.md", "questions.json", "verdicts.schema.json"].map((name) =>
         readFile(join(dir, name), "utf8"),
@@ -320,7 +320,7 @@ describe("askfolio eval with the local grader (D10)", () => {
     expect(record).not.toContain("An offer for a backend role");
   });
 
-  test("the instructions carry the three tasks and the paragraph on data of eval-grader@2 word for word (criterion 7)", async () => {
+  test("the instructions carry the three tasks and the paragraph on data of eval-grader@2 word for word", async () => {
     const ws = await evalWorkspace(PROJECTS);
     expect((await localEval(ws, ["--cases", await caseFile(CASES)])).code).toBe(0);
     const instructions = await readFile(join(await onlyGradingDir(ws), "instructions.md"), "utf8");
@@ -411,7 +411,7 @@ describe("askfolio eval score (D10)", () => {
   /** The scorecard lines of a run's stdout, with the workspace path removed. */
   const scorecard = (stdout: string, ws: string) => stdout.split(ws).join("<ws>");
 
-  test("the same verdicts give the same checks, scorecard, score, must-pass outcome, report and exit code through both graders (criterion 2)", async () => {
+  test("the same verdicts give the same checks, scorecard, score, must-pass outcome, report and exit code through both graders", async () => {
     const graded = ["--only", "case-rubric,case-language,case-claim,case-offer"];
     const table: [Answer, string[], number, string | null][] = [
       // Below the minimum, and a must-pass case failed.
@@ -773,7 +773,7 @@ describe("flags and configuration (D10)", () => {
   });
 });
 
-describe("readBeforeClaim from the record (criterion 4)", () => {
+describe("readBeforeClaim from the record", () => {
   /** A claim that the verdict says claims a check; the facts are in run.json only. */
   const READ_CASES = `cases:
   - id: read-source

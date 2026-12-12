@@ -1,4 +1,4 @@
-// Built-in rules (docs/04 §5.3, task 09 criteria 1 and 2): one positive and one negative fixture
+// Built-in rules (docs/04 §5.3): one positive and one negative fixture
 // per rule, the documented exceptions, fingerprints and previews, and the rule table of §5.3.
 import { createHash } from "node:crypto";
 import { describe, expect, test } from "vitest";

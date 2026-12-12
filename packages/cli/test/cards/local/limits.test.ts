@@ -1,8 +1,8 @@
-// The owner's limit on what a card names (D6, task 53, S102 (e)): `card.restrictions` and
+// The owner's limit on what a card names (D6): `card.restrictions` and
 // `card.forbiddenTerms` in `card prepare` (input.json, the card's key), `card check` and `build`
 // (the rendered card and the project's line of index.md, every path by which a card enters the
 // snapshot), and the privacy of the terms: no file the CLI writes outside the prepared input.json,
-// no message, holds one. And the date rule of S102 (f): the owner's section may state a period
+// no message, holds one. And the date rule of docs/04 §6.2: the owner's section may state a period
 // ending on the day of the last commit. Every term here is invented; no network, no model.
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -398,7 +398,7 @@ describe("the terms and sentences are private (D6)", () => {
   });
 });
 
-describe("the date of the last commit in the owner's section (S102 (f))", () => {
+describe("the date of the last commit in the owner's section", () => {
   test("a period that ends on the day of committedAt in roleAndContext passes card check and build", async () => {
     const fx = await localWorkspace();
     await prepare(fx);
@@ -414,7 +414,7 @@ describe("the date of the last commit in the owner's section (S102 (f))", () => 
   });
 });
 
-describe("push is the gate (D6, task 53 review A)", () => {
+describe("push is the gate (D6)", () => {
   async function dryRun(fx: Workspace) {
     const target = await mkdtemp(join(tmpdir(), "askfolio-push-target-"));
     return fx.run(["push", "--target", `local:${target}`, "--dry-run"]);
@@ -458,7 +458,7 @@ describe("push is the gate (D6, task 53 review A)", () => {
   });
 });
 
-describe("masking every quoted card text (task 53 review E)", () => {
+describe("masking every quoted card text", () => {
   test("a scan finding's preview: the field holds a term, or the preview is part of one", async () => {
     const fx = await localWorkspace(LIMITS);
     await prepare(fx);
@@ -526,7 +526,7 @@ describe("masking every quoted card text (task 53 review E)", () => {
   });
 });
 
-describe("text the writer cannot change (task 53 review F, G)", () => {
+describe("text the writer cannot change", () => {
   test("a term in the project's id: generated text, the owner's to resolve, no rewrite asked", async () => {
     const fx = await localWorkspace({ publicForbiddenTerms: ["demo-public"] });
     await prepare(fx);
@@ -577,15 +577,15 @@ describe("text the writer cannot change (task 53 review F, G)", () => {
   });
 });
 
-describe("the upgrade from version 4 (task 53 review C)", () => {
+describe("the upgrade from version 4", () => {
   test("without the owner's limit, the owner-inputs digest is the previous CLI's: stale for the prompt alone", async () => {
     const fx = await localWorkspace();
     await prepare(fx);
     const path = fx.prepared(PROJECT, "prepare.json");
     const prepared = await readJson<Record<string, unknown>>(path);
     // SHA-256 of ["askfolio-owner-inputs", [[], []], ["Sole author", null, ["Used by 3 teams"],
-    // [["Live demo", "https://demo.example.dev"]]], null, "Jane Doe"]: the array of the CLI before
-    // task 53, computed outside the code.
+    // [["Live demo", "https://demo.example.dev"]]], null, "Jane Doe"]: the array of a project
+    // without the owner's limit, computed outside the code.
     expect(prepared.ownerInputsSha256).toBe(
       "6b19d48eb5698fc40e72f1acf5bc62626e29f4acf6d5a2ff9e960cadec08f2dc",
     );
@@ -602,7 +602,7 @@ describe("the upgrade from version 4 (task 53 review C)", () => {
   });
 });
 
-describe("the workspace's own askfolio.yaml never enters a snapshot (task 53 review B)", () => {
+describe("the workspace's own askfolio.yaml never enters a snapshot", () => {
   test("a project whose source is the workspace drops askfolio.yaml, which the filter report shows", async () => {
     const fx = await localWorkspace({ publicSource: ".", ...LIMITS });
     await gitAt(fx.ws, "init", "-q", "-b", "main");
@@ -624,7 +624,7 @@ describe("the workspace's own askfolio.yaml never enters a snapshot (task 53 rev
   });
 });
 
-describe("the second review of task 53", () => {
+describe("the owner's limit at the edges: index.md, retained projects, absent texts, paths", () => {
   async function dryRun(fx: Workspace) {
     const target = await mkdtemp(join(tmpdir(), "askfolio-push-target-"));
     return fx.run(["push", "--target", `local:${target}`, "--dry-run"]);
@@ -641,7 +641,7 @@ describe("the second review of task 53", () => {
     ["without the owner's limit", {}],
     ["with it, the cards clean", LIMITS],
   ] as const)(
-    "an index.md that is a directory is the validation's to report, %s (item 1)",
+    "an index.md that is a directory is the validation's to report, %s",
     async (_, options) => {
       const fx = await builtWorkspace(options);
       await indexAsDirectory(fx);
@@ -652,7 +652,7 @@ describe("the second review of task 53", () => {
     },
   );
 
-  test("an index.md that is a directory, the configuration changed: every build_stale line stays (item 1)", async () => {
+  test("an index.md that is a directory, the configuration changed: every build_stale line stays", async () => {
     const fx = await builtWorkspace({}, cardNaming(TERM));
     await indexAsDirectory(fx);
     await fx.config(LIMITS);
@@ -664,7 +664,7 @@ describe("the second review of task 53", () => {
     expect(push.stderr).toContain("askfolio.yaml changed after the last complete build");
   });
 
-  test("a revoked allowance and a forbidden term of a retained project: both reported, exit 5 (item 2)", async () => {
+  test("a revoked allowance and a forbidden term of a retained project: both reported, exit 5", async () => {
     const allow = `    - { target: demo-public, path: docs/contact.md, rule: "builtin:email", fingerprint: "*", reason: Published on purpose }`;
     const fx = await localWorkspace({ allow: [allow] });
     await commitFiles(fx.repos["demo-public"], {
@@ -727,7 +727,7 @@ describe("the second review of task 53", () => {
     }
   });
 
-  test("a term equal to a text the card does not hold (the pending fallback, a heading it does not render) refuses nothing (item 3)", async () => {
+  test("a term equal to a text the card does not hold (the pending fallback, a heading it does not render) refuses nothing", async () => {
     const options = { publicForbiddenTerms: ["Card pending.", "Modules"] };
     const fx = await localWorkspace(options);
     await prepare(fx);
@@ -754,7 +754,7 @@ describe("the second review of task 53", () => {
     );
   });
 
-  test("push finds a project's line of index.md by its form, not by a quoted scope (item 4)", async () => {
+  test("push finds a project's line of index.md by its form, not by a quoted scope", async () => {
     // demo-public's title quotes demo-private's scope and names the term demo-private forbids.
     const fx = await builtWorkspace({
       publicTitle: JSON.stringify(`Public demo (\`project:demo-private\`, private) ${TERM}`),
@@ -764,7 +764,7 @@ describe("the second review of task 53", () => {
     expect(push.code, push.stderr).toBe(0);
   });
 
-  test("a directory named ..portfolio inside the source is inside it (item 5)", () => {
+  test("a directory named ..portfolio inside the source is inside it", () => {
     const source = join(tmpdir(), "askfolio-path-within", "source");
     expect(pathWithin(source, join(source, "..portfolio", "askfolio.yaml"))).toBe(
       "..portfolio/askfolio.yaml",
@@ -776,7 +776,7 @@ describe("the second review of task 53", () => {
   });
 
   test("a workspace without the owner's limit drops its manifest all the same, and refuses it as profile", async () => {
-    // The one exception to "a workspace without lists behaves as before task 53".
+    // The one exception to "a workspace without lists behaves as if limits did not exist".
     const fx = await localWorkspace({ publicSource: "." });
     await gitAt(fx.ws, "init", "-q", "-b", "main");
     await writeFile(join(fx.ws, ".gitignore"), ".askfolio/\n");
@@ -796,7 +796,7 @@ describe("the second review of task 53", () => {
   });
 });
 
-describe("whole words and patterns (D6, the owner's decision of 2026-11-29)", () => {
+describe("whole words and patterns (D6)", () => {
   async function dryRun(fx: Workspace) {
     const target = await mkdtemp(join(tmpdir(), "askfolio-push-target-"));
     return fx.run(["push", "--target", `local:${target}`, "--dry-run"]);

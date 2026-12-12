@@ -1,6 +1,6 @@
-// S55, checked offline: the installed `@askfolio/state` package is resolved at run time, holds
+// Checked offline: the installed `@askfolio/state` package is resolved at run time, holds
 // `convex/`, and the Convex CLI of its own dependency runs from that directory with
-// `process.execPath` (`--version`: no network, no deploy key). The real deploy is task 28.
+// `process.execPath` (`--version`: no network, no deploy key). The real deploy is not tested here.
 import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -20,7 +20,7 @@ test("resolves the installed @askfolio/state package and runs its Convex CLI fro
     dependencies: Record<string, string>;
     files: string[];
   };
-  // The published package carries the functions and the rules they import (S55).
+  // The published package carries the functions and the rules they import.
   expect(stateManifest.files).toEqual(expect.arrayContaining(["convex", "src"]));
   const result = spawnSync(process.execPath, [statePackage.convexBin, "--version"], {
     cwd: statePackage.dir,

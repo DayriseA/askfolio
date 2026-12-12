@@ -6,7 +6,7 @@
 // verbatim. Computed facts and the owner's `card.links` are added verbatim. Nothing variable (no
 // timestamp) is written, so the same inputs give the same bytes.
 //
-// Decision (S31, recorded in docs/04 §6.4): texts are written as given, with line endings
+// Text rule (docs/04 §6.4): texts are written as given, with line endings
 // normalised to LF, leading and trailing spaces removed from every line, runs of blank lines
 // collapsed to one, and a backslash before a line that would start a block: a heading (`#`), a
 // setext underline (`-` or `=` only), a block quote (`>`), a code fence (three backticks or
@@ -16,7 +16,7 @@
 // Modules (`summary-only` only) are `- **<name>**: <responsibility>`; highlights are bullets;
 // challenges are `- **Challenge.** … **Decision.** … **Rationale.** …`; the owner's section is
 // `roleAndContext`, then, when the owner gave facts, a blank line and one bullet per `card.facts`
-// entry, in the order of `askfolio.yaml` (S101 (e)); Metrics and facts lists the computed facts
+// entry, in the order of `askfolio.yaml`; Metrics and facts lists the computed facts
 // (`Languages:` with each language's lines, `Files:`, `Lines:`, `Last commit:` with the date of
 // `committedAt`), then the card's metrics as `- <label>: <value>`; Links lists the owner's links, then the card's links whose
 // URL the owner did not list, as `- [label](url)`; `evidence` is not rendered.
@@ -34,7 +34,7 @@ import type { CardJson } from "./schema.js";
 
 export const NOT_DOCUMENTED = "Not documented.";
 
-/** The title of the owner's section (docs/04 §6.4, D6, S101 (e)). */
+/** The title of the owner's section (docs/04 §6.4, D6). */
 export const OWNER_SECTION_TITLE = "Role and context, as stated by the owner";
 
 export type CardRenderInput = {
@@ -220,7 +220,7 @@ export function cardSize(markdown: string): CardSize {
   return { chars, estimatedTokens: estimatedCardTokens(chars) };
 }
 
-/** The size line of `card check` (S101 (h)). */
+/** The size line of `card check`. */
 export function cardSizeLine(size: CardSize): string {
   return `card: ${size.chars} characters (about ${size.estimatedTokens} tokens)`;
 }

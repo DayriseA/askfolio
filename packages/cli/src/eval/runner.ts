@@ -1,8 +1,8 @@
 // The HTTP side of `askfolio eval` (docs/07-maintainer-cli.md §2.7; docs/03-api-contract.md §3,
-// §4.1, §4.3, §6, §7, §8; S04): `GET /v1/health`, then per case `POST /v1/sessions` with
+// §4.1, §4.3, §6, §7, §8): `GET /v1/health`, then per case `POST /v1/sessions` with
 // Cloudflare's dummy Turnstile token (accepted by the test secrets only) and `POST /v1/chat` or
 // `POST /v1/job-offer`, read with the shared `SseParser` and event schemas up to `done`, as the
-// widget and `scripts/dev/sse-client.mjs` do. Every POST carries the `Origin` header (S04). Nothing
+// widget and `scripts/dev/sse-client.mjs` do. Every POST carries the `Origin` header. Nothing
 // here judges an answer: the turn is recorded as received, for `checks.ts`.
 import {
   type CreateSessionResponse,
@@ -27,7 +27,7 @@ export type EvalFetch = (url: string, init: RequestInit) => Promise<Response>;
 /**
  * A tool call the stream announced (`progress`, stage `exploring`, docs/03 §8.2): the tool, and the
  * virtual path it names, `null` when the event carries none (no `path` argument, the root, or a
- * path outside the view). A name, never content (task 56).
+ * path outside the view). A name, never content.
  */
 export type ToolCallRecord = { readonly tool: string; readonly path: string | null };
 
@@ -61,7 +61,7 @@ export type TurnRecord = {
   /** Rewrites seen as repeated `verifying` progress events (one per round); `null` when unjudged. */
   readonly rewrites: number | null;
   readonly sources: readonly string[];
-  /** The tool calls of the turn, in the order their `progress` events arrived (task 56). */
+  /** The tool calls of the turn, in the order their `progress` events arrived. */
   readonly toolCalls: readonly ToolCallRecord[];
   readonly report: JobOfferReport | null;
   readonly doneStatus: string | null;

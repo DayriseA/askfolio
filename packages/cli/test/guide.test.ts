@@ -1,8 +1,8 @@
-// `askfolio guide` (docs/07 §2.11, task 34): the operator guide embedded in the package is
+// `askfolio guide` (docs/07 §2.11): the operator guide embedded in the package is
 // docs/12-operator-guide.md byte for byte, the command prints it unchanged without a workspace, a
 // variable or a file written, and the guide's exit-code table stays the CLI's. `askfolio guide
-// integration` (task 39) does the same with docs/13-integration-guide.md, and `askfolio guide
-// headless` (task 44) with docs/14-headless-client.md.
+// integration` does the same with docs/13-integration-guide.md, and `askfolio guide
+// headless` with docs/14-headless-client.md.
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { DEVELOPMENT_DEFAULTS, TURNSTILE_DUMMY_TOKEN } from "@askfolio/shared";
@@ -107,7 +107,7 @@ describe("askfolio guide (docs/07 §2.11)", () => {
   });
 });
 
-describe("askfolio guide integration (docs/07 §2.11, task 39)", () => {
+describe("askfolio guide integration (docs/07 §2.11)", () => {
   const INTEGRATION_DOC_URL = new URL("../../../docs/13-integration-guide.md", import.meta.url);
   const integrationBytes = () => readFileSync(INTEGRATION_DOC_URL);
 
@@ -170,7 +170,7 @@ describe("askfolio guide integration (docs/07 §2.11, task 39)", () => {
   });
 });
 
-describe("askfolio guide headless (docs/07 §2.11, task 44)", () => {
+describe("askfolio guide headless (docs/07 §2.11)", () => {
   const HEADLESS_DOC_URL = new URL("../../../docs/14-headless-client.md", import.meta.url);
   const headlessBytes = () => readFileSync(HEADLESS_DOC_URL);
 
@@ -301,7 +301,7 @@ describe("the headless client's guide's contract", () => {
 describe("the integration guide's contract", () => {
   const doc = readDoc("13-integration-guide.md");
 
-  test("it has the five steps, in order, numbered as the backlog task cites them", () => {
+  test("it has the five steps, in order, numbered as other documents cite them", () => {
     const headings = doc.split("\n").filter((line) => /^## \d/.test(line));
     expect(headings.slice(0, 5)).toEqual([
       "## 1. A running service",
@@ -362,7 +362,7 @@ describe("the operator guide's contract with the CLI", () => {
     );
   });
 
-  test("it names every command of the CLI and the stop points of S97 (d)", () => {
+  test("it names every command of the CLI and its stop points", () => {
     for (const command of [
       "askfolio init",
       "askfolio project add",
@@ -386,7 +386,7 @@ describe("the operator guide's contract with the CLI", () => {
       "**Stop point:** a card still failing after five rounds goes to the owner",
       "**Stop point: the owner's review.**",
       "**Stop point: every production deployment needs the owner's explicit approval, each time,**",
-      // D6, task 49: the owner's context and the names it holds.
+      // D6: the owner's context and the names it holds.
       "**Stop point: the owner's notes.**",
       "**Stop point: names of people and organisations.**",
     ]) {
@@ -395,7 +395,7 @@ describe("the operator guide's contract with the CLI", () => {
     expect(doc).toContain("is published only if the owner says so");
   });
 
-  test("it describes the owner's context, the names and the independent review (D6, S101)", () => {
+  test("it describes the owner's context, the names and the independent review (D6)", () => {
     const context = section(doc, "### 4.5");
     expect(context).toContain("`notes: notes/<id>.md`");
     expect(context).toContain("`## Names approved for publication`");
@@ -426,7 +426,7 @@ describe("the operator guide's contract with the CLI", () => {
       expect(brief?.replace(/\n\s*/g, " "), item).toContain(item);
     }
     expect(section(doc, "## 1.")).toContain("section 4.6");
-    // What the pilot of task 50 taught: material first, and an approved card keeps its other fields.
+    // Material first, and an approved card keeps its other fields.
     expect(context).toContain("**Collecting the context.** Ask first for what the owner has");
     // The notes are declared once approved: a draft is a file no command reads.
     expect(context).toContain(
@@ -439,7 +439,7 @@ describe("the operator guide's contract with the CLI", () => {
     expect(variant?.replace(/\n\s*/g, " ")).toContain(
       "keep every other field word for word unless a rule of instructions.md or an error of the check requires a change",
     );
-    // The schema keeps one maximum, oneLiner's (D6, S101 (g)).
+    // The schema keeps one maximum, oneLiner's (D6).
     expect(section(doc, "### 4.4")).toContain("no maxima except `oneLiner`");
   });
 });

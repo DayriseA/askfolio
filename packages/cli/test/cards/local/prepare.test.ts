@@ -1,4 +1,4 @@
-// `askfolio card prepare` (docs/07 §2.9, docs/04 §6.7, task 31): the prepared directory of each
+// `askfolio card prepare` (docs/07 §2.9, docs/04 §6.7): the prepared directory of each
 // tier, byte for byte; the agent's inputs hold no excluded or secret-bearing file; a summary-only
 // project's files never reach the snapshot (rule 8); prepare never touches the snapshot; a scan
 // finding fails with exit 5 and keeps the previous directory; card.json moves to
@@ -277,7 +277,7 @@ describe("card prepare: output, failures and reruns (docs/07 §2.9)", () => {
     expect(again.stdout).toContain("; card.json moved to previous-card.json)");
   });
 
-  test("two prepares in a row, no card.json written between them, keep the previous-card.json of the first (task 51)", async () => {
+  test("two prepares in a row, no card.json written between them, keep the previous-card.json of the first", async () => {
     const fx = await localWorkspace();
     expect((await fx.run(["card", "prepare", "demo-private"])).code).toBe(0);
     await writeCard(fx, "demo-private", passingCard("demo-private"));
@@ -316,7 +316,7 @@ describe("card prepare: output, failures and reruns (docs/07 §2.9)", () => {
   });
 
   test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
-    "a prepared directory that cannot be searched fails the project and stays as it was (task 51 review)",
+    "a prepared directory that cannot be searched fails the project and stays as it was",
     async () => {
       const fx = await localWorkspace();
       expect((await fx.run(["card", "prepare", "demo-private"])).code).toBe(0);
@@ -345,7 +345,7 @@ describe("card prepare: output, failures and reruns (docs/07 §2.9)", () => {
   );
 
   test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
-    "a previous card that cannot be copied fails the project, naming both paths and the code (task 51 review)",
+    "a previous card that cannot be copied fails the project, naming both paths and the code",
     async () => {
       const fx = await localWorkspace();
       expect((await fx.run(["card", "prepare", "demo-private"])).code).toBe(0);
@@ -367,7 +367,7 @@ describe("card prepare: output, failures and reruns (docs/07 §2.9)", () => {
   );
 
   test.skipIf(process.platform === "win32")(
-    "the backup of an interrupted prepare is kept beside a dangling link at the live path (task 51 review)",
+    "the backup of an interrupted prepare is kept beside a dangling link at the live path",
     async () => {
       const fx = await localWorkspace();
       expect((await fx.run(["card", "prepare", "demo-private"])).code).toBe(0);

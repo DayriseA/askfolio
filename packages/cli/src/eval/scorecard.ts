@@ -1,7 +1,7 @@
 // The scorecard of `askfolio eval` (docs/07-maintainer-cli.md §2.7): one row per case, columns
 // CASE, SCOPE, RESULT, TIME and NOTES, then `Score p/t = x (min y) ✔|✖`, then, for a run filtered
 // with `--only`, `Only <entries>: <n> of <m> cases`, and, when must-pass cases failed,
-// `Must-pass failed: <ids>` (task 56). Skipped cases are listed and left out of the score. Columns
+// `Must-pass failed: <ids>`. Skipped cases are listed and left out of the score. Columns
 // are at least as wide as in the document's example and grow to fit a longer value with two spaces
 // after it; trailing spaces are trimmed.
 import { EVAL_NOTES_MAX_CHARS } from "@askfolio/shared";
@@ -25,13 +25,13 @@ export type Score = {
   /** `passed / total`, 0 when no case ran. */
   readonly score: number;
   readonly minScore: number;
-  /** The must-pass cases that ran and failed, in run order (task 56). */
+  /** The must-pass cases that ran and failed, in run order. */
   readonly mustPassFailed: readonly string[];
   /** The score reaches `minScore` and no must-pass case failed. */
   readonly ok: boolean;
 };
 
-/** The `--only` filter of a run, as the scorecard and the report show it (task 56). */
+/** The `--only` filter of a run, as the scorecard and the report show it. */
 export type CaseFilter = {
   /** The entries, trimmed and deduplicated, in the order given. */
   readonly only: readonly string[];

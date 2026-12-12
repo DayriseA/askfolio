@@ -1,4 +1,4 @@
-// Fixtures of the `askfolio eval` tests (task 26): a workspace with a built manifest, a fake service
+// Fixtures of the `askfolio eval` tests: a workspace with a built manifest, a fake service
 // that answers `fetch` calls by replaying SSE transcripts (no network: the client gets an injected
 // `fetch`), a stepping clock, and a grader built on `MockLanguageModelV4`. No test calls a real
 // service, provider or judge (AGENTS.md: eval is never part of an automated pipeline).
@@ -319,8 +319,7 @@ export type EvalRun = {
 
 /**
  * Runs `askfolio eval --grader api` in-process with the fake service, the clock and the grader
- * model: the fallback grader of D10, which every test of it keeps checking
- * (criterion 5 of task 69). `args` that name `--grader` are passed as they are.
+ * model: the fallback grader of D10, which every test of it keeps checking. `args` that name `--grader` are passed as they are.
  */
 export async function runEval(
   ws: string,

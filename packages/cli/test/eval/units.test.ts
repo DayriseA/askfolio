@@ -84,7 +84,7 @@ describe("checks", () => {
     ]);
   });
 
-  test("offTopic: the service's matcher, so a counted paraphrase passes (task 36)", () => {
+  test("offTopic: the service's matcher, so a counted paraphrase passes", () => {
     const paraphrase =
       "I am only here to discuss this portfolio: the portfolio owner's background, the projects they showcase, and how they fit a job offer.";
     expect(localChecks({ offTopic: true }, turn({ text: paraphrase }))).toEqual([
@@ -162,7 +162,7 @@ describe("checks", () => {
   });
 });
 
-describe("readBeforeClaim: no claimed check without a read (task 54, D7)", () => {
+describe("readBeforeClaim: no claimed check without a read (D7)", () => {
   const PREFIX = "projects/demo/files/";
   const CLAIM = "I looked at the project's code: errors are wrapped in a typed result.";
   const CLAIM_FR = "J'ai vérifié dans le code : les erreurs sont renvoyées dans un résultat typé.";
@@ -293,7 +293,7 @@ describe("readBeforeClaim: no claimed check without a read (task 54, D7)", () =>
     expect(failed.stdout).toContain("turn 1: readBeforeClaim: claims a check of the code");
   });
 
-  describe("searches count (task 56)", () => {
+  describe("searches count", () => {
     const search = (path: string | null) => ({ tool: "search_files", path });
 
     test("searchCovers: the root, the prefix, an ancestor or a path under it; nothing else", () => {

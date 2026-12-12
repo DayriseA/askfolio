@@ -2,7 +2,7 @@
 // file in `.askfolio/reports/`. Neither holds a matched text: a finding is its path, line, rules,
 // fingerprint and a preview of 4 characters.
 //
-// Decisions (S67): every column of a finding line is padded to the widest value; a deduplicated
+// Every column of a finding line is padded to the widest value; a deduplicated
 // finding lists its rules joined with `,`; one suggested `scan.allow` entry is printed per finding
 // and rule. The JSON file of a target is `<target>.secrets.json` for a project's files and for the
 // profile, `<id>.card.secrets.json` for a generated card, `<id>.notes.secrets.json` for the owner

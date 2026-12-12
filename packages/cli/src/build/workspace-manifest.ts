@@ -1,5 +1,5 @@
 // The workspace's own `askfolio.yaml` never enters a snapshot (docs/04-snapshot-and-manifest.md
-// §1.3, §4.2 stage 6, task 53): it holds every project's `card.restrictions` and
+// §1.3, §4.2 stage 6): it holds every project's `card.restrictions` and
 // `card.forbiddenTerms`, which are private (D6). A project whose local source holds the workspace
 // (`source: .`, or a repository that contains it) would otherwise copy a committed `askfolio.yaml`
 // into its `files/`; the files stage drops that path with reason `workspace-manifest`, and the path
@@ -8,7 +8,7 @@
 // Both rules apply whatever `askfolio.yaml` declares: making them depend on a declared list would
 // make a project's `filesKey` flip when the first list is added or the last removed, and a
 // sequence of edits and targeted builds could then leave the manifest in a snapshot `push`
-// accepts. They are the one exception to "a workspace without lists behaves as before task 53": a
+// accepts. They are the one exception to "a workspace without lists behaves as if limits did not exist": a
 // project whose source holds the workspace has its files filtered again, once.
 //
 // Decision (this module, docs/04 §4.2): the path is computed from the local source's directory and

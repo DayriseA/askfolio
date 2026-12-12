@@ -3,7 +3,7 @@
 // notebook's `metadata.widgets` removed; a notebook that does not parse is dropped (`notebook`).
 // The rewrite is serialised as Jupyter does: JSON indented by one space, with a final newline.
 //
-// Decision (docs/04 §4.2, S66): the content rules of stage 12 (header markers, long lines) judge a
+// Decision (docs/04 §4.2): the content rules of stage 12 (header markers, long lines) judge a
 // notebook on its rewritten form, because the outputs it removes (base64 images, rich output) are
 // single long lines that would otherwise drop nearly every notebook before it is rewritten.
 

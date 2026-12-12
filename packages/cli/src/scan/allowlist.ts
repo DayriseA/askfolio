@@ -2,11 +2,11 @@
 // finding on `target`, the exact POSIX `path`, `rule`, and `fingerprint`, or `*` for every match
 // of that rule in that path. Entries apply identically to built-in and external findings, and to
 // `injection-phrase` warnings. A generated card is scanned under its project id with path
-// `CARD.md`; `index.md` findings cannot be allowlisted (S51 default: fix the card or the title that
+// `CARD.md`; `index.md` findings cannot be allowlisted (fix the card or the title that
 // produced the line). Entries are keyed on the kind of scan: an entry with path `CARD.md` is a card
 // entry and applies to the card scan only, so it cannot accept a finding in a repository file
 // named `CARD.md` at the project root (such a file cannot be allowlisted: exclude or fix it).
-// The owner notes of a project (D6, S101 (c)) are scanned under the project id with their path as
+// The owner notes of a project (D6) are scanned under the project id with their path as
 // `askfolio.yaml` writes it (never `CARD.md`, which the schema reserves): an entry with that path
 // applies to the notes scan, and also to the project's files scan when a repository file has the
 // same path, since both scans legitimately match it; it never applies to the card scan, so an
@@ -24,11 +24,11 @@ import type { RawFinding } from "./external.js";
  */
 export type ScanKind = "project" | "profile" | "card" | "index" | "notes";
 
-/** The path a generated card is scanned and allowlisted under (S51). */
+/** The path a generated card is scanned and allowlisted under. */
 export const CARD_PATH = "CARD.md";
 
 /**
- * `true` when `entry` belongs to a scan of `kind` (S51, S67); `notesPath` is the `card.notes` of
+ * `true` when `entry` belongs to a scan of `kind`; `notesPath` is the `card.notes` of
  * the project scanned, if any.
  */
 export function entryInScope(

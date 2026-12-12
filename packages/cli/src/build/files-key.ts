@@ -1,7 +1,7 @@
 // `filesKey` (docs/04-snapshot-and-manifest.md §4.3): the hash of every input that affects a
 // project's `files/`: commit, tier, effective `include`, `exclude`, `defaults.exclude`, limits,
 // `FILTER_RULES_VERSION`, and the path of the workspace's `askfolio.yaml` when the project's
-// repository holds it (task 53). A project is re-filtered when it differs from `lock.json`.
+// repository holds it. A project is re-filtered when it differs from `lock.json`.
 //
 // The inputs are serialised as one JSON array in a fixed order (glob lists keep the owner's order)
 // and hashed with SHA-256, lowercase hex, so the key has the `lock.json` hash format.
@@ -20,7 +20,7 @@ export type FilesKeyInput = {
   /**
    * The path of the workspace's `askfolio.yaml` in the project's repository, which the files stage
    * drops (`workspace-manifest`), or `null`; an input only when not `null`, so the key of every
-   * other project is unchanged (task 53).
+   * other project is unchanged.
    */
   readonly workspaceManifest?: string | null;
   /** Defaults to `FILTER_RULES_VERSION`. */

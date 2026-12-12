@@ -7,8 +7,8 @@
 // `commit`, `builtAt`, `cardPromptVersion`), so the manifest always agrees with the directory it
 // describes (docs/04 §3.3 rule 5), including a project whose build failed and kept its previous
 // directory: `commit` is then the commit that directory was built from, which `push` compares with
-// the pin of `lock.json` (S62). `dirHash` is recomputed from the directory; `fileCount` and `bytes`
-// are the `meta.json` `stats` of a project with files, 0 for `summary-only` (informational, S59).
+// the pin of `lock.json`. `dirHash` is recomputed from the directory; `fileCount` and `bytes`
+// are the `meta.json` `stats` of a project with files, 0 for `summary-only` (informational).
 import { existsSync } from "node:fs";
 import { readdir, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
@@ -88,7 +88,7 @@ export async function removeUndeclaredProjects(
 
 /**
  * The `index.md` entries of the snapshot's projects. A card's description and frameworks come
- * from its card record when the record carries the `cardKey` of `lock.json` (S69).
+ * from its card record when the record carries the `cardKey` of `lock.json`.
  */
 export async function indexEntries(
   paths: WorkspacePaths,

@@ -1,12 +1,12 @@
 // Stages 10 and 11 of the file filter pipeline (docs/04-snapshot-and-manifest.md §4.2): binary
 // content detection on the first bytes, then strict decoding and line-ending normalisation.
 //
-// Decision (docs/04 §4.2, S06): a UTF-16 byte order mark is detected before the stage-10 test,
+// Decision (docs/04 §4.2): a UTF-16 byte order mark is detected before the stage-10 test,
 // which UTF-16 text would always fail (it is full of NUL bytes); such a file skips stage 10.
 //
 // Accepted: UTF-8, its BOM stripped, and UTF-16 LE/BE with a BOM, transcoded to UTF-8. Anything
 // else that fails strict decoding is dropped (`encoding`). Line endings become LF: `\r\n` and a
-// lone `\r` (S66). The decoded text is analysed as it streams, so a file larger than memory is
+// lone `\r`. The decoded text is analysed as it streams, so a file larger than memory is
 // still classified; the transformed text is kept only up to a byte cap.
 import { open } from "node:fs/promises";
 import { READ_FLAGS } from "@askfolio/shared/node";
@@ -71,7 +71,7 @@ export function isBinaryContent(head: Uint8Array): boolean {
 export type TextAnalysis = {
   /** UTF-8 byte length after transformation. */
   readonly bytes: number;
-  /** `\n`-terminated lines plus a final unterminated line (S30). */
+  /** `\n`-terminated lines plus a final unterminated line. */
   readonly lines: number;
   /** Longest line, in code points. */
   readonly maxLineChars: number;

@@ -1,4 +1,4 @@
-// Fixtures of the local card writer tests (`card prepare`, `card check`, task 31): a workspace with
+// Fixtures of the local card writer tests (`card prepare`, `card check`): a workspace with
 // one project per tier, each a local git repository with fixed commit dates, holding files the
 // filter must keep from the agent (an excluded directory, a `.env` file, private keys) next to the
 // card fixture's files. Everything lives under os.tmpdir(); no test reaches a network or a model.

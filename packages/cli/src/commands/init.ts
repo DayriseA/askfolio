@@ -20,7 +20,7 @@ export type InitOptions = {
   readonly ownerEmails: readonly string[];
 };
 
-/** Owner name written when `--owner-name` is not given (S63). */
+/** Owner name written when `--owner-name` is not given. */
 export const PLACEHOLDER_OWNER_NAME = "Your Name";
 
 /** The `PROFILE.md` template of docs/04 §7, headed by the owner's name. */

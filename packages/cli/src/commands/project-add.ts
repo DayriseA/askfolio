@@ -2,7 +2,7 @@
 // in docs/04 §1.3, resolves the ref (`--ref`, else `defaults.ref`, else `main`) to a commit with
 // the owner's credentials, appends the project to `askfolio.yaml` (comments and order preserved;
 // `title` defaults to the id; `ref` written only when given) and records the pin in `lock.json`.
-// Does not build (S43: resolve and pin only; a shallow fetch reads the committer date).
+// Does not build (resolve and pin only; a shallow fetch reads the committer date).
 import { MAX_PROJECTS, ProjectConfigSchema, schemaIssues, type Tier } from "@askfolio/shared";
 import { writeFileAtomic } from "../atomic-write.js";
 import { notesOverlaps } from "../cards/notes.js";

@@ -3,7 +3,7 @@
 // (`checkCard`) in the context of the files the agent received, and its errors as `card check`
 // reports them.
 //
-// Decision (S68, docs/04 §6.3): the texts card URLs may come from are the README and every
+// Decision (docs/04 §6.3): the texts card URLs may come from are the README and every
 // manifest of the filtered set: the build and package manifests of `isBuildManifest` and the
 // manifests of §4.2 stage 7 (`isManifest`).
 import { readFile } from "node:fs/promises";
@@ -158,7 +158,7 @@ function reported(
   if (error.match === undefined) {
     const quoted = error.quoted ?? "";
     const message =
-      // A number was not quoted before task 53: its scan masking stays as it was (none).
+      // A `numbers` error is not masked: its message stays as written.
       quoted !== "" && error.step !== "numbers" && matched.has(error.field)
         ? error.message.split(quoted).join("[not shown: the field matches a scan rule]")
         : quoted !== "" && holdsForbiddenTerm(quoted, terms)

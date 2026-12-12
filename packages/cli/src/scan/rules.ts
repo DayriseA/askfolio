@@ -3,7 +3,7 @@
 // of the SHA-256 of the matched text (§5.4); the text itself is never printed or stored, only a
 // preview of its first 4 characters followed by `…`.
 //
-// Patterns are those of the §5.3 table, with these refinements (S67):
+// Patterns are those of the §5.3 table, with these refinements:
 // - `phone`: the delimiter before an international number is a lookbehind, so the matched text,
 //   hence the fingerprint and preview, is the number alone;
 // - `postal-address`: the French street types end with a Unicode-aware boundary, since `\b`
@@ -171,7 +171,7 @@ export const BUILTIN_RULES: readonly BuiltinRule[] = Object.freeze([
   {
     id: "email",
     category: "personal-data",
-    // S33 default: the "RFC-like" pattern. The lookbehind starts a match only at the beginning of
+    // The "RFC-like" pattern. The lookbehind starts a match only at the beginning of
     // a run of address characters, which keeps a long run linear instead of quadratic.
     patterns: [/(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g],
     appliesTo: everyFile,

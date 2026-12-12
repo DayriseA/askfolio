@@ -1,4 +1,4 @@
-// `meta.stack` and `meta.stats` (docs/04-snapshot-and-manifest.md §3.1, §4.2 stage 7; S30).
+// `meta.stack` and `meta.stats` (docs/04-snapshot-and-manifest.md §3.1, §4.2 stage 7).
 //
 // Languages: the kept files whose extension or name is in the language table of
 // `filter-rules.ts`, with their files and lines, sorted by lines (descending), then by name.
@@ -335,7 +335,7 @@ function goRequirements(text: string): Dependency[] {
   return dependencies;
 }
 
-// Names only (S30: version null)
+// Names only (version null)
 
 function composerNames(manifest: Json): string[] {
   const platform = (name: string) =>

@@ -15,7 +15,7 @@
 // fails as the push would, then packages into the outgoing directory (kept for inspection); for
 // `local:` it writes nothing.
 // Neither target nor `--dry-run` sends any request unless a `fly:` push reached step 4 with
-// `ASKFOLIO_PUBLIC_URL` set. Decisions (S70-S73): docs/07 §2.6.
+// `ASKFOLIO_PUBLIC_URL` set. The rules: docs/07 §2.6.
 import { existsSync, statSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
@@ -75,7 +75,7 @@ type Target =
   | { readonly kind: "local"; readonly key: string; readonly dir: string }
   | { readonly kind: "fly"; readonly key: string; readonly app: string };
 
-/** Fly app names: lowercase letters, digits and hyphens, not at either end (S72). */
+/** Fly app names: lowercase letters, digits and hyphens, not at either end. */
 const FLY_APP_NAME = /^[a-z0-9-]{1,63}$/;
 
 function parseTarget(spec: string | undefined, context: CliContext, output: Output): Target {

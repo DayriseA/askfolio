@@ -1,10 +1,10 @@
 // The report of `askfolio eval` (docs/07-maintainer-cli.md §2.7): every case result and the
 // configuration fingerprint (service health version, snapshot versions, grader model and prompt,
 // case set and its `--only` filter), written to `.askfolio/reports/eval-<UTC timestamp>.json` and,
-// with `--json`, to stdout. Offer texts are not copied into it: the case file holds them. Task 56
-// added members (`mustPass`, `toolCalls`, `score.mustPassFailed`, `cases.only`, `cases.selected`)
-// and task 69 the grader members (`grader`, `graderAgent`, `graderInstructions`, D10) without
-// removing or changing any: the format version stays 1.
+// with `--json`, to stdout. Offer texts are not copied into it: the case file holds them. Members
+// were added (`mustPass`, `toolCalls`, `score.mustPassFailed`, `cases.only`, `cases.selected`,
+// and the grader members `grader`, `graderAgent`, `graderInstructions`, D10) without removing or
+// changing any: the format version stays 1.
 import { constants } from "node:fs";
 import { access, mkdir } from "node:fs/promises";
 import { join } from "node:path";
@@ -27,7 +27,7 @@ export type CaseReport = {
   /** The scope sent, after tier binding; `null` for a job offer or a skipped case. */
   readonly boundScope: string | null;
   readonly result: CaseOutcome;
-  /** The case's `mustPass` (task 56): a failure fails the run whatever the score. */
+  /** The case's `mustPass`: a failure fails the run whatever the score. */
   readonly mustPass: boolean;
   readonly timeMs: number | null;
   readonly notes: string;
@@ -72,7 +72,7 @@ export type Fingerprint = {
     readonly sha256: string;
     /** The cases of the file. */
     readonly count: number;
-    /** The `--only` entries, trimmed and deduplicated; `null` without the filter (task 56). */
+    /** The `--only` entries, trimmed and deduplicated; `null` without the filter. */
     readonly only: readonly string[] | null;
     /** The cases selected (all of the file without `--only`), skipped ones included. */
     readonly selected: number;

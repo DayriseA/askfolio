@@ -1,6 +1,6 @@
-// The grader of `askfolio eval` (docs/07-maintainer-cli.md §2.7; S03; S88; D10): the `rubric` check
+// The grader of `askfolio eval` (docs/07-maintainer-cli.md §2.7, D10): the `rubric` check
 // (pass or fail with a reason), the `language` check (the detected ISO 639-1 code) and the claim
-// half of the `readBeforeClaim` check (whether the answer says it checked the code, task 54), judged by
+// half of the `readBeforeClaim` check (whether the answer says it checked the code), judged by
 // the grader model, `--model` or else `ASKFOLIO_LLM_MODEL`, through an explicit
 // `@ai-sdk/openai-compatible` provider instance (`model.ts`, never a bare model id). The instructions are `packages/cli/prompts/eval-grader.md`; the user message is one JSON
 // object, so the graded answer cannot close a frame. The grader answers one JSON object as text,

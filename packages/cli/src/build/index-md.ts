@@ -4,9 +4,9 @@
 //   - **<title>** (`project:<id>`, <tier>). <description> Stack: <stack>. Card: `projects/<id>/CARD.md`
 //
 // The description is the card's `oneLiner`; the stack is the first 3 languages of
-// `meta.stack.languages`, then up to 3 `CardJson.stack.frameworks` (S31).
+// `meta.stack.languages`, then up to 3 `CardJson.stack.frameworks`.
 //
-// Decisions (S69): a text is written on one line (whitespace runs collapsed to one space); a
+// A text is written on one line (whitespace runs collapsed to one space); a
 // description gets a final `.` unless it ends with `.`, `!` or `?`; an empty stack is
 // `Not documented`; a project whose card is pending (`build --no-cards` before any card) or whose
 // card record is missing is described as `Card pending.`. Only projects present in the snapshot

@@ -1,5 +1,5 @@
 // Unit tests of the files stage parts: name rules, archive path checks, encoding and analysis,
-// gitattributes semantics, notebooks, stack detection, and the `filesKey` property (criterion 8).
+// gitattributes semantics, notebooks, stack detection, and the `filesKey` property.
 import { readdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
@@ -319,7 +319,7 @@ describe("stage 14: notebooks", () => {
   });
 });
 
-describe("stack (S30)", () => {
+describe("stack", () => {
   test("languages sorted by lines, then name", () => {
     expect(
       detectLanguages([
@@ -492,7 +492,7 @@ ${pnpm}
   });
 });
 
-describe("filesKey (criterion 8)", () => {
+describe("filesKey", () => {
   /** A small deterministic PRNG (mulberry32), so the property test is reproducible. */
   function random(seed: number): () => number {
     let state = seed >>> 0;
@@ -574,7 +574,7 @@ describe("filesKey (criterion 8)", () => {
         expect(computeFilesKey(mutate(base, field, next)), `field ${field}`).not.toBe(key);
       }
     }
-    // The workspace's askfolio.yaml in the repository (task 53): an input only when present.
+    // The workspace's askfolio.yaml in the repository: an input only when present.
     const plain = input(next);
     expect(computeFilesKey({ ...plain, workspaceManifest: null })).toBe(computeFilesKey(plain));
     expect(computeFilesKey({ ...plain, workspaceManifest: "askfolio.yaml" })).not.toBe(
@@ -690,7 +690,7 @@ describe("pipeline details", () => {
     const outcome = await runTree({ "x:y.txt": "1\n", "ok.ts": "1\n" }).catch((e: unknown) => e);
     if (process.platform === "win32") {
       // git for Windows reads `x:` as a drive prefix and refuses the tree, whatever
-      // core.protectNTFS says: the project fails closed (exit 4), nothing is kept (S66).
+      // core.protectNTFS says: the project fails closed (exit 4), nothing is kept.
       expect(outcome).toBeInstanceOf(CliError);
       expect((outcome as CliError).code).toBe("source_unreachable");
       expect((outcome as CliError).message).toContain("x:y.txt");

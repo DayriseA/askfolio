@@ -1,4 +1,4 @@
-// `askfolio build` end to end (task 11): a fixture workspace with a public project (an https URL
+// `askfolio build` end to end: a fixture workspace with a public project (an https URL
 // mapped to a local repository by the owner's git configuration), a private and a summary-only
 // project (local repositories), run in-process through `run`, with the external scanners off. The
 // cards are written as a local agent writes them: `card prepare`, then `card.json` (D6).
@@ -254,7 +254,7 @@ async function firstBuild(fx: Fixture): Promise<BuildRun> {
 }
 
 describe("askfolio build (docs/07 §2.5)", () => {
-  test("criterion 1: a first build produces a valid snapshot; summary-only files never enter it", async () => {
+  test("a first build produces a valid snapshot; summary-only files never enter it", async () => {
     const fx = await fixture();
     const prepared = await writeCards(fx);
     // Pins are resolved by card prepare, as by the build, and said so.
@@ -341,7 +341,7 @@ describe("askfolio build (docs/07 §2.5)", () => {
     expect(await readFile(join(snapshotDir(fx), "profile", "PROFILE.md"), "utf8")).toBe(PROFILE);
   });
 
-  test("criterion 2: a second build reuses every project", async () => {
+  test("a second build reuses every project", async () => {
     const fx = await fixture();
     await firstBuild(fx);
     const before = {
@@ -362,7 +362,7 @@ describe("askfolio build (docs/07 §2.5)", () => {
     await expectValid(fx);
   });
 
-  test("criterion 3: a card.facts change takes one new card; a commit bump reruns both stages", async () => {
+  test("a card.facts change takes one new card; a commit bump reruns both stages", async () => {
     const fx = await fixture();
     await firstBuild(fx);
     const lock1 = await lockOf(fx);
@@ -451,10 +451,10 @@ describe("askfolio build (docs/07 §2.5)", () => {
     await expectValid(fx);
   });
 
-  test("the placeholder of an earlier CLI is replaced by the next build --no-cards (task 51, S102 (c))", async () => {
+  test("the placeholder of an earlier CLI is replaced by the next build --no-cards", async () => {
     const fx = await fixture();
     expect((await cliRun(fx, ["build", "--no-cards"])).code).toBe(0);
-    // A snapshot built with --no-cards before task 51: its placeholder line, intact for lock.json.
+    // A snapshot built with --no-cards by an older CLI: its placeholder line, intact for lock.json.
     const path = projectPath(fx, "demo-private", "CARD.md");
     await writeFile(
       path,
@@ -473,7 +473,7 @@ describe("askfolio build (docs/07 §2.5)", () => {
     await expectValid(fx);
   });
 
-  test("a targeted build that keeps an earlier placeholder names the command that replaces it (task 51 review)", async () => {
+  test("a targeted build that keeps an earlier placeholder names the command that replaces it", async () => {
     const fx = await fixture();
     expect((await cliRun(fx, ["build", "--no-cards"])).code).toBe(0);
     const path = projectPath(fx, "demo-private", "CARD.md");
@@ -499,7 +499,7 @@ describe("askfolio build (docs/07 §2.5)", () => {
     await expectValid(fx);
   });
 
-  test("criterion 4: --no-cards takes no card and marks the projects needing a card", async () => {
+  test("--no-cards takes no card and marks the projects needing a card", async () => {
     const fx = await fixture();
     const pending = await cliRun(fx, ["build", "--no-cards"]);
     expect(pending.code, pending.stderr).toBe(0);
@@ -544,7 +544,7 @@ describe("askfolio build (docs/07 §2.5)", () => {
     await expectValid(fx);
   });
 
-  test("criterion 5: a CARD.md edited by hand fails that project with the exact message", async () => {
+  test("a CARD.md edited by hand fails that project with the exact message", async () => {
     const fx = await fixture();
     await firstBuild(fx);
     const lock1 = await lockOf(fx);
@@ -575,7 +575,7 @@ describe("askfolio build (docs/07 §2.5)", () => {
     await expectValid(fx);
   });
 
-  test("criterion 6: a secret fails its project with exit 5, the others still build", async () => {
+  test("a secret fails its project with exit 5, the others still build", async () => {
     const fx = await fixture();
     await firstBuild(fx);
     const before = {
@@ -648,7 +648,7 @@ describe("askfolio build (docs/07 §2.5)", () => {
     expect((await lockOf(fx)).configSha256).toBe("0".repeat(64));
   });
 
-  test("criterion 7: index.md lines match docs/04 §7 (golden)", async () => {
+  test("index.md lines match docs/04 §7 (golden)", async () => {
     const fx = await fixture();
     await firstBuild(fx);
     expect(await readFile(join(snapshotDir(fx), "index.md"), "utf8")).toBe(
@@ -666,7 +666,7 @@ describe("askfolio build (docs/07 §2.5)", () => {
     ).toEqual(["Python", "TypeScript", "Go", "Ruby"]);
   });
 
-  test("criterion 8: project remove regenerates index.md and manifest.json", async () => {
+  test("project remove regenerates index.md and manifest.json", async () => {
     const fx = await fixture();
     await firstBuild(fx);
     const result = await cliRun(fx, ["project", "remove", "demo-private"], T2);
@@ -681,7 +681,7 @@ describe("askfolio build (docs/07 §2.5)", () => {
     await expectValid(fx);
   });
 
-  test("criterion 9: --json writes the document of §2.5", async () => {
+  test("--json writes the document of §2.5", async () => {
     const fx = await fixture();
     await writeCards(fx);
     const result = await cliRun(fx, ["--json", "build"]);
@@ -733,7 +733,7 @@ describe("askfolio build (docs/07 §2.5)", () => {
   test("--no-cards replaces a previous card whose provenance line disagrees with meta.json", async () => {
     const fx = await fixture();
     await firstBuild(fx);
-    // A card written before task 30: the old line, its directory intact for lock.json.
+    // A card in an older layout: the old line, its directory intact for lock.json.
     const path = projectPath(fx, "demo-private", "CARD.md");
     const lines = (await readFile(path, "utf8")).split("\n");
     lines[2] =
@@ -762,7 +762,7 @@ describe("askfolio build (docs/07 §2.5)", () => {
   });
 
   test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
-    "a selected project whose meta.json cannot be read from the file system is modified by hand (task 51 review)",
+    "a selected project whose meta.json cannot be read from the file system is modified by hand",
     async () => {
       const fx = await fixture();
       await firstBuild(fx);
@@ -786,7 +786,7 @@ describe("askfolio build (docs/07 §2.5)", () => {
   );
 
   test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
-    "a directory that cannot be hashed is never replaced: the snapshot and lock.json stay as they were (task 51 review)",
+    "a directory that cannot be hashed is never replaced: the snapshot and lock.json stay as they were",
     async () => {
       const fx = await fixture();
       await firstBuild(fx);
@@ -831,7 +831,7 @@ describe("askfolio build (docs/07 §2.5)", () => {
       for (const id of IDS) {
         const metaPath = projectPath(fx, id, "meta.json");
         const meta = JSON.parse(await readFile(metaPath, "utf8"));
-        // Two layouts of older CLIs: without cardSource, and with the cardModel of task 47.
+        // Two layouts of older CLIs: without cardSource, and with a cardModel.
         if (id === "demo-private") meta.cardModel = "local-agent";
         else delete meta.cardSource;
         await writeFile(metaPath, `${JSON.stringify(meta, null, 2)}\n`);
@@ -849,7 +849,7 @@ describe("askfolio build (docs/07 §2.5)", () => {
       await firstBuild(fx);
       await makeOutdated(fx);
       // No legacy reader: the files of a directory whose meta.json fails the schema are not reused.
-      // The directory is intact for lock.json: its cause is named, not a change by hand (task 51).
+      // The directory is intact for lock.json: its cause is named, not a change by hand.
       const refused = await cliRun(fx, ["build", "--no-cards"], T2);
       expect(refused.code).toBe(8);
       expect(refused.stdout).toMatch(/^demo-public +✖ snapshot_invalid$/m);
@@ -873,7 +873,7 @@ describe("askfolio build (docs/07 §2.5)", () => {
       await expectNoSummaryContent(fx);
     });
 
-    test("a targeted build names the cause in a project it did not select, and the command to run (task 51 review)", async () => {
+    test("a targeted build names the cause in a project it did not select, and the command to run", async () => {
       const fx = await fixture();
       await firstBuild(fx);
       const lockPath = join(fx.ws, ".askfolio", "lock.json");

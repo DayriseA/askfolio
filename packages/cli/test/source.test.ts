@@ -1,4 +1,4 @@
-// Source forms (docs/04 §1.3) and credential redaction in output (task 07 criterion 9).
+// Source forms (docs/04 §1.3) and credential redaction in output.
 import { describe, expect, test } from "vitest";
 import { redactCredentials } from "../src/output.js";
 import { CREDENTIALS_MESSAGE, classifySource } from "../src/source.js";

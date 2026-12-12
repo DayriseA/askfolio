@@ -1,6 +1,6 @@
 // `askfolio build` (docs/07-maintainer-cli.md §2.5; docs/04-snapshot-and-manifest.md §2-§7): the
-// snapshot `.askfolio/snapshot/` built incrementally, project by project, from the files stage
-// (task 08), the scan (task 09) and the cards written by a local agent (docs/04 §6.7, D6). For
+// snapshot `.askfolio/snapshot/` built incrementally, project by project, from the files stage,
+// the scan and the cards written by a local agent (docs/04 §6.7, D6). For
 // each selected project:
 //
 // 1. a missing pin, or one whose `ref` (or source) differs from `askfolio.yaml`, is resolved and
@@ -24,9 +24,9 @@
 // entry; the others still build. Then `PROFILE.md` is scanned and copied, `index.md` generated and
 // scanned, `manifest.json` written, the snapshot validated, and `lock.json` written atomically.
 //
-// Decisions (S69): see `00-spec-feedback.md` and docs/07 §2.5 (re-pin on a source change, the
+// docs/07 §2.5 states the rules this module follows: re-pin on a source change, the
 // hand-modification check whenever a part of the previous directory is reused, the card of a
-// pending project, which failures update `configSha256`, exit codes and output). The owner notes
+// pending project, which failures update `configSha256`, exit codes and output. The owner notes
 // of every project are read once, before the first project (D6): `cardKey` needs their hash, for
 // the freshness of the projects not selected too; notes that cannot be used fail their project
 // with `invalid_config` (exit 3) and leave it not fresh. A project that is not selected and stays
@@ -39,7 +39,7 @@
 // its lock entry is no longer current (`keptCardTerms`); `push` is the gate for every other
 // sequence (docs/07 §2.6). No diff line printed holds a term of the project's current list.
 //
-// Decision (docs/04 §5.4, task 52, S102 (d)): `lock.json` records, per project, the findings the
+// Decision (docs/04 §5.4): `lock.json` records, per project, the findings the
 // scans of its files and card accepted (`scans`). Whenever a build keeps files or a card without
 // scanning them (a reused project, a card kept over new files, files kept under a new card, a
 // project not selected), it applies the current `scan.allow` to that record (`recheckOrFail`), in
@@ -211,7 +211,7 @@ function keptCardTerms(
 /**
  * Runs the re-checks of a kept directory (`checks`: the recorded scans under the current
  * `scan.allow`, the notes) after its card was found to hold a term (`termError`), so that the term
- * never hides them (task 53 review): both are reported, in one message whose code is the first in
+ * never hides them: both are reported, in one message whose code is the first in
  * the build's exit priority (a revoked allowance, exit 5, before a term, exit 6). The same
  * combination carries a failed notes scan (`termError` then being that failure) over the checks
  * of a kept card, so the term those checks find is reported with it.
@@ -277,7 +277,7 @@ export function modifiedByHand(id: string): CliError {
 
 /**
  * The files of a summary-only project, filtered again to scan them for a lock entry without the
- * record of their scan (task 52), are not those of its last build.
+ * record of their scan, are not those of its last build.
  */
 function filteredDifferently(id: string): CliError {
   return new DirectoryError(
@@ -288,7 +288,7 @@ function filteredDifferently(id: string): CliError {
 
 /**
  * The message of a reused directory whose tree hash is the one `lock.json` records but whose
- * `meta.json` does not parse or pass the current schema (task 51): written by another version of
+ * `meta.json` does not parse or pass the current schema: written by another version of
  * the CLI (for example one that recorded `cardModel`), or damaged with its lock entry; the files of
  * such a directory are not reused, and `--force` builds them again. A `meta.json` that cannot be
  * read from the file system (missing, or a read error) is classified as missing, and the directory
@@ -318,7 +318,7 @@ async function sameTree(dir: string, dirHash: string): Promise<boolean> {
 /**
  * The message of a directory intact for `lock.json` whose `CARD.md` line 3 is not the provenance
  * line of its `meta.json` (docs/04 §6.4): a placeholder of an earlier CLI, which `--no-cards`
- * replaces, or another card, which the project's prepared card replaces (task 51 review).
+ * replaces, or another card, which the project's prepared card replaces.
  */
 export function outdatedProvenance(id: string, cardSource: CardSource): CliError {
   return new DirectoryError(
@@ -429,7 +429,7 @@ export async function scanOrFail(
 
 /**
  * Applies the current `scan.allow` to the recorded scan of a project's files or card, which this
- * build does not scan again (docs/04 §5.4, task 52): a finding no longer accepted fails as the scan
+ * build does not scan again (docs/04 §5.4): a finding no longer accepted fails as the scan
  * of the same content would, with its report printed and written and the same message; a passing
  * re-check writes no report and prints only the `injection-phrase` warnings no entry accepts any
  * more.
@@ -586,8 +586,8 @@ class Builder {
 
   /**
    * The scan of the files of a directory this build keeps without scanning them (docs/04 §5.4,
-   * task 52): the one `lock.json` records, re-checked under the current `scan.allow`. A lock entry
-   * without that record (written by a CLI before task 52) has its files scanned once instead
+   * the one `lock.json` records, re-checked under the current `scan.allow`. A lock entry
+   * without that record has its files scanned once instead
    * (`#firstFilesScan`), never read as "no finding". `dir` is the kept directory, `filesDir` the
    * directory that holds its files (its own `files/`, or their copy in `work/`). Throws what the
    * scan would.
@@ -689,7 +689,7 @@ class Builder {
   }
 
   /**
-   * The scan of the card of a directory this build keeps (task 52): the one `lock.json` records,
+   * The scan of the card of a directory this build keeps: the one `lock.json` records,
    * re-checked under the current `scan.allow`; for a lock entry without that record, `CARD.md` of
    * `dir` scanned once (`#firstCardScan`). `null` for the placeholder of `--no-cards`, which is not
    * scanned.
@@ -756,8 +756,8 @@ class Builder {
         `projects/${project.id}/CARD.md holds ${size.chars} characters, over limits.maxCardChars (${max}); shorten .askfolio/cards/${project.id}/card.json and run: askfolio card check ${project.id}, or raise defaults.limits.maxCardChars in askfolio.yaml`,
       );
     }
-    // Read only for a project that declares terms: a workspace without them reads what it read
-    // before task 53.
+    // Read only for a project that declares terms: a workspace without them reads nothing more
+    // here.
     if (!declaresLimit(project)) return null;
     const { languages, card } = await indexInputs();
     return keptCardTerms(project, project, markdown, languages, card);
@@ -793,7 +793,7 @@ class Builder {
    * neither being an input of its keys. A build records the configuration as built only when every
    * retained project passes, so a targeted build never makes an unchecked project pushable. The
    * recorded scans of its files and card are re-checked under the current `scan.allow` for every
-   * retained directory, its lock entry current or not (task 52); returns its lock entry with those
+   * retained directory, its lock entry current or not; returns its lock entry with those
    * records when the entry had none and both were made here (`#firstFilesScan`, `#firstCardScan`),
    * else `undefined`. Throws what the project's own build would report.
    */
@@ -808,7 +808,7 @@ class Builder {
     const notes = this.#notesOf(project);
     // A directory whose meta.json this CLI cannot use is left out of manifest.json, which the
     // validation then reports without its cause: the cause and its command are named here, as the
-    // project's own build names them (task 51 review).
+    // project's own build names them.
     const intact = () => sameTree(dir, dirHash);
     const meta = await readProjectMetaState(dir);
     if (meta.kind !== "meta" || meta.meta.id !== project.id) {
@@ -849,7 +849,7 @@ class Builder {
     // A term never hides the re-checks below: both are reported (`alongTermError`).
     return alongTermError(termError, async () => {
       // The recorded scans describe the directory the snapshot keeps, whatever the configuration
-      // would rebuild: they are re-checked for every retained directory, current or not (task 52).
+      // would rebuild: they are re-checked for every retained directory, current or not.
       const recorded = entry.scans;
       if (recorded !== undefined) {
         await this.#keptFiles(project, entry, dir);
@@ -1094,7 +1094,7 @@ class Builder {
     let takenRecord: Parameters<typeof writeCardRecord>[1] | null = null;
     let cardScan: ScanRecord | null;
     // The owner notes are scanned in every build of the project, like the profile, before a card
-    // is taken (docs/04 §5.1). A failure stops the project here, as before task 53, unless the
+    // is taken (docs/04 §5.1). A failure stops the project here, unless the
     // project keeps its card and declares terms: that card is then still checked, and a term it
     // holds is reported with the notes' failure (`alongTermError`, docs/04 §6.3).
     let notesError: CliError | null = null;
@@ -1274,7 +1274,7 @@ class Builder {
     if (!existsSync(dir) || entry.dirHash === null) return null;
     // Not `sameTree`: a directory that cannot be hashed fails the project here, before anything
     // is replaced. Read as "not intact", it would be swapped for a new one that the lock does not
-    // describe when the old one cannot be deleted either (task 51 review).
+    // describe when the old one cannot be deleted either.
     if ((await treeHash(dir)) !== entry.dirHash) return null;
     const meta = await readProjectMeta(dir);
     if (meta === null || !meta.cardPromptVersion.startsWith(`card-${tier}@`)) return null;
@@ -1290,7 +1290,7 @@ class Builder {
     const source = localSourcePath(paths.root, config.profile);
     const scanned = scanFileOf(paths.root, source);
     // The profile is read once: the bytes scanned are the bytes copied, so the record of the scan
-    // (lock.json `profileScan`) describes the profile the snapshot holds (task 52).
+    // (lock.json `profileScan`) describes the profile the snapshot holds.
     const bytes = await readFile(source);
     const tmp = await mkdtemp(join(tmpdir(), "askfolio-profile-"));
     let result: ScanResult;
@@ -1534,7 +1534,7 @@ export async function runBuild(input: BuildInput): Promise<BuildResult> {
 
   // configSha256 records the configuration only when the snapshot is complete for it: every
   // project of askfolio.yaml built (or pending) from its current inputs, profile, index and
-  // validation passed. Otherwise the previous value stays, so push reports build_stale (S69).
+  // validation passed. Otherwise the previous value stays, so push reports build_stale.
   const complete =
     failures.length === 0 &&
     config.projects.every((project) => builder.isFresh(project, lock.projects[project.id]));

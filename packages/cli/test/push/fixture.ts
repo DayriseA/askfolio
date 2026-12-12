@@ -71,7 +71,7 @@ export async function pushWorkspace(
       cardPending: false,
       dirHash: project.dirHash,
       builtAt: project.builtAt,
-      // Scans that found nothing, as a build of this version records them (task 52).
+      // Scans that found nothing, as a build of this version records them.
       scans: { files: NO_FINDINGS, card: NO_FINDINGS },
     };
   }

@@ -9,7 +9,7 @@
 //    `fly auth whoami --json` checks the flyctl login (docs/07 §1.3), so nothing is deployed with
 //    an expired login;
 // 2. state functions: the Convex CLI's `convex deploy`, run with `process.execPath` from the
-//    directory of the installed `@askfolio/state` package (S55). `askfolio` never reads
+//    directory of the installed `@askfolio/state` package. `askfolio` never reads
 //    `CONVEX_DEPLOY_KEY`: the Convex CLI finds it in the environment it inherits;
 // 3. image deploy, the only Fly-specific code path of Askfolio (AGENTS.md rule 15):
 //    `fly deploy <outgoing dir> … --local-only`, whose build context is the outgoing directory.
@@ -60,7 +60,7 @@ export function deployFailed(step: FlyStep, message: string): CliError {
 export type StatePackage = { readonly dir: string; readonly convexBin: string };
 
 /**
- * Locates the installed `@askfolio/state` package (S55): its directory holds `convex/`, and its
+ * Locates the installed `@askfolio/state` package: its directory holds `convex/`, and its
  * `convex` dependency provides the binary. Resolved at run time, never downloaded.
  */
 export function resolveStatePackage(): StatePackage {
