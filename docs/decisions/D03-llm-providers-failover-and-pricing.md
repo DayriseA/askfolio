@@ -44,7 +44,7 @@ Rejected alternatives:
 ### Negative
 
 - Tool-calling quality varies by provider and model; a bad configuration degrades answers silently. The evaluation (D10) is the tool for comparing models before switching.
-- The provider sees every snapshot file the agent reads. Listing a provider, even as the fallback, means accepting its data policy and inference regions (Anthropic offers no EU inference); an operator who cannot accept them does not list it.
+- The provider sees every snapshot file the agent reads. Listing a provider, even as the fallback, means accepting its data policy and inference regions; an operator who cannot accept them does not list it.
 - No program can read Anthropic's remaining balance: an exhausted Anthropic provider costs one refused call per UTC day until the credits come back.
 - A silent main provider in a single non-streamed call (the rewrite, job-offer phases A and C) is bounded by the call's timeout, without failing over.
 - A later Anthropic model with a long-prompt tier is under-counted above the threshold until its operator sets the factor; that operator already reads the model's price list to set the four prices.

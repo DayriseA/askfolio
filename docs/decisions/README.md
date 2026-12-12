@@ -36,5 +36,6 @@ Each record has a title, a status, a date (that of the earliest decision it hold
 
 - A record is edited to stay accurate when its decision is refined in a way compatible with its intent.
 - A new record, with the next number, the file name `D<nn>-<kebab-slug>.md` and a row in the index above, is added only when a change overturns that intent.
+- A record that a new one overturns is rewritten or removed in the same change, so the set always describes the current state.
 - Git keeps the earlier wording.
 - Keep records short: detailed contracts belong in the numbered documents, not here.
