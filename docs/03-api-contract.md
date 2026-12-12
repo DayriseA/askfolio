@@ -61,7 +61,7 @@ Every POST is checked in this order, and the first failure is returned: origin â
 
 The admission steps run as one atomic state store mutation (`docs/05-agent-runtime.md` section 8.2), which checks them in the order above and increments the counters only when all pass. The session record is therefore checked after the body and the scope; a revoked session still yields `401 unauthorized`.
 
-The visitor's spend ceiling (D9) comes after the closed day and before the reservations, so that what a refused visitor is told is true. A day that is closed is closed for everyone: `503 budget_exhausted` says so, whatever the visitor's share, and both end at 00:00 UTC. A visitor at their ceiling on an open day gets `429 rate_limited` until 00:00 UTC with `limit: "visitor_daily_budget"`, never the `Retry-After: 5` of the reservations, which would invite a retry that cannot pass. The quotas stay before both, as before: a visitor stopped by a quota gets that quota's `Retry-After`, even on a closed day or at their ceiling (section 10).
+The visitor's spend ceiling (D9) comes after the closed day and before the reservations, so that what a refused visitor is told is true. A day that is closed is closed for everyone: `503 budget_exhausted` says so, whatever the visitor's share, and both end at 00:00 UTC. A visitor at their ceiling on an open day gets `429 rate_limited` until 00:00 UTC with `limit: "visitor_daily_budget"`, never the `Retry-After: 5` of the reservations, which would invite a retry that cannot pass. The quotas stay before both: a visitor stopped by a quota gets that quota's `Retry-After`, even on a closed day or at their ceiling (section 10).
 
 ### 2.2 The visitor's share and the service's budget
 
