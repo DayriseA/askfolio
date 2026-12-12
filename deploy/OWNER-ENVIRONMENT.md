@@ -86,7 +86,7 @@ The other groups run only when named, for example `node scripts/readiness-check.
 | `openai-compatible` | A deployment that lists the OpenAI-compatible endpoint (the default) | One call of a few tokens with the key of `.env`; costs a fraction of a cent |
 | `anthropic` | A deployment that lists `anthropic` in `ASKFOLIO_LLM_PROVIDERS` (D3) | One call of a few tokens with the Console API key of `.env`, never a subscription token (`sk-ant-oat…`); costs a fraction of a cent |
 | `judge` | A snapshot with a `private` project | One Decisions API call with the judge key of `.env`; costs a fraction of a cent |
-| `eval` | Before an `askfolio eval` run | `.env` in development, at least 200 sessions per IP per hour, a positive daily budget and the visitor ceiling at its value (`docs/07-maintainer-cli.md` section 3.9) |
+| `eval` | Before an `askfolio eval` run | `.env` in development, at least 200 sessions per IP per hour, a daily budget the service accepts and that exceeds one turn's reservation (0.05 USD), and the visitor ceiling at its value (`docs/07-maintainer-cli.md` section 3.9); the Turnstile test keys are the `turnstile` group's |
 | `prod` | Before a production deployment | The production Turnstile keys (not test keys, the secret accepted by Cloudflare) and the allowed origins (https, exact, comma-separated) |
 
 When the Convex deployment API changes its answer, fix the script; never weaken a check.

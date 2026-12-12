@@ -113,6 +113,26 @@ describe("groups", () => {
     expect(output).toContain("Unknown group(s): nonexistent");
     expect(fetchCalls).toEqual([]);
   });
+
+  it("runs the default groups with every provider key set and calls no paid endpoint", async () => {
+    await files(
+      [
+        "ASKFOLIO_LLM_API_KEY=sk-or-v1-0123456789abcdef",
+        "ASKFOLIO_ANTHROPIC_API_KEY=sk-ant-api03-0123456789abcdef",
+        "ASKFOLIO_JUDGE_API_KEY=sk-proj-0123456789abcdef",
+        "ASKFOLIO_TURNSTILE_SITE_KEY=1x00000000000000000000AA",
+        "ASKFOLIO_TURNSTILE_SECRET=1x0000000000000000000000000000000AA",
+      ],
+      PROD_LINES,
+    );
+    const { output } = await check([]);
+    expect(output).toContain("(no paid call)");
+    expect(fetchCalls.length).toBeGreaterThan(0);
+    for (const url of fetchCalls) {
+      expect(url).not.toMatch(/openrouter\.ai|anthropic\.com|api\.openai\.com/);
+      expect(url).not.toMatch(/\/chat\/completions|\/messages|\/decisions/);
+    }
+  });
 });
 
 describe("the development deployment", () => {
@@ -169,6 +189,23 @@ describe("the development deployment", () => {
   });
 });
 
+describe("two deployments", () => {
+  it("is a FAIL when they share one state secret", async () => {
+    await files(
+      [],
+      [
+        ...PROD_LINES,
+        `OWNER_CONVEX_DEV_URL=${DEV_URL}`,
+        `OWNER_CONVEX_DEV_DEPLOY_KEY='${DEV_KEY}'`,
+        `OWNER_DEV_STATE_SECRET=${PROD_SECRET}`,
+      ],
+    );
+    const { code, output } = await check(["convex"]);
+    expect(code).toBe(1);
+    expect(line(output, "FAIL", "convex/separation")).toBe(true);
+  });
+});
+
 describe("the local .env", () => {
   it("is a FAIL when it points at the production deployment", async () => {
     await files(
@@ -180,10 +217,41 @@ describe("the local .env", () => {
     expect(line(output, "FAIL", "convex/local-env")).toBe(true);
   });
 
+  it("is a FAIL when it names a deployment and no development deployment is configured", async () => {
+    await files(
+      [`ASKFOLIO_STATE_URL=${DEV_URL}`, `ASKFOLIO_STATE_SECRET=${DEV_SECRET}`],
+      PROD_LINES,
+    );
+    const { code, output } = await check(["convex"]);
+    expect(code).toBe(1);
+    expect(line(output, "SKIP", "convex/dev")).toBe(true);
+    expect(line(output, "FAIL", "convex/local-env")).toBe(true);
+  });
+
   it("passes when it leaves the state in memory", async () => {
     await files(["ASKFOLIO_STATE_URL="], PROD_LINES);
     const { output } = await check(["convex"]);
     expect(line(output, "PASS", "convex/local-env")).toBe(true);
+  });
+});
+
+describe("the eval group", () => {
+  it("accepts a custom budget above one turn's reservation and refuses one the service cannot use", async () => {
+    const env = (budget: string) => [
+      "ASKFOLIO_ENV=development",
+      "ASKFOLIO_RATE_SESSIONS_PER_IP_PER_HOUR=250",
+      `ASKFOLIO_DAILY_BUDGET_USD=${budget}`,
+      `ASKFOLIO_VISITOR_DAILY_BUDGET_USD=${budget}`,
+    ];
+    await files(env("3.25"), []);
+    const custom = await check(["eval"]);
+    expect(custom.code).toBe(0);
+    expect(line(custom.output, "PASS", "eval/daily-budget")).toBe(true);
+    for (const budget of ["0.05", "1e3"]) {
+      await files(env(budget), []);
+      const refused = await check(["eval"]);
+      expect(line(refused.output, "FAIL", "eval/daily-budget"), budget).toBe(true);
+    }
   });
 });
 

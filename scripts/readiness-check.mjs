@@ -63,6 +63,12 @@ const TEST_SECRET = "1x0000000000000000000000000000000AA";
 const DUMMY_TOKEN = "XXXX.DUMMY.TOKEN.XXXX";
 const TURNSTILE_TEST_KEY = /^[123]x0+[A-Z]{2}$/; // every documented always-pass/fail test key
 
+// docs/10 section 7: a decimal as the service's configuration accepts it, and the reservation of
+// one turn (TURN_RESERVATION_USD of packages/shared/src/limits.ts), which a daily budget must
+// exceed or every session is refused.
+const DECIMAL = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/;
+const TURN_RESERVATION_USD = 0.05;
+
 // docs/10 section 2.6.
 const JOB_OFFER_MIN_CHARS = 200;
 const JOB_OFFER_MAX_CHARS = 30_000;
@@ -630,7 +636,7 @@ function checkEval() {
     );
 
   const sessions = get(".env", "ASKFOLIO_RATE_SESSIONS_PER_IP_PER_HOUR");
-  if (sessions !== null && /^\d+$/.test(sessions) && Number(sessions) >= 200) {
+  if (sessions !== null && /^[+-]?\d+$/.test(sessions) && Number(sessions) >= 200) {
     pass("eval/session-rate", `ASKFOLIO_RATE_SESSIONS_PER_IP_PER_HOUR=${sessions}`);
   } else {
     fail(
@@ -642,7 +648,8 @@ function checkEval() {
   }
 
   const budget = get(".env", "ASKFOLIO_DAILY_BUDGET_USD");
-  const budgetOk = budget !== null && Number.isFinite(Number(budget)) && Number(budget) > 0;
+  const budgetValid = budget !== null && DECIMAL.test(budget) && Number.isFinite(Number(budget));
+  const budgetOk = budgetValid && Number(budget) > TURN_RESERVATION_USD;
   if (budgetOk)
     pass(
       "eval/daily-budget",
@@ -653,12 +660,14 @@ function checkEval() {
       "eval/daily-budget",
       budget === null
         ? missing(".env", "ASKFOLIO_DAILY_BUDGET_USD")
-        : `ASKFOLIO_DAILY_BUDGET_USD is ${budget}; an eval run needs a positive budget that covers it`,
+        : !budgetValid
+          ? `ASKFOLIO_DAILY_BUDGET_USD is ${budget}; not a decimal the service accepts (docs/10 section 7)`
+          : `ASKFOLIO_DAILY_BUDGET_USD is ${budget}; it must exceed one turn's reservation, ${TURN_RESERVATION_USD} USD, or the service refuses every session, and cover the run`,
     );
 
   // D9: a ceiling per visitor below the daily budget stops the run until 00:00 UTC.
   const visitor = get(".env", "ASKFOLIO_VISITOR_DAILY_BUDGET_USD");
-  if (visitor !== null && budgetOk && Number(visitor) === Number(budget))
+  if (visitor !== null && budgetOk && DECIMAL.test(visitor) && Number(visitor) === Number(budget))
     pass("eval/visitor-budget", `ASKFOLIO_VISITOR_DAILY_BUDGET_USD=${visitor} (the daily budget)`);
   else
     fail(
@@ -1337,10 +1346,12 @@ async function checkConvexDeployment(kind) {
     fail(`convex/${kind}-state-secret`, missing(".env.owner", secretVar));
     return result;
   }
-  if (secret.length < STATE_SECRET_MIN_CHARS) {
+  // Code points, as the service's configuration counts them (docs/10 section 7).
+  const secretChars = [...secret].length;
+  if (secretChars < STATE_SECRET_MIN_CHARS) {
     fail(
       `convex/${kind}-state-secret`,
-      `${secretVar} has ${secret.length} characters; at least ${STATE_SECRET_MIN_CHARS} (docs/10 section 2.7)`,
+      `${secretVar} has ${secretChars} characters; at least ${STATE_SECRET_MIN_CHARS} (docs/10 section 2.7)`,
     );
     return result;
   }
@@ -1397,7 +1408,7 @@ async function checkConvexDeployment(kind) {
   else
     pass(
       `convex/${kind}-state-secret`,
-      `Convex ASKFOLIO_STATE_SECRET equals ${secretVar} (${secret.length} characters)${retention === undefined ? "" : `, ASKFOLIO_LOG_RETENTION_DAYS=${retention}`}`,
+      `Convex ASKFOLIO_STATE_SECRET equals ${secretVar} (${secretChars} characters)${retention === undefined ? "" : `, ASKFOLIO_LOG_RETENTION_DAYS=${retention}`}`,
     );
   return result;
 }
