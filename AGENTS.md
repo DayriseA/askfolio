@@ -2,13 +2,15 @@
 
 If the task is to operate Askfolio for an owner (cards, snapshot, deployment) rather than to change its code, read [`docs/12-operator-guide.md`](docs/12-operator-guide.md). If it is to embed the widget in a portfolio, read [`docs/13-integration-guide.md`](docs/13-integration-guide.md); if it is to build a portfolio's own chat interface on the headless client, read [`docs/14-headless-client.md`](docs/14-headless-client.md).
 
+Before any action on the maintainer's own Fly.io app or Convex deployments (production or development), read [`deploy/OWNER-ENVIRONMENT.md`](deploy/OWNER-ENVIRONMENT.md).
+
 Read this file before changing anything in this repository. It applies to AI coding agents and to human developers alike.
 
 ## What this repository is
 
 Askfolio is a self-hostable AI agent for personal portfolio websites: an HTTP service, an embeddable `<askfolio-chat>` web component, a headless client for a site that builds its own chat interface (D22), and an `askfolio` CLI the owner runs to build and ship a read-only snapshot of their content inside a container image. The service keeps its state in Convex behind a `StateStore` interface.
 It is a pnpm monorepo with five packages under `@askfolio/*`. The specifications in `docs/` are the contract; the code implements them.
-V1 is being implemented through the backlog in `working_docs/backlog/`.
+Work goes through the backlog in `working_docs/backlog/`: the tasks of the V1 implementation (01 to 70a) are done, and the next ones open there.
 
 ## Read these documents first
 
@@ -53,6 +55,7 @@ askfolio/
     docker-compose.yml           local development
     fly.toml.example             reference Fly configuration
     .env.example
+    OWNER-ENVIRONMENT.md         the maintainer's own Fly and Convex resources: where their identifiers live
     dev/                         development container (Dockerfile, compose.yml); see "Development environment"
   docs/
     01-vision.md … 11-roadmap.md
@@ -61,14 +64,15 @@ askfolio/
     14-headless-client.md        a portfolio's own interface on the headless client; printed by askfolio guide headless
     decisions/                   one short ADR per decision
   working_docs/                  work material: plans, backlogs, notes (see below)
-    backlog/                     the sequential V1 implementation backlog
+    backlog/                     the sequential backlog: its README and the register of open questions;
+                                 the files of delivered tasks are in the git history
 ```
 
 ## Specification versus work material
 
 - `docs/` is the persistent specification of the product. It is the contract, it lives as long as the project, and it changes only through the process described in "How to make a change".
 - `working_docs/` holds work material: implementation plans, task backlogs, execution notes, scratch documents for a feature or a campaign of tasks. It is temporary or semi-temporary: folders are archived or deleted once the work they describe is delivered. Nothing in `working_docs/` is a contract; when it disagrees with `docs/`, `docs/` wins and the work document is fixed.
-- Agents executing the V1 backlog start at `working_docs/backlog/README.md`, which explains how to pick a task, what to verify and how to record progress. Questions the specification does not answer are recorded in `working_docs/backlog/00-spec-feedback.md` with the default applied.
+- Agents executing a backlog task start at `working_docs/backlog/README.md`, which explains how to pick a task, what to verify and how to record progress. Questions the specification does not answer are recorded in `working_docs/backlog/00-spec-feedback.md` with the default applied.
 
 Dependency direction: `service`, `cli`, `widget` and `state` may depend on `shared`. `shared` depends on none of them. `service` and `cli` may depend on `state` (`cli` only for `log export` and for deploying the Convex functions in `push`); `state` depends on nothing but `shared`. `service` and `cli` never import each other; `widget` imports nothing from `service`, `cli` or `state`. What `state` imports from `shared` also runs inside Convex: keep it free of Node built-ins.
 
@@ -76,7 +80,7 @@ Dependency direction: `service`, `cli`, `widget` and `state` may depend on `shar
 
 - **Package manager:** pnpm workspaces. Decision (this document): the pnpm version is pinned with the `packageManager` field of the root `package.json`.
 - **Runtime:** Node 26.
-- **Development environment.** Decision (this document), answer to S01 of the backlog: every development command (`pnpm install`, `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`, task verification commands) runs in the Linux development container of `deploy/dev/` (`node:26-bookworm-slim`, the pnpm of `packageManager`, git, ripgrep, user `node`), through `node scripts/container.mjs <command>`; use `-c '<bash script>'` or a script on stdin for compound commands and `shell` for an interactive shell. The wrapper works from Git Bash, PowerShell and Linux or macOS shells, builds the image when needed, needs no TTY and returns the command's exit code. The host runs what the container cannot (it has no docker, no flyctl, no owner credentials and no Windows paths): git, `docker`/`docker compose` and `fly` commands, commands that use the owner's workspace or git credentials, the readiness check script and the owner-side CLI checks that must work natively on Windows (S02); the backlog README lists them per task. Host-side CLI runs need their own `pnpm install --frozen-lockfile && pnpm build` on the host first. Container `node_modules` live on named Docker volumes, one per workspace project (adding a workspace project means adding its volume in `deploy/dev/compose.yml`; the wrapper refuses to run otherwise), and never touch the host's; each clone or worktree gets its own volumes, and git on the repository does not work inside the container in a worktree. Tests that need POSIX file semantics (modes, symlinks, `fsync`, `O_NOFOLLOW`) work under `os.tmpdir()` (`/tmp`, a tmpfs in the container), never inside the repository, which is a Windows bind mount. The service itself runs on Linux only (`deploy/Dockerfile`).
+- **Development environment.** Decision (this document), answer to S01 of the backlog: every development command (`pnpm install`, `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`, task verification commands) runs in the Linux development container of `deploy/dev/` (`node:26-bookworm-slim`, the pnpm of `packageManager`, git, ripgrep, user `node`), through `node scripts/container.mjs <command>`; use `-c '<bash script>'` or a script on stdin for compound commands and `shell` for an interactive shell. The wrapper works from Git Bash, PowerShell and Linux or macOS shells, builds the image when needed, needs no TTY and returns the command's exit code. The host runs what the container cannot (it has no docker, no flyctl, no owner credentials and no Windows paths): git, `docker`/`docker compose` and `fly` commands, commands that use the owner's workspace or git credentials, the readiness check of the maintainer's external resources (`node scripts/readiness-check.mjs`, `deploy/OWNER-ENVIRONMENT.md`) and the owner-side CLI checks that must work natively on Windows (S02); the backlog README lists them. Host-side CLI runs need their own `pnpm install --frozen-lockfile && pnpm build` on the host first. Container `node_modules` live on named Docker volumes, one per workspace project (adding a workspace project means adding its volume in `deploy/dev/compose.yml`; the wrapper refuses to run otherwise), and never touch the host's; each clone or worktree gets its own volumes, and git on the repository does not work inside the container in a worktree. Tests that need POSIX file semantics (modes, symlinks, `fsync`, `O_NOFOLLOW`) work under `os.tmpdir()` (`/tmp`, a tmpfs in the container), never inside the repository, which is a Windows bind mount. The service itself runs on Linux only (`deploy/Dockerfile`).
 - **Language:** TypeScript with `strict` enabled in every package. No `any` without a comment explaining why.
 - **Tests:** Vitest. Automated tests never call a real LLM provider, the Decisions API, Turnstile or a real Convex deployment: use the Vercel AI SDK mock model, a stubbed judge client, Turnstile test keys, `MemoryStateStore` in service tests and `convex-test` for the Convex functions. One `StateStore` conformance suite runs against both implementations.
 - **State store:** Convex (EU region `aws-eu-west-1`). Functions, schema and crons live in `packages/state/convex/`; the generated `_generated/` code is committed. Functions reach the production deployment only from the owner's machine with `npx convex deploy` and a production deploy key, by `askfolio push --target fly`, before the image. Because the image in production then calls the new functions, keep them compatible with it by default (additive changes: optional fields, new tables, new functions). This is a preference, not an absolute (D35): when compatibility would cost an anti-pattern, technical debt or a worse long-term design, break it, say so in the change and in `CHANGELOG.md`, and tell the owner before the push, which then is a short, deliberate interruption (`docs/05-agent-runtime.md` section 8.3). A development deployment may receive them with `npx convex dev --once` and its development deploy key (local development, backlog verification steps); automated tests never call a deployment.
@@ -130,4 +134,4 @@ V1 is done when every item of the checklist in [`docs/11-roadmap.md`](docs/11-ro
 
 ## Where to ask
 
-Questions the documents do not answer go to the owner of the repository. Do not guess on a contract: if a detail is open and blocks you, stop and ask. If you must choose to make progress, mark the choice inline with "Decision (this document):" in the owning document so it can be reviewed. During the V1 backlog, record such questions and the default you applied in `working_docs/backlog/00-spec-feedback.md`.
+Questions the documents do not answer go to the owner of the repository. Do not guess on a contract: if a detail is open and blocks you, stop and ask. If you must choose to make progress, mark the choice inline with "Decision (this document):" in the owning document so it can be reviewed. During a backlog task, record such questions and the default you applied in `working_docs/backlog/00-spec-feedback.md`.

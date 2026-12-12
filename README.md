@@ -81,7 +81,7 @@ working_docs/      work material: the backlog, plans, notes
 
 ## Status
 
-Production has run since the first deployment on 2026-11-02. Its first version line, 0.1.0, was closed on 2026-12-02 by the tag `v0.1.0`; 0.2.0, the first version with a GitHub release, was released on 2026-12-05, and the V1 backlog continues; `CHANGELOG.md` lists the versions. The documents in `docs/` are the contract for the V1 implementation; the checklist in `docs/11-roadmap.md` defines when V1 is done.
+Production has run since the first deployment on 2026-11-02. Its first version line, 0.1.0, was closed on 2026-12-02 by the tag `v0.1.0`; 0.2.0, the first version with a GitHub release, was released on 2026-12-05; `CHANGELOG.md` lists the versions. Every task of the V1 backlog is done. The documents in `docs/` are the contract for the V1 implementation; the checklist in `docs/11-roadmap.md` defines when V1 is done.
 
 ## License
 

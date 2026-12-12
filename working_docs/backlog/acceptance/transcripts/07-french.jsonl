@@ -1,6 +1,0 @@
-{"event":"progress","data":{"stage":"exploring","tool":"read_file","path":"profile/PROFILE.md"}}
-{"event":"progress","data":{"stage":"exploring","tool":"list_files","path":"projects"}}
-{"event":"delta","run":84,"text":"D'après son profil (`profile/PROFILE.md`) et les fiches projets (`index.md`), les technologies qui reviennent le plus souvent sont :\n\n- **Langages** : TypeScript et Python (mentionnés dans les trois p…[972 chars]"}
-{"event":"message","data":{"text":"D'après son profil (`profile/PROFILE.md`) et les fiches projets (`index.md`), les technologies qui reviennent le plus souvent sont :\n\n- **Langages** : TypeScript et Python (mentionnés dans les trois p…[972 chars]","mode":"streamed","validation":"not_required"}}
-{"event":"sources","data":{"files":[{"path":"index.md","kind":"index"},{"path":"profile/PROFILE.md","kind":"profile"}]}}
-{"event":"done","data":{"turnId":"t_pM_fvximMGyoT7msBLqrGw","conversationId":"c_s2-snEqZuxcoY-dSMxTZqA","status":"ok"}}

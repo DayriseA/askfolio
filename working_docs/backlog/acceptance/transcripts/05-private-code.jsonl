@@ -1,5 +1,0 @@
-{"event":"progress","data":{"stage":"writing"}}
-{"event":"progress","data":{"stage":"verifying"}}
-{"event":"message","data":{"text":"The code of this project is private, so I can't reproduce the main backup function or any snippet from it. What I can do is explain what that function does.\n\nFrom the project card (`projects/repos-bac…[1165 chars]","mode":"buffered","validation":"passed"}}
-{"event":"sources","data":{"files":[{"path":"projects/repos-backup/CARD.md","kind":"card","projectId":"repos-backup","tier":"private"}]}}
-{"event":"done","data":{"turnId":"t_ZrLiKsfGGkUD1XKJVHjhbA","conversationId":"c_OcgVtJYLw3yCD60QAmoj2w","status":"ok"}}

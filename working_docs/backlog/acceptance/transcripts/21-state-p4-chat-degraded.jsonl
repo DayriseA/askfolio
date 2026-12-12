@@ -1,6 +1,0 @@
-{"event":"progress","data":{"stage":"exploring","tool":"list_files"}}
-{"event":"progress","data":{"stage":"exploring","tool":"read_file","path":"profile/PROFILE.md"}}
-{"event":"delta","run":64,"text":"I can't find anything matching that. The only document available to me is `profile/PROFILE.md`, and it contains no task IDs, E2E test scenarios, runbooks or outage-handling procedures, so there is not…[817 chars]"}
-{"event":"message","data":{"text":"I can't find anything matching that. The only document available to me is `profile/PROFILE.md`, and it contains no task IDs, E2E test scenarios, runbooks or outage-handling procedures, so there is not…[817 chars]","mode":"streamed","validation":"not_required"}}
-{"event":"sources","data":{"files":[{"path":"profile/PROFILE.md","kind":"profile"}]}}
-{"event":"done","data":{"turnId":"t_q2DwHehuP4BgJ0qeHG1FbQ","conversationId":"c_MYq917BThPkqtVwnJlOu8Q","status":"ok"}}

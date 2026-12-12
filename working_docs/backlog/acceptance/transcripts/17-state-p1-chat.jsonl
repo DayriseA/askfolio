@@ -1,6 +1,0 @@
-{"event":"progress","data":{"stage":"exploring","tool":"list_files"}}
-{"event":"progress","data":{"stage":"exploring","tool":"search_files"}}
-{"event":"delta","run":80,"text":"I don't find anything matching \"E2E task 27\" or \"state store check\" in my file view: it contains only `profile/PROFILE.md`, with no project folders or task documents. So I can't confirm any such task …[1242 chars]"}
-{"event":"message","data":{"text":"I don't find anything matching \"E2E task 27\" or \"state store check\" in my file view: it contains only `profile/PROFILE.md`, with no project folders or task documents. So I can't confirm any such task …[1242 chars]","mode":"streamed","validation":"not_required"}}
-{"event":"sources","data":{"files":[{"path":"profile/PROFILE.md","kind":"profile"}]}}
-{"event":"done","data":{"turnId":"t_cMFZtw3yN3SiE8ZraKMP1Q","conversationId":"c_TLi2zF4z2JjZRGNo-q0flQ","status":"ok"}}

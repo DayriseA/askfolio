@@ -19,7 +19,7 @@ data/
 # deploy/docker-compose.yml (docs/10 section 6). Anchored: source folders named snapshot/ stay tracked.
 /snapshot/
 .askfolio/
-.env.backlog
+.env.owner
 deploy/fly.toml
 examples/portfolio-demo/assets/
 examples/portfolio-demo/assets/askfolio-chat.js

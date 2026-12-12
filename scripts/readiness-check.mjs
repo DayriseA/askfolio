@@ -1,19 +1,21 @@
 #!/usr/bin/env node
-// Readiness check of backlog tasks 02 (working_docs/backlog/02-readiness-and-autonomy.md) and
-// 24 (working_docs/backlog/24-production-readiness.md).
+// Readiness check of the maintainer's external resources (deploy/OWNER-ENVIRONMENT.md).
 //
-// Verifies that every external resource R1-R8 of working_docs/backlog/README.md is present and
-// works, with minimal live calls (fractions of a cent). Zero dependencies, Node 26, global fetch.
-// Reads `.env` and `.env.backlog` at the repository root itself (resolved from this file, not
+// Verifies that every external resource R1-R9 listed there is present and works, with minimal
+// live calls (fractions of a cent). Zero dependencies, Node 26, global fetch. Runs on the host,
+// not in the development container (it needs docker, flyctl and the owner workspace).
+// Reads `.env` and `.env.owner` at the repository root itself (resolved from this file, not
 // from the current directory). Prints one PASS/FAIL/SKIP line per check, never a secret value
-// (at most its first 4 characters, then "…"), and exits 1 when any check fails.
+// (at most its first 4 characters, then "…") and never what identifies the deployment (the Fly
+// app and its public URL, the Convex URLs and deployment names, the allowed origins, the
+// workspace and its sources: a label stands for each), and exits 1 when any check fails.
 //
-// Usage: node working_docs/backlog/readiness/check.mjs [group ...]
-// Default groups (task 02): tools, env, R1, R2, R3, R4, R5, R8, hygiene. No argument runs exactly
-// these; R3 is then the local part only (test keys in .env, Siteverify with the test secret).
-// Opt-in group (task 24): prod, the production checks R3/prod-site-key, R3/siteverify-prod and
-// R6/allowed-origins. It runs only when named, for example `check.mjs R4 R8 prod`.
-// Opt-in group (task 68): R9, the Anthropic Console API key (D34), for a deployment that lists
+// Usage: node scripts/readiness-check.mjs [group ...]
+// Default groups: tools, env, R1, R2, R3, R4, R5, R8, hygiene. No argument runs exactly these;
+// R3 is then the local part only (test keys in .env, Siteverify with the test secret).
+// Opt-in group: prod, the production checks R3/prod-site-key, R3/siteverify-prod and
+// R6/allowed-origins. It runs only when named, for example `readiness-check.mjs R4 R8 prod`.
+// Opt-in group: R9, the Anthropic Console API key (D34), for a deployment that lists
 // `anthropic` in ASKFOLIO_LLM_PROVIDERS; one paid call of a few tokens, only when named.
 // Live paid calls happen only in R1 (LLM endpoint), R2 (Decisions API) and R9 (Anthropic). R4 runs read-only
 // flyctl commands; R8 makes read-only GET calls to the Convex deployment API (free, never deploys).
@@ -23,13 +25,13 @@ import { accessSync, constants, readFileSync, realpathSync, statSync } from "nod
 import { delimiter, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const IS_WINDOWS = process.platform === "win32";
 
 const REQUIRED_NODE_MAJOR = 26; // D10
 const MIN_GIT = [2, 30]; // docs/07 section 1.3
 const RECOMMENDED_GIT = [2, 40]; // S07
-const LLM_TIMEOUT_MS = 45_000; // docs/10 ASKFOLIO_LLM_TIMEOUT_MS default
+const LLM_TIMEOUT_MS = 45_000; // this probe's own bound: a few tokens, far below a real model step
 const JUDGE_TIMEOUT_MS = 20_000;
 const SITEVERIFY_TIMEOUT_MS = 10_000;
 const COMMAND_TIMEOUT_MS = 60_000;
@@ -71,7 +73,7 @@ const FLY_REGION_ALIASES = new Set(["apac", "eu", "na", "sa", "us"]);
 const CONVEX_TIMEOUT_MS = 10_000;
 const STATE_SECRET_MIN_CHARS = 32; // docs/10 sections 2.7 and 4
 const LOG_RETENTION_RANGE = [1, 365]; // docs/10 section 4, ASKFOLIO_LOG_RETENTION_DAYS
-// docs/10 owns every ASKFOLIO_* name. An undocumented name in .env or .env.backlog is only a
+// docs/10 owns every ASKFOLIO_* name. An undocumented name in .env or .env.owner is only a
 // startup warning for the service, so a misspelled limit would silently keep its default: the
 // env group fails on it instead.
 const CONFIG_REFERENCE = join("docs", "10-configuration-reference.md");
@@ -82,8 +84,8 @@ function documentedVariables() {
   return new Set(names);
 }
 
-// Run without arguments (task 02). The production resources (R3 production part and R6) are
-// provided in task 24, so their checks live in the opt-in group `prod`, run only when named.
+// Run without arguments. The production values (R3 production part and R6) are checked by the
+// opt-in group `prod`, and the Anthropic key by the opt-in group `R9`; both run only when named.
 const DEFAULT_GROUPS = ["tools", "env", "R1", "R2", "R3", "R4", "R5", "R8", "hygiene"];
 const OPT_IN_GROUPS = ["prod", "R9"];
 const GROUPS = [...DEFAULT_GROUPS, ...OPT_IN_GROUPS];
@@ -99,7 +101,9 @@ function mask(value) {
   return value.length >= 12 ? `${value.slice(0, 4)}…` : "…";
 }
 
-// Owner content (workspace paths, project sources) that must never be printed, with its label.
+// What must never be printed, with its label: owner content (workspace paths, project sources)
+// and what identifies the deployment (hideDeployment). The output of this script ends up in notes
+// and conversations.
 const privateStrings = new Map();
 const MAX_REASON_CHARS = 400;
 
@@ -397,7 +401,31 @@ function loadEnvFile(fileName) {
   return { fileName, exists: true, vars, problems };
 }
 
-const env = { ".env": null, ".env.backlog": null };
+const env = { ".env": null, ".env.owner": null };
+const TEMPLATES = { ".env": "deploy/.env.example", ".env.owner": "deploy/OWNER-ENVIRONMENT.md" };
+
+/** Registers what identifies the deployment in `.env.owner`, so that no message prints it. */
+function hideDeployment() {
+  const app = get(".env.owner", "OWNER_FLY_APP");
+  if (app) hidePrivate(app, "<app>");
+  const publicUrl = get(".env.owner", "ASKFOLIO_PUBLIC_URL");
+  if (publicUrl) hidePrivate(publicUrl, "<public-url>");
+  for (const origin of (get(".env.owner", "OWNER_PROD_ALLOWED_ORIGINS") ?? "").split(","))
+    hidePrivate(origin, "<origin>");
+  for (const kind of ["PROD", "DEV"]) {
+    const label = kind.toLowerCase();
+    const url = get(".env.owner", `OWNER_CONVEX_${kind}_URL`);
+    if (url) {
+      hidePrivate(url, `<${label}-url>`);
+      const parsed = convexUrl(url);
+      if (parsed.name) hidePrivate(parsed.name, `<${label}-deployment>`);
+    }
+    // The deployment a deploy key names, which may differ from the URL's (then the check fails).
+    const key = get(".env.owner", `OWNER_CONVEX_${kind}_DEPLOY_KEY`) ?? "";
+    const named = /^[a-z]+:([^|]+)\|/.exec(key);
+    if (named && !privateStrings.has(named[1])) hidePrivate(named[1], `<${label}-key-deployment>`);
+  }
+}
 
 function isSecretName(key) {
   return /(_KEY|_SECRET|_TOKEN|_PASSWORD)$/.test(key);
@@ -412,7 +440,7 @@ function get(fileName, key) {
 
 function missing(fileName, key) {
   const file = env[fileName];
-  if (!file?.exists) return `${fileName} is missing (copy the template from checklist.md)`;
+  if (!file?.exists) return `${fileName} is missing (template: ${TEMPLATES[fileName]})`;
   const value = file.vars.get(key);
   if (value === undefined) return `${key} is not set in ${fileName}`;
   if (value === "") return `${key} is empty in ${fileName}`;
@@ -524,24 +552,24 @@ function checkEnvFiles() {
     if (!file.exists) {
       fail(
         name,
-        `missing at the repository root (${file.error}); copy the template from checklist.md`,
+        `missing at the repository root (${file.error}); template: ${TEMPLATES[fileName]}`,
       );
       continue;
     }
     const problems = [...file.problems];
     const keys = [...file.vars.keys()];
     if (fileName === ".env") {
-      const stray = keys.filter((key) => key.startsWith("BACKLOG_"));
+      const stray = keys.filter((key) => key.startsWith("OWNER_"));
       if (stray.length > 0)
-        problems.push(`BACKLOG_* variables belong in .env.backlog: ${stray.join(", ")}`);
+        problems.push(`OWNER_* variables belong in .env.owner: ${stray.join(", ")}`);
     }
-    // Both files are sourced with `set -a`, and .env is also the env_file of docker compose: a
+    // Both files are sourced by bash, and .env is also the env_file of docker compose: a
     // CONVEX_* variable there would point every Convex CLI run, or the service container, at a
-    // deployment. R8 keys live in .env.backlog under BACKLOG_CONVEX_* and are passed explicitly.
+    // deployment. R8 keys live in .env.owner under OWNER_CONVEX_* and are passed explicitly.
     const convex = keys.filter((key) => key.startsWith("CONVEX_"));
     if (convex.length > 0)
       problems.push(
-        `${convex.join(", ")} must not be set here; R8 keys go in .env.backlog as BACKLOG_CONVEX_* (checklist R8)`,
+        `${convex.join(", ")} must not be set here; R8 keys go in .env.owner as OWNER_CONVEX_* (deploy/OWNER-ENVIRONMENT.md)`,
       );
     const askfolio = keys.filter((key) => key.startsWith("ASKFOLIO_"));
     if (documented === null && askfolio.length > 0)
@@ -575,6 +603,19 @@ function checkEnvFiles() {
       budget === null
         ? missing(".env", "ASKFOLIO_DAILY_BUDGET_USD")
         : `ASKFOLIO_DAILY_BUDGET_USD is ${budget}; must be 2.00 (S04)`,
+    );
+
+  // docs/07 section 3.9 (D31): an eval run sends every case from one address, so the ceiling per
+  // visitor must be the daily budget's value, or it stops the run until 00:00 UTC.
+  const visitor = get(".env", "ASKFOLIO_VISITOR_DAILY_BUDGET_USD");
+  if (visitor !== null && budget !== null && Number(visitor) === Number(budget))
+    pass("env/visitor-budget", `ASKFOLIO_VISITOR_DAILY_BUDGET_USD=${visitor} (the daily budget)`);
+  else
+    fail(
+      "env/visitor-budget",
+      visitor === null
+        ? `${missing(".env", "ASKFOLIO_VISITOR_DAILY_BUDGET_USD")}; set it to the value of ASKFOLIO_DAILY_BUDGET_USD (docs/07 section 3.9)`
+        : `ASKFOLIO_VISITOR_DAILY_BUDGET_USD is ${visitor}; must equal ASKFOLIO_DAILY_BUDGET_USD (docs/07 section 3.9)`,
     );
 
   const sessions = get(".env", "ASKFOLIO_RATE_SESSIONS_PER_IP_PER_HOUR");
@@ -637,26 +678,10 @@ async function checkLlm() {
     return;
   }
   const model = get(".env", "ASKFOLIO_LLM_MODEL") ?? DEFAULT_LLM_MODEL;
-  const cardModel = get(".env", "ASKFOLIO_CARD_MODEL");
-  const cardNote =
-    cardModel === null
-      ? "; ASKFOLIO_CARD_MODEL unset, cards use this model"
-      : cardModel === model
-        ? "; ASKFOLIO_CARD_MODEL is the same model"
-        : "";
-  await llmCall("R1/llm-model", { baseUrl, apiKey, model, providerOptions, note: cardNote });
-  if (cardModel !== null && cardModel !== model) {
-    await llmCall("R1/card-model", {
-      baseUrl,
-      apiKey,
-      model: cardModel,
-      providerOptions,
-      note: "",
-    });
-  }
+  await llmCall("R1/llm-model", { baseUrl, apiKey, model, providerOptions });
 }
 
-async function llmCall(name, { baseUrl, apiKey, model, providerOptions, note }) {
+async function llmCall(name, { baseUrl, apiKey, model, providerOptions }) {
   const body = {
     model,
     messages: [{ role: "user", content: "Reply with the single word OK." }],
@@ -702,7 +727,7 @@ async function llmCall(name, { baseUrl, apiKey, model, providerOptions, note }) 
       typeof result.json.usage?.cost === "number" ? `, cost ${result.json.usage.cost} USD` : "";
     pass(
       name,
-      `${model}: HTTP 200, ${result.json.choices.length} choice(s)${servedBy}${cost}; provider options: ${providerOptions.source}${note}`,
+      `${model}: HTTP 200, ${result.json.choices.length} choice(s)${servedBy}${cost}; provider options: ${providerOptions.source}`,
     );
     return;
   }
@@ -716,7 +741,7 @@ async function llmCall(name, { baseUrl, apiKey, model, providerOptions, note }) 
   fail(name, `${model}: ${apiError(result)}${hint}`);
 }
 
-// R9 (task 68, D34): the Anthropic Console API key, one Messages API call of a few tokens with
+// R9 (D34): the Anthropic Console API key, one Messages API call of a few tokens with
 // one trivial tool and no sampling parameter, as the service sends them. A subscription OAuth
 // token (`sk-ant-oat…`) must never be used by a third-party application: refused before any call.
 async function checkAnthropic() {
@@ -833,7 +858,7 @@ async function siteverify(secret) {
   });
 }
 
-/** Group `R3` (task 02): the local part, documented test keys used by development and eval. */
+/** Group `R3`: the local part, documented test keys used by development and eval. */
 async function checkTurnstile() {
   const siteKey = env[".env"]?.vars.get("ASKFOLIO_TURNSTILE_SITE_KEY");
   const secret = env[".env"]?.vars.get("ASKFOLIO_TURNSTILE_SECRET");
@@ -861,29 +886,29 @@ async function checkTurnstile() {
     );
 }
 
-/** Group `prod` (task 24): R3 production keys, then R6 production allowed origins. */
+/** Group `prod`: R3 production keys, then R6 production allowed origins. */
 async function checkProduction() {
   await checkTurnstileProduction();
   checkOrigins();
 }
 
 async function checkTurnstileProduction() {
-  const prodSiteKey = get(".env.backlog", "BACKLOG_PROD_TURNSTILE_SITE_KEY");
+  const prodSiteKey = get(".env.owner", "OWNER_PROD_TURNSTILE_SITE_KEY");
   if (!prodSiteKey)
-    fail("R3/prod-site-key", missing(".env.backlog", "BACKLOG_PROD_TURNSTILE_SITE_KEY"));
+    fail("R3/prod-site-key", missing(".env.owner", "OWNER_PROD_TURNSTILE_SITE_KEY"));
   else if (TURNSTILE_TEST_KEY.test(prodSiteKey))
     fail("R3/prod-site-key", "is a Cloudflare test key; use the widget's real site key");
   else pass("R3/prod-site-key", `set (${mask(prodSiteKey)}), not a test key`);
 
-  const prodSecret = get(".env.backlog", "BACKLOG_PROD_TURNSTILE_SECRET");
+  const prodSecret = get(".env.owner", "OWNER_PROD_TURNSTILE_SECRET");
   if (!prodSecret) {
-    fail("R3/siteverify-prod", missing(".env.backlog", "BACKLOG_PROD_TURNSTILE_SECRET"));
+    fail("R3/siteverify-prod", missing(".env.owner", "OWNER_PROD_TURNSTILE_SECRET"));
     return;
   }
   if (TURNSTILE_TEST_KEY.test(prodSecret)) {
     fail(
       "R3/siteverify-prod",
-      "BACKLOG_PROD_TURNSTILE_SECRET is a Cloudflare test secret; use the widget's real secret",
+      "OWNER_PROD_TURNSTILE_SECRET is a Cloudflare test secret; use the widget's real secret",
     );
     return;
   }
@@ -915,47 +940,47 @@ async function checkTurnstileProduction() {
 }
 
 /**
- * Group `R4`: Fly.io account, app, no volume (D18), no machine before task 28, region settings.
+ * Group `R4`: Fly.io account, app, no volume (D18), machines, region settings.
  * Read-only flyctl commands only; nothing is created, changed or deployed.
  */
 function checkFly() {
   const fly = flyCommand();
-  const app = get(".env.backlog", "BACKLOG_FLY_APP");
-  const region = get(".env.backlog", "BACKLOG_FLY_REGION");
+  const app = get(".env.owner", "OWNER_FLY_APP");
+  const region = get(".env.owner", "OWNER_FLY_REGION");
 
-  if (region === FLY_REGION) pass("R4/region", `BACKLOG_FLY_REGION=${FLY_REGION} (primary_region)`);
+  if (region === FLY_REGION) pass("R4/region", `OWNER_FLY_REGION=${FLY_REGION} (primary_region)`);
   else
     fail(
       "R4/region",
       region === null
-        ? missing(".env.backlog", "BACKLOG_FLY_REGION")
-        : `BACKLOG_FLY_REGION is ${region}; must be ${FLY_REGION} (primary_region, D18)`,
+        ? missing(".env.owner", "OWNER_FLY_REGION")
+        : `OWNER_FLY_REGION is ${region}; must be ${FLY_REGION} (primary_region, D18)`,
     );
 
-  const expression = get(".env.backlog", "BACKLOG_FLY_REGION_EXPRESSION");
+  const expression = get(".env.owner", "OWNER_FLY_REGION_EXPRESSION");
   if (expression === null) {
-    fail("R4/region-expression", missing(".env.backlog", "BACKLOG_FLY_REGION_EXPRESSION"));
+    fail("R4/region-expression", missing(".env.owner", "OWNER_FLY_REGION_EXPRESSION"));
   } else {
     const problem = regionExpressionProblem(expression);
-    if (problem) fail("R4/region-expression", `BACKLOG_FLY_REGION_EXPRESSION ${problem}`);
+    if (problem) fail("R4/region-expression", `OWNER_FLY_REGION_EXPRESSION ${problem}`);
     else
       pass(
         "R4/region-expression",
-        `BACKLOG_FLY_REGION_EXPRESSION=${expression}${expression === FLY_REGION_EXPRESSION_DEFAULT ? " (default, D18)" : ""}`,
+        `OWNER_FLY_REGION_EXPRESSION=${expression}${expression === FLY_REGION_EXPRESSION_DEFAULT ? " (default, D18)" : ""}`,
       );
   }
 
-  const publicUrl = get(".env.backlog", "ASKFOLIO_PUBLIC_URL");
-  if (publicUrl === null) fail("R4/public-url", missing(".env.backlog", "ASKFOLIO_PUBLIC_URL"));
+  const publicUrl = get(".env.owner", "ASKFOLIO_PUBLIC_URL");
+  if (publicUrl === null) fail("R4/public-url", missing(".env.owner", "ASKFOLIO_PUBLIC_URL"));
   else {
     const problem = originProblem(publicUrl);
     if (problem) fail("R4/public-url", `ASKFOLIO_PUBLIC_URL ${problem}`);
     else if (app && publicUrl === `https://${app}.fly.dev`)
-      pass("R4/public-url", `ASKFOLIO_PUBLIC_URL=${publicUrl}`);
+      pass("R4/public-url", "ASKFOLIO_PUBLIC_URL is https://<OWNER_FLY_APP>.fly.dev");
     else
       pass(
         "R4/public-url",
-        `ASKFOLIO_PUBLIC_URL=${publicUrl} (not https://<BACKLOG_FLY_APP>.fly.dev)`,
+        "ASKFOLIO_PUBLIC_URL is an https origin (not https://<OWNER_FLY_APP>.fly.dev)",
       );
   }
 
@@ -979,13 +1004,13 @@ function checkFly() {
   }
 
   if (!app) {
-    for (const name of appChecks) fail(name, missing(".env.backlog", "BACKLOG_FLY_APP"));
+    for (const name of appChecks) fail(name, missing(".env.owner", "OWNER_FLY_APP"));
     return;
   }
   if (!/^[a-z0-9][a-z0-9-]*$/.test(app)) {
-    fail("R4/app-status", "BACKLOG_FLY_APP must use lowercase letters, digits and hyphens");
-    fail("R4/no-volume", "invalid BACKLOG_FLY_APP");
-    fail("R4/machines", "invalid BACKLOG_FLY_APP");
+    fail("R4/app-status", "OWNER_FLY_APP must use lowercase letters, digits and hyphens");
+    fail("R4/no-volume", "invalid OWNER_FLY_APP");
+    fail("R4/machines", "invalid OWNER_FLY_APP");
     return;
   }
 
@@ -995,7 +1020,7 @@ function checkFly() {
 
   // D18: no volume. A volume would be billed and never mounted (fly.toml has no [[mounts]]);
   // FAIL rather than warn, because the specification requires none and removing it is one
-  // command the owner runs (checklist R4, troubleshooting).
+  // command the owner runs.
   const volumes = flyJsonList(fly, ["volumes", "list", "-a", app, "--json"]);
   if (volumes.error) fail("R4/no-volume", `fly volumes list -a ${app} --json: ${volumes.error}`);
   else {
@@ -1012,8 +1037,9 @@ function checkFly() {
       );
   }
 
-  // docs/07 section 3.1 step 9: the single machine is created by the first `fly deploy` of
-  // task 28 (a machine made with `fly machine create`/`run` would not be managed by deploy).
+  // docs/07 section 3.1 step 9: the machine is created by the `fly deploy` of
+  // `askfolio push --target fly`. Informational: the count, state and region of the live machines.
+  // Machine ids are not printed: the output of this script ends up in notes and conversations.
   const machines = flyJsonList(fly, ["machine", "list", "-a", app, "--json"]);
   if (machines.error) fail("R4/machines", `fly machine list -a ${app} --json: ${machines.error}`);
   else {
@@ -1021,11 +1047,11 @@ function checkFly() {
       (machine) => !/destroy/i.test(String(machine?.state ?? machine?.State ?? "")),
     );
     if (live.length === 0)
-      pass("R4/machines", "no machine yet (task 28 creates it with the first deploy)");
+      pass("R4/machines", "0 live machine (askfolio push --target fly creates one)");
     else
-      fail(
+      pass(
         "R4/machines",
-        `found ${live.length} machine(s) (${live.map((m) => `${m?.id ?? "?"} in ${m?.region ?? "?"}`).join("; ")}); before task 28 the app has none: destroy them with fly machine destroy <id> --force -a ${app} (docs/07 section 3.1)`,
+        `${live.length} machine(s): ${live.map((m) => `${m?.state ?? m?.State ?? "?"} in ${m?.region ?? m?.Region ?? "?"}`).join("; ")}`,
       );
   }
 }
@@ -1099,7 +1125,7 @@ async function checkConvex() {
     const problems = [];
     if (prod.name === dev.name) problems.push("the two URLs name the same deployment");
     if (prod.secret && dev.secret && prod.secret === dev.secret)
-      problems.push("BACKLOG_PROD_STATE_SECRET and BACKLOG_DEV_STATE_SECRET are equal");
+      problems.push("OWNER_PROD_STATE_SECRET and OWNER_DEV_STATE_SECRET are equal");
     if (problems.length > 0) fail("R8/separation", `${problems.join("; ")}; they must differ`);
     else pass("R8/separation", "production and development deployments and secrets are distinct");
   } else {
@@ -1120,29 +1146,29 @@ async function checkConvex() {
   else if (dev.url && localUrl === dev.url) {
     const localSecret = get(".env", "ASKFOLIO_STATE_SECRET");
     if (localSecret !== null && localSecret === dev.secret)
-      pass("R8/local-env", ".env uses the development deployment with BACKLOG_DEV_STATE_SECRET");
+      pass("R8/local-env", ".env uses the development deployment with OWNER_DEV_STATE_SECRET");
     else
       fail(
         "R8/local-env",
-        ".env ASKFOLIO_STATE_URL is the development deployment but ASKFOLIO_STATE_SECRET differs from BACKLOG_DEV_STATE_SECRET",
+        ".env ASKFOLIO_STATE_URL is the development deployment but ASKFOLIO_STATE_SECRET differs from OWNER_DEV_STATE_SECRET",
       );
   } else
     fail(
       "R8/local-env",
-      ".env ASKFOLIO_STATE_URL is neither empty nor BACKLOG_CONVEX_DEV_URL; leave it empty",
+      ".env ASKFOLIO_STATE_URL is neither empty nor OWNER_CONVEX_DEV_URL; leave it empty",
     );
 }
 
 async function checkConvexDeployment(kind) {
   const KIND = kind.toUpperCase();
-  const urlVar = `BACKLOG_CONVEX_${KIND}_URL`;
-  const keyVar = `BACKLOG_CONVEX_${KIND}_DEPLOY_KEY`;
-  const secretVar = `BACKLOG_${KIND}_STATE_SECRET`;
+  const urlVar = `OWNER_CONVEX_${KIND}_URL`;
+  const keyVar = `OWNER_CONVEX_${KIND}_DEPLOY_KEY`;
+  const secretVar = `OWNER_${KIND}_STATE_SECRET`;
   const result = { url: null, name: null, secret: null };
 
-  const url = get(".env.backlog", urlVar);
+  const url = get(".env.owner", urlVar);
   let name = null;
-  if (url === null) fail(`R8/${kind}-url`, missing(".env.backlog", urlVar));
+  if (url === null) fail(`R8/${kind}-url`, missing(".env.owner", urlVar));
   else {
     const parsed = convexUrl(url);
     if (parsed.problem) fail(`R8/${kind}-url`, `${urlVar} ${parsed.problem}`);
@@ -1150,20 +1176,20 @@ async function checkConvexDeployment(kind) {
       name = parsed.name;
       result.url = url;
       result.name = name;
-      pass(`R8/${kind}-url`, `${urlVar}=${url}`);
+      pass(`R8/${kind}-url`, `${urlVar} is a Convex deployment URL`);
     }
   }
 
-  const key = get(".env.backlog", keyVar);
+  const key = get(".env.owner", keyVar);
   let keyOk = false;
-  if (key === null) fail(`R8/${kind}-deploy-key`, missing(".env.backlog", keyVar));
+  if (key === null) fail(`R8/${kind}-deploy-key`, missing(".env.owner", keyVar));
   else {
     // https://docs.convex.dev/cli/deploy-key-types: prod:<deployment>|<token>, dev:<deployment>|<token>.
     const match = /^(prod|dev|preview|project):([^|]+)\|.+$/.exec(key);
     if (!match)
       fail(
         `R8/${kind}-deploy-key`,
-        `${keyVar} is not a deploy key of the form ${kind}:<deployment>|<token> (single-quote it in .env.backlog)`,
+        `${keyVar} is not a deploy key of the form ${kind}:<deployment>|<token> (single-quote it in .env.owner)`,
       );
     else if (match[1] !== kind)
       fail(
@@ -1230,13 +1256,13 @@ async function checkConvexDeployment(kind) {
     else
       pass(
         `R8/${kind}-deployment`,
-        `answers, key accepted, cloud ${kind} deployment${info.json.projectSlug ? ` of project ${info.json.projectSlug}` : ""} (region: confirm in the dashboard)`,
+        `answers, key accepted, cloud ${kind} deployment (region: confirm in the dashboard)`,
       );
   }
 
-  const secret = get(".env.backlog", secretVar);
+  const secret = get(".env.owner", secretVar);
   if (secret === null) {
-    fail(`R8/${kind}-state-secret`, missing(".env.backlog", secretVar));
+    fail(`R8/${kind}-state-secret`, missing(".env.owner", secretVar));
     return result;
   }
   if (secret.length < STATE_SECRET_MIN_CHARS) {
@@ -1421,21 +1447,21 @@ function checkLocalSource(name, path) {
 }
 
 function checkWorkspace() {
-  const workspace = get(".env.backlog", "BACKLOG_OWNER_WORKSPACE");
+  const workspace = get(".env.owner", "OWNER_WORKSPACE");
   if (!workspace) {
-    fail("R5/workspace", missing(".env.backlog", "BACKLOG_OWNER_WORKSPACE"));
+    fail("R5/workspace", missing(".env.owner", "OWNER_WORKSPACE"));
     return;
   }
   hidePrivate(workspace, "<workspace>");
   if (IS_WINDOWS && /^\/[a-zA-Z](\/|$)/.test(workspace)) {
     fail(
       "R5/workspace",
-      "BACKLOG_OWNER_WORKSPACE uses a Git Bash path (/c/...); write it as C:/Users/... for Node",
+      "OWNER_WORKSPACE uses a Git Bash path (/c/...); write it as C:/Users/... for Node",
     );
     return;
   }
   if (!isAbsolute(workspace)) {
-    fail("R5/workspace", "BACKLOG_OWNER_WORKSPACE must be an absolute path");
+    fail("R5/workspace", "OWNER_WORKSPACE must be an absolute path");
     return;
   }
   let realWorkspace;
@@ -1444,13 +1470,13 @@ function checkWorkspace() {
     hidePrivate(realWorkspace, "<workspace>");
     if (!statSync(realWorkspace).isDirectory()) throw new Error("not a directory");
   } catch {
-    fail("R5/workspace", "BACKLOG_OWNER_WORKSPACE does not exist or is not a directory");
+    fail("R5/workspace", "OWNER_WORKSPACE does not exist or is not a directory");
     return;
   }
   const rel = relative(realpathSync.native(ROOT), realWorkspace);
   const outside = rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel);
   if (!outside) {
-    fail("R5/workspace", "BACKLOG_OWNER_WORKSPACE is inside the repository; move it outside (D13)");
+    fail("R5/workspace", "OWNER_WORKSPACE is inside the repository; move it outside (D13)");
     return;
   }
   pass("R5/workspace", "exists, outside the repository");
@@ -1468,17 +1494,8 @@ function checkWorkspace() {
     const validTiers = new Set(["public", "private", "summary-only"]);
     const invalid = tiers.filter((tier) => !validTiers.has(tier));
     if (invalid.length > 0) fail("R5/tiers", `invalid tier value(s): ${invalid.join(", ")}`);
-    else if (tiers.includes("public") && tiers.includes("private")) {
-      const summaryOnly = tiers.includes("summary-only")
-        ? ", summary-only"
-        : " (no summary-only, optional)";
-      pass("R5/tiers", `${tiers.length} project(s): public, private${summaryOnly}`);
-    } else {
-      fail(
-        "R5/tiers",
-        `found [${[...new Set(tiers)].join(", ")}]; at least one public and one private project are required`,
-      );
-    }
+    else if (tiers.length === 0) fail("R5/tiers", "no tier: line found in askfolio.yaml");
+    else pass("R5/tiers", `${tiers.length} project(s): ${[...new Set(tiers)].join(", ")}`);
 
     if (sources.length === 0) fail("R5/sources", "no source: line found in askfolio.yaml");
     sources.forEach((source, index) => {
@@ -1570,9 +1587,9 @@ function originProblem(value) {
 }
 
 function checkOrigins() {
-  const raw = get(".env.backlog", "BACKLOG_PROD_ALLOWED_ORIGINS");
+  const raw = get(".env.owner", "OWNER_PROD_ALLOWED_ORIGINS");
   if (raw === null) {
-    fail("R6/allowed-origins", missing(".env.backlog", "BACKLOG_PROD_ALLOWED_ORIGINS"));
+    fail("R6/allowed-origins", missing(".env.owner", "OWNER_PROD_ALLOWED_ORIGINS"));
     return;
   }
   const origins = raw.split(",");
@@ -1583,7 +1600,7 @@ function checkOrigins() {
   });
   if (problems.length > 0)
     fail("R6/allowed-origins", `${problems.join("; ")} (comma-separated, no spaces)`);
-  else pass("R6/allowed-origins", `${origins.length} origin(s): ${origins.join(", ")}`);
+  else pass("R6/allowed-origins", `${origins.length} origin(s), each https and exact`);
 }
 
 function checkHygiene() {
@@ -1591,7 +1608,7 @@ function checkHygiene() {
   // it, which need not exist) and the file the Convex CLI may write in packages/state.
   for (const fileName of [
     ".env",
-    ".env.backlog",
+    ".env.owner",
     "snapshot/manifest.json",
     "packages/state/.env.local",
   ]) {
@@ -1608,16 +1625,16 @@ function checkHygiene() {
       .map((line) => line.slice(3).trim().replace(/^"|"$/g, ""))
       .filter(
         (path) =>
-          [".env", ".env.backlog"].includes(path) ||
+          [".env", ".env.owner"].includes(path) ||
           path.endsWith(" -> .env") ||
-          path.endsWith(" -> .env.backlog"),
+          path.endsWith(" -> .env.owner"),
       );
     if (leaked.length > 0) fail("hygiene/git-status", `git status lists ${leaked.join(", ")}`);
-    else pass("hygiene/git-status", "git status --porcelain lists neither .env nor .env.backlog");
+    else pass("hygiene/git-status", "git status --porcelain lists neither .env nor .env.owner");
   }
   const neverTracked = [
     ".env",
-    ".env.backlog",
+    ".env.owner",
     "deploy/fly.toml",
     "snapshot",
     "packages/state/.env.local",
@@ -1636,7 +1653,7 @@ async function main() {
   const unknown = requested.filter((group) => !GROUPS.includes(group));
   if (unknown.length > 0) {
     const hint = unknown.includes("R6")
-      ? " R6 and the R3 production checks are in the opt-in group prod (task 24)."
+      ? " R6 and the R3 production checks are in the opt-in group prod."
       : "";
     console.error(
       `Unknown group(s): ${unknown.join(", ")}. Default groups: ${DEFAULT_GROUPS.join(", ")}; opt-in groups: ${OPT_IN_GROUPS.join(", ")}.${hint}`,
@@ -1654,12 +1671,13 @@ async function main() {
       if (isSecretName(key) && value.length > 0 && !/^replace-me$/i.test(value)) secrets.add(value);
     }
   }
+  hideDeployment();
 
   console.log(
-    `Askfolio readiness check (tasks 02 and 24), repository ${ROOT}, Node ${process.version}, ${process.platform}`,
+    `Askfolio readiness check, repository ${ROOT}, Node ${process.version}, ${process.platform}`,
   );
   console.log(
-    `Groups: ${GROUPS.filter((group) => selected.has(group)).join(", ")}${selected.has("prod") ? "" : " (production group prod not selected: task 24)"}`,
+    `Groups: ${GROUPS.filter((group) => selected.has(group)).join(", ")}${selected.has("prod") ? "" : " (production group prod not selected)"}`,
   );
   const steps = [
     ["tools", checkTools],
