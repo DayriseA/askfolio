@@ -2,9 +2,9 @@
 // T13, AGENTS.md rule 4): the one function every tool path goes through. In order:
 //   1. reject input containing NUL, a backslash, a control character or a lone surrogate, or
 //      longer than 512 UTF-8 bytes;
-//   2. strip one leading `/` (S34); `""` and `.` mean the root;
+//   2. strip one leading `/`; `""` and `.` mean the root;
 //   3. normalise with POSIX rules (empty and `.` segments dropped); reject any `..` segment, even
-//      one normalisation would absorb, and host-absolute forms (`//`, drive letters) (S79);
+//      one normalisation would absorb, and host-absolute forms (`//`, drive letters);
 //   4. place the path in the view, segment by segment, as an allowed root or below one, or as a
 //      synthesised ancestor directory;
 //   5. join it to the version directory, `realpath` it, and require the real path to equal the
@@ -82,7 +82,7 @@ export function outsideScope(): ToolError {
   return toolError("outside_scope", TOOL_ERROR_MESSAGES.outside_scope);
 }
 
-/** An error about a path that resolved inside the view: it carries the location (S79). */
+/** An error about a path that resolved inside the view: it carries the location. */
 export function locatedError(
   code: ToolErrorCode,
   message: string,

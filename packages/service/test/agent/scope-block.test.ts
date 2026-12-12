@@ -1,4 +1,4 @@
-// Segment 2, the scope block (docs/05 §1.2, §1.3; rule 10; task 18 acceptance criterion 2): exact
+// Segment 2, the scope block (docs/05 §1.2, §1.3, rule 10): exact
 // wrappers, the `## Project` summary from meta.json (no timestamp, `source` only for public
 // projects), files embedded as read, memoised per scope.
 import { readFile } from "node:fs/promises";

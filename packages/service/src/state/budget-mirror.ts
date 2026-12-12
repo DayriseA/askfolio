@@ -7,7 +7,7 @@
 // Rules:
 // - one state per UTC day: a state of an older day than the one kept is ignored (a slow call
 //   that crossed midnight), a newer day replaces it;
-// - within a day the kill switch is sticky (S60): once a state of that day says `exhausted`,
+// - within a day the kill switch is sticky: once a state of that day says `exhausted`,
 //   health reports `exhausted` until 00:00 UTC, even if a later state of the same day does not;
 // - a day whose total leaves no room for one more turn (`total + TURN_RESERVATION_USD` reaches
 //   `ASKFOLIO_DAILY_BUDGET_USD`) is reported `exhausted`, since the day is closed and every
@@ -16,14 +16,14 @@
 //   same two numbers: health and the store's verdict on a lone turn cannot differ); this covers the manual kill switch
 //   (`ASKFOLIO_DAILY_BUDGET_USD=0`) from the first request. The reservations of other turns in
 //   flight never make health report `exhausted`: they refuse a request only for a few seconds
-//   (`429 rate_limited`, task 63);
+//   (`429 rate_limited`);
 // - an open day whose total reached `BUDGET_NEAR_LIMIT_FRACTION` of the budget is reported
 //   `near_limit` (`clientBudgetOf`), a state only: it refuses nothing;
 // - a state of a past UTC day says nothing about today: health is `ok` again at 00:00 UTC, unless
 //   the budget is at or below one turn's reservation (then no day can serve anything);
-// - provider exhaustion (an HTTP 402, or a 403 with the key-limit marker; tasks 18 and 27c) sets
+// - provider exhaustion (an HTTP 402, or a 403 with the key-limit marker) sets
 //   an in-memory exhausted flag until the next 00:00 UTC, with the same effect as the kill
-//   switch; a restart clears it (S94 (d)).
+//   switch; a restart clears it.
 import { type BudgetLevel, type BudgetState, largerUsd } from "@askfolio/shared";
 import { clientBudgetOf } from "@askfolio/state";
 import type { BudgetStateProvider } from "../health.js";
@@ -96,7 +96,7 @@ export class BudgetMirror implements BudgetStateProvider {
   current(): BudgetLevel {
     if (this.providerRefusal() !== null) return "exhausted";
     // No state seen today: nothing spent yet, but a budget at or below one turn's reservation
-    // is closed from the day's first request (task 63).
+    // is closed from the day's first request.
     const day = utcDay(this.#clock());
     return clientBudgetOf(this.today() ?? { day, totalUsd: 0, exhausted: false }, this.#budgetUsd);
   }

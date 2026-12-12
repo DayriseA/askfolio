@@ -1,5 +1,4 @@
-// Degraded mode, counters never get more permissive (docs/05 §8.5, docs/06 §4.4, D15; task 16
-// criterion 3). Memory starts from the counters and revocations last seen from Convex, recovery
+// Degraded mode, counters never get more permissive (docs/05 §8.5, docs/06 §4.4, D15). Memory starts from the counters and revocations last seen from Convex, recovery
 // raises the Convex counters to the memory values and replays revocations, and cycling the store
 // (a flapping deployment) never resets a quota.
 import type { CounterValue } from "@askfolio/shared";
@@ -27,7 +26,7 @@ async function turn(
   return "ok";
 }
 
-describe("memory starts from the last counters seen (criterion 3)", () => {
+describe("memory starts from the last counters seen", () => {
   it("a session one message under its quota before the switch is refused after one more", async () => {
     const { net, state, health } = degradedSetup();
     const limits = { sessionMaxMessages: 3 };
@@ -121,7 +120,7 @@ describe("memory starts from the last counters seen (criterion 3)", () => {
   });
 });
 
-describe("recovery raises Convex to the memory values (criterion 3)", () => {
+describe("recovery raises Convex to the memory values", () => {
   it("raises the session and IP counters and replays memory revocations", async () => {
     const { net, state } = degradedSetup();
     const limits = { sessionMaxMessages: 3 };

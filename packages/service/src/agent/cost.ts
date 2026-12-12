@@ -8,7 +8,7 @@
 // `inputTokenDetails.cacheReadTokens` and `cacheWriteTokens`. Each call becomes one record:
 // input (total, cached included), cache read, cache write and output tokens, `costUsd` and
 // `costSource`: `provider` when the provider reported a cost, `configured` otherwise (the
-// `ASKFOLIO_LLM_PRICE_*` prices, `modelCallCost` of task 15). A call without usage (aborted by a
+// `ASKFOLIO_LLM_PRICE_*` prices, `modelCallCost`). A call without usage (aborted by a
 // disconnect, failed mid-stream) is estimated from its streamed characters, `ceil(chars / 3)`
 // output tokens (§9.1).
 //
@@ -305,7 +305,7 @@ export function estimatedCallRecord(input: {
 
 /**
  * The record of a single call that failed without usage (the rewrite, job-offer phases A and C):
- * its input estimated from the request's characters, pessimistically (S81 (f)), since a provider
+ * its input estimated from the request's characters, pessimistically, since a provider
  * may have processed it; the provider is unknown.
  */
 export function failedCallRecord(input: {

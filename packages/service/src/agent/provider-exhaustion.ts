@@ -7,7 +7,7 @@
 //   (`BudgetMirror.setProviderExhausted`): sessions, chat and job offers get `budget_exhausted`.
 //     openai-compatible: an HTTP 402, whatever its body; an HTTP 403 with OpenRouter's key-limit
 //       marker (`error.metadata.limit_source === "openrouter_key_limit"`, or a message that starts
-//       with "Key limit exceeded", recorded live in task 27c).
+//       with "Key limit exceeded", as recorded from a live refusal).
 //     anthropic: an HTTP 402; a 400 whose message contains "credit balance" or starts with "You
 //       have reached your specified"; a 429 whose `error.details.error_code` is
 //       `enforced_spend_limit_reached` or `contract_spend_limit_reached`.

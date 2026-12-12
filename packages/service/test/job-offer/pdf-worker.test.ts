@@ -1,5 +1,4 @@
-// The PDF worker (docs/09 §2, docs/06 §4.6, §13 "PDF worker", T3, T12; acceptance criteria 1 and
-// 2 of task 21): one fresh child per document, forked with an empty environment, the heap flag and
+// The PDF worker (docs/09 §2, docs/06 §4.6, §13 "PDF worker", T3, T12): one fresh child per document, forked with an empty environment, the heap flag and
 // the permission model; text extraction of the fixtures; encrypted, over-long, malformed and
 // hostile documents refused; a child that hangs, spins, fills memory or crashes is killed or
 // reported, and the main process is unaffected. Nothing is written to disk by the parent or the

@@ -1,6 +1,6 @@
 // Cost accounting helpers (docs/05 §9.1): the cost of one model or judge call and the
-// `spend_ledger` row that records it. Rows are written by `turns.finish` (task 20) or
-// `spend.record` (tasks 19, 16); this module only computes them.
+// `spend_ledger` row that records it. Rows are written by `turns.finish` or
+// `spend.record`; this module only computes them.
 //
 //   provider reported a cost:  cost = costUsd                                (source "provider")
 //   else:                      uncached = input − cache read − cache write   (source "configured")

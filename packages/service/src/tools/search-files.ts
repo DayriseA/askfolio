@@ -8,11 +8,11 @@
 // The service reads `--json` output line by line and keeps `match` messages. The process is
 // killed with `SIGKILL` at `ASKFOLIO_TOOL_SEARCH_MAX_MATCHES` matches, after
 // `ASKFOLIO_TOOL_SEARCH_TIMEOUT_MS`, past `SEARCH_MAX_OUTPUT_BYTES` of output, or when the turn is
-// aborted; the result is then partial (`truncated: true` and a `note`, S79). A file that reached
+// aborted; the result is then partial (`truncated: true` and a `note`). A file that reached
 // ripgrep's `--max-count` (`SEARCH_MAX_COUNT_PER_FILE`) also makes the result partial, with its own
 // note: a file with exactly the cap is reported too (D9). Every returned path
 // is resolved again through the view (defence in depth). A pattern ripgrep cannot compile is
-// `invalid_pattern`; any other failure to search is `search_timeout` (S79).
+// `invalid_pattern`; any other failure to search is `search_timeout`.
 import { spawn } from "node:child_process";
 import { StringDecoder } from "node:string_decoder";
 import {

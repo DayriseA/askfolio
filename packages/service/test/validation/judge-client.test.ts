@@ -1,4 +1,4 @@
-// The judge client over a stubbed Decisions endpoint (docs/05 §5.3; S46; AGENTS.md rules 7, 14):
+// The judge client over a stubbed Decisions endpoint (docs/05 §5.3; AGENTS.md rules 7, 14):
 // the request (URL, bearer key, model, framed candidate, the rubric as the only question), the
 // documented response, one retry on 429, 5xx and connection errors, and every failure: non-2xx,
 // timeout, `refusal`, a missing answer, a verdict that does not parse, an abort. No network.

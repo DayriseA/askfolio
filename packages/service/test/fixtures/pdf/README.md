@@ -1,6 +1,6 @@
 # PDF fixtures of the job-offer tests
 
-Every file here is written by `scripts/dev/make-pdf-fixtures.mjs` (task 21), a development-only script with no dependency: a minimal PDF writer over `node:crypto` and `node:zlib`. Regenerate them all, byte for byte, with:
+Every file here is written by `scripts/dev/make-pdf-fixtures.mjs`, a development-only script with no dependency: a minimal PDF writer over `node:crypto` and `node:zlib`. Regenerate them all, byte for byte, with:
 
 ```bash
 node scripts/container.mjs -c 'node scripts/dev/make-pdf-fixtures.mjs'

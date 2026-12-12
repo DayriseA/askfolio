@@ -1,5 +1,5 @@
 // Degraded mode, the switch (docs/05 §8.5, D15; docs/06 §13 "Degraded mode" and "Input to the
-// store"; task 16 criteria 1 and 2). Only an outage of Convex switches: a transport failure, an
+// store"). Only an outage of Convex switches: a transport failure, an
 // HTTP 5xx, a timeout, a refusal by the deployment, `state_unauthorized`. What visitor input could
 // provoke (a validator or handler error, an invalid input, a lone surrogate) never does.
 import {
@@ -80,7 +80,7 @@ describe("the switch decision (classification of docs/05 §8.5, in isolation)", 
   });
 });
 
-describe("switching on an outage (criterion 1)", () => {
+describe("switching on an outage", () => {
   it.each(OUTAGES)("a %s switches to memory and the request still succeeds", async (fault) => {
     const { net, state, log, health } = degradedSetup();
     await state.holder.budgetState("2026-10-22");
@@ -131,7 +131,7 @@ describe("switching on an outage (criterion 1)", () => {
   });
 });
 
-describe("function errors never switch (criterion 2, visitor input)", () => {
+describe("function errors never switch (visitor input)", () => {
   it.each<Fault>(["validator", "handler"])(
     "a %s error from turns.admit reaches the caller, without switching",
     async (fault) => {

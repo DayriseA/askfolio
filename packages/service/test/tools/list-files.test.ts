@@ -1,4 +1,4 @@
-// `list_files` (docs/05 §3.2; task 17 acceptance criterion 3).
+// `list_files` (docs/05 §3.2).
 import { LIMIT_DEFAULTS, ListFilesOutputSchema } from "@askfolio/shared";
 import { describe, expect, it } from "vitest";
 import { call, contextOf, errorOf, useToolSnapshot } from "./helpers.js";

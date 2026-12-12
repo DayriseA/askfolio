@@ -1,4 +1,4 @@
-// The validation layer in the service process (task 19): the rubric is loaded at startup, the
+// The validation layer in the service process: the rubric is loaded at startup, the
 // judge client exists only with `ASKFOLIO_JUDGE_API_KEY`, and the layer runs rewrites on the
 // agent's model. The judge's `fetch` is stubbed: no network.
 import { RUBRIC_VERSION } from "@askfolio/shared";

@@ -59,7 +59,7 @@ export async function readFile(
     const stats = await handle.stat();
     if (!stats.isFile()) return { output: notAFile() };
     // Bounded by the snapshot's own file limit, so a file changed after validation cannot cost
-    // more memory than a valid one (S79 (f)).
+    // more memory than a valid one.
     const cap = Math.min(stats.size, view.version.manifest.limits.maxFileBytes);
     bytes = Buffer.alloc(cap);
     let filled = 0;

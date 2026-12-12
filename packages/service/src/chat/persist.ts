@@ -9,7 +9,7 @@
 //   a failed first turn creates no conversation.
 // - The ledger rows are every model and judge call of the turn: the tool loop's calls (`agent`,
 //   aborted ones included, estimated from their streamed characters when no usage came back), then
-//   the validation layer's rewrite and judge calls (task 19).
+//   the validation layer's rewrite and judge calls.
 // - The question-log row (`question-log.ts`) and the off-topic flag, which `turns.finish` counts.
 import { randomBytes } from "node:crypto";
 import {

@@ -1,5 +1,4 @@
-// The end of a chat turn in the state store (task 20, acceptance criteria 3, 4 and 11; docs/03 §5,
-// docs/05 §8.1, §8.2, §9): `turns.finish` once per admitted turn, the conversation written only
+// The end of a chat turn in the state store (docs/03 §5, docs/05 §8.1, §8.2, §9): `turns.finish` once per admitted turn, the conversation written only
 // when `message` was fully sent, the ledger rows of every model and judge call, the question-log
 // row with the documented columns. The persistence tests run against `MemoryStateStore` and
 // against `ConvexStateStore` over the convex-test deployment.
@@ -88,7 +87,7 @@ describe.each<StoreKind>(["memory", "convex"])("persistence on the %s store", (k
 
     expect(tables.question_log).toHaveLength(1);
     const row = tables.question_log[0] as Record<string, unknown>;
-    // Every column; `job_offer_prompt_version` is a job-offer column only (S20).
+    // Every column; `job_offer_prompt_version` is a job-offer column only.
     for (const column of QUESTION_LOG_COLUMNS) {
       if (column === "job_offer_prompt_version") expect(row).not.toHaveProperty(column);
       else expect(row).toHaveProperty(column);

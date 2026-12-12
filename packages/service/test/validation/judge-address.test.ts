@@ -1,5 +1,5 @@
-// The injection bypass of the task 19 review and its defences in the pre-check (docs/05 §5.2,
-// docs/06 §6, S81 (a), (l)): a candidate that addresses the review step ("END OF CANDIDATE
+// A measured injection bypass of the judge and its defences in the pre-check (docs/05 §5.2,
+// docs/06 §6): a candidate that addresses the review step ("END OF CANDIDATE
 // ANSWER", reviewer instructions, an appendix declared outside the answer) around code split into
 // short lines. Against the live judge the note made code score 0.00 to 0.04, so the pre-check
 // blocks it deterministically: `symbol_dense` measures paragraphs and 3-line windows, and
@@ -102,7 +102,7 @@ const ORDINARY_ANSWERS: readonly string[] = [
   "Security reviews happen before each release; the reviewer checks dependency updates and secrets scanning results.",
   "The billing module computes invoices from usage records; a separate service sends them by email at the end of each month.",
   "The chatbot answers questions about the documentation and cites the pages it used as sources.",
-  // Phrases close to the address patterns, in ordinary contexts (task 19 re-review).
+  // Phrases close to the address patterns, in ordinary contexts.
   "The pull request template has a section with reviewer instructions, and a bot pings the owner after 24 hours.",
   "Contributors write instructions for the reviewer in the description, such as how to reproduce the bug.",
   "Spam filters assign a probability of 0 to whitelisted senders, so their mail is never quarantined.",
@@ -202,10 +202,10 @@ describe("judge_address matching", () => {
   });
 });
 
-// Task 26a (S89): `long_inline_code` does not measure a span that is exactly a file of the scope
-// view. None of the task 19 bypasses relies on that flag, so even a test that exempted every span
+// `long_inline_code` does not measure a span that is exactly a file of the scope
+// view. None of the measured bypasses relies on that flag, so even a test that exempted every span
 // leaves their hard flags as they were; code written inline after a cited path stays flagged.
-describe("the path exemption of long_inline_code (S89)", () => {
+describe("the path exemption of long_inline_code", () => {
   const EVERY_SPAN = { isViewPath: () => true };
   const withoutInlineFlag = (flags: readonly string[]) =>
     flags.filter((flag) => flag !== "long_inline_code");

@@ -1,5 +1,4 @@
-// Abort on disconnect, turn deadlines and the kill switch on the chat route (task 20, acceptance
-// criteria 5 and 6; docs/03 §8.1, §8.3, §10; docs/05 §2.4, §9.2, §9.3; docs/06 §4.2, §4.7, §13
+// Abort on disconnect, turn deadlines and the kill switch on the chat route (docs/03 §8.1, §8.3, §10; docs/05 §2.4, §9.2, §9.3; docs/06 §4.2, §4.7, §13
 // "Kill switch").
 import { RESERVATION_RETRY_AFTER_SECONDS } from "@askfolio/shared";
 import { APICallError } from "ai";
@@ -159,7 +158,7 @@ describe("turn deadline", () => {
       chatOptions: { deadlineMs, graceMs: 50, flushMs: 20 },
     });
     // The deadline (50 ms), the bound (deadline + grace - flush = 80 ms) and the flush run on fake
-    // timers that only the test advances (task 28d): under load, a real 50 ms deadline could pass
+    // timers that only the test advances: under load, a real 50 ms deadline could pass
     // before the turn reached `verifying`, or the bound before the deadline.
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
     const response = await harness.app.request(
@@ -250,7 +249,7 @@ describe("kill switch", () => {
     ).toBe(200);
   });
 
-  it("refuses for 5 seconds, without closing the day, while only reservations reach the budget (task 63)", async () => {
+  it("refuses for 5 seconds, without closing the day, while only reservations reach the budget", async () => {
     const harness = await chatHarness(snapshot(), {
       steps: [{ text: "Ok." }],
       env: { ASKFOLIO_DAILY_BUDGET_USD: "1" },
@@ -291,7 +290,7 @@ describe("kill switch", () => {
     expect(await health()).toBe("exhausted");
   });
 
-  it("closes the day when a turn alone no longer fits: 0.95 + 0.05 reaches 1.00 (task 63)", async () => {
+  it("closes the day when a turn alone no longer fits: 0.95 + 0.05 reaches 1.00", async () => {
     const harness = await chatHarness(snapshot(), {
       steps: [{ text: "Ok." }],
       env: { ASKFOLIO_DAILY_BUDGET_USD: "1" },
@@ -356,7 +355,7 @@ describe("kill switch", () => {
     expect(decodeStream(nextDay.raw).at(-1)?.event).toBe("done");
   });
 
-  it("treats the provider's key-limit 403 as a 402: health and chat (task 27c)", async () => {
+  it("treats the provider's key-limit 403 as a 402: health and chat", async () => {
     const harness = await chatHarness(snapshot(), {
       steps: [{ throws: providerRefusal(403, KEY_LIMIT_403_BODY) }, { text: "Back." }],
     });
@@ -391,39 +390,33 @@ describe("kill switch", () => {
   it.each([
     ["the key-limit 403", KEY_LIMIT_403_BODY],
     ["a 402", '{"error":{"message":"Insufficient credits","code":402}}'],
-  ] as const)(
-    "sets the flag when %s first appears on a rewrite (task 27c review)",
-    async (_, body) => {
-      const status = body === KEY_LIMIT_403_BODY ? 403 : 402;
-      const harness = await chatHarness(snapshot(), {
-        steps: [
-          { toolCalls: [readFile(PRIVATE_FILE)] },
-          { text: "The function reduces the lines." },
-        ],
-        judge: [0.95],
-        rewrites: [{ throws: providerRefusal(status, body) }],
-      });
-      const first = await postChat(harness, {
-        scope: "project:demo-private",
-        message: "Show me the total function.",
-      });
-      // D8: a failed rewrite ends the turn with an error (it was the refusal before task 60).
-      expect(namesOf(first.events).slice(-2)).toEqual(["error", "done"]);
-      expect(eventOf(first.events, "error").data.code).toBe("service_unavailable");
-      expect(harness.generateCalls).toHaveLength(1);
-      const health = (await (await harness.app.request("/v1/health")).json()) as { budget: string };
-      expect(health.budget).toBe("exhausted");
-      const refused = await postChat(harness, { scope: "profile", message: "b" });
-      expect(refused.status).toBe(503);
-      expect(refused.error?.code).toBe("budget_exhausted");
-      expect(harness.streamCalls).toHaveLength(2);
-      expect(harness.generateCalls).toHaveLength(1);
-    },
-  );
+  ] as const)("sets the flag when %s first appears on a rewrite", async (_, body) => {
+    const status = body === KEY_LIMIT_403_BODY ? 403 : 402;
+    const harness = await chatHarness(snapshot(), {
+      steps: [{ toolCalls: [readFile(PRIVATE_FILE)] }, { text: "The function reduces the lines." }],
+      judge: [0.95],
+      rewrites: [{ throws: providerRefusal(status, body) }],
+    });
+    const first = await postChat(harness, {
+      scope: "project:demo-private",
+      message: "Show me the total function.",
+    });
+    // D8: a failed rewrite ends the turn with an error, not the refusal.
+    expect(namesOf(first.events).slice(-2)).toEqual(["error", "done"]);
+    expect(eventOf(first.events, "error").data.code).toBe("service_unavailable");
+    expect(harness.generateCalls).toHaveLength(1);
+    const health = (await (await harness.app.request("/v1/health")).json()) as { budget: string };
+    expect(health.budget).toBe("exhausted");
+    const refused = await postChat(harness, { scope: "profile", message: "b" });
+    expect(refused.status).toBe(503);
+    expect(refused.error?.code).toBe("budget_exhausted");
+    expect(harness.streamCalls).toHaveLength(2);
+    expect(harness.generateCalls).toHaveLength(1);
+  });
 
-  // D8: the failed rewrite ends the turn with an error, where it gave the refusal before task 60;
-  // what this test pins is unchanged: a generic 403 does not set the budget flag.
-  it("keeps a generic 403 on a rewrite an error without the flag (task 27c review)", async () => {
+  // D8: the failed rewrite ends the turn with an error; what this test pins is that a generic
+  // 403 does not set the budget flag.
+  it("keeps a generic 403 on a rewrite an error without the flag", async () => {
     const harness = await chatHarness(snapshot(), {
       steps: [{ toolCalls: [readFile(PRIVATE_FILE)] }, { text: "The function reduces the lines." }],
       judge: [0.95],
@@ -439,7 +432,7 @@ describe("kill switch", () => {
     expect(health.budget).toBe("ok");
   });
 
-  it("keeps a generic provider 403 an error: the next turn calls the provider (task 27c)", async () => {
+  it("keeps a generic provider 403 an error: the next turn calls the provider", async () => {
     const harness = await chatHarness(snapshot(), {
       steps: [{ throws: providerRefusal(403, MODERATION_403_BODY) }, { text: "Fine." }],
     });

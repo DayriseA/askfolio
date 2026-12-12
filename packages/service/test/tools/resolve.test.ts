@@ -1,5 +1,5 @@
 // Path resolution through the scope view (docs/05 §3.1, docs/04 §10, docs/06 T13 and §13,
-// AGENTS.md rule 4; task 17 acceptance criterion 1). Every hostile path returns `outside_scope` or
+// AGENTS.md rule 4). Every hostile path returns `outside_scope` or
 // `not_found`, through the resolver and through each tool, and never content or a real path.
 import { mkdir, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -20,7 +20,7 @@ import {
 
 const snapshot = useToolSnapshot();
 
-/** Hostile paths, each refused whatever the scope (S79: any `..` segment is refused). */
+/** Hostile paths, each refused whatever the scope (any `..` segment is refused). */
 const HOSTILE: readonly string[] = [
   "..",
   "../",
@@ -88,7 +88,7 @@ function expectRefused(output: unknown, dir: string): void {
 }
 
 describe("parseVirtualPath (steps 1 to 3)", () => {
-  it("strips exactly one leading slash and keeps the root for '', '.' and '/' (S34)", () => {
+  it("strips exactly one leading slash and keeps the root for '', '.' and '/'", () => {
     expect(parseVirtualPath("")).toEqual([]);
     expect(parseVirtualPath(".")).toEqual([]);
     expect(parseVirtualPath("/")).toEqual([]);
@@ -252,7 +252,7 @@ describe("resolvePath", () => {
   });
 });
 
-/** Creates a symbolic link; on a host that refuses them (Windows without privileges, S01) the test is skipped with its reason logged, and the Linux container runs it for real. */
+/** Creates a symbolic link; on a host that refuses them (Windows without privileges) the test is skipped with its reason logged, and the Linux container runs it for real. */
 async function plant(target: string, path: string, context: TestContext): Promise<void> {
   try {
     await symlink(target, path);
@@ -280,7 +280,7 @@ const QUERIES = ["root:", "needle-outside", "totalCents", "formatVersion"] as co
 describe("planted symbolic links (never followed)", () => {
   // Real ripgrep: one process per query and scope, 8 in all (the searches of refused paths return
   // before any spawn), each killed by search_files at its own timeout
-  // (ASKFOLIO_TOOL_SEARCH_TIMEOUT_MS), plus 5 s for the snapshot and the other tools (task 28e). A search killed at its timeout fails on its
+  // (ASKFOLIO_TOOL_SEARCH_TIMEOUT_MS), plus 5 s for the snapshot and the other tools. A search killed at its timeout fails on its
   // `truncated` below, not on this timeout.
   const searches = SCOPES.length * QUERIES.length;
   const timeout = searches * DEFAULT_BUDGETS.toolSearchTimeoutMs + 5_000;

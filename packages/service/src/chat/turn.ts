@@ -1,10 +1,10 @@
 // One admitted chat turn on its open SSE stream (docs/03-api-contract.md §5, §8; docs/05 §4 to §9;
 // docs/02 §8; AGENTS.md rules 5, 6, 7, 12):
 //
-//   tool loop (task 18) ─ events ─▶ mode (`mode.ts`): `delta` per text delta while streaming,
+//   tool loop ─ events ─▶ mode (`mode.ts`): `delta` per text delta while streaming,
 //                                   `progress {exploring, tool, path}` per tool call, nothing of the
 //                                   text once buffered (a private scope, or a private touch)
-//   buffered: `progress {writing}`, then validation (task 19) with `progress {verifying}` per round
+//   buffered: `progress {writing}`, then validation with `progress {verifying}` per round
 //   `message { text, mode, validation }` ─▶ `sources` ─▶ `turns.finish` (once) ─▶ `done`
 //   observation mode after `done` (docs/05 §5.7)
 //
@@ -19,16 +19,16 @@
 //   the judge; nothing more is written; the spend seen so far is recorded by `turns.finish`
 //   (`saved: false`, `finish = 'client_abort'`).
 // - Deadlines: the tool loop is bounded by `ASKFOLIO_TURN_TIMEOUT_MS` (the AI SDK `totalMs`), and
-//   validation by what remains of it (S80 (l)); past it the turn ends with `error`
+//   validation by what remains of it; past it the turn ends with `error`
 //   `service_unavailable`, then `done`. The stream never outlives the deadline plus 10 s
 //   (`SSE_STREAM_GRACE_MS`, the bound of `sse/writer.ts`): past that, `error` and `done` are
 //   queued and the response is aborted, which settles every pending write; the turn then sees
 //   its writer's signal aborted and finishes (`finish = 'error'`), unsaved.
 // - A failure after the stream opened is `error { service_unavailable | internal_error }` then
-//   `done { status: "error" }`; a provider failure after deltas is not retried (task 18).
+//   `done { status: "error" }`; a provider failure after deltas is not retried.
 // - `turns.finish` runs exactly once, after the `message` write resolved or the turn ended
 //   otherwise, with the turn's ledger rows (agent, rewrite, judge), so spend is never lost (the
-//   lease re-sends the rows with `recordSpend` on a function error, task 16); `done` is written
+//   lease re-sends the rows with `recordSpend` on a function error); `done` is written
 //   after it returned, and carries `conversationId` only when the turn was saved.
 import {
   type ConversationId,
@@ -71,7 +71,7 @@ import {
 import { chatQuestionLogRow } from "./question-log.js";
 import { buildSources, type DeliveredKind } from "./sources.js";
 
-/** What the chat route runs: the agent runtime, the validation layer and the judge (tasks 18, 19). */
+/** What the chat route runs: the agent runtime, the validation layer and the judge. */
 export type ChatEngine = {
   readonly agent: AgentRuntime;
   readonly validation: ValidationLayer;
@@ -145,7 +145,7 @@ function errorClassOf(error: unknown): string {
   return typeof error;
 }
 
-/** The `exploring` progress of a tool call: `tool`, and `path` when it names one in the view (S82 (i)). */
+/** The `exploring` progress of a tool call: `tool`, and `path` when it names one in the view. */
 export function progressOf(event: Extract<RuntimeEvent, { type: "tool-call" }>): ProgressEvent {
   return event.path === null || event.path === ""
     ? { stage: "exploring", tool: event.tool }
@@ -234,7 +234,7 @@ export async function runChatTurn(
               await writer.send("progress", { stage: "verifying" });
             },
             onCall: (call) => validationCalls.push(call),
-            // The development option of task 58 names the turn in each rejected candidate's line.
+            // The development option of rejected-candidate logging names the turn in each rejected candidate's line.
             rejectedCandidateLog: {
               requestId: input.requestId,
               turnId,
@@ -418,7 +418,7 @@ export async function runChatTurn(
   }
 }
 
-/** The question-log `finish` of a turn (docs/05 §8.1, S80 (a)). */
+/** The question-log `finish` of a turn (docs/05 §8.1). */
 export function turnFinish(input: {
   readonly result: TurnResult | null;
   readonly delivered: string | null;

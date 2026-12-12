@@ -1,5 +1,5 @@
 // Phases A and C at their output cap, and what the log says when a phase needs more than one call
-// (task 25a; docs/09-job-offer-analysis.md §4.3; S83 (b), (k)): an answer cut at the cap that does
+// (docs/09-job-offer-analysis.md §4.3): an answer cut at the cap that does
 // not parse, empty or truncated, is a length failure retried once at
 // `JOB_OFFER_LENGTH_RETRY_MAX_OUTPUT_TOKENS` without the repair note, from the first call or from
 // the repair, once per phase; a complete answer of the wrong shape gets the repair note. Every call

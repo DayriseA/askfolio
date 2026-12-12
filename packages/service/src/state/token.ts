@@ -7,7 +7,7 @@
 // Verification, in order: three parts and at most 256 characters, the MAC recomputed and
 // compared in constant time, `v`, then `exp > now`. Every failure gives the same `null`, which
 // the route answers with one `401 unauthorized` body, so failures are indistinguishable. The
-// session record (revoked, created on first use) is checked later, by admission (task 20).
+// session record (revoked, created on first use) is checked later, by admission.
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import {
   type RedactedString,

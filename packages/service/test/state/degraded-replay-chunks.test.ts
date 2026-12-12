@@ -1,4 +1,4 @@
-// Chunked replay of degraded mode (task 16a, docs/05 §8.5 "Recovery"). Recovery sends what memory
+// Chunked replay of degraded mode (docs/05 §8.5 "Recovery"). Recovery sends what memory
 // recorded as a sequence of `replayDegraded` calls, each within the replay ceilings of
 // `@askfolio/shared`, ledger rows first; each chunk that committed is marked replayed in memory, so
 // the next probe resumes after it. The convex-test deployment enforces the per-mutation limits of
@@ -40,7 +40,7 @@ const COST = 2 ** -20;
 const SLOW = 180_000;
 /**
  * Timeout of a test that replays at least a full chunk through convex-test: a few seconds alone,
- * past the 5 s default when every package suite runs in parallel (task 18 review).
+ * past the 5 s default when every package suite runs in parallel.
  */
 const LARGE_REPLAY = 60_000;
 
@@ -211,7 +211,7 @@ describe("the chunk plan", () => {
     expect(chunks.flatMap((chunk) => chunk.spend)).toEqual(pending.spend);
   });
 
-  it("nothing pending is one empty chunk (the single call of task 16)", () => {
+  it("nothing pending is one empty chunk", () => {
     expect(replayChunks({ spend: [], counters: [], revokedSessions: [] })).toEqual([
       { spend: [], counters: [], revokedSessions: [] },
     ]);
@@ -257,7 +257,7 @@ describe("the chunk plan", () => {
   });
 });
 
-describe("replay in chunks (criterion 1)", { timeout: LARGE_REPLAY }, () => {
+describe("replay in chunks", { timeout: LARGE_REPLAY }, () => {
   it("exactly one chunk's worth of ledger rows replays in one call", async () => {
     const { setup, memory } = await degradedWith({ spend: rows(ROWS_PER_CHUNK) });
     expect(await setup.state.holder.probe()).toBe("recovered");
@@ -285,8 +285,8 @@ describe("replay in chunks (criterion 1)", { timeout: LARGE_REPLAY }, () => {
         { spend, counters },
         { shardOperations: ["replayDegraded"] },
       );
-      // The same content in one call exceeds the limits of Convex: the single mutation of task 16
-      // would fail at every probe.
+      // The same content in one call exceeds the limits of Convex: a single mutation would fail at
+      // every probe.
       await expect(
         setup.store.replayDegraded({ now: T0, ...memory.exportForReplay() }),
       ).rejects.toThrow();
@@ -311,7 +311,7 @@ describe("replay in chunks (criterion 1)", { timeout: LARGE_REPLAY }, () => {
   );
 });
 
-describe("a replay failing at chunk k of n (criterion 2)", { timeout: LARGE_REPLAY }, () => {
+describe("a replay failing at chunk k of n", { timeout: LARGE_REPLAY }, () => {
   const FAILURES: Fault[] = ["connection", "http503", "timeout", "validator", "handler"];
 
   it.each(FAILURES)(
@@ -372,7 +372,7 @@ describe("a replay failing at chunk k of n (criterion 2)", { timeout: LARGE_REPL
   });
 });
 
-describe("a chunk that commits and then times out (criterion 3)", { timeout: LARGE_REPLAY }, () => {
+describe("a chunk that commits and then times out", { timeout: LARGE_REPLAY }, () => {
   it("is sent again: the total is at most one chunk above the memory spend, never below; counters equal", async () => {
     const revoked = Array.from({ length: 20 }, (_, i) => sessionId(500 + i));
     const { setup, memory } = await degradedWith({
@@ -407,7 +407,7 @@ describe("a chunk that commits and then times out (criterion 3)", { timeout: LAR
   });
 });
 
-describe("a chunk too large to commit within the deadline (review of task 16a)", {
+describe("a chunk too large to commit within the deadline", {
   timeout: LARGE_REPLAY,
 }, () => {
   it(
@@ -488,7 +488,7 @@ describe("a chunk too large to commit within the deadline (review of task 16a)",
   });
 });
 
-describe("calls between two chunks (criterion 4)", { timeout: LARGE_REPLAY }, () => {
+describe("calls between two chunks", { timeout: LARGE_REPLAY }, () => {
   async function heldBetweenChunks(setup: Setup) {
     const first = setup.net.hold("replayDegraded");
     const second = setup.net.hold("replayDegraded");

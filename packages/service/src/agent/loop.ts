@@ -10,7 +10,7 @@
 // - The prompt: `instructions` = segment 1 (`system.md`) + "\n\n" + segment 2 (the scope block),
 //   then the replayed history and the visitor message. Nothing variable precedes the scope block
 //   (rule 10); the tools are the three module constants of `tools/` and nothing else (rule 2).
-// - `prepareStep` starts each step in the turn trace (S79 (g)) and forces an answer on the last
+// - `prepareStep` starts each step in the turn trace and forces an answer on the last
 //   allowed step (`stepNumber === maxSteps - 1`), right after `budget_exhausted`, or once the cost
 //   of the loop's model calls so far reaches `ASKFOLIO_MAX_TURN_COST_USD` (the spend net, D9):
 //   `toolChoice: "none"` plus the `[Runtime]` user-role message, added once. The forced step is
@@ -21,7 +21,7 @@
 // - The answer is the concatenation of every text delta. A final step cut by the output cap
 //   (`finishReason: "length"`) gets a trailing ` …`; a final step with no text is replaced by the
 //   fixed sentence (`finish = 'error'`), in the language of the visitor's message; both are
-//   emitted as text deltas too, so the final text equals the concatenated deltas (S22).
+//   emitted as text deltas too, so the final text equals the concatenated deltas.
 // - The model is the failover model (`failover.ts`, D3): each step goes to the first provider
 //   that can serve it, and to the next one when it fails before its first content part.
 // - Retries: request failures are retried by the AI SDK (`maxRetries`, 429 and 5xx) when one
@@ -29,12 +29,13 @@
 //   fails before it produced any output is retried once (`streamRetries: 0` with `onError`), never
 //   once text was produced, and never after two providers failed (`ProvidersFailedError`).
 // - Every listed provider exhausted (`ProvidersExhaustedError`, `provider-exhaustion.ts`) sets the
-//   provider-exhaustion budget flag (task 15) and ends the turn.
+//   provider-exhaustion budget flag and ends the turn.
 // - Aborting the signal stops the stream; the turn ends with `client_abort` and the calls seen so
 //   far, the interrupted one estimated from its streamed characters (§9.1). A timeout ends it with
 //   `error` (`timeout`).
 //
-// Decision (S80 (a), (g), (h)): see `working_docs/backlog/00-spec-feedback.md`.
+// The turn's `finish` values (`question_log.finish`, docs/05 §8.1), the empty answer and the output
+// cap (§4) and the retried steps (§2.4) are specified in docs/05.
 import {
   AGENT_TOOL_NAMES,
   type AgentToolName,
@@ -93,7 +94,7 @@ import { isProviderExhausted } from "./provider-exhaustion.js";
 import { buildProviderOptions } from "./provider-options.js";
 import { buildScopeBlock } from "./scope-block.js";
 
-/** Separates the text of a later step from text an earlier step produced (S80 (g)). */
+/** Separates the text of a later step from text an earlier step produced. */
 export const STEP_TEXT_SEPARATOR = "\n\n";
 
 /** Stream failures retried before any output, at most (the AI SDK's `onError` retry). */

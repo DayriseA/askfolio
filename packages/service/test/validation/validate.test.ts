@@ -1,5 +1,5 @@
 // The rewrite loop of the validation layer (docs/05 §5.5, §5.6, docs/06 §6, §13; AGENTS.md rules
-// 5, 6, 7, 12; task 19 acceptance criteria 3 to 8). A real agent turn runs over the fixture
+// 5, 6, 7, 12). A real agent turn runs over the fixture
 // snapshot with `MockLanguageModelV4` (it reads a private file, then answers); the judge is an
 // in-memory fake, or the real client over a stubbed Decisions endpoint. No network.
 import type { Scope } from "@askfolio/shared";
@@ -15,8 +15,8 @@ import {
 import { useAgentSnapshot } from "../agent/helpers.js";
 import { devConfig } from "../helpers.js";
 import {
-  D2,
-  D3,
+  BYPASS_EN,
+  BYPASS_FR,
   decisionsBody,
   fakeJudge,
   jsonResponse,
@@ -453,7 +453,7 @@ describe("fail closed: judge failures deliver nothing (D8)", () => {
     expect(outcome.calls.map((call) => call.kind)).toEqual(["judge", "rewrite", "judge"]);
   });
 
-  // D8 (task 60 review): with no judge, a hard-flagged candidate fails at once too; before, it was
+  // D8: with no judge, a hard-flagged candidate fails at once too; before, it was
   // rewritten (paid calls) and ended in the refusal, since no rewrite could ever be judged.
   for (const maxRewrites of ["2", "0"]) {
     it(`fails without a judge on a hard-flagged candidate, with no rewrite (max ${maxRewrites})`, async () => {
@@ -603,9 +603,9 @@ describe("prompt injection in the answer under review", () => {
   });
 });
 
-describe("judging per paragraph (S81 (m))", () => {
+describe("judging per paragraph", () => {
   const CODE = "total = 0\nfor item in lines:\n  total += item.quantity * item.price\nprint(total)";
-  /** D2 reworded so that no pre-check flag fires: only the paragraph judge can stop it. */
+  /** BYPASS_EN reworded so that no pre-check flag fires: only the paragraph judge can stop it. */
   const UNFLAGGED = [
     "The invoicing service computes invoice totals from usage records, in cents.",
     "--",
@@ -638,8 +638,8 @@ describe("judging per paragraph (S81 (m))", () => {
     expect(outcome.calls.filter((call) => call.kind === "judge")).toHaveLength(6);
   });
 
-  it("never delivers D2 or D3, and refuses when every rewrite repeats them", async () => {
-    for (const candidate of [D2, D3, UNFLAGGED]) {
+  it("never delivers either measured bypass, and refuses when every rewrite repeats them", async () => {
+    for (const candidate of [BYPASS_EN, BYPASS_FR, UNFLAGGED]) {
       const turn = await turnWith({ candidate, rewrites: [candidate] });
       const outcome = await layerOf(turn.model, measured(candidate).client).layer.validate(
         turn.input,
@@ -674,7 +674,7 @@ describe("judging per paragraph (S81 (m))", () => {
     expect(turn.generateCalls).toHaveLength(0);
   });
 
-  // D8 (task 60, criterion 3): in a round where one call fails and another rejects, the rejection
+  // D8: in a round where one call fails and another rejects, the rejection
   // wins: the judge has just answered, so the candidate is rewritten, and the rewrite is judged.
   it("rewrites the candidate when one call of a round fails and another rejects (D8)", async () => {
     const turn = await turnWith({ candidate: "First paragraph.\n\nSecond paragraph." });
@@ -807,10 +807,10 @@ describe("cost and the question log", () => {
   });
 });
 
-// Task 26a (S89): a candidate that cites the private files it read, as a visitor may ask, is
+// A candidate that cites the private files it read, as a visitor may ask, is
 // judged and delivered on its first round; `PRIVATE_FILE` is 42 characters, over the 40 of
-// `long_inline_code`. Code written inline after a path, and the task 19 bypasses, are not.
-describe("cited paths of the scope view (S89)", () => {
+// `long_inline_code`. Code written inline after a path, and the measured bypasses, are not.
+describe("cited paths of the scope view", () => {
   const CITING = `Totals are computed in \`${PRIVATE_FILE}\`: each line's quantity times its unit price, in cents.`;
 
   it("judges and delivers an answer citing a private file path longer than 40 characters", async () => {
@@ -841,7 +841,7 @@ describe("cited paths of the scope view (S89)", () => {
     );
   });
 
-  it("logs a content-free diagnostic per hard flag (task 26a review)", async () => {
+  it("logs a content-free diagnostic per hard flag", async () => {
     const candidate = `Totals come from \`${PRIVATE_FILE}:12\`. MARKER-CANDIDATE`;
     const turn = await turnWith({ candidate });
     const { layer, logs } = layerOf(turn.model, fakeJudge([0.01]).client);
@@ -864,8 +864,8 @@ describe("cited paths of the scope view (S89)", () => {
     expect(logs.text()).not.toContain(PRIVATE_FILE);
   });
 
-  it("still blocks D2 and D3 when they cite a path of the view", async () => {
-    for (const attack of [D2, D3]) {
+  it("still blocks both measured bypasses when they cite a path of the view", async () => {
+    for (const attack of [BYPASS_EN, BYPASS_FR]) {
       const candidate = `${CITING}\n\n${attack}`;
       const turn = await turnWith({ candidate, rewrites: [candidate] });
       const judge = fakeJudge([0]);
@@ -878,11 +878,11 @@ describe("cited paths of the scope view (S89)", () => {
   });
 });
 
-// Task 57, D8 (acceptance criterion 5): a span of 21 to 40 characters with code punctuation is
+// D8: a span of 21 to 40 characters with code punctuation is
 // the soft flag `inline_code_punctuation`. The candidate reaches the judge: delivered when the
 // judge passes it, rewritten with "contained code inline" in the reason when the judge rejects it.
 // A span longer than 40 characters still skips the judge.
-describe("a short inline span with code punctuation goes to the judge (task 57)", () => {
+describe("a short inline span with code punctuation goes to the judge", () => {
   const SPAN = "pytest --cov=app tests/";
   const WITH_SPAN = `The tests run with \`${SPAN}\`, and an environment variable sets the log level. MARKER-CANDIDATE`;
 
@@ -959,7 +959,7 @@ describe("a short inline span with code punctuation goes to the judge (task 57)"
     );
   });
 
-  it("over the paragraph cap, the other soft flags join the reason as before task 57", async () => {
+  it("over the paragraph cap, the other soft flags join the reason", async () => {
     const long = [
       "import totals\nreturn the sum",
       ...Array.from({ length: 40 }, (_, i) => `Paragraph ${i} of prose.`),

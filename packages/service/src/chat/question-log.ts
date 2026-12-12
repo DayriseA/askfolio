@@ -2,7 +2,7 @@
 // rule 9), carried by `turns.finish`. The visitor's IP appears only as its hash with the daily
 // salt; the row holds the normalised question, never an answer text.
 //
-// Decision (S82 (d)): `answer_chars` counts the code points of the delivered `message` text, 0 when
+// `answer_chars` counts the code points of the delivered `message` text, 0 when
 // no `message` was sent; `touched_private` is `true` when the private tier applied to the turn (a
 // private `project:<id>` scope, or a touched private project), which is when the judge applies;
 // a turn that ended before validation records the verdict `not_applied`; `at` is the end of the

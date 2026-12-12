@@ -8,7 +8,7 @@
 // (`toolsContext`, built with `agentToolsContext`). Tools never throw to the model: every failure
 // is `{ error: { code, message } }` with a `ToolErrorCode`. The input the model sends is validated
 // by `execute` with the schemas of `@askfolio/shared`, so an invalid one is `invalid_input` too;
-// the JSON Schema the model sees is derived from the same schemas (S79).
+// the JSON Schema the model sees is derived from the same schemas.
 //
 // Order of one call: `too_many_calls` past the per-step cap; `budget_exhausted` once the byte
 // budget ran out; input validation; the tool; the byte budget (an output that does not fit is
@@ -104,7 +104,7 @@ export const TOOL_DESCRIPTIONS: Readonly<Record<AgentToolName, string>> = Object
 
 /**
  * The model-facing input schema: the JSON Schema of the shared Zod schema, without validation by
- * the AI SDK, so that `execute` validates and an invalid input becomes `invalid_input` (S79).
+ * the AI SDK, so that `execute` validates and an invalid input becomes `invalid_input`.
  */
 function modelInputSchema(schema: ZodType) {
   const derived = zodSchema(schema);

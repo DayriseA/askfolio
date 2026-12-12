@@ -1,5 +1,4 @@
-// The request pipeline and HTTP conventions (docs/03-api-contract.md §1, §2, §2.1; acceptance
-// criteria 8 and 9).
+// The request pipeline and HTTP conventions (docs/03-api-contract.md §1, §2, §2.1).
 import { connect } from "node:net";
 import { ChatRequestSchema, HealthResponseSchema } from "@askfolio/shared";
 import { describe, expect, it } from "vitest";
@@ -171,7 +170,7 @@ describe("order of checks", () => {
 
   it("keeps the generic checks on the routes; chat and job offer check their body", async () => {
     const { app } = testApp();
-    // An unknown field fails the job-offer body schema (S56); a valid body without a snapshot is 503.
+    // An unknown field fails the job-offer body schema; a valid body without a snapshot is 503.
     const unknownField = await app.request("/v1/job-offer", json('{"x":1}'));
     expect(unknownField.status).toBe(400);
     expect(await errorCode(unknownField)).toBe("invalid_request");
@@ -181,14 +180,14 @@ describe("order of checks", () => {
     );
     expect(offer.status).toBe(503);
     expect(await errorCode(offer)).toBe("service_unavailable");
-    // An unknown field fails the chat body schema (S56); a valid body without a snapshot is 503.
+    // An unknown field fails the chat body schema; a valid body without a snapshot is 503.
     const chat = await app.request("/v1/chat", json('{"x":1}'));
     expect(chat.status).toBe(400);
     expect(await errorCode(chat)).toBe("invalid_request");
     const noSnapshot = await app.request("/v1/chat", json(VALID_CHAT));
     expect(noSnapshot.status).toBe(503);
     expect(await errorCode(noSnapshot)).toBe("service_unavailable");
-    // The sessions route is complete: an unknown field fails its body schema (S56).
+    // The sessions route is complete: an unknown field fails its body schema.
     const sessions = await app.request("/v1/sessions", json('{"x":1}'));
     expect(sessions.status).toBe(400);
     expect(await errorCode(sessions)).toBe("invalid_request");

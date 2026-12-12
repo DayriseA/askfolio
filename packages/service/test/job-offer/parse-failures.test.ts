@@ -1,5 +1,5 @@
-// Phase answers that end with `stop` but do not parse as one JSON object (task 27b; docs/09
-// §4.3; S83 (k)). The live diagnosis found two shapes: a valid object followed by more text that
+// Phase answers that end with `stop` but do not parse as one JSON object (docs/09
+// §4.3). A live diagnosis found two shapes: a valid object followed by more text that
 // holds a `}` (a second object or prose), which the old first-`{`-to-last-`}` extraction turned
 // into a parse failure; and a syntax error inside the object, mostly a double quote that is not
 // escaped. The first is now accepted (docs/09: text around the object is ignored), the second
@@ -313,7 +313,7 @@ ${phaseC()}`,
   });
 
   it("retries an answer that stopped before its object closed: same messages, same cap, no repair", async () => {
-    // The task 27b live shape: a reasoning model that ends with stop after its reasoning, with no
+    // The live shape: a reasoning model that ends with stop after its reasoning, with no
     // text, or in the middle of the object.
     const cut = phaseC({ summary: `A backend role (${ANSWER_MARKER}).` });
     for (const first of ["", cut.slice(0, Math.floor(cut.length / 2))]) {
@@ -378,7 +378,7 @@ ${phaseC()}`,
   });
 
   it("retries a repair that stopped before its object closed, within the three calls of the phase", async () => {
-    // The task 27 shape: a first answer that does not parse, then a repair cut short with stop.
+    // A shape seen live: a first answer that does not parse, then a repair cut short with stop.
     const cut = phaseC({ summary: `A backend role (${ANSWER_MARKER}).` });
     const harness = await jobOfferHarness(snapshot(), {
       generations: [phaseA(), unescapedQuote(), cut.slice(0, Math.floor(cut.length / 2)), phaseC()],

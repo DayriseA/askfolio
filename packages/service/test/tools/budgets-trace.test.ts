@@ -1,5 +1,4 @@
-// Turn budgets and the turn trace (docs/05 §3.5, docs/06 §13; task 17 acceptance criteria 5 and
-// 6). The touched projects are the input of the validation policy (docs/02 §7, §8) and of the
+// Turn budgets and the turn trace (docs/05 §3.5, docs/06 §13). The touched projects are the input of the validation policy (docs/02 §7, §8) and of the
 // streaming switch (docs/05 §6): these are its validation-policy tests at the tool level.
 import { LIMIT_DEFAULTS, TOOL_ERROR_MESSAGES } from "@askfolio/shared";
 import { beforeAll, describe, expect, it } from "vitest";

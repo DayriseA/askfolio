@@ -1,4 +1,4 @@
-// Turnstile Siteverify client (docs/03 §4.3, docs/06 §4.3, S11, S14). Siteverify is stubbed by
+// Turnstile Siteverify client (docs/03 §4.3, docs/06 §4.3). Siteverify is stubbed by
 // injection: no test reaches Cloudflare.
 import { RedactedString, TURNSTILE_SITEVERIFY_TIMEOUT_MS } from "@askfolio/shared";
 import { describe, expect, it } from "vitest";
@@ -77,7 +77,7 @@ describe("Turnstile Siteverify", () => {
     }
   });
 
-  it("also accepts localhost in development (S11)", async () => {
+  it("also accepts localhost in development", async () => {
     const stub = siteverifyStub(siteverifySuccess("localhost"));
     expect((await client(stub.fetch, { development: true }).verify("t", null)).ok).toBe(true);
     expect(acceptedHostnames(["https://jane.dev"], true)).toEqual(
@@ -97,7 +97,7 @@ describe("Turnstile Siteverify", () => {
     }
   });
 
-  it("skips the hostname and action checks with a test secret (S11)", async () => {
+  it("skips the hostname and action checks with a test secret", async () => {
     const stub = siteverifyStub({
       body: { success: true, hostname: "example.com", action: "anything" },
     });

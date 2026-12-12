@@ -84,7 +84,7 @@ export async function runChecks(state: RequestState, checks: Checks): Promise<Re
 
 // origin
 
-/** `Origin` must be listed exactly in `ASKFOLIO_ALLOWED_ORIGINS`; absent is refused (S45). */
+/** `Origin` must be listed exactly in `ASKFOLIO_ALLOWED_ORIGINS`; absent is refused. */
 export function originCheck(allowedOrigins: readonly string[]): Check {
   return (state) => {
     const origin = allowedOrigin(state.request.headers.get("origin") ?? undefined, allowedOrigins);
@@ -236,7 +236,7 @@ const strictUtf8 = new TextDecoder("utf-8", { fatal: true });
 
 /**
  * The JSON body must be UTF-8, parse, and match `schema` (request bodies are strict objects,
- * S56); any failure is `400 invalid_request` with a generic message: neither the body nor the
+ * docs/03 §1); any failure is `400 invalid_request` with a generic message: neither the body nor the
  * parser's message (which quotes the input) is echoed or logged. `classify` lets a route turn a
  * schema failure into another code (chat: a lone scope grammar issue is `invalid_scope`).
  */
@@ -292,7 +292,7 @@ export const UNAUTHORIZED: Rejection = Object.freeze({ code: "unauthorized" });
 /**
  * `Authorization: Bearer <token>` must hold a session token signed with
  * `ASKFOLIO_SESSION_SECRET` and not expired; anything else is `401 unauthorized`. Whether the
- * session record is revoked is checked by admission (task 20).
+ * session record is revoked is checked by admission.
  */
 export function bearerTokenCheck(secret: RedactedString, clock: Clock): Check {
   return (state) => {

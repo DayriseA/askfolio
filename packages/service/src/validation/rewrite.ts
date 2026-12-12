@@ -5,14 +5,14 @@
 // instruction as a user-role message. The rejected candidate never leaves the service: it goes
 // back to the model only, and is neither stored nor logged.
 //
-// Decision (S81 (e)): the turn's messages are the request's messages (history and visitor
+// The turn's messages are the request's messages (history and visitor
 // message) followed by the response messages of the tool loop with their assistant text removed
 // (tool calls and tool results kept), since the candidate, the text of every step, follows as one
 // assistant message. A tool call the model emits anyway executes nothing: the tools receive a
 // context whose byte budget is already exhausted, and nothing it returns reaches the model (one
 // step) or the turn trace. A rewrite that fails or produces no text ends the loop without a
 // verdict: the turn ends with an error, never the refusal (D8); one cut by the output cap gets the trailing ` …` (docs/05 §4). A rewrite refused for
-// provider exhaustion (a 402 or a key-limit 403) also sets the budget flag (S94 (a)).
+// provider exhaustion (a 402 or a key-limit 403) also sets the budget flag.
 import type { ServiceConfig } from "@askfolio/shared";
 import { generateText, isStepCount, type ModelMessage } from "ai";
 import {
@@ -213,8 +213,8 @@ export async function runRewrite(
     };
   } catch (error) {
     if (isProviderExhausted(error)) deps.onProviderExhausted?.();
-    // No usage came back: the input is estimated from the request's characters, pessimistically
-    // (S81 (f)), since the provider may have processed it.
+    // No usage came back: the input is estimated from the request's characters, pessimistically,
+    // since the provider may have processed it.
     const requestChars =
       instructionsText(input.request.instructions).length + JSON.stringify(input.messages).length;
     const call = failedCallRecord({ step: 1, requestChars, pricing });

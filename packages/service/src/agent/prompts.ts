@@ -4,7 +4,7 @@
 // `version: system-v7`; the loader strips it, normalises line endings to `\n`, trims the trailing
 // newline and keeps the rest verbatim: no templating, no owner name, no date. The front matter is
 // authoritative for the version, which the question log records; `SYSTEM_PROMPT_VERSION` of
-// `@askfolio/shared` mirrors it (S41).
+// `@askfolio/shared` mirrors it.
 //
 // `instructions` (AI SDK 7) are system blocks: segment 1, then segment 2, each with the Anthropic
 // provider's cache breakpoint (D3), so nothing variable can precede the scope block; the

@@ -2,7 +2,7 @@
 // replaces the answer when the rewrites are exhausted and the last candidate was still rejected.
 // A judge failure does not give it: the turn ends with an error (D8). Its language is chosen by the stopword heuristic on the visitor's message (French when
 // at least 2 of the listed stopwords appear as words, otherwise English), the same heuristic as
-// the runtime's other fixed sentences (`agent/language.ts`, S80 (f)).
+// the runtime's other fixed sentences (`agent/language.ts`).
 import { type FixedLanguage, fixedLanguageOf } from "../agent/language.js";
 
 export const REFUSAL_TEXTS: Readonly<Record<FixedLanguage, string>> = Object.freeze({

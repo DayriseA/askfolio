@@ -1,5 +1,5 @@
 // The judge client (docs/05-agent-runtime.md §5.3, §5.4; D8; AGENTS.md rule 14): the OpenAI
-// Decisions API over plain `fetch` (S46), one `predicate` question per candidate.
+// Decisions API over plain `fetch`, one `predicate` question per candidate.
 //
 //   POST {ASKFOLIO_JUDGE_BASE_URL}/decisions
 //   Authorization: Bearer ASKFOLIO_JUDGE_API_KEY
@@ -11,14 +11,14 @@
 // The judge receives the candidate answer and the rubric, nothing else: never snapshot content,
 // never the visitor's message (docs/02 §11). The candidate is data: it travels as a JSON string
 // inside the frame, and the frame delimiters are neutralised inside it, so no candidate can close
-// the frame and write outside it (S81 (b)); the verdict is read only from the response's answer.
+// the frame and write outside it; the verdict is read only from the response's answer.
 //
-// Failures (fail closed, rule 7; S81 (d)): any non-2xx status, a `refusal` answer, a missing
+// Failures (fail closed, rule 7): any non-2xx status, a `refusal` answer, a missing
 // answer, an answer whose probability does not parse, a body that is not the documented JSON, a
 // timeout (`ASKFOLIO_JUDGE_TIMEOUT_MS`, per attempt, the body read included), a connection error,
 // an abort. HTTP 429, 5xx and connection errors are retried once after `JUDGE_RETRY_DELAY_MS`; a
-// timeout is not (S81 (c)). The `fetch` is the service's `resilientFetch` (task 18), which may
-// also renew a dead pooled socket below this retry (S80 (e), (m)).
+// timeout is not. The `fetch` is the service's `resilientFetch`, which may
+// also renew a dead pooled socket below this retry.
 //
 // The rubric is `packages/service/prompts/judge-rubric.md`, loaded like the system prompt (front
 // matter stripped, `version: rubric-v4`) and sent verbatim as the predicate `instructions`.
@@ -65,7 +65,7 @@ function angleWeight(run: string): number {
 /**
  * The candidate without invisible characters, every run of angle brackets (`<`, `>` and their
  * look-alikes `＜＞‹›«»⟨⟩〈〉≪≫`) that looks like 3 or more spaced out, so it cannot close the
- * frame (S81 (b)).
+ * frame.
  */
 export function neutraliseFrameDelimiters(text: string): string {
   return text

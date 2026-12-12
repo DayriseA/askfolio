@@ -1,4 +1,4 @@
-// The LLM client (docs/05 §1.4, §2.1-§2.3, §9.1; task 18 acceptance criteria 5, 7, 8): one
+// The LLM client (docs/05 §1.4, §2.1-§2.3, §9.1): one
 // explicit OpenAI-compatible provider instance, the provider options of each call, the
 // provider-reported cost and the configured prices. The real provider runs against a fake
 // endpoint: no network call.

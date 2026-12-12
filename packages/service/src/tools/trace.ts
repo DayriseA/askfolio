@@ -84,12 +84,12 @@ export class TurnTrace {
     return this.#resultBytes;
   }
 
-  /** Set once a call got `budget_exhausted`: the loop forces the next step to answer (task 18). */
+  /** Set once a call got `budget_exhausted`: the loop forces the next step to answer. */
   get budgetExhausted(): boolean {
     return this.#budgetExhausted;
   }
 
-  /** Starts a model step; the tool loop calls it before each step (`prepareStep`, S79). */
+  /** Starts a model step; the tool loop calls it before each step (`prepareStep`). */
   startStep(): void {
     this.#steps += 1;
     this.#callsInStep = 0;

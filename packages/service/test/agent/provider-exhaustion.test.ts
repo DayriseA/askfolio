@@ -1,4 +1,4 @@
-// Provider exhaustion (task 27c, D3; docs/05 §2.4, §2.6, §9.3; docs/06 §4.1; S94): for the
+// Provider exhaustion (D3, docs/05 §2.4, §2.6, §9.3, docs/06 §4.1): for the
 // OpenAI-compatible provider an HTTP 402, or an HTTP 403 with OpenRouter's key-limit marker, is
 // exhaustion and any other 403 counts the provider down; Anthropic's credits and spend limits;
 // `isProviderExhausted` only when every listed provider is. The classifier alone, then a chat turn
@@ -41,7 +41,7 @@ function forbidden(error: Record<string, unknown>): APICallError {
   return providerRefusal(403, JSON.stringify({ error }));
 }
 
-describe("the OpenAI-compatible provider's exhaustion (task 27c)", () => {
+describe("the OpenAI-compatible provider's exhaustion", () => {
   it("is true for any HTTP 402, whatever its body", () => {
     expect(exhausted(providerRefusal(402, ""))).toBe(true);
     expect(exhausted(providerRefusal(402, '{"error":{"message":"Payment Required"}}'))).toBe(true);

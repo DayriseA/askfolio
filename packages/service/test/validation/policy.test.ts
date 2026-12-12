@@ -1,5 +1,4 @@
-// The validation policy (docs/02 §8, docs/05 §5.1, rule 5) and the fixed refusal (docs/05 §5.6;
-// task 19 acceptance criterion 8).
+// The validation policy (docs/02 §8, docs/05 §5.1, rule 5) and the fixed refusal (docs/05 §5.6).
 import type { Tier } from "@askfolio/shared";
 import { describe, expect, it } from "vitest";
 import {

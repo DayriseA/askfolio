@@ -1,5 +1,5 @@
 // `POST /v1/job-offer` end to end over the scripted mock model, the judge fake and a
-// `MemoryStateStore` (task 21, acceptance criteria 1, 3, 5, 6, 7): the §8.3 job-offer sequences,
+// `MemoryStateStore`: the §8.3 job-offer sequences,
 // validation on `renderReportText`, the refusal, schema failures, PDF uploads and their refusals,
 // the order of checks and the quota, the deadline, a disconnect, and rule 9: the offer text never
 // reaches the state store, the logs or the disk.
@@ -242,7 +242,7 @@ describe("validation", () => {
     expect(row).toMatchObject({ judge_verdict: "refused", rewrites: 2, finish: "ok" });
   });
 
-  // D8 (task 60): a judge failure ends the analysis with an error, where it sent the refusal
+  // D8: a judge failure ends the analysis with an error, where it sent the refusal
   // before; fail closed is unchanged: neither the report nor the refusal reaches the stream.
   it("ends with error service_unavailable when the judge fails (fail closed, D8)", async () => {
     const harness = await jobOfferHarness(snapshot(), {
@@ -424,7 +424,7 @@ describe("failures after the stream opened", () => {
     ],
     ["phase C", { generations: [phaseA(), { throws: providerRefusal(403, KEY_LIMIT_403_BODY) }] }],
   ] as const)(
-    "the provider's key-limit 403 in %s exhausts the budget, like a 402 (task 27c)",
+    "the provider's key-limit 403 in %s exhausts the budget, like a 402",
     async (_, options) => {
       const harness = await jobOfferHarness(snapshot(), options);
       const health = async () =>
@@ -447,7 +447,7 @@ describe("failures after the stream opened", () => {
     [0.92, 1, 429],
     [0.95, 0, 503],
   ] as const)(
-    "a job offer at the budget's edge (task 63): spent %d, %d other turn(s) in flight: %d",
+    "a job offer at the budget's edge: spent %d, %d other turn(s) in flight: %d",
     async (spent, others, status) => {
       const harness = await jobOfferHarness(snapshot(), {
         generations: HAPPY,
@@ -496,7 +496,7 @@ describe("failures after the stream opened", () => {
     },
   );
 
-  it("a generic provider 403 stays service_unavailable and leaves the budget ok (task 27c)", async () => {
+  it("a generic provider 403 stays service_unavailable and leaves the budget ok", async () => {
     const harness = await jobOfferHarness(snapshot(), {
       generations: [{ throws: providerRefusal(403, MODERATION_403_BODY) }, ...HAPPY],
     });
@@ -632,7 +632,7 @@ describe("PDF uploads", () => {
       const response = await postPdf(harness, await pdfFixture(name), session.headers);
       expect(response.status, name).toBe(422);
       expect(response.error?.code).toBe("document_unreadable");
-      // Admitted: the quota is consumed (S53), no model was called, no budget spent.
+      // Admitted: the quota is consumed, no model was called, no budget spent.
       const tables = harness.tables();
       expect(tables.sessions.find((s) => s.session_id === session.sessionId)?.job_offers).toBe(1);
       expect(tables.spend_ledger).toEqual([]);
@@ -849,7 +849,7 @@ describe("checks before the stream", () => {
 });
 
 // Two real extractions (offer.pdf, then pages-21.pdf), each bounded by its own SIGKILL at the
-// default ASKFOLIO_PDF_TIMEOUT_MS: see `forks` (task 28e).
+// default ASKFOLIO_PDF_TIMEOUT_MS: see `forks`.
 describe("rule 9: the offer is never stored, logged or written", forks(2), () => {
   it("keeps the pasted and the extracted text out of every state store argument and every log line", async () => {
     const harness = await jobOfferHarness(snapshot(), {

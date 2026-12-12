@@ -1,6 +1,6 @@
 // `POST /v1/sessions` (docs/03 §4.1, §2.1; docs/06 §4.3, §4.4). The generic checks of the
 // pipeline run first (origin → shutdown gate → content type → body size → body schema
-// `{ turnstileToken }`, 1..2048 characters); then, in this order (S53 default):
+// `{ turnstileToken }`, 1..2048 characters); then, in this order:
 //
 // 1. Turnstile Siteverify: a refused token is `403 turnstile_failed`, Siteverify unreachable
 //    `503 service_unavailable`; neither touches the state store, so a failure consumes nothing.

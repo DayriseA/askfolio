@@ -14,7 +14,7 @@
 // whitespace at the end trimmed; nothing else is altered. `index.md` is embedded as is, with the
 // tier its lines carry (docs/04 §7).
 //
-// Decision (S80 (b)): the parts are separated by one blank line, the opening tag and the closing
+// The parts are separated by one blank line, the opening tag and the closing
 // tag each on their own line. The block is built once per `(version, scope)` and kept in the
 // version's `scopeBlockCache`; the snapshot is read only (opened with `O_NOFOLLOW`).
 import { closeSync, fstatSync, openSync, readFileSync } from "node:fs";

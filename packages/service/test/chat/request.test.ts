@@ -1,5 +1,4 @@
-// The checks of `POST /v1/chat` before the stream opens (docs/03 §1, §2, §2.1, §6, §10; task 03
-// requirement on `invalid_scope`; S56): schema, normalisation and code-point limit, scope against
+// The checks of `POST /v1/chat` before the stream opens (docs/03 §1, §2, §2.1, §6, §10): schema, normalisation and code-point limit, scope against
 // the snapshot, and their place in the order of checks.
 import { describe, expect, it } from "vitest";
 import { chatHarness, eventOf, postChat, sessionOf, useChatSnapshot } from "./helpers.js";

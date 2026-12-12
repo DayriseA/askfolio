@@ -1,5 +1,4 @@
-// Degraded mode, the degraded budget (docs/05 §8.5, §9.2; docs/06 §4.2; D15; AGENTS.md rule 12;
-// task 16 criterion 4). Per UTC day: min(budget × fraction, budget − T), T the last total seen from
+// Degraded mode, the degraded budget (docs/05 §8.5, §9.2; docs/06 §4.2; D15; AGENTS.md rule 12). Per UTC day: min(budget × fraction, budget − T), T the last total seen from
 // Convex for that day; never negative, never more than what remained. Fake clock, seeded spend.
 import {
   type BudgetState,
@@ -84,7 +83,7 @@ describe("the allowance", () => {
   });
 });
 
-describe("the allowance against the one before task 63 (AGENTS.md rule 12)", () => {
+describe("the rounded allowance against the floating-point one (AGENTS.md rule 12)", () => {
   const state = (totalUsd: number, exhausted = false): BudgetState => ({
     day: TODAY,
     totalUsd,
@@ -224,8 +223,8 @@ describe("the allowance against the one before task 63 (AGENTS.md rule 12)", () 
   });
 });
 
-describe("the degraded budget in admission and health (criterion 4)", () => {
-  it("a process that starts degraded: the fraction of an awkward budget is rounded down (task 63)", async () => {
+describe("the degraded budget in admission and health", () => {
+  it("a process that starts degraded: the fraction of an awkward budget is rounded down", async () => {
     // Budget 0.2000006, fraction 0.5: the former allowance is 0.1000003. With 0.0500004 spent in
     // memory, the code before the task refused the next lone turn (the binary sum reaches the
     // allowance). Nearest rounding made the allowance 100 001 µ$ and admitted it.
@@ -244,7 +243,7 @@ describe("the degraded budget in admission and health (criterion 4)", () => {
     );
   });
 
-  it("spend recorded on both sides of an outage: memory never admits what Convex then closes (task 63)", async () => {
+  it("spend recorded on both sides of an outage: memory never admits what Convex then closes", async () => {
     // Budget 2.00, 1.9000004 recorded in Convex, then 0.0499994 in memory. Rounded apart to the
     // nearest micro-dollar the two totals left room for a lone turn in memory, while Convex,
     // after the replay, rounded their sum 1.9499998 to 1 950 000 and closed the day.
@@ -262,7 +261,7 @@ describe("the degraded budget in admission and health (criterion 4)", () => {
     expect(await spend(state.holder, T0 + 2, 0.001, { session: 3 })).toBe("budget_exhausted");
   });
 
-  it("the reverse pair: closed in memory, and closed in Convex after the replay (task 63)", async () => {
+  it("the reverse pair: closed in memory, and closed in Convex after the replay", async () => {
     // 1.8999996 in Convex and 0.0499996 in memory: rounded to the nearest micro-dollar, memory
     // said exhausted and Convex, after the recovery, ok. Rounded up, both say exhausted.
     const { net, state, health } = degradedSetup({ ASKFOLIO_DAILY_BUDGET_USD: "2" });
@@ -336,7 +335,7 @@ describe("the degraded budget in admission and health (criterion 4)", () => {
     expect(await health()).toMatchObject({ state: "degraded", budget: "exhausted" });
   });
 
-  it("a reservation refusal in Convex leaves the day open: the allowance is budget − T (task 63)", async () => {
+  it("a reservation refusal in Convex leaves the day open: the allowance is budget − T", async () => {
     const { net, state, health } = degradedSetup({ ASKFOLIO_DAILY_BUDGET_USD: "2" });
     await seedRemote(state.holder, 1.9);
     // One more turn fits (1.95 < 2); with another turn in flight the sum reaches 2: temporary.
@@ -355,7 +354,7 @@ describe("the degraded budget in admission and health (criterion 4)", () => {
     expect(await health()).toMatchObject({ state: "degraded", budget: "ok" });
   });
 
-  it("closes the degraded day when one turn alone no longer fits the allowance (task 63)", async () => {
+  it("closes the degraded day when one turn alone no longer fits the allowance", async () => {
     // Allowance 0.10 (fraction 0.05): 0.05 spent, a lone turn (0.05 + 0.05) reaches it.
     const { net, state, health } = degradedSetup({
       ASKFOLIO_STATE_DEGRADED_BUDGET_FRACTION: "0.05",
@@ -394,7 +393,7 @@ describe("the degraded budget in admission and health (criterion 4)", () => {
     expect(onConvex.admission.ok).toBe(true);
     net.down();
     // The Convex turn is still in flight: memory spend 0 + 0.10 reserved reaches the allowance.
-    // One turn alone would fit (0.05 < 0.10): refused for a few seconds, not closed (task 63).
+    // One turn alone would fit (0.05 < 0.10): refused for a few seconds, not closed.
     const second = await state.holder.admitTurn(
       admitInput({ now: T0, session: 2, reservedUsd: R * 2 }),
     );
@@ -423,7 +422,7 @@ describe("the degraded budget in admission and health (criterion 4)", () => {
     expect(await spend(state.holder, T0 + 4, 0.01, { session: 3 })).toBe("budget_exhausted");
   });
 
-  it("refuses after a failover whatever Convex refused, with the same reservations (task 63)", async () => {
+  it("refuses after a failover whatever Convex refused, with the same reservations", async () => {
     // Parity at failover: for each budget, recorded total and count of other turns in flight,
     // what Convex refuses, the memory store refuses after the switch with the same reservations
     // held; and a day whose health was exhausted before the switch stays closed. The allowance is

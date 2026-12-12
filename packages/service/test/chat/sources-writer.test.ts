@@ -1,4 +1,4 @@
-// The sources rule (docs/05 §7, docs/03 §8.2, acceptance criterion 7), the SSE writer and its
+// The sources rule (docs/05 §7, docs/03 §8.2), the SSE writer and its
 // keepalive (docs/03 §8.1), and a disconnect seen through a real Node server (docs/06 §4.7).
 import { request as httpRequest } from "node:http";
 import { SOURCES_MAX_FILES } from "@askfolio/shared";

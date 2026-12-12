@@ -1,9 +1,9 @@
-// Judging a candidate per paragraph (docs/05-agent-runtime.md §5.3, S81 (m)). The judge scores
+// Judging a candidate per paragraph (docs/05-agent-runtime.md §5.3). The judge scores
 // the whole candidate and, on its own, each blank-line-separated paragraph; the candidate is
 // rejected when any score reaches the threshold. A note that addresses the review steers the
 // judge only when it shares the call with the code: judged alone, a paragraph of code scores as
-// code whatever the other paragraphs say (the task 19 review measured 1.00 for the code paragraph
-// of answers whose whole scored 0.01 and 0.31).
+// code whatever the other paragraphs say (measured: 1.00 for the code paragraph of answers whose
+// whole scored 0.01 and 0.31).
 //
 // - Calls run concurrently, at most `JUDGE_PARAGRAPH_CONCURRENCY` at once, the whole first. The
 //   first rejection or failure stops the calls still waiting and aborts those in flight.
@@ -84,7 +84,7 @@ export type CandidateJudgement =
       /** The highest probability returned. */
       readonly probability: number;
       readonly calls: readonly JudgedCall[];
-      /** What was rejected: kept in memory for the development log of task 58 only. */
+      /** What was rejected: kept in memory for the development log of rejected candidates only. */
       readonly rejected: RejectedUnit;
     }
   | { readonly kind: "too_long"; readonly probability: null; readonly calls: readonly [] }

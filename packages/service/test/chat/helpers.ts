@@ -1,4 +1,4 @@
-// Fixtures of the chat endpoint tests (task 20): the agent fixture snapshot (public, private,
+// Fixtures of the chat endpoint tests: the agent fixture snapshot (public, private,
 // summary-only), a chat engine over the scripted mock model and the in-memory judge fake (no
 // network, AGENTS.md), an app over a `MemoryStateStore` or a `ConvexStateStore` whose caller is the
 // convex-test deployment, session tokens, and an in-process client that posts a chat and reads the

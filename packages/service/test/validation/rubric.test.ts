@@ -1,6 +1,6 @@
-// The judge rubric (docs/05 §5.4; task 19 acceptance criterion 1): the loaded rubric equals the
+// The judge rubric (docs/05 §5.4): the loaded rubric equals the
 // text block of docs/05 §5.4 byte for byte, and its front matter version is the one the question
-// log records (`RUBRIC_VERSION`, S41).
+// log records (`RUBRIC_VERSION`).
 import { readFile } from "node:fs/promises";
 import { RUBRIC_VERSION } from "@askfolio/shared";
 import { describe, expect, it } from "vitest";
@@ -49,7 +49,7 @@ describe("prompts/judge-rubric.md", () => {
   });
 });
 
-// rubric-v4 (task 59, D8): the intent stated in a few paragraphs instead
+// rubric-v4 (D8): the intent stated in a few paragraphs instead
 // of a list of cases. What this proves: the file sent to the judge holds the first paragraph word
 // for word (it is what answers a candidate that addresses the review, docs/05 §5.3), the sentences
 // that carry the decision, and stays short. What it cannot prove: how the judge reads them. No

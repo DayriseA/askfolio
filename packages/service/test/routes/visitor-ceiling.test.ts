@@ -1,4 +1,4 @@
-// The visitor's spend ceiling on the three routes (task 62, D9; docs/03 §2.1, §2.2): a visitor
+// The visitor's spend ceiling on the three routes (D9, docs/03 §2.1, §2.2): a visitor
 // whose recorded spend of the UTC day reached `ASKFOLIO_VISITOR_DAILY_BUDGET_USD` is refused a
 // session, a chat turn and a job-offer analysis with `429 rate_limited` until 00:00 UTC and the
 // limit named; another visitor is served and the day stays open. The share and `budget` (three

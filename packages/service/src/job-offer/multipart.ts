@@ -1,5 +1,5 @@
 // The PDF upload form of `POST /v1/job-offer` (docs/03-api-contract.md §7, docs/09 §2 step 1,
-// docs/06 §4.6; S09: `busboy`). The body was read by the pipeline's body-size check, in memory and
+// docs/06 §4.6; parsed with `busboy`). The body was read by the pipeline's body-size check, in memory and
 // aborted at `ASKFOLIO_PDF_MAX_BYTES + 65536` bytes (`413`, `Connection: close`), so this parser
 // works on a buffer: no temporary file, no stream to disk, ever (AGENTS.md rule 9).
 //

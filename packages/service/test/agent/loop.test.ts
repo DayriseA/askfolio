@@ -1,4 +1,4 @@
-// The tool loop (docs/05 §2.4, §4, §9.1; task 18 acceptance criteria 3, 4, 9; S22; S79 (g)), run
+// The tool loop (docs/05 §2.4, §4, §9.1), run
 // against `MockLanguageModelV4` only: the step limit and the byte budget force an answer, the
 // trace counts steps, the text the runtime adds is emitted as deltas, aborts and failures end the
 // turn with the usage seen so far.
@@ -104,7 +104,7 @@ function turnRequest() {
 }
 
 describe("steps and the turn trace", () => {
-  it("starts every step in the trace: a two-step run counts more than one step (S79 (g))", async () => {
+  it("starts every step in the trace: a two-step run counts more than one step", async () => {
     const { model, calls } = scriptedModel([{ toolCalls: [READ_PROFILE] }, { text: "Done." }]);
     const runtime = await runtimeOf(model);
     const turn = runtime.runTurn(turnInput(snapshot(), "profile"));
@@ -486,7 +486,7 @@ describe("events", () => {
   });
 });
 
-describe("text the runtime adds (S22)", () => {
+describe("text the runtime adds", () => {
   it("delivers a length-capped answer with a trailing ' …' emitted as a delta", async () => {
     const { model } = scriptedModel([
       { text: "A long answer that was cut", finishReason: "length" },
@@ -625,7 +625,7 @@ describe("abort, failures and retries", () => {
     expect(result).toMatchObject({ finish: "error", error: { kind: "provider_exhausted" } });
   });
 
-  it("treats a key-limit 403 as a 402: the flag is set, no retry (task 27c)", async () => {
+  it("treats a key-limit 403 as a 402: the flag is set, no retry", async () => {
     const mirror = new BudgetMirror({ clock: () => T0, budgetUsd: 2 });
     const { model, calls } = scriptedModel([
       { throws: providerRefusal(403, KEY_LIMIT_403_BODY) },
@@ -640,7 +640,7 @@ describe("abort, failures and retries", () => {
     expect(result).toMatchObject({ finish: "error", error: { kind: "provider_exhausted" } });
   });
 
-  it("keeps a generic 403 a provider error: no flag (task 27c)", async () => {
+  it("keeps a generic 403 a provider error: no flag", async () => {
     const mirror = new BudgetMirror({ clock: () => T0, budgetUsd: 2 });
     const { model, calls } = scriptedModel([
       { throws: providerRefusal(403, MODERATION_403_BODY) },
@@ -711,7 +711,7 @@ describe("abort, failures and retries", () => {
   });
 });
 
-describe("response messages (task 19)", () => {
+describe("response messages", () => {
   it("returns the assistant tool calls, the tool results and the final text, in order", async () => {
     const { model } = scriptedModel([{ toolCalls: [READ_PROFILE] }, { text: "Done." }]);
     const runtime = await runtimeOf(model);

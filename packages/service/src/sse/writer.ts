@@ -1,5 +1,5 @@
 // The SSE transport of the agent routes (docs/03-api-contract.md §8.1, docs/06 §4.7): a thin layer
-// over Hono's `streamSSE` helper (S09 answer) that writes the bytes of §8.1 exactly.
+// over Hono's `streamSSE` helper that writes the bytes of §8.1 exactly.
 //
 // - Headers when the stream opens, before any agent work: `Content-Type: text/event-stream;
 //   charset=utf-8`, `Cache-Control: no-cache, no-transform`, `X-Accel-Buffering: no`; the route
@@ -276,7 +276,7 @@ export function openSseStream(
       // The service aborts the response only when its last events could not reach the client: the
       // connection goes with it at once. Without this, the end of the stream below would remove
       // the idle timeout before it could fire, and the socket of a client that stopped reading
-      // would stay open for as long as that client keeps it (task 28c).
+      // would stay open for as long as that client keeps it.
       writer.signal.addEventListener(
         "abort",
         () => {

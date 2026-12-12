@@ -18,7 +18,7 @@
 // counts, since OpenRouter refuses a `reasoning_effort` that differs from `reasoning.effort`.
 //
 // `session_id` is a routing field of the request body, never part of the prompt, so it does not
-// break the byte-stable prefix (rule 10). Decision (S80 (c)): a turn without a conversation id
+// break the byte-stable prefix (rule 10). A turn without a conversation id
 // sends no `session_id`.
 //
 // The Anthropic provider (D3, docs/05 §2.1) reads `providerOptions.anthropic`, only when

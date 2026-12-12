@@ -15,7 +15,7 @@
 // then the stream opens. A refusal before admission consumed nothing. Once admitted, the request
 // has consumed its job-offer quota: an unreadable PDF (`422 document_unreadable`) or a queue wait
 // past `ASKFOLIO_PDF_TIMEOUT_MS` (`503`) does not give it back; such a request ends with one
-// `turns.finish` without ledger rows and a question-log row with `finish = 'error'` (S53).
+// `turns.finish` without ledger rows and a question-log row with `finish = 'error'`.
 //
 // The upload's bytes and the offer text stay in memory: the PDF buffer is dropped as soon as the
 // extraction returned, the text when the stream ends. Neither is logged nor stored.
@@ -394,7 +394,7 @@ async function prepareOffer(
   };
 }
 
-/** The one `turns.finish` of an admitted request that never opened its stream (S53). */
+/** The one `turns.finish` of an admitted request that never opened its stream. */
 async function finishUnstreamed(
   deps: JobOfferRouteDeps,
   lease: TurnLease,

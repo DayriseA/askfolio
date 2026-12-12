@@ -1,6 +1,5 @@
 // The agent runtime in the service process (docs/05 §2.1, §2.4, §8, §9.3): built at startup over
-// the configured provider, its `resilientFetch` is the `fetch` of the Convex caller (task 15's
-// global-fetch placeholder replaced, S76 (h)), and a provider 402 or key-limit 403 sets the health
+// the configured provider, its `resilientFetch` is the `fetch` of the Convex caller, and a provider 402 or key-limit 403 sets the health
 // budget flag.
 import { SYSTEM_PROMPT_VERSION } from "@askfolio/shared";
 import type { HttpCallerOptions, StateCaller } from "@askfolio/state";
@@ -74,24 +73,21 @@ describe("startup wiring", () => {
   it.each([
     ["the key-limit 403", KEY_LIMIT_403_BODY, "provider_exhausted", "exhausted"],
     ["a moderation 403", MODERATION_403_BODY, "provider", "ok"],
-  ] as const)(
-    "sets the flag of health on %s only as exhaustion (task 27c)",
-    async (_, body, kind, budget) => {
-      const { dir } = await fixtureSnapshot({ readOnly: true });
-      const { model } = scriptedModel([{ throws: providerRefusal(403, body) }]);
-      const { service } = await startedService(devEnv({ ASKFOLIO_SNAPSHOT_DIR: dir }), {
-        agentModel: model,
-        stateDeps: { clock: fakeClock() },
-      });
-      const snapshot = service.snapshot;
-      if (snapshot === null) throw new Error("the fixture snapshot did not load");
-      const view = createScopeView(snapshot, "profile");
-      if (view === null) throw new Error("no profile view");
-      const { result } = await drain(
-        service.agent.runTurn({ view, history: [], message: "Hi", conversationId: null }),
-      );
-      expect(result.error?.kind).toBe(kind);
-      expect(service.serviceState.healthBudget.current()).toBe(budget);
-    },
-  );
+  ] as const)("sets the flag of health on %s only as exhaustion", async (_, body, kind, budget) => {
+    const { dir } = await fixtureSnapshot({ readOnly: true });
+    const { model } = scriptedModel([{ throws: providerRefusal(403, body) }]);
+    const { service } = await startedService(devEnv({ ASKFOLIO_SNAPSHOT_DIR: dir }), {
+      agentModel: model,
+      stateDeps: { clock: fakeClock() },
+    });
+    const snapshot = service.snapshot;
+    if (snapshot === null) throw new Error("the fixture snapshot did not load");
+    const view = createScopeView(snapshot, "profile");
+    if (view === null) throw new Error("no profile view");
+    const { result } = await drain(
+      service.agent.runTurn({ view, history: [], message: "Hi", conversationId: null }),
+    );
+    expect(result.error?.kind).toBe(kind);
+    expect(service.serviceState.healthBudget.current()).toBe(budget);
+  });
 });

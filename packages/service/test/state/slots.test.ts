@@ -1,4 +1,4 @@
-// Concurrency slots (docs/03 §10, docs/06 §4.7; acceptance criterion 5).
+// Concurrency slots (docs/03 §10, docs/06 §4.7).
 import { RedactedString, TURN_RESERVATION_USD } from "@askfolio/shared";
 import { describe, expect, it } from "vitest";
 import { concurrencyCheck, newRequestState, runChecks } from "../../src/pipeline.js";

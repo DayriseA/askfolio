@@ -1,4 +1,4 @@
-// CORS and origin allowlist (docs/03-api-contract.md §3; acceptance criterion 7).
+// CORS and origin allowlist (docs/03-api-contract.md §3).
 import { describe, expect, it } from "vitest";
 import { ALLOWED_ORIGIN, corsHeaderNames, devConfig, testApp } from "./helpers.js";
 

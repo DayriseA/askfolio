@@ -184,7 +184,7 @@ export class StateHolder {
   /**
    * The budget of the current UTC day in the current mode and what remains of it (the remote
    * mirror, or the degraded budget while degraded): observation mode skips its judge calls below
-   * 10 % (docs/05 §5.7, task 19).
+   * 10 % (docs/05 §5.7).
    */
   budgetHeadroom(): BudgetHeadroom {
     return this.#budget.headroomFor(utcDay(this.#clock()));

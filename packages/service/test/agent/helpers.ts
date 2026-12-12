@@ -289,7 +289,7 @@ export function fakeProvider(
 }
 
 /**
- * The body of OpenRouter's key-limit refusal (`403 Forbidden`), as recorded live in task 27c with
+ * The body of OpenRouter's key-limit refusal (`403 Forbidden`), as recorded from a live refusal, with
  * the key hash in the URL replaced and the dates moved to the fixture day.
  */
 export const KEY_LIMIT_403_BODY = JSON.stringify({

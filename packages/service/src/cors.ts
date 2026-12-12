@@ -22,7 +22,7 @@ export const ORIGIN_NOT_ALLOWED: Rejection = Object.freeze({ code: "origin_not_a
 /**
  * The request's `Origin` when it is listed exactly in `allowedOrigins` (normalised
  * `scheme://host[:port]` by the configuration schema), else `null`. An absent origin is refused
- * like an unlisted one (S45).
+ * like an unlisted one.
  */
 export function allowedOrigin(
   origin: string | undefined,

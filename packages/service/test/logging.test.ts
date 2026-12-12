@@ -1,5 +1,5 @@
-// Logging and redaction (docs/06-security-and-abuse.md §8, §9, §13 "Logging"; acceptance
-// criterion 11): no secret value, token, raw IP or request body in any log line.
+// Logging and redaction (docs/06-security-and-abuse.md §8, §9, §13 "Logging"): no
+// secret value, token, raw IP or request body in any log line.
 import { describe, expect, it } from "vitest";
 import { createLogger, REDACT_PATHS, REDACTED } from "../src/logger.js";
 import {

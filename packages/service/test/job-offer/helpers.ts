@@ -1,4 +1,4 @@
-// Fixtures of the job-offer tests (task 21): the PDF fixtures of `test/fixtures/pdf/` (written by
+// Fixtures of the job-offer tests: the PDF fixtures of `test/fixtures/pdf/` (written by
 // `scripts/dev/make-pdf-fixtures.mjs`), the stub extractors of `test/fixtures/workers/`, an app
 // whose model is the scripted mock (phase B streams through `doStream`, phases A and C answer
 // through `doGenerate`) and whose judge is the in-memory fake (no network, AGENTS.md), a store

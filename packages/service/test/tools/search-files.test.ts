@@ -1,5 +1,4 @@
-// `search_files` over ripgrep (docs/05 §3.3, docs/06 T13 and §13; task 17 acceptance criterion
-// 2). `rg` must be on PATH: these tests fail with a clear message when it is missing.
+// `search_files` over ripgrep (docs/05 §3.3, docs/06 T13 and §13). `rg` must be on PATH: these tests fail with a clear message when it is missing.
 import type { ChildProcess, SpawnOptions } from "node:child_process";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";

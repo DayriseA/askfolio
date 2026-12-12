@@ -1,8 +1,8 @@
-// Harness of the degraded-mode tests (task 16): a `ConvexStateStore` over the convex-test
+// Harness of the degraded-mode tests: a `ConvexStateStore` over the convex-test
 // deployment of `@askfolio/state`, wrapped in a fault-injecting caller (connection error, HTTP 503,
 // timeout, a refusal by the deployment, `state_unauthorized` from the real guard, a validator error
 // from the real validators, a handler error, a mutation that commits and then times out), a fake
-// UTC clock and a manual scheduler for the recovery probe. Task 16a adds a fault at the n-th call
+// UTC clock and a manual scheduler for the recovery probe. It can also inject a fault at the n-th call
 // of an operation, the per-mutation limits of Convex enforced by convex-test, the arguments of
 // every call, and per-call deployments (shards) for large replays. No test reaches a real
 // deployment.

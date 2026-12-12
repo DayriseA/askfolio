@@ -264,7 +264,7 @@ export async function runJobOffer(
   let phase = "requirements";
 
   // Why a phase stopped, logged with classes, finish reasons and schema issue paths only (never a
-  // text, S83 (k)); the stream error it gives. `attempts` lists the calls of a structured phase.
+  // text); the stream error it gives. `attempts` lists the calls of a structured phase.
   const stopped = (
     structured: StructuredFailure | string,
     errorClass?: string,
@@ -287,7 +287,7 @@ export async function runJobOffer(
     if (structured === "schema") return new AnalysisStop("internal_error");
     return new AnalysisStop(writer.disconnected ? null : "service_unavailable");
   };
-  // A structured phase that needed more than one call and did not stop the analysis (S83 (k)).
+  // A structured phase that needed more than one call and did not stop the analysis.
   const retried = <T>(name: string, result: StructuredResult<T>): StructuredResult<T> => {
     if (result.attempts.length > 1) {
       logger.info(
@@ -302,7 +302,7 @@ export async function runJobOffer(
         "a job-offer phase needed more than one call",
       );
     }
-    // An answer that passed once the text around its object was ignored (task 27b): counts only.
+    // An answer that passed once the text around its object was ignored: counts only.
     const accepted = result.ok ? result.attempts.at(-1) : undefined;
     if (accepted?.extraction !== undefined) {
       logger.info(

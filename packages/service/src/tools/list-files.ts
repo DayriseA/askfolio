@@ -1,7 +1,7 @@
 // `list_files` (docs/05-agent-runtime.md §3.2): the entries of a directory of the view, `depth`
 // levels down (1 to 3, default 1), sorted by virtual path in byte order, depth first, with sizes
 // for files, at most `ASKFOLIO_TOOL_LIST_MAX_ENTRIES` per page; `nextOffset` pages the rest.
-// Directory paths end with `/`, which makes the byte order depth first (S79). Synthesised
+// Directory paths end with `/`, which makes the byte order depth first. Synthesised
 // directories list what the view holds (`projects/` lists only the ids of the view); below an
 // allowed root the real directory is read, and anything that is neither a regular file nor a
 // directory (a symbolic link, a device) is left out.
