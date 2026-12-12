@@ -27,9 +27,9 @@
 // - A failure after the stream opened is `error { service_unavailable | internal_error }` then
 //   `done { status: "error" }`; a provider failure after deltas is not retried.
 // - `turns.finish` runs exactly once, after the `message` write resolved or the turn ended
-//   otherwise, with the turn's ledger rows (agent, rewrite, judge), so spend is never lost (the
-//   lease re-sends the rows with `recordSpend` on a function error); `done` is written
-//   after it returned, and carries `conversationId` only when the turn was saved.
+//   otherwise, with the turn's ledger rows (agent, rewrite, judge); on a function error the
+//   lease re-sends the rows with `recordSpend`, and a second failure is logged; `done` is
+//   written after it returned, and carries `conversationId` only when the turn was saved.
 import {
   type ConversationId,
   type ConversationMessage,
