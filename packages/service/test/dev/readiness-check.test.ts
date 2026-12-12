@@ -247,7 +247,7 @@ describe("the eval group", () => {
     const custom = await check(["eval"]);
     expect(custom.code).toBe(0);
     expect(line(custom.output, "PASS", "eval/daily-budget")).toBe(true);
-    for (const budget of ["0.05", "1e3"]) {
+    for (const budget of ["0.05", "0.0500004", "1e3", "9007199254740993"]) {
       await files(env(budget), []);
       const refused = await check(["eval"]);
       expect(line(refused.output, "FAIL", "eval/daily-budget"), budget).toBe(true);

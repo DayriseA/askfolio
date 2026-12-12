@@ -63,11 +63,33 @@ const TEST_SECRET = "1x0000000000000000000000000000000AA";
 const DUMMY_TOKEN = "XXXX.DUMMY.TOKEN.XXXX";
 const TURNSTILE_TEST_KEY = /^[123]x0+[A-Z]{2}$/; // every documented always-pass/fail test key
 
-// docs/10 section 7: a decimal as the service's configuration accepts it, and the reservation of
-// one turn (TURN_RESERVATION_USD of packages/shared/src/limits.ts), which a daily budget must
-// exceed or every session is refused.
+// docs/10 section 7: numbers as the service's configuration accepts them (packages/shared/src/
+// env-rules.ts, upper bound Number.MAX_SAFE_INTEGER), and the reservation of one turn
+// (TURN_RESERVATION_USD of packages/shared/src/limits.ts), which a daily budget must exceed in the
+// service's own comparison (spendReaches of packages/shared/src/money.ts), or every session is
+// refused.
 const DECIMAL = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/;
+const INTEGER = /^[+-]?\d+$/;
 const TURN_RESERVATION_USD = 0.05;
+const MICRO_USD_PER_USD = 1_000_000;
+const MICRO_USD_TOLERANCE = 0.001;
+const MAX_CONSERVATIVE_USD = 100_000;
+
+/** The value of a decimal variable as the service parses it, or null when it would refuse it. */
+function serviceDecimal(raw, min) {
+  if (raw === null || !DECIMAL.test(raw)) return null;
+  const value = Number(raw);
+  return Number.isFinite(value) && value >= min && value <= Number.MAX_SAFE_INTEGER ? value : null;
+}
+
+/** Whether a day with nothing spent refuses a lone turn under `budgetUsd`, as the service decides. */
+function refusesFirstTurn(budgetUsd) {
+  if (TURN_RESERVATION_USD >= budgetUsd) return true;
+  if (budgetUsd > MAX_CONSERVATIVE_USD) return false;
+  const reserved = Math.ceil(TURN_RESERVATION_USD * MICRO_USD_PER_USD - MICRO_USD_TOLERANCE);
+  const ceiling = Math.floor(budgetUsd * MICRO_USD_PER_USD + MICRO_USD_TOLERANCE);
+  return reserved >= ceiling;
+}
 
 // docs/10 section 2.6.
 const JOB_OFFER_MIN_CHARS = 200;
@@ -636,7 +658,12 @@ function checkEval() {
     );
 
   const sessions = get(".env", "ASKFOLIO_RATE_SESSIONS_PER_IP_PER_HOUR");
-  if (sessions !== null && /^[+-]?\d+$/.test(sessions) && Number(sessions) >= 200) {
+  if (
+    sessions !== null &&
+    INTEGER.test(sessions) &&
+    Number.isSafeInteger(Number(sessions)) &&
+    Number(sessions) >= 200
+  ) {
     pass("eval/session-rate", `ASKFOLIO_RATE_SESSIONS_PER_IP_PER_HOUR=${sessions}`);
   } else {
     fail(
@@ -648,8 +675,9 @@ function checkEval() {
   }
 
   const budget = get(".env", "ASKFOLIO_DAILY_BUDGET_USD");
-  const budgetValid = budget !== null && DECIMAL.test(budget) && Number.isFinite(Number(budget));
-  const budgetOk = budgetValid && Number(budget) > TURN_RESERVATION_USD;
+  const budgetValue = serviceDecimal(budget, 0);
+  const budgetValid = budgetValue !== null;
+  const budgetOk = budgetValid && !refusesFirstTurn(budgetValue);
   if (budgetOk)
     pass(
       "eval/daily-budget",
@@ -667,7 +695,8 @@ function checkEval() {
 
   // D9: a ceiling per visitor below the daily budget stops the run until 00:00 UTC.
   const visitor = get(".env", "ASKFOLIO_VISITOR_DAILY_BUDGET_USD");
-  if (visitor !== null && budgetOk && DECIMAL.test(visitor) && Number(visitor) === Number(budget))
+  const visitorValue = serviceDecimal(visitor, 0.01);
+  if (visitorValue !== null && budgetOk && visitorValue === budgetValue)
     pass("eval/visitor-budget", `ASKFOLIO_VISITOR_DAILY_BUDGET_USD=${visitor} (the daily budget)`);
   else
     fail(
