@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Writes a valid fixture snapshot (docs/04-snapshot-and-manifest.md §3) directly into <dir>, with
 // the layout of ASKFOLIO_SNAPSHOT_DIR (docs/02-architecture.md §5.2), validates it and prints its
-// snapshot version (the manifest's builtAt as YYYYMMDDTHHMMSSZ). Lets tasks verify the service
+// snapshot version (the manifest's builtAt as YYYYMMDDTHHMMSSZ). Lets a developer run the service
 // without a build or an LLM. Needs `pnpm build` first: it imports the built @askfolio/shared/node.
 //
 //   node scripts/dev/make-fixture-snapshot.mjs <dir> [--with-private] [--built-at <ISO time>] [--read-only]

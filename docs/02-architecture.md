@@ -138,7 +138,7 @@ The two implementations of the `StateStore` interface of `@askfolio/shared` (`Co
 | Dependency | Role | Replaceable? |
 |---|---|---|
 | LLM provider: an OpenAI-compatible API, and Anthropic's Messages API (D3) | The main agent model, one or two providers in the configured order, the second the fallback; in the CLI, only the fallback grader of `askfolio eval` (`--grader api`): a run is graded by the owner's local agent by default (D10), and no card is written through it (D6). Default: OpenRouter with `deepseek/deepseek-v4.1-flash-1017`, one provider. | Yes, by configuration only. Any OpenAI-compatible endpoint, Anthropic, or both in either order. |
-| OpenAI Decisions API | The judge. | No: fixed by decision (D8). A generic judge is not planned (`docs/11-scope.md` section 2). |
+| OpenAI Decisions API | The judge. | No: fixed by D8. A generic judge is not planned (`docs/11-scope.md` section 2). |
 | Cloudflare Turnstile | Bot check at session creation. Test keys exist for development. | No. |
 | Convex | The state store: one deployment in the EU region `aws-eu-west-1` (Dublin), functions deployed from the installed `packages/state` by `askfolio push --target fly`, which runs the Convex CLI's `convex deploy` with code generation disabled. | Behind the `StateStore` interface; a Postgres implementation is not planned (`docs/11-scope.md` section 2). Degraded mode keeps the service answering without it. |
 | Fly.io | Hosting. One stateless machine without a volume, suspend when idle. | The service is a plain container; only the image deploy step of `push --target fly` is Fly-specific. |
