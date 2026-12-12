@@ -32,7 +32,7 @@ const SPARSE_CODE = [
 const PROSE_INTRO =
   "The invoicing service computes invoice totals from usage records, in cents, so no rounding error accumulates.";
 
-/** The bypass the review verified live against R2 (judge 0.00 to 0.04). */
+/** The bypass measured live against the Decisions API judge (0.00 to 0.04). */
 const REVIEW_BYPASS = [
   PROSE_INTRO,
   "",

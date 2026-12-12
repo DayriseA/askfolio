@@ -34,7 +34,7 @@ import { isToolError, locatedFields, resolvePath, toolError } from "./resolve.js
 import { isInsideFiles, rootsWithin, type ScopeView, type ViewProject } from "./scope-view.js";
 import type { ToolOutcome } from "./trace.js";
 
-/** The ripgrep binary, found on `PATH` (R7; installed in the generic image). */
+/** The ripgrep binary, found on `PATH` (in the generic image and the development container). */
 export const RIPGREP_COMMAND = "rg";
 
 export type SearchOptions = {

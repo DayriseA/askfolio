@@ -108,9 +108,9 @@ describe("groups", () => {
   });
 
   it("refuses an unknown group before reading or calling anything", async () => {
-    const { code, output } = await check(["R1"]);
+    const { code, output } = await check(["nonexistent"]);
     expect(code).toBe(2);
-    expect(output).toContain("Unknown group(s): R1");
+    expect(output).toContain("Unknown group(s): nonexistent");
     expect(fetchCalls).toEqual([]);
   });
 });

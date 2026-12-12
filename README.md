@@ -59,7 +59,7 @@ This runs the service and a demo portfolio page on your machine, on a small fixt
 
 Everything up to here is free: the build, the snapshot, the stack, the health check and the demo page loading. Asking a question calls a model and costs a little. Put an LLM key in `.env` (`ASKFOLIO_LLM_API_KEY`, an OpenRouter key with the default settings; `docs/10-configuration-reference.md` section 2.2 lists the alternatives), then restart the service with `docker compose -f deploy/docker-compose.yml up -d`. The example file caps the day's spend at 0.50 USD. A snapshot with a `private` project (`make-fixture-snapshot.mjs snapshot --with-private`, into an empty `snapshot/`) also needs the judge key, `ASKFOLIO_JUDGE_API_KEY`. Stop the stack with `docker compose -f deploy/docker-compose.yml down`.
 
-Building a snapshot of your own projects is the operator guide's path, [`docs/12-operator-guide.md`](docs/12-operator-guide.md).
+Building a snapshot of your own projects is the operator guide's path, [`docs/12-operator-guide.md`](docs/12-operator-guide.md). To deploy from a checkout to Fly.io and Convex, `deploy/.env.owner.example` is the template of the deployment's identifiers, and `node scripts/readiness-check.mjs` checks the setup ([`deploy/OWNER-ENVIRONMENT.md`](deploy/OWNER-ENVIRONMENT.md)).
 
 ## Embed it in a site
 

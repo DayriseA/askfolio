@@ -2,8 +2,6 @@
 
 If the task is to operate Askfolio for an owner (cards, snapshot, deployment) rather than to change its code, read [`docs/12-operator-guide.md`](docs/12-operator-guide.md). If it is to embed the widget in a portfolio, read [`docs/13-integration-guide.md`](docs/13-integration-guide.md); if it is to build a portfolio's own chat interface on the headless client, read [`docs/14-headless-client.md`](docs/14-headless-client.md).
 
-Before any action on the maintainer's own Fly.io app or Convex deployments (production or development), read [`deploy/OWNER-ENVIRONMENT.md`](deploy/OWNER-ENVIRONMENT.md).
-
 Read this file before changing anything in this repository. It applies to AI coding agents and to human developers alike.
 
 ## What this repository is
@@ -52,8 +50,9 @@ askfolio/
     Dockerfile.dockerignore      build-context allowlist of the generic image
     docker-compose.yml           local development
     fly.toml.example             reference Fly configuration
-    .env.example
-    OWNER-ENVIRONMENT.md         the maintainer's own Fly and Convex resources: where their identifiers live
+    .env.example                 template of the local stack's .env
+    .env.owner.example           template of .env.owner, the identifiers of a Fly.io and Convex deployment
+    OWNER-ENVIRONMENT.md         operating a Fly.io and Convex deployment from a checkout
     dev/                         development container (Dockerfile, compose.yml); see "Development environment"
   docs/
     01-vision.md … 14-headless-client.md
@@ -79,7 +78,7 @@ Dependency direction: `service`, `cli`, `widget` and `state` may depend on `shar
 - **Runtime:** Node 26.
 - **Development environment.** Every development command (`pnpm install`, `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`) runs in the Linux development container of `deploy/dev/` (`node:26-bookworm-slim`, the pnpm of `packageManager`, git, ripgrep, user `node`), through `node scripts/container.mjs <command>`.
   - Use `-c '<bash script>'` or a script on stdin for compound commands, and `shell` for an interactive shell. The wrapper builds the image when needed, needs no TTY and returns the command's exit code.
-  - The host runs what the container cannot (it has no docker, no flyctl and no owner credentials): git, `docker`/`docker compose` and `fly` commands, commands that use the owner's workspace or git credentials, the readiness check of the maintainer's external resources (`node scripts/readiness-check.mjs`, `deploy/OWNER-ENVIRONMENT.md`), and the checks of the owner-side CLI, which runs natively on Windows, Linux and macOS (`docs/12-operator-guide.md` section 3.1). Host-side CLI runs need their own `pnpm install --frozen-lockfile && pnpm build` on the host first.
+  - The host runs what the container cannot (it has no docker, no flyctl and no owner credentials): git, `docker`/`docker compose` and `fly` commands, commands that use the owner's workspace or git credentials, the optional readiness check of a Fly.io and Convex deployment (`node scripts/readiness-check.mjs`, `deploy/OWNER-ENVIRONMENT.md`), and the checks of the owner-side CLI, which runs natively on Windows, Linux and macOS (`docs/12-operator-guide.md` section 3.1). Host-side CLI runs need their own `pnpm install --frozen-lockfile && pnpm build` on the host first.
   - Container `node_modules` live on named Docker volumes, one per workspace project, and never touch the host's. Adding a workspace project means adding its volume in `deploy/dev/compose.yml`; the wrapper refuses to run otherwise. Each clone or worktree gets its own volumes, and git on the repository does not work inside the container in a worktree.
   - Tests that need POSIX file semantics (modes, symlinks, `fsync`, `O_NOFOLLOW`) work under `os.tmpdir()` (`/tmp`, a tmpfs in the container), never inside the repository, which may be mounted from a host file system without those semantics.
   - The service itself runs on Linux only (`deploy/Dockerfile`).
@@ -141,6 +140,10 @@ These turn the eight principles of `docs/02-architecture.md` and its decisions i
 5. Run `pnpm lint`, `pnpm typecheck` and `pnpm test`; all must pass.
 6. If you changed the system prompt, a card prompt or the judge rubric, bump its version and run `askfolio eval` against a test snapshot, graded by a separate agent that did not write the change and scored with `askfolio eval score` (D10; `--grader api` is the fallback); report the result, and which grader graded it, in the change description.
 7. Commit with a Conventional Commit message.
+
+## Live deployments
+
+Before any action on a real deployment (a Fly app, a Convex deployment, production or development), read [`deploy/OWNER-ENVIRONMENT.md`](deploy/OWNER-ENVIRONMENT.md). Such an action needs the owner's explicit approval. Automated tests never call a deployment.
 
 ## Where to ask
 
