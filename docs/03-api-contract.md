@@ -2,15 +2,14 @@
 
 This document is the complete HTTP contract between the widget (or any client) and the service. Names, error codes and SSE event names come from `docs/02-architecture.md`, which wins on any disagreement. Schemas below are written as TypeScript types; the normative Zod schemas live once in `packages/shared` and must match them.
 
-Choices this document makes are marked **Decision (this document):**.
-
 ## 1. Conventions
 
 - Base URL: the owner's service origin, for example `https://askfolio-jane.fly.dev`. Every path is under `/v1`.
 - JSON bodies are UTF-8. Responses that are not streams carry `Content-Type: application/json; charset=utf-8`, `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`.
 - Times are ISO 8601 UTC strings (`2026-10-20T15:12:00Z`) unless a field says "seconds since epoch".
 - Text received from the visitor is normalised before any check: lone surrogates replaced with U+FFFD (`String.prototype.toWellFormed()`), Unicode NFC, C0/C1 control characters removed except `\n` and `\t`, leading and trailing whitespace trimmed. Character limits count Unicode code points after normalisation.
-- Client IP, used for per-IP counters, is read from `Fly-Client-IP` when present (header name configurable with `ASKFOLIO_CLIENT_IP_HEADER`), otherwise from the socket. `X-Forwarded-For` is never trusted. IPv6 addresses are aggregated to their /64. IPs are hashed with a daily salt before storage (owned by `docs/06-security-and-abuse.md`).
+- Client IP, used for per-IP counters, is read from `Fly-Client-IP` when present (header name configurable with `ASKFOLIO_CLIENT_IP_HEADER`), otherwise from the socket. `X-Forwarded-For` is never trusted; a header value that is not one address (a list, a name) is ignored and the socket address used. An IPv4-mapped IPv6 address (`::ffff:a.b.c.d`) counts as its IPv4 address, so IPv4 clients behind a dual-stack socket keep one key each; other IPv6 addresses are aggregated to their /64. IPs are hashed with a daily salt before storage (owned by `docs/06-security-and-abuse.md`).
+- Request bodies are strict: a field the contract does not define is `400 invalid_request`. Responses and SSE payloads may gain fields, which a client ignores (below), so a newer service does not break an older client.
 - Unknown path: `404 not_found`. Known path, wrong method: `405 invalid_request` with an `Allow` header.
 - A client does not break on what it does not know: it ignores a field it does not know, and it reads a `budget` value it does not know as `"ok"` (section 9). The widget, the headless client and the schemas of `packages/shared` follow this rule.
 
@@ -60,9 +59,9 @@ Errors detected before a stream opens are plain HTTP responses with `ErrorBody`.
 
 Every POST is checked in this order, and the first failure is returned: origin → `Content-Type` → body size (rejected while reading, before parsing) → bearer token (format, MAC, expiry) → body schema → scope → concurrency (in process) → admission in the state store: session not revoked, conversation lookup and turn limit, quotas (session, IP), daily budget closed, the visitor's spend ceiling, the reservations of the turns in flight → (job-offer only) PDF extraction → stream opens. A request rejected before admission consumes no quota and no budget. Once admitted, it has consumed its quota: a later failure, such as a `422 document_unreadable` from PDF extraction, does not give it back, while it spends no budget since no model was called. Admission comes before extraction so that a request that would be refused never makes the service parse a PDF.
 
-**Decision (this document):** the admission steps run as one atomic state store mutation (`docs/05-agent-runtime.md` section 8.2), which checks them in the order above and increments the counters only when all pass. The session record is therefore checked after the body and the scope; a revoked session still yields `401 unauthorized`.
+The admission steps run as one atomic state store mutation (`docs/05-agent-runtime.md` section 8.2), which checks them in the order above and increments the counters only when all pass. The session record is therefore checked after the body and the scope; a revoked session still yields `401 unauthorized`.
 
-**Decision (task 62, D9):** the visitor's spend ceiling comes after the closed day and before the reservations, so that what a refused visitor is told is true. A day that is closed is closed for everyone: `503 budget_exhausted` says so, whatever the visitor's share, and both end at 00:00 UTC. A visitor at their ceiling on an open day gets `429 rate_limited` until 00:00 UTC with `limit: "visitor_daily_budget"`, never the `Retry-After: 5` of the reservations, which would invite a retry that cannot pass. The quotas stay before both, as before: a visitor stopped by a quota gets that quota's `Retry-After`, even on a closed day or at their ceiling (section 10).
+The visitor's spend ceiling (D9) comes after the closed day and before the reservations, so that what a refused visitor is told is true. A day that is closed is closed for everyone: `503 budget_exhausted` says so, whatever the visitor's share, and both end at 00:00 UTC. A visitor at their ceiling on an open day gets `429 rate_limited` until 00:00 UTC with `limit: "visitor_daily_budget"`, never the `Retry-After: 5` of the reservations, which would invite a retry that cannot pass. The quotas stay before both, as before: a visitor stopped by a quota gets that quota's `Retry-After`, even on a closed day or at their ceiling (section 10).
 
 ### 2.2 The visitor's share and the service's budget
 
@@ -101,7 +100,7 @@ The error body of a refusal at the visitor's ceiling also carries `limit: "visit
 | `POST` on the same paths | Normal response plus `Access-Control-Allow-Origin: <origin>`, `Vary: Origin`, `Access-Control-Expose-Headers: Retry-After` | `403 origin_not_allowed` |
 | `GET /v1/health` | `Access-Control-Allow-Origin: *` | same, health is public |
 
-**Decision (this document):** POST endpoints require an `Origin` header that matches the allowlist, even from non-browser clients. This is a speed bump, not an authentication: the session token and Turnstile are the real gate. No endpoint uses cookies, so `Access-Control-Allow-Credentials` is never sent.
+POST endpoints require an `Origin` header that matches the allowlist, even from non-browser clients. This is a speed bump, not an authentication: the session token and Turnstile are the real gate. No endpoint uses cookies, so `Access-Control-Allow-Credentials` is never sent.
 
 ## 4. Sessions and the session token
 
@@ -151,7 +150,7 @@ Errors: `origin_not_allowed`, `unsupported_media_type`, `payload_too_large`, `in
 
 ### 4.2 Token format
 
-**Decision (this document):** a compact HMAC token, not a JWT library dependency.
+The token is a compact HMAC token, which needs no JWT library.
 
 ```
 token   = "af1." payload "." mac
@@ -170,7 +169,7 @@ Rules:
 
 - The token is opaque to clients. It carries no IP, no origin and no quota; those live in the session record of the state store (created at, expires at, IP hash, counters, revoked flag).
 - Verification: split on `.`, reject anything other than three parts or longer than 256 characters, recompute the MAC and compare in constant time, check `v`, check `exp > now`; then, during admission, reject if the session record is revoked. Any failure is `401 unauthorized` with the same message, so failures are indistinguishable.
-- **Decision (this document):** a token that passes the MAC and expiry checks but whose `sid` has no record in the state store in use gets a record created on first use (created and expiry times from `iat` and `exp`, IP hash of the current request, counters at zero). This keeps sessions working across a switch to or from degraded mode (`docs/05-agent-runtime.md` section 8.5); only a MAC made with `ASKFOLIO_SESSION_SECRET` can name a session, so no unissued session can be created this way.
+- A token that passes the MAC and expiry checks but whose `sid` has no record in the state store in use gets a record created on first use (created and expiry times from `iat` and `exp`, IP hash of the current request, counters at zero). This keeps sessions working across a switch to or from degraded mode (`docs/05-agent-runtime.md` section 8.5); only a MAC made with `ASKFOLIO_SESSION_SECRET` can name a session, so no unissued session can be created this way.
 - `ASKFOLIO_SESSION_SECRET` must be at least 32 characters (`docs/10-configuration-reference.md`); the service refuses to start otherwise. Rotating it invalidates every session; clients recover by creating a new one.
 - Session records are purged 24 hours after `exp`; their conversations are deleted once the session has expired, or earlier after 24 hours without activity (`docs/05-agent-runtime.md` section 8.4).
 - The token is sent as `Authorization: Bearer <token>`.
@@ -515,7 +514,7 @@ type HealthResponse = {
 }
 ```
 
-The service is available to visitors unless `budget` is `"exhausted"` or `snapshot` is `null`. `budget` is `"exhausted"` only when the day is closed: the recorded spend leaves no room for one more turn (the day's spend plus 0.05 USD reached the daily budget, or the kill switch tripped), or the provider refused the key (`docs/05-agent-runtime.md` sections 9.2 and 9.3); the reservations of other turns in flight never make it `"exhausted"`, they only refuse a request for a few seconds (`429 rate_limited`). An exhausted budget lasts until the next 00:00 UTC. `budget` is `"near_limit"` from 75 % of the budget in use (section 2.2): the service is still available, and a client shows it as a warning, never as unavailability. A `budget` value a client does not know is read as `"ok"` (section 1). `state` does not affect availability: `"degraded"` means the remote state store is unreachable and the service answers from memory under the degraded budget (`docs/05-agent-runtime.md` section 8.5); `"ok"` also covers a development service configured without a remote store. Clients other than monitoring ignore it. **Decision (this document):** `state` is a required field of the V1 contract. Health returns the Turnstile site key so that the integrator configures only `service-url` (`docs/02-architecture.md` section 3.2), and it reports the budget state, never amounts spent.
+The service is available to visitors unless `budget` is `"exhausted"` or `snapshot` is `null`. `budget` is `"exhausted"` only when the day is closed: the recorded spend leaves no room for one more turn (the day's spend plus 0.05 USD reached the daily budget, or the kill switch tripped), or the provider refused the key (`docs/05-agent-runtime.md` sections 9.2 and 9.3); the reservations of other turns in flight never make it `"exhausted"`, they only refuse a request for a few seconds (`429 rate_limited`). An exhausted budget lasts until the next 00:00 UTC. `budget` is `"near_limit"` from 75 % of the budget in use (section 2.2): the service is still available, and a client shows it as a warning, never as unavailability. A `budget` value a client does not know is read as `"ok"` (section 1). `state` does not affect availability: `"degraded"` means the remote state store is unreachable and the service answers from memory under the degraded budget (`docs/05-agent-runtime.md` section 8.5); `"ok"` also covers a development service configured without a remote store. Clients other than monitoring ignore it. `state` is a required field of the `/v1` contract. Health returns the Turnstile site key so that the integrator configures only `service-url` (`docs/02-architecture.md` section 3.2), and it reports the budget state, never amounts spent.
 
 ## 10. Limits
 

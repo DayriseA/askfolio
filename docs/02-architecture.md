@@ -40,7 +40,7 @@ Three properties shape everything:
 | **Index** | `index.md`, generated list of all projects with one line each, used when the scope is `all`. | index |
 | **Scope** | What a conversation is about: `profile`, `project:<id>` or `all`. Sent by the widget with every request, validated by the service. | scope, périmètre |
 | **Scope view** | The virtual, read-only file tree the agent sees for a given scope. | racines autorisées |
-| **Judge** | A decision model that checks an answer before it is sent to the visitor. V1: OpenAI Decisions API. | juge |
+| **Judge** | A decision model that checks an answer before it is sent to the visitor: the OpenAI Decisions API. | juge |
 | **Validation layer** | The step between the agent's final answer and the visitor: deterministic pre-check, judge, rewrite loop. | couche de validation |
 | **Session** | An anonymous, signed, short-lived token obtained after a Turnstile check. Required for chat and job-offer requests. | session |
 | **Daily budget** | A configured spend ceiling per UTC day. When reached, the service refuses new agent work until the next day. | budget journalier, coupe-circuit |
@@ -127,7 +127,7 @@ The build never runs on the host. The host never sees a git token, and the servi
 
 ### 3.4 Shared (`packages/shared`)
 
-Types, Zod schemas and constants used by the others: scope grammar, manifest schemas, API request and response schemas, SSE event schemas, config schema, limits defaults, and the `StateStore` interface with the Zod schemas of the records it exchanges (a contract between `service` and `state`, D15). Any contract that two packages share is defined here once. What `@askfolio/state` imports from it also runs inside Convex, so that part stays free of Node built-ins.
+Types, Zod schemas and constants used by the others: scope grammar, manifest schemas, API request and response schemas, SSE event schemas, config schema, limits defaults, and the `StateStore` interface with the Zod schemas of the records it exchanges (a contract between `service` and `state`, D15). Any contract that two packages share is defined here once. What `@askfolio/state` imports from it also runs inside Convex, so that part stays free of Node built-ins. Shared code that needs Node built-ins (file hashing, the safe directory walk) is exported separately as `@askfolio/shared/node`, which only `service` and `cli` import.
 
 ### 3.5 State (`packages/state`)
 
@@ -138,9 +138,9 @@ The two implementations of the `StateStore` interface of `@askfolio/shared` (`Co
 | Dependency | Role | Replaceable? |
 |---|---|---|
 | LLM provider: an OpenAI-compatible API, and Anthropic's Messages API (D3) | The main agent model, one or two providers in the configured order, the second the fallback; in the CLI, only the fallback grader of `askfolio eval` (`--grader api`): a run is graded by the owner's local agent by default (D10), and no card is written through it (D6). Default: OpenRouter with `deepseek/deepseek-v4.1-flash-1017`, one provider. | Yes, by configuration only. Any OpenAI-compatible endpoint, Anthropic, or both in either order. |
-| OpenAI Decisions API | The judge. | Fixed in V1. A generic judge is in the backlog. |
-| Cloudflare Turnstile | Bot check at session creation. Test keys exist for development. | Not in V1. |
-| Convex | The state store: one deployment in the EU region `aws-eu-west-1` (Dublin), functions deployed from `packages/state` with `npx convex deploy`. | Behind the `StateStore` interface; a Postgres implementation is in the backlog. Degraded mode keeps the service answering without it. |
+| OpenAI Decisions API | The judge. | No: fixed by decision (D8). A generic judge is a backlog item. |
+| Cloudflare Turnstile | Bot check at session creation. Test keys exist for development. | No. |
+| Convex | The state store: one deployment in the EU region `aws-eu-west-1` (Dublin), functions deployed from the installed `packages/state` by `askfolio push --target fly`, which runs the Convex CLI's `convex deploy` with code generation disabled. | Behind the `StateStore` interface; a Postgres implementation is in the backlog. Degraded mode keeps the service answering without it. |
 | Fly.io | Hosting. One stateless machine without a volume, suspend when idle. | The service is a plain container; only the image deploy step of `push --target fly` is Fly-specific. |
 
 ## 4. Repository layout
@@ -303,11 +303,19 @@ sequenceDiagram
     alt rejected
       R->>L: rewrite with the rejection reason (bounded retries)
     end
-    R-->>A: final answer or canned refusal
-    A-->>V: SSE message, sources, done
+    alt verdict reached
+      R-->>A: final answer or canned refusal
+      A-->>V: SSE message, sources
+    else validation cannot conclude (judge or rewrite call failed)
+      R-->>A: failure
+      A-->>V: SSE error service_unavailable
+    end
   end
   A->>S: finish turn: messages, spend ledger and daily spend, question log (one mutation)
+  A-->>V: SSE done
 ```
+
+The end-of-turn mutation runs before `done`, so a client that receives `done` can rely on the turn being recorded. A failed turn records its spend and its question-log row but saves no message.
 
 Key rules, all defined in detail in `docs/05-agent-runtime.md`:
 
@@ -320,7 +328,7 @@ Key rules, all defined in detail in `docs/05-agent-runtime.md`:
 
 ## 9. Request flow: job offer
 
-`POST /v1/job-offer` accepts either pasted text or a PDF upload. The service extracts text from the PDF in a separate worker process with memory and time limits, discards the file, and runs a dedicated agent flow over scope `all` whose output is a structured report: requirements extracted from the offer, evidence found in the profile and projects, a match level per requirement, gaps, and a mandatory notice that the analysis is AI-generated and must be reviewed by a human. The same validation policy applies: evidence from private projects is described, never quoted. Details: `docs/09-job-offer-analysis.md`. URL fetching is out of scope for V1.
+`POST /v1/job-offer` accepts either pasted text or a PDF upload. The service extracts text from the PDF in a separate worker process with memory and time limits, discards the file, and runs a dedicated agent flow over scope `all` whose output is a structured report: requirements extracted from the offer, evidence found in the profile and projects, a match level per requirement, gaps, and a mandatory notice that the analysis is AI-generated and must be reviewed by a human. The same validation policy applies: evidence from private projects is described, never quoted. Details: `docs/09-job-offer-analysis.md`. URL fetching is not supported (D11).
 
 ## 10. Build and ship flow
 
@@ -335,7 +343,7 @@ flowchart LR
   F --> G["index.md\nmanifest.json\nlock.json"]
   G --> H[".askfolio/snapshot/"]
   H --> I["askfolio push\nvalidate, snapshot.tar"]
-  I --> K["npx convex deploy\n(state functions, deploy key)"]
+  I --> K["convex deploy, codegen disabled\n(state functions, deploy key)"]
   K --> J["fly deploy --local-only\nowner image FROM generic image"]
   J --> L["service restarts\nloads /snapshot at startup"]
 ```
@@ -347,7 +355,7 @@ Rules:
 - `summary-only` projects are cloned and read on the owner's machine to write a richer card, then their files are dropped from the build. Their files never enter the snapshot, the owner image, the host or the state store; they reach only the local agent that writes the card, and a prepared copy may stay under `.askfolio/` on the owner's machine.
 - What a repository cannot show, the owner states: the card overrides and a notes file of the workspace, drafted by the operating agent from what the owner says and gives and approved by the owner, reach the writing agent as authoritative inputs, apart from the project's files (D6). The notes are scanned like the profile. One section of the card, the owner's, holds what they state and says so; every other section comes from the files. Material the owner gives never enters the snapshot; what the notes hold becomes public through the card, for every tier, and the owner's review is the control. An independent review of each card precedes the owner's.
 - Cards follow prompts stored in the public repository, so a visitor can inspect how they are produced, and the first line of each card names its writer and the prompt version. The owner reviews cards before pushing; `build` prints a diff of changed cards.
-- `push` ships the whole validated snapshot in one image layer; only the build is incremental. For the Fly target it first deploys the Convex functions, which are kept compatible with the image currently running unless a change states otherwise (D15), then deploys the owner image. Details: `docs/07-maintainer-cli.md` section 2.6.
+- `push` ships the whole validated snapshot in one image layer; only the build is incremental. For the Fly target it first deploys the Convex functions, with the Convex CLI of the installed `@askfolio/state` package and code generation disabled (the committed `_generated` code is used as it is), which are kept compatible with the image currently running unless a change states otherwise (D15), then deploys the owner image. Details: `docs/07-maintainer-cli.md` section 2.6.
 
 ## 11. Trust boundaries and principles
 
@@ -365,10 +373,10 @@ Principles that every document must respect:
 1. **Static first.** The portfolio never depends on the service being up.
 2. **Least privilege, by construction.** The service has no shell, no code execution, no git, no write access to the snapshot, one LLM key per configured provider (at most two), one judge key, one Turnstile secret, one state store secret.
 3. **Public tier content is public.** Anything the agent can quote, a visitor can obtain. The pipeline, not the model, keeps private things out.
-4. **Private tier is a calculated risk.** No code that can be copied, raw or disguised, reaches visitors, enforced by the validation layer. Logic, architecture and technical vocabulary can be described (D8). The owner accepts the residual risk; perfect secrecy is what `summary-only` is for.
-5. **Transparency.** Cards are generated by public prompts; the AI nature of the assistant is disclosed; answers cite the files they used.
+4. **Private tier is a calculated risk.** No code that can be copied, raw or disguised, reaches visitors, enforced by the validation layer. Logic, architecture and technical vocabulary can be described (D8). The owner accepts the residual risk. A project that needs stronger protection is `summary-only`: its files never enter a snapshot, so they are never deployed and never reach the host or the state store.
+5. **Transparency.** Cards are written following public prompts; the AI nature of the assistant is disclosed; answers cite the files they used.
 6. **Cost is the first threat.** Hard ceilings exist at four levels: the provider's limit outside the code (a key's daily limit, or Anthropic's included credits, D3), service daily budget, the spend ceiling per visitor (D9), per-session and per-IP quotas. Defaults are generous for humans and hostile to scripts.
-7. **Provider-agnostic agent, fixed judge.** The main model is any OpenAI-compatible endpoint or Anthropic's Messages API, one or two in an order chosen by configuration (D3). The judge is the OpenAI Decisions API in V1.
+7. **Provider-agnostic agent, fixed judge.** The main model is any OpenAI-compatible endpoint or Anthropic's Messages API, one or two in an order chosen by configuration (D3). The judge is the OpenAI Decisions API.
 8. **Local first.** Everything runs with docker compose on a laptop, the state store included (in memory in development). Fly.io is only the deployment target: the only Fly-specific code path is the image deploy step of `askfolio push --target fly`.
 
 ## 12. Cross-cutting conventions
@@ -380,7 +388,7 @@ Principles that every document must respect:
 - **SSE.** Event names: `progress`, `delta`, `message`, `sources`, `result`, `error`, `done`. Headers are sent immediately; a comment keepalive is emitted every 15 seconds. Client IP is read from the platform header (`Fly-Client-IP`) when present.
 - **Versioning.** Snapshot `formatVersion`, system prompt version, card prompt version and judge rubric version are explicit integers or strings recorded in `manifest.json`, `meta.json` and the question log. The API is under `/v1`.
 - **Time.** UTC everywhere. The daily budget resets at 00:00 UTC.
-- **Privacy.** PDFs are never stored. Job-offer text is never stored. IPs are hashed with a daily salt before storage and before leaving the service. Question log retention is configurable, default 30 days, and runs in the state store even while the machine sleeps.
+- **Privacy.** PDFs are never stored. Job-offer text is never stored. IPs are hashed with a daily salt before storage and before reaching the state store. The raw address leaves the service in one place only: Cloudflare Turnstile's verification at session creation (`remoteip`, `docs/03-api-contract.md` section 4.3). Question log retention is configurable, default 30 days, and runs in the state store even while the machine sleeps.
 - **Limits are configuration.** Every ceiling has a default in `packages/shared` and an environment override. When a limit is hit, the API returns a specific error code and the widget shows a polite message with the contact link.
 
 ## 13. What each document must define
@@ -396,7 +404,7 @@ Principles that every document must respect:
 | `08-widget.md` | Element API, attributes, events, states, i18n, rendering and sanitisation, degradation, accessibility, integration recipe. |
 | `09-job-offer-analysis.md` | Inputs, PDF extraction, the analysis flow, the report schema, disclaimers, limits. |
 | `10-configuration-reference.md` | Every `ASKFOLIO_*` variable with type, default, description, and which component reads it. |
-| `11-roadmap.md` | V1 scope as a checklist, backlog, explicitly rejected ideas. |
+| `11-roadmap.md` | The delivered scope as a checklist, backlog, explicitly rejected ideas. |
 | `12-operator-guide.md` | Operating Askfolio for an owner (D6): the path from projects and tiers to cards written by a local agent, build, local push, evaluation and deployment, the commands with their `--json` output and exit codes, the points where the owner decides, and what stays human at the first production setup. Printed by `askfolio guide`. |
 | `13-integration-guide.md` | Embedding the widget in a portfolio site, for an agent or a person working in the site's repository: a running service, the widget file and its pin, the embedding, the site's side of security, the checks and the stop points. Printed by `askfolio guide integration`. |
 | `14-headless-client.md` | Building a site's own chat interface on the headless client (D13): the client's API, its session and storage, Turnstile, the stream and its failures, Markdown rendering, and what the integrator owns (the disclosure, safe rendering, rule 1, accessibility). Printed by `askfolio guide headless`. |
