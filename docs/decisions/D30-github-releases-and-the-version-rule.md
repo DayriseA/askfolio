@@ -27,7 +27,7 @@ Rejected alternatives:
   - The commit that follows a release moves the repository to the next number, so that no later build carries a released number.
   - Before 1.0, the minor number moves when behaviour, a default, the API contract or what an operator must configure changes; the patch number moves for a correction.
 - **By hand.** The tag, the build of the files from it in the development container, `gh release create` and the move to the next number are commands in the operator guide (`docs/12-operator-guide.md` section 8.1). `CHANGELOG.md` holds one entry per version; the entry is the release's notes.
-- The tag `v0.1.0` marks commit `d94ea73`, from which production was built on 2026-12-02. It has no release files: the documents of that commit say nothing is published.
+- The tag `v0.1.0` marks commit `de39b29`, from which production was built on 2026-12-02. It has no release files: the documents of that commit say nothing is published.
 
 ## Consequences
 

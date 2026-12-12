@@ -31,7 +31,7 @@ async function documentedPrompt(): Promise<string> {
  * SHA-256 of `prompts/system.md`, front matter included, per version (task 49, in the style of the
  * card prompts' test of `packages/cli`). A changed file needs a new version and a new line here; a
  * line is never edited. Versions 1 to 3 are the last committed file of each, from the git history
- * (`system-v3` was edited once before this test existed, in commit 7b9bf3c).
+ * (`system-v3` was edited once before this test existed, in commit ed77adc).
  */
 const SYSTEM_PROMPT_HASHES: Readonly<Record<string, string>> = {
   "system-v1": "4cbe0de99ea93f2de0111f3a4a9b1b068785e6719b7498789b6dda8159f4abee",

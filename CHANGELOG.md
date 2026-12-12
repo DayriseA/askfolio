@@ -30,7 +30,7 @@ A version is released when its GitHub release, on the tag `v<version>`, carries 
 
 ## 0.1.0
 
-The first production line, from the first deployment on 2026-11-02, closed on 2026-12-02: the tag `v0.1.0` marks commit `d94ea73`, from which production was built that day. It has no release files; the widget, the client, the CLI and the generic image come from a build at that tag.
+The first production line, from the first deployment on 2026-11-02, closed on 2026-12-02: the tag `v0.1.0` marks commit `de39b29`, from which production was built that day. It has no release files; the widget, the client, the CLI and the generic image come from a build at that tag.
 
 An operator who runs this version must have:
 
