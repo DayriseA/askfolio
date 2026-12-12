@@ -10,7 +10,7 @@
 // the command only refuses while another command holds `.askfolio/.busy` (checked before and
 // again before anything is written), so one agent per card may run it in parallel.
 //
-// Decisions (this module, docs/07 §2.10): `check.json` is written only into a prepared directory
+// docs/07 §2.10: `check.json` is written only into a prepared directory
 // (a project never prepared gets none); a failing card's previous `CARD.preview.md` is deleted,
 // so a preview always shows a card that passed; a `card-scan` error names the field `CARD.md`
 // and its line in the message; a scanner failure on the rendered card is a `card-scan` error too

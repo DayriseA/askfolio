@@ -10,7 +10,7 @@
 // message of `askfolio.yaml` and of `card check`) and the place where it was found, never the
 // entry nor any text around it.
 //
-// Decisions (this module, recorded in docs/04 §6.3): the published texts are compared as folded,
+// docs/04 §6.3: the published texts are compared as folded,
 // part by part (the title, the provenance line, each H2 section of
 // `CARD.md` with its heading, and the project's line of `index.md`), so a term split by a line
 // break inside a section is found; every string of `card.json` (`evidence` and the fields the tier

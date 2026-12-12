@@ -39,7 +39,7 @@
 // its lock entry is no longer current (`keptCardTerms`); `push` is the gate for every other
 // sequence (docs/07 §2.6). No diff line printed holds a term of the project's current list.
 //
-// Decision (docs/04 §5.4): `lock.json` records, per project, the findings the
+// docs/04 §5.4: `lock.json` records, per project, the findings the
 // scans of its files and card accepted (`scans`). Whenever a build keeps files or a card without
 // scanning them (a reused project, a card kept over new files, files kept under a new card, a
 // project not selected), it applies the current `scan.allow` to that record (`recheckOrFail`), in

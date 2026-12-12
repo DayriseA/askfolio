@@ -3,7 +3,7 @@
 // (`checkCard`) in the context of the files the agent received, and its errors as `card check`
 // reports them.
 //
-// Decision (docs/04 §6.3): the texts card URLs may come from are the README and every
+// docs/04 §6.3: the texts card URLs may come from are the README and every
 // manifest of the filtered set: the build and package manifests of `isBuildManifest` and the
 // manifests of §4.2 stage 7 (`isManifest`).
 import { readFile } from "node:fs/promises";

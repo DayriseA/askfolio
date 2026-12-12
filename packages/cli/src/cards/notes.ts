@@ -26,7 +26,7 @@
 // workspace rules to the file it is about to read, on real paths. Nothing of the notes enters the
 // snapshot but what the card states.
 //
-// Decisions (this module, docs/04 §1.3, §6.7): the hash is of the file's bytes; a UTF-8 byte order
+// docs/04 §1.3, §6.7: the hash is of the file's bytes; a UTF-8 byte order
 // mark is not counted as a character; paths are compared as written and after `realpath`, so a
 // link cannot hide any of the cases above.
 import { createHash } from "node:crypto";

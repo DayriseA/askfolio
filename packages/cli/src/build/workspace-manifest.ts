@@ -11,7 +11,7 @@
 // accepts. They are the one exception to "a workspace without lists behaves as if limits did not exist": a
 // project whose source holds the workspace has its files filtered again, once.
 //
-// Decision (this module, docs/04 §4.2): the path is computed from the local source's directory and
+// docs/04 §4.2: the path is computed from the local source's directory and
 // the workspace root, both after resolving symbolic links when they exist (as written otherwise),
 // and compared with the archive's paths exactly; a source that is a URL cannot be told to hold the
 // workspace, so its files are not concerned (a repository fetched from a host is not the workspace's

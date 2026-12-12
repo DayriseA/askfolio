@@ -18,10 +18,9 @@
 //   code_keywords     ≥ 2 lines starting with a code keyword                                soft
 //   line_walkthrough  ≥ 3 lines starting with `line <n>`, `ligne <n>`, `L<n>` or `<n>:`     soft
 //
-// Decision (D8): the rule on a span of more than 20 characters with code punctuation was
-// part of `long_inline_code` and rejected on its own. It is now the soft flag
-// `inline_code_punctuation`: such a candidate goes to the judge, and the flag joins the rewrite
-// reason only when the judge rejects. A short span with `=` or `(` is ambiguous (a variable with
+// D8: a span of more than 20 characters with code punctuation is the soft flag
+// `inline_code_punctuation`, not part of `long_inline_code`: such a candidate goes to the judge,
+// and the flag joins the rewrite reason only when the judge rejects. A short span with `=` or `(` is ambiguous (a variable with
 // its value, a command with an option), and D8 leaves the ambiguous to the judge; a span of more
 // than 40 characters stays hard. A second name rather than a level on one name, so that a flag
 // keeps one level (`HARD_FLAGS`) and the question log's `precheck_flags`, a free string, needs no

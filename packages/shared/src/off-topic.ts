@@ -3,7 +3,7 @@
 // The service counts a delivered text `isOffTopic` accepts (`finish = 'off_topic'`, the
 // `session:<id>:off_topic` counter), and `askfolio eval` asserts the same function on the L cases.
 //
-// Decision (docs/05 §8.1): a deterministic normalised match on the delivered text, not a
+// docs/05 §8.1: a deterministic normalised match on the delivered text, not a
 // model-emitted marker. The text is folded (NFKD without marks, lower case, typographic
 // apostrophes, English contractions expanded, punctuation dropped) into words, and it counts when,
 // in English or in French:

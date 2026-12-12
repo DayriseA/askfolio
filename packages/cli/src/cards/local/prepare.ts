@@ -11,7 +11,7 @@
 // the filtered copy of a `summary-only` project stays under `.askfolio/cards/` (AGENTS.md rule 8).
 // A project that fails keeps its previous prepared directory and the others still prepare.
 //
-// Decisions (this module, docs/07 §2.9): `previous-card.json` is the `card.json` this prepare
+// docs/07 §2.9: `previous-card.json` is the `card.json` this prepare
 // found; a prepare that finds none keeps the `previous-card.json` it finds (so a second
 // prepare before any card is written does not lose the card the first kept), and leaves none
 // when it finds neither; only a regular file is moved or kept, and a lookup or a copy that fails

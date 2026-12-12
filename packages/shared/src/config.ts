@@ -51,7 +51,7 @@ export type LlmCacheControl = (typeof LLM_CACHE_CONTROL_VALUES)[number];
  * `ASKFOLIO_LLM_REASONING_EFFORT` (docs/05 §2.2, docs/10 §2.2, D9): the levels OpenAI's
  * `reasoning_effort` and OpenRouter's (its shorthand for `reasoning.effort`) both accept, which are
  * the AI SDK's reasoning levels without `provider-default` (the variable unset) and `max` (an
- * Anthropic level that OpenAI-compatible endpoints do not know). Decision (docs/10 §2.2).
+ * Anthropic level that OpenAI-compatible endpoints do not know).
  */
 export const LLM_REASONING_EFFORT_VALUES = [
   "none",

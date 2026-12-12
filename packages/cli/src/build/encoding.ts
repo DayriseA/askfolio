@@ -1,7 +1,7 @@
 // Stages 10 and 11 of the file filter pipeline (docs/04-snapshot-and-manifest.md §4.2): binary
 // content detection on the first bytes, then strict decoding and line-ending normalisation.
 //
-// Decision (docs/04 §4.2): a UTF-16 byte order mark is detected before the stage-10 test,
+// docs/04 §4.2: a UTF-16 byte order mark is detected before the stage-10 test,
 // which UTF-16 text would always fail (it is full of NUL bytes); such a file skips stage 10.
 //
 // Accepted: UTF-8, its BOM stripped, and UTF-16 LE/BE with a BOM, transcoded to UTF-8. Anything

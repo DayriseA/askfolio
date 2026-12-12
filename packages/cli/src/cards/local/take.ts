@@ -9,7 +9,7 @@
 // `checkLocalCard` (`input.json` and every filtered file for the number check), but on the build's own filtered set in `work/`, never the
 // prepared copy (the matching `filesHash` shows they are equal). Nothing here writes a file.
 //
-// Decisions (this module, docs/07 §2.5): the message of a card that fails its checks names the
+// docs/07 §2.5: the message of a card that fails its checks names the
 // count, the steps and the fields, never a message text (a URL or a scanned field could be quoted
 // there), and the command that lists them all; for a project whose card is current, the prepared
 // `card.json` is compared with its record as the tier's schema parses it, in canonical JSON (keys
