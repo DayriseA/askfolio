@@ -1,10 +1,10 @@
 // The agent runtime in the service process (docs/05 §2.1, §2.4, §8, §9.3): built at startup over
 // the configured provider, its `resilientFetch` is the `fetch` of the Convex caller, and a provider 402 or key-limit 403 sets the health
 // budget flag.
-import { SYSTEM_PROMPT_VERSION } from "@askfolio/shared";
 import type { HttpCallerOptions, StateCaller } from "@askfolio/state";
 import { APICallError } from "ai";
 import { describe, expect, it } from "vitest";
+import { loadSystemPrompt } from "../../src/agent/prompts.js";
 import { createScopeView } from "../../src/tools/index.js";
 import { devEnv, fakeClock, fixtureSnapshot, startedService } from "../helpers.js";
 import {
@@ -37,7 +37,7 @@ describe("startup wiring", () => {
     expect(options).toHaveLength(1);
     expect(options[0]?.fetch).toBe(service.resilientFetch.fetch);
     expect(options[0]?.timeoutMs).toBe(service.config.stateTimeoutMs);
-    expect(service.agent.systemPrompt.version).toBe(SYSTEM_PROMPT_VERSION);
+    expect(service.agent.systemPrompt.version).toBe((await loadSystemPrompt()).version);
     expect(typeof service.agent.model).toBe("object");
   });
 

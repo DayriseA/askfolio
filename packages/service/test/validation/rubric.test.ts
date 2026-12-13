@@ -1,8 +1,7 @@
 // The judge rubric (docs/05 §5.4): the loaded rubric equals the
 // text block of docs/05 §5.4 byte for byte, and its front matter version is the one the question
-// log records (`RUBRIC_VERSION`).
+// log records.
 import { readFile } from "node:fs/promises";
-import { RUBRIC_VERSION } from "@askfolio/shared";
 import { describe, expect, it } from "vitest";
 import { parsePromptFile } from "../../src/agent/prompts.js";
 import { loadJudgeRubric } from "../../src/validation/index.js";
@@ -30,10 +29,9 @@ describe("prompts/judge-rubric.md", () => {
     expect(rubric.text).toBe(documented);
   });
 
-  it("carries version rubric-v4, the RUBRIC_VERSION of @askfolio/shared", async () => {
+  it("carries version rubric-v4", async () => {
     const rubric = await loadJudgeRubric();
     expect(rubric.version).toBe("rubric-v4");
-    expect(rubric.version).toBe(RUBRIC_VERSION);
   });
 
   it("is loaded like the system prompt: front matter stripped, CRLF normalised", () => {

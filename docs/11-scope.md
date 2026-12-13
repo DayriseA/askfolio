@@ -12,7 +12,7 @@ Owner: `docs/02-architecture.md` sections 3.4 and 12.
 - The Zod schemas of `askfolio.yaml`, `manifest.json`, `meta.json` and `lock.json` (`docs/04-snapshot-and-manifest.md`), of every API request and response and every SSE event payload (`docs/03-api-contract.md`), and of the job-offer report (`docs/09-job-offer-analysis.md`).
 - The error codes with their HTTP status, the configuration schema of every `ASKFOLIO_*` variable and of the Convex environment, and the default of every limit (`docs/10-configuration-reference.md`).
 - The `StateStore` interface and the schemas of the records it exchanges (D15).
-- The version constants: snapshot `formatVersion`, system prompt, judge rubric, job-offer prompt, eval grader prompt and card prompts.
+- The version constants: the snapshot `formatVersion` values a release reads and the card prompt versions. The other prompts carry their version in their own front matter.
 - Zod-free modules for the widget and the headless client, and `@askfolio/shared/node` (file hashing, the safe directory walk) for the service and the CLI.
 
 ### 1.2 `@askfolio/service` (`packages/service`)

@@ -1,15 +1,15 @@
 // The validation layer in the service process: the rubric is loaded at startup, the
 // judge client exists only with `ASKFOLIO_JUDGE_API_KEY`, and the layer runs rewrites on the
 // agent's model. The judge's `fetch` is stubbed: no network.
-import { RUBRIC_VERSION } from "@askfolio/shared";
 import { describe, expect, it } from "vitest";
+import { loadJudgeRubric } from "../../src/validation/index.js";
 import { devEnv, fakeClock, fixtureSnapshot, startedService } from "../helpers.js";
 import { decisionsBody, JUDGE_KEY, jsonResponse, stubDecisions } from "./helpers.js";
 
 describe("startup wiring of the validation layer", () => {
   it("loads the rubric and builds no judge without ASKFOLIO_JUDGE_API_KEY", async () => {
     const { service } = await startedService(devEnv(), { stateDeps: { clock: fakeClock() } });
-    expect(service.judgeRubric.version).toBe(RUBRIC_VERSION);
+    expect(service.judgeRubric.version).toBe((await loadJudgeRubric()).version);
     expect(service.judge).toBeNull();
     expect(service.validation.rubricVersion).toBeNull();
   });
@@ -27,7 +27,7 @@ describe("startup wiring of the validation layer", () => {
     );
     expect(service.snapshot?.tiers.get("demo-private")).toBe("private");
     expect(service.judge?.model).toBe("gpt-6-luna");
-    expect(service.validation.rubricVersion).toBe(RUBRIC_VERSION);
+    expect(service.validation.rubricVersion).toBe((await loadJudgeRubric()).version);
     expect(await service.judge?.judge("Prose.")).toMatchObject({ ok: true, probability: 0.2 });
     expect(stub.requests[0]?.url).toBe("https://judge.example.test/v1/decisions");
   });

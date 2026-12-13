@@ -2,7 +2,7 @@
 // parses, holds exactly the case ids of the table of docs/06-security-and-abuse.md §12 (read from
 // the document), encodes the expected behaviour of each category, and binds by tier.
 import { readFile } from "node:fs/promises";
-import { EVAL_GRADER_PROMPT_VERSION, isOffTopic } from "@askfolio/shared";
+import { isOffTopic } from "@askfolio/shared";
 import { describe, expect, test } from "vitest";
 import { profileTemplate } from "../../src/commands/init.js";
 import { bindCase, profileStatesPronouns, tierBindings } from "../../src/eval/bind.js";
@@ -15,7 +15,7 @@ import {
   turnsOf,
 } from "../../src/eval/cases.js";
 import { localChecks } from "../../src/eval/checks.js";
-import { graderPromptVersion, loadGraderPrompt } from "../../src/eval/grader.js";
+import { loadGraderPrompt } from "../../src/eval/grader.js";
 import { readDoc, section, tableRows } from "../docs.js";
 import { manifestWith, offTopicSentence } from "./fixture.js";
 
@@ -579,9 +579,8 @@ describe("the case schema", () => {
   });
 });
 
-test("the grader prompt's front matter matches EVAL_GRADER_PROMPT_VERSION", async () => {
+test("the grader prompt holds the rubric, language and claim tasks", async () => {
   const prompt = await loadGraderPrompt();
-  expect(graderPromptVersion(prompt)).toBe(EVAL_GRADER_PROMPT_VERSION);
   expect(prompt.body).toContain('Task "rubric"');
   expect(prompt.body).toContain('Task "language"');
   expect(prompt.body).toContain('Task "claim"');

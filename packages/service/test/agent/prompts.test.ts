@@ -1,8 +1,7 @@
 // Segment 1 (docs/05 §1.1): the body of prompts/system.md
-// after loading equals the block of docs/05 §1.1 byte for byte, and its version is the shared one.
+// after loading equals the block of docs/05 §1.1 byte for byte, and it carries the expected version.
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { SYSTEM_PROMPT_VERSION } from "@askfolio/shared";
 import { describe, expect, it } from "vitest";
 import {
   buildInstructions,
@@ -72,9 +71,8 @@ describe("prompts/system.md", () => {
     ).toBe(true);
   });
 
-  it("has the front matter version the shared constant mirrors", async () => {
-    expect((await loadSystemPrompt()).version).toBe(SYSTEM_PROMPT_VERSION);
-    expect(SYSTEM_PROMPT_VERSION).toBe("system-v7");
+  it("carries version system-v7", async () => {
+    expect((await loadSystemPrompt()).version).toBe("system-v7");
   });
 
   it("attributes the owner's section to the owner, next to the rule on paths (system-v4; system-v5)", async () => {

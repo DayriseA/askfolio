@@ -1,6 +1,6 @@
 # 06 — Unused configuration, Convex indexes, mirrored prompt versions
 
-**Status:** todo
+**Status:** done
 **Depends on:** 05 (number order)
 **Human required:** no
 **Size:** S-M
@@ -95,3 +95,49 @@ node scripts/container.mjs -c 'pnpm lint && pnpm typecheck && pnpm test && pnpm 
 - No action on a deployment. The Convex change ships with the next push, functions first.
 
 ## Execution notes
+
+**A. Variables the CLI validates and never reads.** Confirmed by search: no CLI source reads
+`config.env`, `llmTimeoutMs` or `llmMaxRetries` (the grader uses `EVAL_GRADER_TIMEOUT_MS` and
+`maxRetries: 0`). `ASKFOLIO_ENV`, `ASKFOLIO_LLM_TIMEOUT_MS` and `ASKFOLIO_LLM_MAX_RETRIES` left
+`commonRules`: `ASKFOLIO_ENV` is now declared in `serviceEnvSchema`, and the two LLM variables were
+already in it through `serviceLimitRules` (they are in `LIMIT_SPECS`), so their service rules and
+messages are unchanged. `CliConfig.env`, `CliLlmConfig.llmTimeoutMs`/`llmMaxRetries` and the two
+entries of `CLI_LLM_VARIABLES` are gone; `cliVariables` no longer lists `ASKFOLIO_ENV`. In the CLI
+the three names are now `other_component_variable` (a debug line). The two `LIMIT_SPECS` entries
+moved under the `§2.2` comment of `limits.ts` (no value change). `docs/10`: `ASKFOLIO_ENV` moved to
+§2.1, the two LLM variables to §2.2, each with "The grader of `askfolio eval` does not read it".
+`docs/07` §1.3 now lists `ASKFOLIO_LLM_PROVIDER_OPTIONS`. Tests: `config.test.ts` (keys without
+`env`, the warnings of an unread `ASKFOLIO_LLM_TIMEOUT_MS`, a new test that `eval --grader api`,
+`eval score --grader api` and `push` accept `ASKFOLIO_ENV=Production`,
+`ASKFOLIO_LLM_TIMEOUT_MS=abc` and `ASKFOLIO_LLM_MAX_RETRIES=6`, and three new service value-rule
+rows for the two LLM variables; `ASKFOLIO_ENV=Production` already had one). `config-docs.test.ts`
+needed no change: it compares the union of both schemas with §1 to §3, which the move keeps.
+
+**B. Convex indexes.** Every `withIndex` call was checked with its table: `by_session_id` is read
+on `sessions` only, `by_day` on `daily_salts` and `daily_spend` only. The three indexes were
+removed from `schema.ts`, `schema.test.ts` and the schema block of `docs/05` §8.1. The committed
+`_generated/` names no index (`dataModel.d.ts` derives from the schema by type): no regeneration,
+and nothing was run against a deployment.
+
+**C. Prompt-version constants.** Confirmed by search: no source reads the four constants (one
+comment in `service/src/agent/prompts.ts` named `SYSTEM_PROMPT_VERSION`; reworded). Removed the
+constants and every assertion on them. One literal pin per prompt remains: `prompts.test.ts`
+(`system-v7`), `rubric.test.ts` (`rubric-v4`), `postprocess.test.ts` (`job-offer-v3`), and for
+the grader the existing `local-grader.test.ts` assertion (`eval-grader@2`), so the grader test of
+`cases.test.ts` dropped its version line and was renamed after what it still checks. The two
+wiring tests compare with the loaded prompt instead of the constant. `docs/11` §1.1 updated.
+
+**Version.** 0.3.2 → 0.4.0 in the root and five package manifests, the demo's and the Dockerfile's
+`ASKFOLIO_VERSION`; `CHANGELOG.md` entry `0.4.0` with one line for A and one for B.
+
+**Follow-ups noticed (not done).**
+- `config-docs.test.ts` could check that `docs/10` §1 lists exactly the variables both schemas
+  read; today only the union is checked, so a variable listed in the wrong section passes.
+- The CLI test "production rules do not apply to the CLI" still sets `ASKFOLIO_ENV=production`,
+  which the CLI no longer reads; the test still holds but the variable adds nothing to it.
+- The widget build reports `askfolio-chat.js` 5 bytes over its validated threshold (within the
+  margin). No widget source changed here: it predates this change.
+
+Left as they are: the tests that expect a prompt version inside a recorded row or a report
+(`system_prompt_version`, `job_offer_prompt_version`, `graderPrompt`) keep their literal. They check that
+the version reaches the question log or the report, not the loaded prompt.
