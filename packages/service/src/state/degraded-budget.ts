@@ -33,8 +33,8 @@ import type { BudgetStateProvider } from "../health.js";
 import { BudgetMirror } from "./budget-mirror.js";
 import { type Clock, utcDay } from "./clock.js";
 
-/** The allowance computed in binary floating point: the ceiling of the rounded one. */
-export function formerDegradedAllowanceUsd(
+/** The binary allowance, computed in binary floating point: the upper bound of the rounded one. */
+export function binaryDegradedAllowanceUsd(
   budgetUsd: number,
   fraction: number,
   remote: BudgetState | null,
@@ -52,11 +52,11 @@ export function formerDegradedAllowanceUsd(
  *
  *   min( floor(budget × fraction),  floor(budget) − ceil(T) − 1 µ$ )      in micro-dollars
  *
- * and never more than the floating-point allowance (`formerDegradedAllowanceUsd`), which it returns
+ * and never more than the binary allowance (`binaryDegradedAllowanceUsd`), which it returns
  * unchanged when the budget or the total is too large for micro-dollars. Two properties follow.
  * - Rule 12: the memory store compares with `spendReaches`, which refuses whenever the binary sum
- *   reaches its budget argument; that argument is at most the floating-point allowance, so
- *   whatever that allowance refuses in degraded mode is refused, a process that starts degraded
+ *   reaches its budget argument; that argument is at most the binary allowance, so whatever the
+ *   binary comparison refuses in degraded mode is refused, a process that starts degraded
  *   included.
  * - Never more permissive than Convex: when the memory store admits, `ceil(M) + reserved` is below
  *   `floor(budget) − ceil(T) − 1`. Once the memory spend `M` is replayed, Convex holds `T + M`,
@@ -70,14 +70,14 @@ export function degradedAllowanceUsd(
   fraction: number,
   remote: BudgetState | null,
 ): number {
-  const former = formerDegradedAllowanceUsd(budgetUsd, fraction, remote);
-  if (!withinMicroUsdRange(budgetUsd, remote?.totalUsd ?? 0)) return former;
-  const share = ceilingMicroUsd(former);
+  const binary = binaryDegradedAllowanceUsd(budgetUsd, fraction, remote);
+  if (!withinMicroUsdRange(budgetUsd, remote?.totalUsd ?? 0)) return binary;
+  const share = ceilingMicroUsd(binary);
   const allowance =
     remote === null
       ? share
       : Math.min(share, ceilingMicroUsd(budgetUsd) - spendMicroUsd(remote.totalUsd) - 1);
-  return smallerUsd(former, fromMicroUsd(Math.max(0, allowance)));
+  return smallerUsd(binary, fromMicroUsd(Math.max(0, allowance)));
 }
 
 /** The budget that applies to a day in the current mode, and what remains of it, in USD. */
