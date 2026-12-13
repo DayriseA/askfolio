@@ -1,11 +1,11 @@
 // The ceilings of one question (D9): their defaults are safety nets set above what the
 // most demanding legitimate question measured needed, and the deadlines that must stay above or
-// below the turn timeout stay coherent with it.
+// below the turn timeout stay coherent with it. config-docs.test.ts ties every configurable
+// default and range to docs/10.
 import { describe, expect, test } from "vitest";
 import {
   EVAL_TURN_TIMEOUT_MS,
   LIMIT_DEFAULTS,
-  LIMIT_SPECS,
   READ_FILE_DEFAULT_LIMIT,
   READ_FILE_LINE_MAX_CHARS,
   READ_FILE_MAX_CONTENT_BYTES,
@@ -15,26 +15,11 @@ import {
 } from "../src/index.js";
 
 describe("the ceilings of one question (D9)", () => {
-  test("have the values of D9", () => {
-    expect(LIMIT_SPECS.ASKFOLIO_MAX_TOOL_STEPS).toMatchObject({ default: 60, min: 1, max: 200 });
-    expect(LIMIT_DEFAULTS.ASKFOLIO_MAX_TOOL_CALLS_PER_STEP).toBe(20);
-    expect(LIMIT_DEFAULTS.ASKFOLIO_TOOL_RESULT_MAX_BYTES_PER_TURN).toBe(1024 * 1024);
-    expect(LIMIT_DEFAULTS.ASKFOLIO_MAX_OUTPUT_TOKENS).toBe(8192);
-    expect(LIMIT_DEFAULTS.ASKFOLIO_TURN_TIMEOUT_MS).toBe(300_000);
-    expect(LIMIT_DEFAULTS.ASKFOLIO_TOOL_READ_MAX_LINES).toBe(2000);
-    expect(LIMIT_DEFAULTS.ASKFOLIO_TOOL_SEARCH_MAX_MATCHES).toBe(200);
-    expect(LIMIT_DEFAULTS.ASKFOLIO_TOOL_LIST_MAX_ENTRIES).toBe(1000);
+  test("pin the fixed constants of the tools, which have no variable", () => {
     expect(READ_FILE_DEFAULT_LIMIT).toBe(2000);
     expect(READ_FILE_MAX_CONTENT_BYTES).toBe(256 * 1024);
     expect(READ_FILE_LINE_MAX_CHARS).toBe(2000);
     expect(SEARCH_MAX_COUNT_PER_FILE).toBe(50);
-    expect(LIMIT_SPECS.ASKFOLIO_MAX_TURN_COST_USD).toMatchObject({
-      default: 0.5,
-      min: 0.01,
-      max: 10,
-      integer: false,
-    });
-    expect(LIMIT_DEFAULTS.ASKFOLIO_LLM_TIMEOUT_MS).toBe(180_000);
   });
 
   test("sit above the most demanding legitimate question measured (17 steps, 31 tool calls)", () => {
@@ -45,14 +30,11 @@ describe("the ceilings of one question (D9)", () => {
     );
   });
 
-  test("leave the job-offer analysis its own ceilings", () => {
-    expect(LIMIT_DEFAULTS.ASKFOLIO_JOB_OFFER_MAX_STEPS).toBe(12);
-    expect(LIMIT_DEFAULTS.ASKFOLIO_JOB_OFFER_TIMEOUT_MS).toBe(150_000);
-  });
-
   test("leave the cost ceilings of AGENTS.md rule 12 as the owner set them", () => {
-    // 4.00 (D9): one visitor is bounded by their own
-    // ceiling, 1.00 by default, a quarter of the day.
+    // A tripwire: config-docs.test.ts ties every default to docs/10, so a change of both would
+    // pass there; these literals make a lowered or raised cost ceiling a deliberate change here
+    // too (rule 12). 4.00 (D9): one visitor is bounded by their own ceiling, 1.00 by default, a
+    // quarter of the day.
     expect(LIMIT_DEFAULTS.ASKFOLIO_DAILY_BUDGET_USD).toBe(4);
     expect(LIMIT_DEFAULTS.ASKFOLIO_VISITOR_DAILY_BUDGET_USD).toBe(1);
     expect(LIMIT_DEFAULTS.ASKFOLIO_VISITOR_DAILY_BUDGET_USD).toBeLessThanOrEqual(

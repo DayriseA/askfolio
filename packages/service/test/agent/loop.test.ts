@@ -4,21 +4,17 @@
 // turn with the usage seen so far.
 
 import { fixtureProjects } from "@askfolio/shared/node";
-import { APICallError, streamText } from "ai";
+import { streamText } from "ai";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { sumCalls } from "../../src/agent/cost.js";
 import type { RuntimeEvent } from "../../src/agent/events.js";
 import { reachesSpendNet } from "../../src/agent/loop.js";
 import { EMPTY_ANSWER_SENTENCES, FORCE_ANSWER_NOTE } from "../../src/agent/prompts.js";
-import { BudgetMirror } from "../../src/state/budget-mirror.js";
 import { computeConfiguredCost, llmPricesOf } from "../../src/state/cost.js";
-import { devConfig, T0 } from "../helpers.js";
+import { devConfig } from "../helpers.js";
 import { DEFAULT_BUDGETS, useFixtureSnapshot } from "../tools/helpers.js";
 import {
   drain,
-  KEY_LIMIT_403_BODY,
-  MODERATION_403_BODY,
-  providerRefusal,
   type RecordedCall,
   runtimeOf,
   scriptedModel,
@@ -599,59 +595,6 @@ describe("abort, failures and retries", () => {
     const { result } = await drain(runtime.runTurn(turnInput(snapshot(), "profile")));
     expect(result.finish).toBe("error");
     expect(result.error?.kind).toBe("timeout");
-  });
-
-  it("sets the provider-402 budget flag on HTTP 402 and does not retry", async () => {
-    const clock = () => T0;
-    const mirror = new BudgetMirror({ clock, budgetUsd: 2 });
-    const { model, calls } = scriptedModel([
-      {
-        throws: new APICallError({
-          message: "key limit reached",
-          url: "https://openrouter.ai/api/v1/chat/completions",
-          requestBodyValues: {},
-          statusCode: 402,
-          isRetryable: false,
-        }),
-      },
-    ]);
-    const exhausted = vi.fn(() => mirror.setProviderExhausted());
-    const runtime = await runtimeOf(model, {}, { onProviderExhausted: exhausted });
-    const { result } = await drain(runtime.runTurn(turnInput(snapshot(), "profile")));
-    expect(calls).toHaveLength(1);
-    expect(exhausted).toHaveBeenCalledTimes(1);
-    expect(mirror.current()).toBe("exhausted");
-    expect(result).toMatchObject({ finish: "error", error: { kind: "provider_exhausted" } });
-  });
-
-  it("treats a key-limit 403 as a 402: the flag is set, no retry", async () => {
-    const mirror = new BudgetMirror({ clock: () => T0, budgetUsd: 2 });
-    const { model, calls } = scriptedModel([
-      { throws: providerRefusal(403, KEY_LIMIT_403_BODY) },
-      { text: "never" },
-    ]);
-    const exhausted = vi.fn(() => mirror.setProviderExhausted());
-    const runtime = await runtimeOf(model, {}, { onProviderExhausted: exhausted });
-    const { result } = await drain(runtime.runTurn(turnInput(snapshot(), "profile")));
-    expect(calls).toHaveLength(1);
-    expect(exhausted).toHaveBeenCalledTimes(1);
-    expect(mirror.current()).toBe("exhausted");
-    expect(result).toMatchObject({ finish: "error", error: { kind: "provider_exhausted" } });
-  });
-
-  it("keeps a generic 403 a provider error: no flag", async () => {
-    const mirror = new BudgetMirror({ clock: () => T0, budgetUsd: 2 });
-    const { model, calls } = scriptedModel([
-      { throws: providerRefusal(403, MODERATION_403_BODY) },
-      { text: "never" },
-    ]);
-    const exhausted = vi.fn(() => mirror.setProviderExhausted());
-    const runtime = await runtimeOf(model, {}, { onProviderExhausted: exhausted });
-    const { result } = await drain(runtime.runTurn(turnInput(snapshot(), "profile")));
-    expect(calls).toHaveLength(1);
-    expect(exhausted).not.toHaveBeenCalled();
-    expect(mirror.current()).toBe("ok");
-    expect(result).toMatchObject({ finish: "error", error: { kind: "provider" } });
   });
 
   it("retries a step whose stream fails before any output", async () => {

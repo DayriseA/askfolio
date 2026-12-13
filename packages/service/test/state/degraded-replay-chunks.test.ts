@@ -325,9 +325,12 @@ describe("a replay failing at chunk k of n", { timeout: LARGE_REPLAY }, () => {
 
       expect(await setup.state.holder.probe()).toBe("replay_failed");
       expect(setup.state.holder.degraded).toBe(true);
+      // A function error is not an outage; either way the process switched once.
+      const unavailable = fault !== "validator" && fault !== "handler";
       expect(setup.log.events("state_recovery_failed")).toMatchObject([
-        { committedChunks: 2, chunks: 4 },
+        { level: "warn", committedChunks: 2, chunks: 4, unavailable },
       ]);
+      expect(setup.log.events("state_degraded")).toHaveLength(1);
       const committed = spendOf(chunkAt(plan, 0)) + spendOf(chunkAt(plan, 1));
       expect(await remoteTotal(setup)).toBe(committed);
       // The remote mirror saw the committed chunks: a higher `T` lowers the degraded allowance.
@@ -362,6 +365,10 @@ describe("a replay failing at chunk k of n", { timeout: LARGE_REPLAY }, () => {
     });
     setup.net.failNth("replayDegraded", 1, "timeout");
     expect(await setup.state.holder.probe()).toBe("replay_failed");
+    expect(await setup.health()).toMatchObject({ state: "degraded" });
+    expect(setup.log.events("state_recovery_failed")).toMatchObject([
+      { level: "warn", errorClass: "TimeoutError", unavailable: true },
+    ]);
     expect(await remoteTotal(setup)).toBe(0);
     expect(memory.pendingReplay()).toEqual(memory.exportForReplay());
     expect(await setup.state.holder.probe()).toBe("recovered");

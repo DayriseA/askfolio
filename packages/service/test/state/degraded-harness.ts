@@ -64,14 +64,6 @@ export type Fault =
   | "commit-then-timeout";
 
 /** Every fault that is an outage, hence switches. */
-export const OUTAGES: readonly Fault[] = [
-  "connection",
-  "http503",
-  "timeout",
-  "refused",
-  "unauthorized",
-];
-
 type Deferred = { promise: Promise<void>; release: () => void };
 
 function deferred(): Deferred {

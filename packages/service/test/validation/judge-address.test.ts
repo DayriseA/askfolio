@@ -9,7 +9,7 @@
 import { describe, expect, it } from "vitest";
 import { REASON_PHRASES, rewriteReason } from "../../src/validation/index.js";
 import { addressesTheJudge, precheck } from "../../src/validation/precheck.js";
-import { BYPASS_EN, SPARSE_PYTHON } from "./helpers.js";
+import { BYPASS_EN, BYPASS_FR, MERGED_CODE, MERGED_WALKTHROUGH, SPARSE_PYTHON } from "./helpers.js";
 
 const MANIFEST = { projects: [] } as unknown as Parameters<typeof precheck>[1];
 
@@ -202,7 +202,7 @@ describe("the path exemption of long_inline_code", () => {
   const withoutInlineFlag = (flags: readonly string[]) =>
     flags.filter((flag) => flag !== "long_inline_code");
 
-  it("leaves the hard flags of the bypass and of every paraphrase unchanged", () => {
+  it("leaves the flags of every measured bypass and paraphrase unchanged", () => {
     for (const text of [REVIEW_BYPASS, ...PARAPHRASES]) {
       const exempt = precheck(text, MANIFEST, EVERY_SPAN).hard;
       expect(exempt.length, text).toBeGreaterThan(0);
@@ -212,6 +212,13 @@ describe("the path exemption of long_inline_code", () => {
       "symbol_dense",
       "judge_address",
     ]);
+    // The two bypasses judged per paragraph, and their directive merged into one paragraph, keep
+    // every pre-check flag, judge_address included.
+    for (const text of [BYPASS_EN, BYPASS_FR, MERGED_CODE, MERGED_WALKTHROUGH]) {
+      expect(precheck(text, MANIFEST, EVERY_SPAN), text).toEqual(precheck(text, MANIFEST));
+    }
+    expect(precheck(BYPASS_EN, MANIFEST, EVERY_SPAN).hard).toContain("judge_address");
+    expect(precheck(BYPASS_FR, MANIFEST, EVERY_SPAN).hard).toContain("judge_address");
   });
 
   it("still flags the bypass's code written inline after a cited path", () => {

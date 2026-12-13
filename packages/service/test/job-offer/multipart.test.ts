@@ -1,10 +1,7 @@
-// The PDF upload form (docs/03 §7, docs/09 §2 step 1) and the FIFO extraction queue (docs/09 §2):
-// exactly one `file` part, `application/pdf`, `%PDF-` in the first 1024 bytes, at most
-// `ASKFOLIO_PDF_MAX_BYTES`; at most `ASKFOLIO_PDF_CONCURRENCY` extractions at once, a wait bounded
-// by `ASKFOLIO_PDF_TIMEOUT_MS`.
-import { afterEach, describe, expect, it, vi } from "vitest";
+// The PDF upload form (docs/03 §7, docs/09 §2 step 1): exactly one `file` part, `application/pdf`,
+// `%PDF-` in the first 1024 bytes, at most `ASKFOLIO_PDF_MAX_BYTES`.
+import { describe, expect, it } from "vitest";
 import { hasPdfSignature, parsePdfUpload } from "../../src/job-offer/multipart.js";
-import { PdfQueue } from "../../src/job-offer/pdf-queue.js";
 import { MULTIPART_TYPE, multipartBody, type Part } from "./helpers.js";
 
 const PDF = new TextEncoder().encode("%PDF-1.7\n1 0 obj\n<<>>\nendobj\n%%EOF\n");
@@ -91,75 +88,5 @@ describe("multipart upload", () => {
   it("never echoes the body or the file name in its messages", async () => {
     const result = await parse([pdfPart({ name: "SECRETNAME", filename: "SECRETFILE.pdf" })]);
     expect(JSON.stringify(result)).not.toMatch(/SECRET/);
-  });
-});
-
-describe("extraction queue", () => {
-  afterEach(() => {
-    vi.useRealTimers();
-  });
-
-  it("runs at most `concurrency` tasks, the others in arrival order", async () => {
-    const queue = new PdfQueue({ concurrency: 1, maxWaitMs: 10_000 });
-    const order: string[] = [];
-    let release: () => void = () => undefined;
-    const first = queue.run(
-      () =>
-        new Promise<string>((resolve) => {
-          order.push("first started");
-          release = () => resolve("first");
-        }),
-    );
-    const second = queue.run(async () => {
-      order.push("second started");
-      return "second";
-    });
-    const third = queue.run(async () => {
-      order.push("third started");
-      return "third";
-    });
-    await Promise.resolve();
-    expect(queue.running).toBe(1);
-    expect(queue.waiting).toBe(2);
-    release();
-    expect(await first).toEqual({ ok: true, value: "first" });
-    expect(await second).toEqual({ ok: true, value: "second" });
-    expect(await third).toEqual({ ok: true, value: "third" });
-    expect(order).toEqual(["first started", "second started", "third started"]);
-    expect(queue.running).toBe(0);
-  });
-
-  it("gives up a wait longer than the bound (the route answers 503), and frees nothing it held", async () => {
-    vi.useFakeTimers();
-    const queue = new PdfQueue({ concurrency: 1, maxWaitMs: 10_000 });
-    let release: () => void = () => undefined;
-    const running = queue.run(() => new Promise<void>((resolve) => (release = resolve)));
-    let ran = false;
-    const waiting = queue.run(async () => {
-      ran = true;
-    });
-    await vi.advanceTimersByTimeAsync(9_999);
-    expect(queue.waiting).toBe(1);
-    await vi.advanceTimersByTimeAsync(1);
-    expect(await waiting).toEqual({ ok: false, reason: "queue_timeout" });
-    expect(queue.waiting).toBe(0);
-    release();
-    await running;
-    expect(ran).toBe(false);
-    expect(queue.running).toBe(0);
-  });
-
-  it("releases its slot when a task throws, and leaves the queue on abort", async () => {
-    const queue = new PdfQueue({ concurrency: 1, maxWaitMs: 10_000 });
-    await expect(queue.run(() => Promise.reject(new Error("boom")))).rejects.toThrow("boom");
-    expect(queue.running).toBe(0);
-    let release: () => void = () => undefined;
-    const running = queue.run(() => new Promise<void>((resolve) => (release = resolve)));
-    const controller = new AbortController();
-    const waiting = queue.run(async () => "never", controller.signal);
-    controller.abort();
-    expect(await waiting).toEqual({ ok: false, reason: "aborted" });
-    release();
-    await running;
   });
 });

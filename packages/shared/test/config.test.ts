@@ -451,13 +451,28 @@ describe("parseServiceConfig: production", () => {
   });
 
   test("Turnstile test keys fail in production", () => {
-    expect(
-      errorVariables({
+    // The always-passing secret and the always-failing one.
+    for (const secret of [
+      "1x0000000000000000000000000000000AA",
+      "2x0000000000000000000000000000000AA",
+    ]) {
+      const env = {
         ...PRODUCTION,
         ASKFOLIO_TURNSTILE_SITE_KEY: DEVELOPMENT_DEFAULTS.ASKFOLIO_TURNSTILE_SITE_KEY,
-        ASKFOLIO_TURNSTILE_SECRET: "2x0000000000000000000000000000000AA",
-      }),
-    ).toEqual(["ASKFOLIO_TURNSTILE_SECRET", "ASKFOLIO_TURNSTILE_SITE_KEY"]);
+        ASKFOLIO_TURNSTILE_SECRET: secret,
+      };
+      expect(errorVariables(env), secret).toEqual([
+        "ASKFOLIO_TURNSTILE_SECRET",
+        "ASKFOLIO_TURNSTILE_SITE_KEY",
+      ]);
+      const result = parseServiceConfig(env);
+      expect(result.ok, secret).toBe(false);
+      if (result.ok) return;
+      expect(result.errors.map(formatConfigError).sort(), secret).toEqual([
+        "ASKFOLIO_TURNSTILE_SECRET: must not be a Turnstile test key in production",
+        "ASKFOLIO_TURNSTILE_SITE_KEY: must not be a Turnstile test key in production",
+      ]);
+    }
   });
 
   test("ASKFOLIO_DEBUG_LOG_REJECTED_CANDIDATES=true fails in production, naming it", () => {

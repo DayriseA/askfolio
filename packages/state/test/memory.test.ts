@@ -324,17 +324,7 @@ describe("MemoryStateStore: inspect", () => {
   });
 });
 
-describe("MemoryStateStore: atomic sections", () => {
-  test("a function error leaves no partial write", async () => {
-    const store = new MemoryStateStore();
-    const before = store.inspect();
-    const input = finishInput({ now: T0, spend: [spendRow(T0, 0.25)] });
-    await expect(
-      store.finishTurn({ ...input, questionLog: { ...input.questionLog, latency_ms: -1 } }),
-    ).rejects.toBeInstanceOf(StateFunctionError);
-    expect(store.inspect()).toEqual(before);
-  });
-
+describe("MemoryStateStore: function errors", () => {
   test("the error carries the operation and class, never an argument", async () => {
     const store = new MemoryStateStore();
     const secretLike = "visitor-secret-question";

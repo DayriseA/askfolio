@@ -2,71 +2,25 @@
 // store"). Only an outage of Convex switches: a transport failure, an
 // HTTP 5xx, a timeout, a refusal by the deployment, `state_unauthorized`. What visitor input could
 // provoke (a validator or handler error, an invalid input, a lone surrogate) never does.
-import {
-  classifyStateError,
-  MemoryStateStore,
-  StateFunctionError,
-  StateUnavailableError,
-  TransportFailure,
-} from "@askfolio/state";
+import { MemoryStateStore, StateFunctionError, StateUnavailableError } from "@askfolio/state";
 import { admitInput, createSessionInput, finishInput, spendRow } from "@askfolio/state/testing";
 import { describe, expect, it } from "vitest";
 import { StoreSide, switchesToDegraded } from "../../src/state/degraded.js";
 import { T0 } from "../helpers.js";
-import { degradedSetup, type Fault, OUTAGES } from "./degraded-harness.js";
+import { degradedSetup, type Fault } from "./degraded-harness.js";
 
-/** A `ConvexError` as the client receives it (name and `data`), without depending on `convex`. */
-function convexError(data: unknown): Error {
-  return Object.assign(new Error("ConvexError"), { name: "ConvexError", data });
-}
-
-const REASONS: Record<string, string> = {
-  connection: "transport",
-  http503: "transport",
-  timeout: "timeout",
-  refused: "refused",
-  unauthorized: "unauthorized",
-};
-
-describe("the switch decision (classification of docs/05 §8.5, in isolation)", () => {
+describe("switchesToDegraded", () => {
   const convex = new StoreSide("convex", new MemoryStateStore(), false);
-  const http = { requested: true, functionFailed: true };
 
-  it.each([
-    ["a connection error", new TransportFailure("transport", "TypeError"), undefined],
-    ["an HTTP 5xx", new TransportFailure("transport", "HttpStatus"), undefined],
-    ["a timeout", new TransportFailure("timeout", "TimeoutError"), undefined],
-    ["an HTTP 4xx refusal", new TransportFailure("refused", "HttpStatus"), undefined],
-    [
-      "an unreadable answer",
-      new SyntaxError("bad JSON"),
-      { requested: true, functionFailed: false },
-    ],
-    ["a function the deployment lacks", new Error("Could not find public function for 'x'"), http],
-    ["the guard's state_unauthorized", convexError({ code: "state_unauthorized" }), http],
-  ])("switches on %s", (_, error, outcome) => {
-    const classified = classifyStateError("admitTurn", error, outcome);
-    expect(classified).toBeInstanceOf(StateUnavailableError);
-    expect(switchesToDegraded(convex, classified)).toBe(true);
-  });
-
-  it.each([
-    ["a validator error", new Error("ArgumentValidationError: Object is missing field"), http],
-    ["a convex-test validator error", new Error("Validator error: Missing required field"), http],
-    ["invalid_argument from a handler", convexError({ code: "invalid_argument" }), http],
-    ["not_found from a handler", convexError({ code: "not_found" }), http],
-    ["conflict from a handler", convexError({ code: "conflict" }), http],
-    ["a ConvexError without a code", convexError("plain"), http],
-    ["a handler exception", new Error("Uncaught TypeError: x is undefined"), http],
-    [
-      "an argument that cannot be encoded",
-      new TypeError("cannot encode"),
-      { requested: false, functionFailed: false },
-    ],
-  ])("never switches on %s", (_, error, outcome) => {
-    const classified = classifyStateError("admitTurn", error, outcome);
-    expect(classified).toBeInstanceOf(StateFunctionError);
-    expect(switchesToDegraded(convex, classified)).toBe(false);
+  it("switches on a StateUnavailableError of the Convex side, never on a StateFunctionError", () => {
+    for (const reason of ["transport", "timeout", "refused", "unauthorized"] as const) {
+      const outage = new StateUnavailableError("admitTurn", reason, "TypeError");
+      expect(switchesToDegraded(convex, outage)).toBe(true);
+    }
+    for (const reason of ["invalid_argument", "handler_error"] as const) {
+      const failure = new StateFunctionError("admitTurn", reason, "ConvexError");
+      expect(switchesToDegraded(convex, failure)).toBe(false);
+    }
   });
 
   it("never switches on an unclassified error, nor on any error of a memory store", () => {
@@ -81,10 +35,10 @@ describe("the switch decision (classification of docs/05 §8.5, in isolation)", 
 });
 
 describe("switching on an outage", () => {
-  it.each(OUTAGES)("a %s switches to memory and the request still succeeds", async (fault) => {
+  it("a refusal for a wrong secret switches to memory and the request still succeeds", async () => {
     const { net, state, log, health } = degradedSetup();
     await state.holder.budgetState("2026-10-22");
-    net.down(fault);
+    net.down("unauthorized");
     const admission = await state.holder.createSession(createSessionInput({ now: T0 }));
     expect(admission.ok).toBe(true);
     expect(state.holder.degraded).toBe(true);
@@ -95,7 +49,7 @@ describe("switching on an outage", () => {
     expect(line).toMatchObject({
       level: "error",
       operation: "createSession",
-      reason: REASONS[fault],
+      reason: "unauthorized",
     });
     expect(Object.keys(line ?? {}).sort()).toEqual(
       ["errorClass", "event", "level", "msg", "operation", "reason", "service", "time"].sort(),

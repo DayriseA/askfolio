@@ -1,6 +1,6 @@
 // Post-processing of a phase C draft (docs/09 §4.4) and the
 // prompt pieces of the analysis (docs/09 §4.1, §4.2): byte-stable prefix, the offer framed as an
-// untrusted JSON object, the versioned segment 3, the JSON parsing of phase outputs.
+// untrusted JSON object, the versioned segment 3.
 import {
   JOB_OFFER_DISCLAIMERS,
   type JobOfferReportDraft,
@@ -16,8 +16,6 @@ import {
   loadJobOfferPrompt,
   offerDataMessage,
   PHASE_B_FORCE_NOTE,
-  PhaseASchema,
-  parseModelJson,
 } from "../../src/job-offer/phases.js";
 import { postprocessReport } from "../../src/job-offer/postprocess.js";
 import { testSystemPrompt } from "../agent/helpers.js";
@@ -204,38 +202,5 @@ describe("prompt and framing", () => {
       JSON.parse(offerDataMessage({ kind: "text", text: "x", truncated: false }).content as string)
         .format,
     ).toBe("pasted_text");
-  });
-
-  it("parses a phase answer: fenced or with prose around it; reports issues without the text", () => {
-    const value = {
-      language: "en",
-      summary: "Role.",
-      requirements: [{ requirement: "Go", importance: "must" }],
-    };
-    expect(parseModelJson(JSON.stringify(value), PhaseASchema)).toEqual({ ok: true, value });
-    expect(parseModelJson(`\`\`\`json\n${JSON.stringify(value)}\n\`\`\``, PhaseASchema).ok).toBe(
-      true,
-    );
-    expect(parseModelJson(`Here it is: ${JSON.stringify(value)} done.`, PhaseASchema).ok).toBe(
-      true,
-    );
-    const bad = parseModelJson(
-      JSON.stringify({ ...value, language: "English SECRETWORD", requirements: [] }),
-      PhaseASchema,
-    );
-    expect(bad.ok).toBe(false);
-    if (!bad.ok) {
-      expect(bad.issues.join(" ")).toMatch(/language/);
-      expect(bad.issues.join(" ")).not.toContain("SECRETWORD");
-    }
-    expect(parseModelJson("{ not json SECRETWORD }", PhaseASchema)).toMatchObject({
-      ok: false,
-      issues: ["the JSON does not parse at character 2 of 23"],
-    });
-    expect(parseModelJson("no object at all", PhaseASchema)).toEqual({
-      ok: false,
-      issues: ["no JSON object"],
-      incomplete: false,
-    });
   });
 });

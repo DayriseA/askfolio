@@ -9,7 +9,6 @@ import { APICallError, simulateReadableStream } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import { describe, expect, it, vi } from "vitest";
 import type { LanguageModelV4CallOptions } from "../../src/agent/failover.js";
-import { instructionsText } from "../../src/agent/prompts.js";
 import {
   createAgentModel,
   prepareAnthropic,
@@ -413,20 +412,6 @@ describe("the call each provider receives", () => {
     expect(JSON.stringify(prepareOpenAICompatible(replayed).prompt)).toContain(
       "Other provider's reasoning.",
     );
-  });
-
-  it("instructions joined for the OpenAI-compatible provider are byte for byte segment 1, a blank line, the scope block", async () => {
-    const runtime = await runtimeOf(scriptedModel([{ text: "x" }]).model);
-    const request = runtime.buildRequest({
-      version: snapshot(),
-      scope: "profile",
-      history: [],
-      message: "Hi",
-    });
-    const call = prepareOpenAICompatible({ prompt: [...request.instructions] });
-    expect(call.prompt).toEqual([
-      { role: "system", content: instructionsText(request.instructions) },
-    ]);
   });
 });
 

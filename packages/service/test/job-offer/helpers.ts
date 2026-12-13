@@ -138,6 +138,20 @@ export function phaseC(overrides: Partial<JobOfferReportDraft> = {}): string {
   return JSON.stringify(draft(overrides));
 }
 
+/** A phase C answer cut at the cap: the start of a valid report, not parseable. */
+export function truncated(): { text: string; finishReason: "length" } {
+  const full = phaseC({ summary: `A backend role (${ANSWER_MARKER}).` });
+  return { text: full.slice(0, Math.floor(full.length * 0.6)), finishReason: "length" };
+}
+
+/** A phase C answer whose first requirement holds a pair of double quotes that are not escaped. */
+export function unescapedQuote(): string {
+  return phaseC({ summary: `A backend role (${ANSWER_MARKER}).` }).replace(
+    '"requirement":"Five years',
+    `"requirement":"Five "${ANSWER_MARKER}" years`,
+  );
+}
+
 /** Phase B: one read of `path`, then the notes. */
 export function evidenceSteps(path: string = PUBLIC_FILE): StepScript[] {
   return [

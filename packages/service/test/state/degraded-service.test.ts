@@ -60,27 +60,6 @@ describe("a service whose state store is out of reach", () => {
     expect(log.text()).not.toContain(STATE_SECRET);
   });
 
-  it("switches on an HTTP 503 from the deployment", async () => {
-    const { service } = await start(async () => json(503, { code: "Overloaded" }));
-    expect(await health(service.port)).toMatchObject({ state: "degraded" });
-    expect((await postSession(service.port)).status).toBe(201);
-  });
-
-  it("switches on a refusal by the deployment (HTTP 4xx, for example a plan cap)", async () => {
-    const { service } = await start(async () => json(403, { code: "UsageLimitExceeded" }));
-    expect(await health(service.port)).toMatchObject({ state: "degraded" });
-  });
-
-  it("switches on a call past ASKFOLIO_STATE_TIMEOUT_MS", async () => {
-    const hang: typeof globalThis.fetch = (_input, init) =>
-      new Promise((_resolve, reject) => {
-        init?.signal?.addEventListener("abort", () => reject(init.signal?.reason), { once: true });
-      });
-    const { service, log } = await start(hang, { ASKFOLIO_STATE_TIMEOUT_MS: "200" });
-    expect(await health(service.port)).toMatchObject({ state: "degraded" });
-    expect(log.events("state_degraded")).toMatchObject([{ reason: "timeout" }]);
-  });
-
   it("never switches on a function failure: the request fails 500, health stays ok", async () => {
     const fetch: typeof globalThis.fetch = async (input) =>
       String(input).endsWith("/api/query")

@@ -1,7 +1,6 @@
-// Chat turns at their edges: every validation ledger row reaches `turns.finish` even when
-// validation throws (rule 12); the stream bound is hard, so a client that stopped reading never
-// holds the slot or the lease (docs/06 §4.7); a `message` that lands after the bound's `error` and
-// `done` is not saved (docs/03 §5). These tests run on fake timers, and the bound closes
+// The hard stream bound of a chat turn: a client that stopped reading never holds the slot or the
+// lease (docs/06 §4.7); a `message` that lands after the bound's `error` and `done` is not saved
+// (docs/03 §5). These tests run on fake timers, and the bound closes
 // the socket of a response it aborted.
 import { EventEmitter } from "node:events";
 import { fixtureProjects } from "@askfolio/shared/node";
@@ -16,10 +15,9 @@ import {
   type SseSocket,
   SseWriter,
 } from "../../src/sse/writer.js";
-import type { JudgeClient } from "../../src/validation/index.js";
 import { LogCapture, TEST_IP } from "../helpers.js";
 import { useFixtureSnapshot, viewOf } from "../tools/helpers.js";
-import { chatHarness, chatRequest, eventOf, namesOf, postChat, sessionOf, T0 } from "./helpers.js";
+import { chatHarness, chatRequest, sessionOf, T0 } from "./helpers.js";
 
 const snapshot = useFixtureSnapshot(fixtureProjects({ withPrivate: true }));
 
@@ -51,41 +49,6 @@ class StalledSink implements SseSink {
     this.#listeners.push(listener);
   }
 }
-
-describe("validation ledger rows", () => {
-  it("records the rows produced before validate throws", async () => {
-    let calls = 0;
-    const judge: JudgeClient = {
-      model: "gpt-6-luna",
-      rubricVersion: "rubric-v4",
-      judge: async () => {
-        calls += 1;
-        if (calls > 1) throw new Error("judge bug");
-        return {
-          ok: true,
-          probability: 0.95,
-          call: { model: "gpt-6-luna", attempts: 1, chars: 90 },
-        };
-      },
-    };
-    const harness = await chatHarness(snapshot(), {
-      steps: [{ text: "A prose description of the invoicing." }],
-      judge,
-      rewrites: ["Another prose description."],
-    });
-    const { events } = await postChat(harness, { scope: "project:demo-private", message: "How?" });
-    expect(namesOf(events).slice(-2)).toEqual(["error", "done"]);
-    expect(eventOf(events, "error").data.code).toBe("internal_error");
-    expect(harness.generateCalls).toHaveLength(1);
-    const tables = await harness.tables();
-    expect(tables.spend_ledger.map((row) => row.kind).sort()).toEqual([
-      "agent",
-      "judge",
-      "rewrite",
-    ]);
-    expect(tables.question_log[0]).toMatchObject({ finish: "error" });
-  });
-});
 
 /** A socket that records its idle timeout and whether it was destroyed. */
 class FakeSocket implements SseSocket {

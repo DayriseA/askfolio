@@ -84,6 +84,19 @@ describe("recovery replays and switches back", () => {
     expect(scheduler.run).toBeNull();
     expect(stopped).toBe(1);
   });
+
+  it("probes never overlap", async () => {
+    const { net, state } = degradedSetup();
+    net.down();
+    await state.holder.ping();
+    net.up();
+    const release = net.hold("ping");
+    const first = state.holder.probe();
+    expect(await state.holder.probe()).toBe("idle");
+    release();
+    expect(await first).toBe("recovered");
+    expect(await state.holder.probe()).toBe("idle");
+  });
 });
 
 describe("turns in flight across a recovery", () => {
@@ -210,96 +223,7 @@ describe("turns in flight across a recovery", () => {
   });
 });
 
-describe("a replay that fails", () => {
-  it("stays degraded on a failed replay and replays at the next probe, once", async () => {
-    const setup = degradedSetup();
-    const { net, state, log, health } = setup;
-    net.down();
-    await memoryTurn(setup, T0, 0.25);
-    net.up();
-    net.failNext("replayDegraded", "connection");
-    expect(await state.holder.probe()).toBe("replay_failed");
-    expect(state.holder.degraded).toBe(true);
-    expect(await health()).toMatchObject({ state: "degraded" });
-    expect(log.events("state_recovery_failed")).toMatchObject([
-      { level: "warn", errorClass: "TypeError", unavailable: true },
-    ]);
-    expect(await remoteTotal(setup)).toBeUndefined();
-    await memoryTurn(setup, T0 + 1, 0.125);
-    expect(await state.holder.probe()).toBe("recovered");
-    expect(await remoteTotal(setup)).toBe(0.375);
-  });
-
-  it("a replay that commits and then times out errs on the safe side: spend twice, counters once", async () => {
-    const setup = degradedSetup();
-    const { net, state } = setup;
-    net.down();
-    await memoryTurn(setup, T0, 0.25);
-    net.up();
-    net.failNext("replayDegraded", "commit-then-timeout");
-    expect(await state.holder.probe()).toBe("replay_failed");
-    expect(state.holder.degraded).toBe(true);
-    expect(await state.holder.probe()).toBe("recovered");
-    expect(await remoteTotal(setup)).toBe(0.5);
-    const life = (await net.tables()).rate_counters.find(
-      (c) => c.key === `session:${sessionId(1)}:msg` && c.window === "life",
-    );
-    expect(life?.count).toBe(1);
-  });
-
-  it("a replay refused as a function error stays degraded and does not switch twice", async () => {
-    const { net, state, log } = degradedSetup();
-    net.down();
-    await state.holder.ping();
-    net.up();
-    net.failNext("replayDegraded", "validator");
-    expect(await state.holder.probe()).toBe("replay_failed");
-    expect(log.events("state_recovery_failed")).toMatchObject([{ unavailable: false }]);
-    expect(log.events("state_degraded")).toHaveLength(1);
-    expect(await state.holder.probe()).toBe("recovered");
-  });
-
-  it("probes never overlap", async () => {
-    const { net, state } = degradedSetup();
-    net.down();
-    await state.holder.ping();
-    net.up();
-    const release = net.hold("ping");
-    const first = state.holder.probe();
-    expect(await state.holder.probe()).toBe("idle");
-    release();
-    expect(await first).toBe("recovered");
-    expect(await state.holder.probe()).toBe("idle");
-  });
-});
-
 describe("calls during the replay", () => {
-  it("wait for the replay and run on Convex once it succeeded", async () => {
-    const setup = degradedSetup();
-    const { net, state } = setup;
-    net.down();
-    await memoryTurn(setup, T0, 0.25);
-    net.up();
-    const release = net.hold("replayDegraded");
-    const probing = state.holder.probe();
-    await expect.poll(() => net.calls.at(-1)).toBe("replayDegraded");
-    const memory = state.holder.store as MemoryStateStore;
-    let settled = false;
-    const created = state.holder
-      .createSession(createSessionInput({ now: T0 + 1, session: 9 }))
-      .finally(() => {
-        settled = true;
-      });
-    await Promise.resolve();
-    expect(settled).toBe(false);
-    release();
-    expect(await probing).toBe("recovered");
-    expect((await created).ok).toBe(true);
-    const sessions = (await net.tables()).sessions.map((s) => s.session_id);
-    expect(sessions).toContain(sessionId(9));
-    expect(memory.inspect().sessions.map((s) => s.session_id)).not.toContain(sessionId(9));
-  });
-
   it("run on memory when the replay failed, and are replayed at the next probe", async () => {
     const setup = degradedSetup();
     const { net, state } = setup;

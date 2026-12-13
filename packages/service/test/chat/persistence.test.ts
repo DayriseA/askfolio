@@ -1,17 +1,20 @@
 // The end of a chat turn in the state store (docs/03 §5, docs/05 §8.1, §8.2, §9): `turns.finish` once per admitted turn, the conversation written only
 // when `message` was fully sent, the ledger rows of every model and judge call, the question-log
-// row with the documented columns. The persistence tests run against `MemoryStateStore` and
+// row with the documented columns; every validation ledger row reaches `turns.finish` even when
+// validation throws (rule 12). The persistence tests run against `MemoryStateStore` and
 // against `ConvexStateStore` over the convex-test deployment.
 
 import { fixtureProjects } from "@askfolio/shared/node";
 import { QUESTION_LOG_COLUMNS } from "@askfolio/state";
 import { describe, expect, it } from "vitest";
+import type { JudgeClient } from "../../src/validation/index.js";
 import { scriptedModel } from "../agent/helpers.js";
 import { useFixtureSnapshot } from "../tools/helpers.js";
 import {
   type ChatHarness,
   chatHarness,
   eventOf,
+  namesOf,
   PRIVATE_FILE,
   PUBLIC_FILE,
   postChat,
@@ -265,5 +268,40 @@ describe("message quotas", () => {
       "projects/demo-public/CARD.md",
       PUBLIC_FILE,
     ]);
+  });
+});
+
+describe("validation ledger rows", () => {
+  it("records the rows produced before validate throws", async () => {
+    let calls = 0;
+    const judge: JudgeClient = {
+      model: "gpt-6-luna",
+      rubricVersion: "rubric-v4",
+      judge: async () => {
+        calls += 1;
+        if (calls > 1) throw new Error("judge bug");
+        return {
+          ok: true,
+          probability: 0.95,
+          call: { model: "gpt-6-luna", attempts: 1, chars: 90 },
+        };
+      },
+    };
+    const harness = await chatHarness(snapshot(), {
+      steps: [{ text: "A prose description of the invoicing." }],
+      judge,
+      rewrites: ["Another prose description."],
+    });
+    const { events } = await postChat(harness, { scope: "project:demo-private", message: "How?" });
+    expect(namesOf(events).slice(-2)).toEqual(["error", "done"]);
+    expect(eventOf(events, "error").data.code).toBe("internal_error");
+    expect(harness.generateCalls).toHaveLength(1);
+    const tables = await harness.tables();
+    expect(tables.spend_ledger.map((row) => row.kind).sort()).toEqual([
+      "agent",
+      "judge",
+      "rewrite",
+    ]);
+    expect(tables.question_log[0]).toMatchObject({ finish: "error" });
   });
 });

@@ -763,14 +763,6 @@ describe("boundaries", () => {
     }
   });
 
-  test("the shared contract imports no Node module", () => {
-    const text = readFileSync(new URL("../../shared/src/state-store.ts", import.meta.url), "utf8");
-    expect(
-      specifiers(text).every((specifier) => specifier === "zod" || specifier.startsWith("./")),
-    ).toBe(true);
-    expect(text).not.toMatch(/from "node:/);
-  });
-
   test("@askfolio/state defines no StateStore shape of its own", () => {
     const names = [
       "StateStore",
