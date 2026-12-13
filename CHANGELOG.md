@@ -4,6 +4,8 @@ What each version of Askfolio changes for an integrator (the widget, the headles
 
 A version is released when its GitHub release, on the tag `v<version>`, carries its files; 0.1.0, closed before releases carried files, is the one version its tag alone closes. The version the repository states and that has no release yet is the one in progress: the version rule and the release procedure are in `docs/12-operator-guide.md` section 8.1. The entry of a version is the notes of its GitHub release, so each entry starts with a heading `## <version>` and holds no other heading of that level.
 
+## 0.3.2
+
 ## 0.3.1
 
 - **`askfolio push --target fly`, when the state functions fail to deploy,** tells the operator to set `CONVEX_DEPLOY_KEY` to the production deploy key of the right Convex deployment for the push command only, as the operator guide does, rather than to export it. The error code and the exit code do not change.
