@@ -4,6 +4,8 @@
 // `isProviderExhausted` only when every listed provider is. The classifier alone, then a chat turn
 // through the real OpenAI-compatible provider against a fake endpoint that answers the recorded
 // refusal (no network call).
+
+import { fixtureProjects } from "@askfolio/shared/node";
 import { APICallError, RetryError } from "ai";
 import { describe, expect, it, vi } from "vitest";
 import { createAgentModel } from "../../src/agent/provider.js";
@@ -16,6 +18,7 @@ import {
 } from "../../src/agent/provider-exhaustion.js";
 import { BudgetMirror } from "../../src/state/budget-mirror.js";
 import { devConfig, T0 } from "../helpers.js";
+import { useFixtureSnapshot } from "../tools/helpers.js";
 import {
   drain,
   errorResponse,
@@ -25,10 +28,9 @@ import {
   providerRefusal,
   runtimeOf,
   turnInput,
-  useAgentSnapshot,
 } from "./helpers.js";
 
-const snapshot = useAgentSnapshot();
+const snapshot = useFixtureSnapshot(fixtureProjects({ withPrivate: true }));
 
 /** Exhaustion of the OpenAI-compatible provider. */
 function exhausted(error: unknown): boolean {

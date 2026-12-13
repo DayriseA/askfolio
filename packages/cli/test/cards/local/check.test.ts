@@ -16,11 +16,11 @@ import { loadConfig } from "../../../src/config-file.js";
 import { Output } from "../../../src/output.js";
 import { fingerprintOf } from "../../../src/scan/index.js";
 import { workspacePaths } from "../../../src/workspace.js";
+import { commitFiles, git } from "../../helpers.js";
 import { FAKE } from "../../scan/fixture.js";
 import {
-  commitFiles,
+  COMMIT_DATES,
   DEEP_NUMBER,
-  gitAt,
   IDS,
   type Id,
   localWorkspace,
@@ -160,7 +160,11 @@ describe("card check: missing and stale cards (docs/04 §6.7)", () => {
     {
       name: "the commit (project update)",
       change: async (fx) => {
-        await commitFiles(fx.repos[PROJECT], { "src/extra.ts": "export const extra = 1;\n" });
+        await commitFiles(
+          fx.repos[PROJECT],
+          { "src/extra.ts": "export const extra = 1;\n" },
+          COMMIT_DATES,
+        );
         expect((await fx.run(["project", "update", PROJECT])).code).toBe(0);
       },
       detail: /^commit [0-9a-f]{10} → [0-9a-f]{10}$/,
@@ -168,7 +172,7 @@ describe("card check: missing and stale cards (docs/04 §6.7)", () => {
     {
       name: "the ref in askfolio.yaml",
       change: async (fx) => {
-        await gitAt(fx.repos[PROJECT], "tag", "v1");
+        await git({ cwd: fx.repos[PROJECT], env: COMMIT_DATES }, "tag", "v1");
         await fx.config({ publicRef: "v1" });
       },
       detail: "ref main → v1 in askfolio.yaml",
@@ -257,7 +261,11 @@ describe("card check: missing and stale cards (docs/04 §6.7)", () => {
   test("a project built at an older commit and prepared after project update is current", async () => {
     const fx = await localWorkspace();
     expect((await fx.run(["build", "--no-cards"])).code).toBe(0);
-    await commitFiles(fx.repos[PROJECT], { "src/extra.ts": "export const extra = 1;\n" });
+    await commitFiles(
+      fx.repos[PROJECT],
+      { "src/extra.ts": "export const extra = 1;\n" },
+      COMMIT_DATES,
+    );
     expect((await fx.run(["project", "update", PROJECT])).code).toBe(0);
     expect((await fx.run(["card", "prepare", PROJECT])).code).toBe(0);
     await writeCard(fx, PROJECT, passingCard(PROJECT));

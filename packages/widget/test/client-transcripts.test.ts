@@ -6,32 +6,15 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import type { Answer, Progress } from "../src/client.js";
 import { makeClient, memoryStore, STORAGE_KEY, sessionBody } from "./client-helpers.js";
-import { errorResponse, sseResponse } from "./helpers.js";
-import { events as decode, type Transcript, transcripts } from "./transcripts.js";
-
-const ALL = transcripts();
-
-function get(title: string): Transcript {
-  const transcript = ALL.get(title);
-  if (transcript === undefined) throw new Error(`transcript "${title}" not found in docs/03 §8.4`);
-  return transcript;
-}
-
-/** The SSE body of a transcript; the document ends the last event without its blank line. */
-function body(transcript: Transcript): string {
-  return `${transcript.body}\n`;
-}
+import { errorResponse, frame, sseResponse } from "./helpers.js";
+import { bodyOf, events as decode, type Transcript, transcriptOf } from "./transcripts.js";
 
 /** The transcript's body up to (not including) the first frame of event `name`. */
 function cutBefore(transcript: Transcript, name: string): string {
-  const text = body(transcript);
+  const text = bodyOf(transcript);
   const at = text.indexOf(`event: ${name}\n`);
   if (at === -1) throw new Error(`no ${name} event`);
   return text.slice(0, at);
-}
-
-function frame(event: string, data: unknown): string {
-  return `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
 }
 
 /** Records every `onText` and `onProgress` call of a turn. */
@@ -57,8 +40,10 @@ afterEach(() => {
 
 describe("docs/03 §8.4 transcripts through the headless client", () => {
   test("public scope, streamed: growing texts, then the final message; the conversation is kept", async () => {
-    const transcript = get("Public scope, streamed");
-    const { client, service, store } = makeClient({ chat: () => sseResponse([body(transcript)]) });
+    const transcript = transcriptOf("Public scope, streamed");
+    const { client, service, store } = makeClient({
+      chat: () => sseResponse([bodyOf(transcript)]),
+    });
     const turn = recorder();
     const result = await client.sendMessage({
       scope: transcript.request.body.scope as "project:askfolio",
@@ -99,8 +84,8 @@ describe("docs/03 §8.4 transcripts through the headless client", () => {
   });
 
   test("private scope, buffered: one final onText; the progress stages in order", async () => {
-    const transcript = get("Private scope, buffered");
-    const { client } = makeClient({ chat: () => sseResponse([body(transcript)]) });
+    const transcript = transcriptOf("Private scope, buffered");
+    const { client } = makeClient({ chat: () => sseResponse([bodyOf(transcript)]) });
     const turn = recorder();
     const result = await client.sendMessage({
       scope: "project:billing-engine",
@@ -119,9 +104,9 @@ describe("docs/03 §8.4 transcripts through the headless client", () => {
   });
 
   test("rejected, then rewritten: the request continues the stored conversation", async () => {
-    const first = get("Private scope, buffered");
-    const transcript = get("Rejected, then rewritten");
-    const replies = [body(first), body(transcript)];
+    const first = transcriptOf("Private scope, buffered");
+    const transcript = transcriptOf("Rejected, then rewritten");
+    const replies = [bodyOf(first), bodyOf(transcript)];
     const { client, service } = makeClient({
       chat: (_call, index) => sseResponse([replies[index] ?? ""]),
     });
@@ -139,7 +124,7 @@ describe("docs/03 §8.4 transcripts through the headless client", () => {
   });
 
   test("budget exhausted: an http error with Retry-After, from a restored conversation", async () => {
-    const transcript = get("Budget exhausted");
+    const transcript = transcriptOf("Budget exhausted");
     const conversation = { id: transcript.request.body.conversationId, scope: "all" };
     const store = memoryStore({
       [STORAGE_KEY]: JSON.stringify({ v: 1, ...sessionBody(), conversation }),
@@ -169,8 +154,8 @@ describe("docs/03 §8.4 transcripts through the headless client", () => {
   });
 
   test("job-offer analysis: a report; one multipart part `file` named offer.pdf", async () => {
-    const transcript = get("Job-offer analysis");
-    const { client, service } = makeClient({ jobOffer: () => sseResponse([body(transcript)]) });
+    const transcript = transcriptOf("Job-offer analysis");
+    const { client, service } = makeClient({ jobOffer: () => sseResponse([bodyOf(transcript)]) });
     const steps: Progress[] = [];
     const pdf = new File(["%PDF-1.7 test offer"], "Jane Doe - private.pdf", {
       type: "application/pdf",
@@ -205,7 +190,7 @@ describe("docs/03 §8.4 transcripts through the headless client", () => {
 
 describe("streams that end early", () => {
   test("cut before `done`: dropped/closed, after the final onText was delivered", async () => {
-    const transcript = get("Public scope, streamed");
+    const transcript = transcriptOf("Public scope, streamed");
     const { client } = makeClient({
       chat: () => sseResponse([cutBefore(transcript, "done")]),
     });
@@ -217,8 +202,8 @@ describe("streams that end early", () => {
   });
 
   test("cut after the first delta: dropped/closed, and no final onText", async () => {
-    const transcript = get("Public scope, streamed");
-    const text = body(transcript);
+    const transcript = transcriptOf("Public scope, streamed");
+    const text = bodyOf(transcript);
     const firstDelta = text.indexOf("event: delta\n");
     const afterFirst = text.indexOf("\n\n", firstDelta) + 2;
     const { client } = makeClient({ chat: () => sseResponse([text.slice(0, afterFirst)]) });
@@ -230,7 +215,7 @@ describe("streams that end early", () => {
   });
 
   test("a switch to buffered mode mid-turn: the final message replaces the streamed prefix", async () => {
-    const transcript = get("Public scope, streamed");
+    const transcript = transcriptOf("Public scope, streamed");
     const prefix = String(decode(transcript.body).find((e) => e.event === "delta")?.data.text);
     const final = "The project is private, so here is a checked summary instead.";
     expect(final.startsWith(prefix)).toBe(false);
@@ -275,8 +260,8 @@ describe("streams that end early", () => {
   });
 
   test("an unknown event name is ignored", async () => {
-    const transcript = get("Private scope, buffered");
-    const text = body(transcript);
+    const transcript = transcriptOf("Private scope, buffered");
+    const text = bodyOf(transcript);
     const at = text.indexOf("event: message\n");
     const withUnknown = `${text.slice(0, at)}${frame("telemetry", { x: 1 })}${text.slice(at)}`;
     const { client } = makeClient({ chat: () => sseResponse([withUnknown]) });
@@ -298,7 +283,7 @@ describe("streams that end early", () => {
   });
 
   test("a job-offer report without `disclaimer`: dropped/invalid_event, never delivered", async () => {
-    const transcript = get("Job-offer analysis");
+    const transcript = transcriptOf("Job-offer analysis");
     const events = decode(transcript.body);
     const report = { ...(events.find((e) => e.event === "result")?.data.report as object) };
     Reflect.deleteProperty(report, "disclaimer");

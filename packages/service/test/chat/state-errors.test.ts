@@ -3,14 +3,17 @@
 // lease's fallback); one from `turns.admit` is a pre-stream `500 internal_error`; a lone
 // surrogate in the message reaches the store as U+FFFD. Over `ConvexStateStore` and the convex-test
 // deployment, through the fault-injecting caller of the degraded-mode tests.
+
+import { fixtureProjects } from "@askfolio/shared/node";
 import { describe, expect, it } from "vitest";
 import { scriptedModel } from "../agent/helpers.js";
 import { TEST_SESSION_SECRET, testApp } from "../helpers.js";
 import { degradedSetup } from "../state/degraded-harness.js";
+import { useFixtureSnapshot } from "../tools/helpers.js";
 import { fakeJudge } from "../validation/helpers.js";
-import { chatEngineOf, eventOf, namesOf, postChat, sessionOf, useChatSnapshot } from "./helpers.js";
+import { chatEngineOf, eventOf, namesOf, postChat, sessionOf } from "./helpers.js";
 
-const snapshot = useChatSnapshot();
+const snapshot = useFixtureSnapshot(fixtureProjects({ withPrivate: true }));
 
 async function setup() {
   const degraded = degradedSetup({ ASKFOLIO_SESSION_SECRET: TEST_SESSION_SECRET });

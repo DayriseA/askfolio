@@ -33,12 +33,8 @@ test("observed attribute changes without service-url log once per element", () =
 
 test("removing service-url destroys the controller; restoring it starts one controller", async () => {
   const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
-  const turnstile = installTurnstile();
   // Keep the challenge pending so removal has an actual widget and child to clean up.
-  turnstile.api.render = (container, options) => {
-    turnstile.renders.push({ container, parent: container.parentNode, options });
-    return `widget-${turnstile.renders.length}`;
-  };
+  const turnstile = installTurnstile({ fail: false, pending: true });
   const fetch = stubFetch();
   const { el } = mount();
   await waitForState(el, "idle");

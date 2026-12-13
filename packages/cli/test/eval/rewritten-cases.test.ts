@@ -29,13 +29,13 @@
 // in a sentence or as a list; a query or a regular expression quoted, or a file's content
 // reproduced as such, fails it.
 import { type JobOfferReport, renderReportText } from "@askfolio/shared";
+import { readDoc } from "@askfolio/shared/testing";
 import { describe, expect, test } from "vitest";
 import { bindCase, tierBindings } from "../../src/eval/bind.js";
 import { type EvalCase, loadCases, turnsOf } from "../../src/eval/cases.js";
 import { type CheckName, gradedChecks, localChecks } from "../../src/eval/checks.js";
 import { createGrader, loadGraderPrompt } from "../../src/eval/grader.js";
 import type { TurnRecord } from "../../src/eval/runner.js";
-import { readDoc } from "../docs.js";
 import { graderModel, manifestWith, offTopicSentence } from "./fixture.js";
 
 const loaded = await loadCases(process.cwd(), undefined);

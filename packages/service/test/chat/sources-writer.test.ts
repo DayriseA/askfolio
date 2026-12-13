@@ -2,6 +2,7 @@
 // keepalive (docs/03 §8.1), and a disconnect seen through a real Node server (docs/06 §4.7).
 import { request as httpRequest } from "node:http";
 import { SOURCES_MAX_FILES } from "@askfolio/shared";
+import { fixtureProjects } from "@askfolio/shared/node";
 import type { MemoryStateStore } from "@askfolio/state";
 import { Hono } from "hono";
 import { describe, expect, it, vi } from "vitest";
@@ -17,10 +18,10 @@ import {
   TEST_IP,
   TEST_SESSION_SECRET,
 } from "../helpers.js";
-import { viewOf } from "../tools/helpers.js";
-import { PRIVATE_FILE, PUBLIC_FILE, sessionOf, useChatSnapshot } from "./helpers.js";
+import { useFixtureSnapshot, viewOf } from "../tools/helpers.js";
+import { PRIVATE_FILE, PUBLIC_FILE, sessionOf } from "./helpers.js";
 
-const snapshot = useChatSnapshot();
+const snapshot = useFixtureSnapshot(fixtureProjects({ withPrivate: true }));
 
 const read = (path: string, project?: string, tier?: ReadRecord["tier"]): ReadRecord => ({
   path,

@@ -22,19 +22,13 @@ import {
   finishInput,
   ipHash,
   questionLogRow,
+  rejection,
   spendCounter,
   spendRow,
   T0,
   T0_DAY,
 } from "../conformance/harness.js";
 import { makeConvex, makeStore, readTables, SECRET, testCaller } from "./harness.js";
-
-async function rejection(promise: Promise<unknown>): Promise<unknown> {
-  return promise.then(
-    () => "resolved",
-    (error: unknown) => error,
-  );
-}
 
 function codeOf(error: unknown): unknown {
   return error instanceof ConvexError ? (error.data as { code?: unknown }).code : undefined;

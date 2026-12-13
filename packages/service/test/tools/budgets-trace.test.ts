@@ -4,9 +4,16 @@ import { LIMIT_DEFAULTS, TOOL_ERROR_MESSAGES } from "@askfolio/shared";
 import { beforeAll, describe, expect, it } from "vitest";
 import { serialisedBytes } from "../../src/tools/budgets.js";
 import { TurnTrace } from "../../src/tools/index.js";
-import { call, contextOf, errorOf, requireRipgrep, useToolSnapshot } from "./helpers.js";
+import {
+  call,
+  contextOf,
+  errorOf,
+  requireRipgrep,
+  TOOL_FIXTURE_PROJECTS,
+  useFixtureSnapshot,
+} from "./helpers.js";
 
-const snapshot = useToolSnapshot();
+const snapshot = useFixtureSnapshot(TOOL_FIXTURE_PROJECTS);
 
 beforeAll(() => requireRipgrep());
 

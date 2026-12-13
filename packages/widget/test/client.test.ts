@@ -6,6 +6,7 @@
 // even when a callback of the page does. The transcripts of docs/03 §8.4 are in
 // client-transcripts.test.ts; Turnstile in a container and the DOM in client-dom.test.ts.
 import { runInNewContext } from "node:vm";
+import { readDoc } from "@askfolio/shared/testing";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import {
   AI_DISCLOSURE,
@@ -18,53 +19,37 @@ import {
 } from "../src/client.js";
 import { COPY } from "../src/i18n.js";
 import { DEFAULT_LIMITS } from "../src/session.js";
+import { deferred, makeClient, memoryStore, STORAGE_KEY, sessionBody } from "./client-helpers.js";
 import {
-  deferred,
-  fakeService,
-  makeClient,
-  memoryStore,
-  STORAGE_KEY,
-  sessionBody,
-  settle,
-} from "./client-helpers.js";
-import {
+  chatAnswer,
   errorResponse,
+  fakeService,
+  frame,
   HEALTH_OK,
+  jobOfferReport,
   jsonResponse,
   never,
   SERVICE_URL,
+  settle,
   sseResponse,
   TEST_SITE_KEY,
 } from "./helpers.js";
-import { readDoc } from "./transcripts.js";
 
 const CONVERSATION_1 = "c_Q29udmVyc2F0aW9uT25lMDE";
 const CONVERSATION_2 = "c_Q29udmVyc2F0aW9uVHdvMDI";
 const OFFER_TEXT = "Senior engineer. ".repeat(20);
 
-function frame(event: string, data: unknown): string {
-  return `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
-}
-
 /** A complete chat stream answering `text`, saved in `conversationId` when given. */
 function answer(text = "Hello.", conversationId: string | undefined = CONVERSATION_1): Response {
-  return sseResponse([
-    ": open\n\n",
-    frame("delta", { text }),
-    frame("message", { text, mode: "streamed", validation: "not_required" }),
-    frame("sources", { files: [] }),
-    frame("done", {
+  return sseResponse(
+    chatAnswer(text, {
       turnId: "t_dHVybklkMDAwMDAwMDAwMDAw",
       ...(conversationId === undefined ? {} : { conversationId }),
-      status: "ok",
     }),
-  ]);
+  );
 }
 
-const REPORT = {
-  formatVersion: 1,
-  language: "en",
-  summary: "Backend role.",
+const REPORT = jobOfferReport({
   requirements: [
     {
       requirement: "Node.js",
@@ -73,11 +58,9 @@ const REPORT = {
       evidence: [{ projectId: "profile", description: "Six years." }],
     },
   ],
-  gaps: [],
-  questionsForCandidate: [],
   disclaimer: OFFER_DISCLAIMER.en,
   input: { kind: "text", characters: 340, truncated: false },
-};
+});
 
 function report(): Response {
   return sseResponse([
@@ -1224,12 +1207,7 @@ describe("texts", () => {
 
 describe("a budget this version does not know is read as ok (docs/03 §1, docs/14)", () => {
   function turn(budget: string): Response {
-    return sseResponse([
-      ": open\n\n",
-      frame("message", { text: "Fine.", mode: "streamed", validation: "not_required" }),
-      frame("sources", { files: [] }),
-      frame("done", { turnId: "t_dHVybklkMDAwMDAwMDAwMDAw", status: "ok", budget }),
-    ]);
+    return sseResponse(chatAnswer("Fine.", { turnId: "t_dHVybklkMDAwMDAwMDAwMDAw", budget }));
   }
 
   test("in health, in the session response and in a done", async () => {

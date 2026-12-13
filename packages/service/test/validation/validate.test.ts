@@ -3,6 +3,7 @@
 // snapshot with `MockLanguageModelV4` (it reads a private file, then answers); the judge is an
 // in-memory fake, or the real client over a stubbed Decisions endpoint. No network.
 import type { Scope } from "@askfolio/shared";
+import { fixtureProjects } from "@askfolio/shared/node";
 import { describe, expect, it } from "vitest";
 import { FORCE_ANSWER_NOTE, instructionsText } from "../../src/agent/prompts.js";
 import {
@@ -12,8 +13,8 @@ import {
   REFUSAL_TEXTS,
   rewriteInstruction,
 } from "../../src/validation/index.js";
-import { useAgentSnapshot } from "../agent/helpers.js";
 import { devConfig } from "../helpers.js";
+import { useFixtureSnapshot } from "../tools/helpers.js";
 import {
   BYPASS_EN,
   BYPASS_FR,
@@ -33,7 +34,7 @@ import {
   validateInputOf,
 } from "./helpers.js";
 
-const snapshot = useAgentSnapshot();
+const snapshot = useFixtureSnapshot(fixtureProjects({ withPrivate: true }));
 
 const MESSAGE = "How are invoice totals computed?";
 const CANDIDATE =

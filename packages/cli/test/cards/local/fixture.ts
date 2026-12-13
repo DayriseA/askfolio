@@ -2,11 +2,11 @@
 // one project per tier, each a local git repository with fixed commit dates, holding files the
 // filter must keep from the agent (an excluded directory, a `.env` file, private keys) next to the
 // card fixture's files. Everything lives under os.tmpdir(); no test reaches a network or a model.
-import { execFileSync, spawn } from "node:child_process";
+import { spawn } from "node:child_process";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import type { CardJson } from "../../../src/cards/schema.js";
-import { type CliRun, cli, tempDir, testEnv } from "../../helpers.js";
+import { type CliRun, cli, repoWith, tempDir, testEnv, writeTree } from "../../helpers.js";
 import { FAKE } from "../../scan/fixture.js";
 import { FIXTURE_FILES, validCard, validSummaryOnlyCard } from "../fixture.js";
 
@@ -59,6 +59,8 @@ export const TIERS = {
 
 export const T1 = new Date("2026-10-22T10:00:00.000Z");
 const COMMIT_DATE = "2026-10-20T14:58:31Z";
+/** The environment of `git` for the fixture repositories: fixed commit dates. */
+export const COMMIT_DATES = { GIT_AUTHOR_DATE: COMMIT_DATE, GIT_COMMITTER_DATE: COMMIT_DATE };
 
 const PROFILE = [
   "# Jane Doe",
@@ -66,53 +68,6 @@ const PROFILE = [
   "Backend engineer. Fixture profile of the card tests.",
   "",
 ].join("\n");
-
-async function writeTree(root: string, files: Record<string, string>): Promise<void> {
-  for (const [path, content] of Object.entries(files)) {
-    const target = join(root, ...path.split("/"));
-    await mkdir(dirname(target), { recursive: true });
-    await writeFile(target, content);
-  }
-}
-
-/** `git` in `cwd` with a fixed identity and fixed commit dates. */
-export async function gitAt(cwd: string, ...args: string[]): Promise<string> {
-  return execFileSync(
-    "git",
-    [
-      "-c",
-      "user.name=Test",
-      "-c",
-      "user.email=test@example.com",
-      "-c",
-      "commit.gpgsign=false",
-      ...args,
-    ],
-    {
-      cwd,
-      env: await testEnv({ GIT_AUTHOR_DATE: COMMIT_DATE, GIT_COMMITTER_DATE: COMMIT_DATE }),
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "pipe"],
-    },
-  ).trim();
-}
-
-async function repoWith(files: Record<string, string>): Promise<string> {
-  const repo = await tempDir("askfolio-local-card-repo-");
-  await gitAt(repo, "init", "-q", "-b", "main");
-  await writeTree(repo, files);
-  await gitAt(repo, "add", ".");
-  await gitAt(repo, "commit", "-q", "-m", "init");
-  return repo;
-}
-
-/** Commits `files` on top of `repo`; returns the new commit. */
-export async function commitFiles(repo: string, files: Record<string, string>): Promise<string> {
-  await writeTree(repo, files);
-  await gitAt(repo, "add", ".");
-  await gitAt(repo, "commit", "-q", "-m", "change");
-  return gitAt(repo, "rev-parse", "HEAD");
-}
 
 /** What `askfolio.yaml` says; every field has the fixture's default. */
 export type ConfigOptions = {
@@ -172,9 +127,9 @@ function limitLines(o: ConfigOptions): string[] {
 export async function localWorkspace(options: ConfigOptions = {}): Promise<Workspace> {
   const ws = await tempDir("askfolio-local-card-ws-");
   const repos = {
-    "demo-public": await repoWith(REPO_FILES["demo-public"]),
-    "demo-private": await repoWith(REPO_FILES["demo-private"]),
-    "demo-summary": await repoWith(REPO_FILES["demo-summary"]),
+    "demo-public": await repoWith(REPO_FILES["demo-public"], COMMIT_DATES),
+    "demo-private": await repoWith(REPO_FILES["demo-private"], COMMIT_DATES),
+    "demo-summary": await repoWith(REPO_FILES["demo-summary"], COMMIT_DATES),
   };
   await writeTree(ws, { "profile/PROFILE.md": PROFILE });
   const env = await testEnv();

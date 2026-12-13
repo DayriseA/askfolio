@@ -14,6 +14,7 @@ import {
   noticeText,
   query,
   SERVICE_URL,
+  settle,
   shadow,
   states,
   stubFetch,
@@ -41,11 +42,6 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-/** Lets every pending promise and timer of the widget run. */
-async function settle(): Promise<void> {
-  for (let i = 0; i < 5; i += 1) await new Promise((resolve) => setTimeout(resolve, 0));
-}
-
 describe("health at connect", () => {
   const failures: [string, () => Response | Promise<Response>][] = [
     ["a network failure", () => Promise.reject(new TypeError("Failed to fetch"))],
@@ -62,7 +58,7 @@ describe("health at connect", () => {
       const fetch = stubFetch({ health });
       const { el, events } = mount({ "contact-url": "https://jane.test/contact" });
       await vi.waitFor(() => expect(shadow(el).querySelector(".launcher")).not.toBeNull());
-      await settle();
+      await settle(5);
       expect(el.state).toBe("unavailable");
       expect(states(events)).toEqual([]);
       expect(query(el, ".launcher").classList.contains("muted")).toBe(true);
@@ -114,7 +110,7 @@ describe("health at connect", () => {
     const fetch = stubFetch();
     const { el } = mount();
     await waitForState(el, "idle");
-    await settle();
+    await settle(5);
     expect(shadow(el).querySelector(".panel")).toBeNull();
     expect(shadow(el).querySelector(".launcher")).not.toBeNull();
     expect(fetch.calls.map((call) => call.path)).toEqual(["/v1/health"]);
@@ -129,9 +125,9 @@ describe("health at connect", () => {
       const fetch = stubFetch({ health: () => jsonResponse(200, body) });
       const { el, events } = mount({ "hide-when-unavailable": "" });
       await vi.waitFor(() => expect(fetch.calls).toHaveLength(1));
-      await settle();
+      await settle(5);
       el.open();
-      await settle();
+      await settle(5);
       expect(shadow(el).childNodes).toHaveLength(0);
       // The state is still reported for the host's own buttons.
       expect(el.state).toBe(name);
@@ -163,9 +159,9 @@ describe("attributes", () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
     const fetch = stubFetch();
     const { el } = mount({ "service-url": null });
-    await settle();
+    await settle(5);
     el.open();
-    await settle();
+    await settle(5);
     expect(shadow(el).childNodes).toHaveLength(0);
     expect(error).toHaveBeenCalledTimes(1);
     expect(fetch.calls).toEqual([]);
@@ -177,7 +173,7 @@ describe("attributes", () => {
       const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
       const fetch = stubFetch();
       mount({ "service-url": value });
-      await settle();
+      await settle(5);
       expect(error).toHaveBeenCalledTimes(1);
       expect(fetch.calls).toEqual([]);
     });
@@ -312,7 +308,7 @@ describe("re-check on open", () => {
     const { el } = mount();
     await waitForState(el, "budget-exhausted");
     el.open();
-    await settle();
+    await settle(5);
     expect(fetch.to("/v1/health")).toHaveLength(1);
     // The hour of the next 00:00 UTC, in the visitor's own time (D9).
     expect(noticeText(el)).toBe(

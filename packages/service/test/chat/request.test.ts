@@ -1,9 +1,12 @@
 // The checks of `POST /v1/chat` before the stream opens (docs/03 §1, §2, §2.1, §6, §10): schema, normalisation and code-point limit, scope against
 // the snapshot, and their place in the order of checks.
-import { describe, expect, it } from "vitest";
-import { chatHarness, eventOf, postChat, sessionOf, useChatSnapshot } from "./helpers.js";
 
-const snapshot = useChatSnapshot();
+import { fixtureProjects } from "@askfolio/shared/node";
+import { describe, expect, it } from "vitest";
+import { useFixtureSnapshot } from "../tools/helpers.js";
+import { chatHarness, eventOf, postChat, sessionOf } from "./helpers.js";
+
+const snapshot = useFixtureSnapshot(fixtureProjects({ withPrivate: true }));
 
 async function harness(env: Record<string, string> = {}) {
   return chatHarness(snapshot(), { steps: [{ text: "Ok." }], env });

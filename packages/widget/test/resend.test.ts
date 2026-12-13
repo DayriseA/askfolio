@@ -1,13 +1,14 @@
 // The one automatic resend (docs/03-api-contract.md §11, docs/08-widget.md §5 items 5 and 6) as
 // one pure function the widget and the headless client share; the base URL reader and
 // the official AI disclosure, which they share too.
+
+import { readDoc } from "@askfolio/shared/testing";
 import { describe, expect, test } from "vitest";
 import { AI_DISCLOSURE } from "../src/disclosure.js";
 import { COPY } from "../src/i18n.js";
 import { resendPlan } from "../src/resend.js";
 import { readServiceUrl } from "../src/service-url.js";
 import type { Failure } from "../src/stream.js";
-import { readDoc } from "./transcripts.js";
 
 function http(status: number, code: string): Failure {
   return { kind: "http", status, code, retryAfter: null } as Failure;

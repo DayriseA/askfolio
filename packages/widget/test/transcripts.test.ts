@@ -17,20 +17,15 @@ import {
   stubFetch,
   waitForState,
 } from "./helpers.js";
-import { events as decode, type Transcript, transcripts } from "./transcripts.js";
+import {
+  bodyOf,
+  events as decode,
+  type Transcript,
+  transcriptOf,
+  transcripts,
+} from "./transcripts.js";
 
 const ALL = transcripts();
-
-function get(title: string): Transcript {
-  const transcript = ALL.get(title);
-  if (transcript === undefined) throw new Error(`transcript "${title}" not found in docs/03 §8.4`);
-  return transcript;
-}
-
-/** The SSE body of a transcript; the document ends the last event without its blank line. */
-function body(transcript: Transcript): string {
-  return `${transcript.body}\n`;
-}
 
 function assistantTexts(el: Element): string[] {
   return [...(el.shadowRoot?.querySelectorAll(".assistant > .content") ?? [])].map(
@@ -69,9 +64,9 @@ describe("docs/03 §8.4 transcripts", () => {
   });
 
   test("public scope, streamed: waiting → streaming → idle", async () => {
-    const transcript = get("Public scope, streamed");
+    const transcript = transcriptOf("Public scope, streamed");
     installTurnstile();
-    const fetch = stubFetch({ chat: () => sseResponse([body(transcript)]) });
+    const fetch = stubFetch({ chat: () => sseResponse([bodyOf(transcript)]) });
     const { el, events } = mount();
     await openReady(el, { scope: transcript.request.body.scope });
     const before = events.length;
@@ -85,7 +80,7 @@ describe("docs/03 §8.4 transcripts", () => {
         ),
       ).toBe(true),
     );
-    const decoded = decode(body(transcript));
+    const decoded = decode(bodyOf(transcript));
     const message = decoded.find((event) => event.event === "message")?.data as {
       text: string;
       validation: string;
@@ -130,12 +125,12 @@ describe("docs/03 §8.4 transcripts", () => {
   });
 
   test("private scope, buffered, then rejected and rewritten in the same conversation", async () => {
-    const buffered = get("Private scope, buffered");
-    const rewritten = get("Rejected, then rewritten");
+    const buffered = transcriptOf("Private scope, buffered");
+    const rewritten = transcriptOf("Rejected, then rewritten");
     installTurnstile();
     const responses = [buffered, rewritten];
     const fetch = stubFetch({
-      chat: (_call, index) => sseResponse([body(responses[index] as Transcript)]),
+      chat: (_call, index) => sseResponse([bodyOf(responses[index] as Transcript)]),
     });
     const { el, events } = mount();
     await openReady(el, { scope: buffered.request.body.scope });
@@ -154,7 +149,8 @@ describe("docs/03 §8.4 transcripts", () => {
       );
       await waitForState(el, "idle");
       expect(states(events.slice(before))).toEqual(["waiting", "verifying", "idle"]);
-      const message = decode(body(transcript)).find((event) => event.event === "message")?.data as {
+      const message = decode(bodyOf(transcript)).find((event) => event.event === "message")
+        ?.data as {
         text: string;
         validation: string;
       };
@@ -176,7 +172,7 @@ describe("docs/03 §8.4 transcripts", () => {
   });
 
   test("budget exhausted before the stream: budget-exhausted with the contact link", async () => {
-    const transcript = get("Budget exhausted");
+    const transcript = transcriptOf("Budget exhausted");
     installTurnstile();
     stubFetch({
       chat: () =>

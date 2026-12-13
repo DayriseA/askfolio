@@ -9,6 +9,7 @@ import { post } from "../src/stream.js";
 import { TurnstileChallenge } from "../src/turnstile.js";
 import { sessionBody } from "./client-helpers.js";
 import {
+  captureScripts,
   HEALTH_OK,
   installTurnstile,
   jsonResponse,
@@ -23,10 +24,7 @@ afterEach(() => {
 
 describe("client modules: a script still loading, concurrent creations, a replaced fetch", () => {
   test("token(), remove(), then token() again while the script loads: only the second renders", async () => {
-    const appended: HTMLScriptElement[] = [];
-    vi.spyOn(document.head, "append").mockImplementation((...nodes) => {
-      appended.push(...(nodes as HTMLScriptElement[]));
-    });
+    const appended = captureScripts();
     const parent = document.createElement("section");
     document.body.append(parent);
     const challenge = new TurnstileChallenge(() => parent);

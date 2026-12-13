@@ -13,6 +13,7 @@ import { describe, expect, test, vi } from "vitest";
 import { secretsEqual } from "../../convex/lib/guard.js";
 import { isQueryFunction, stateFunctions } from "../../src/convex-functions.js";
 import { STATE_UNAUTHORIZED } from "../../src/errors.js";
+import { rejection } from "../conformance/harness.js";
 import { makeConvex, readTables, SECRET, type TestConvex } from "./harness.js";
 
 /** A registered Convex function, as `convex/server` builds it. */
@@ -119,13 +120,6 @@ async function call(t: TestConvex, fn: FunctionInfo, args: unknown): Promise<unk
   return fn.kind === "query"
     ? (t.query as Call)(reference, args)
     : (t.mutation as Call)(reference, args);
-}
-
-async function rejection(promise: Promise<unknown>): Promise<unknown> {
-  return promise.then(
-    () => "resolved",
-    (error: unknown) => error,
-  );
 }
 
 function expectUnauthorized(error: unknown, name: string): void {

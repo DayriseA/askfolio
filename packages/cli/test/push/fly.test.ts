@@ -8,14 +8,13 @@ import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { describe, expect, test, vi } from "vitest";
 import { cliVersion } from "../../src/version.js";
-import { testEnv } from "../helpers.js";
+import { cli, testEnv } from "../helpers.js";
 import {
   callName,
   errorCode,
   FakeRunner,
   type PushWorkspace,
   pushWorkspace,
-  runCli,
   TEST_CREATED,
   TEST_REVISION,
 } from "./fixture.js";
@@ -45,7 +44,7 @@ async function pushFly(
   } = {},
 ) {
   const env = options.env ?? (await testEnv({ CONVEX_DEPLOY_KEY: SECRET }));
-  const result = await runCli(["push", "--target", `fly:${APP}`, ...(options.extra ?? [])], {
+  const result = await cli(["push", "--target", `fly:${APP}`, ...(options.extra ?? [])], {
     cwd: ws.root,
     env,
     services: {
@@ -475,10 +474,10 @@ describe("push --target fly:<app>", () => {
       ["--target", "local:"],
       ["--target", "fly:jane", "--base-image", "askfolio:1 RUN id"],
     ]) {
-      const result = await runCli(["push", ...extra], { cwd: ws.root });
+      const result = await cli(["push", ...extra], { cwd: ws.root });
       expect(result.code, extra.join(" ")).toBe(2);
     }
-    expect((await runCli(["push"], { cwd: ws.root })).code).toBe(2);
+    expect((await cli(["push"], { cwd: ws.root })).code).toBe(2);
   });
 });
 

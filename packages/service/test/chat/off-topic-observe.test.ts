@@ -2,7 +2,9 @@
 // docs/06 §4.4).
 import { readFile as readText } from "node:fs/promises";
 import { isOffTopic, OFF_TOPIC_SENTENCES } from "@askfolio/shared";
+import { fixtureProjects } from "@askfolio/shared/node";
 import { describe, expect, it } from "vitest";
+import { useFixtureSnapshot } from "../tools/helpers.js";
 import {
   chatHarness,
   deltasOf,
@@ -11,10 +13,9 @@ import {
   postChat,
   readFile,
   sessionOf,
-  useChatSnapshot,
 } from "./helpers.js";
 
-const snapshot = useChatSnapshot();
+const snapshot = useFixtureSnapshot(fixtureProjects({ withPrivate: true }));
 
 describe("off-topic answers", () => {
   it("uses the sentences of the system prompt verbatim", async () => {

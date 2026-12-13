@@ -5,12 +5,14 @@ import { describe, expect, test, vi } from "vitest";
 import "../src/index.js";
 import { TURNSTILE_SCRIPT_URL } from "../src/turnstile.js";
 import {
+  captureScripts,
   errorResponse,
   installTurnstile,
   mount,
   never,
   openReady,
   query,
+  SESSION_OK,
   SESSION_TOKEN,
   send,
   shadow,
@@ -55,10 +57,7 @@ describe("Turnstile", () => {
 
   test("a script that fails to load shows session.failed; Retry adds a new script", async () => {
     stubFetch();
-    const appended: HTMLScriptElement[] = [];
-    vi.spyOn(document.head, "append").mockImplementation((...nodes) => {
-      appended.push(...(nodes as HTMLScriptElement[]));
-    });
+    const appended = captureScripts();
     const { el, events } = mount();
     await waitForState(el, "idle");
     el.open();
@@ -78,10 +77,7 @@ describe("Turnstile", () => {
 
   test("a script that neither loads nor fails times out into session.failed", async () => {
     const fetch = stubFetch();
-    const appended: HTMLScriptElement[] = [];
-    vi.spyOn(document.head, "append").mockImplementation((...nodes) => {
-      appended.push(...(nodes as HTMLScriptElement[]));
-    });
+    const appended = captureScripts();
     const { el } = mount();
     await waitForState(el, "idle");
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
@@ -136,23 +132,7 @@ describe("Turnstile", () => {
       sessions: (_call, index) =>
         index === 0
           ? errorResponse(403, "turnstile_failed")
-          : new Response(
-              JSON.stringify({
-                token: SESSION_TOKEN,
-                expiresAt: "2026-10-20T17:20:00Z",
-                limits: {
-                  messagesPerSession: 120,
-                  jobOffersPerSession: 5,
-                  maxMessageChars: 4000,
-                  maxTurnsPerConversation: 40,
-                  jobOfferMaxPdfBytes: 5242880,
-                  jobOfferMaxPdfPages: 20,
-                  jobOfferMaxTextChars: 30000,
-                  jobOfferMinTextChars: 200,
-                },
-              }),
-              { status: 201 },
-            ),
+          : new Response(JSON.stringify(SESSION_OK), { status: 201 }),
     });
     const { el, events } = mount();
     await waitForState(el, "idle");
@@ -208,23 +188,7 @@ describe("Turnstile", () => {
       sessions: (_call, index) =>
         index === 0
           ? errorResponse(429, "rate_limited", { "Retry-After": "1" })
-          : new Response(
-              JSON.stringify({
-                token: SESSION_TOKEN,
-                expiresAt: "2026-10-20T17:20:00Z",
-                limits: {
-                  messagesPerSession: 120,
-                  jobOffersPerSession: 5,
-                  maxMessageChars: 4000,
-                  maxTurnsPerConversation: 40,
-                  jobOfferMaxPdfBytes: 5242880,
-                  jobOfferMaxPdfPages: 20,
-                  jobOfferMaxTextChars: 30000,
-                  jobOfferMinTextChars: 200,
-                },
-              }),
-              { status: 201 },
-            ),
+          : new Response(JSON.stringify(SESSION_OK), { status: 201 }),
       chat: () => sseResponse([": open\n\n"]),
     });
     const { el } = mount();

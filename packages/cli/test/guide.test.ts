@@ -6,6 +6,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { DEVELOPMENT_DEFAULTS, TURNSTILE_DUMMY_TOKEN } from "@askfolio/shared";
+import { fencedBlocks, readDoc, section, tableRows } from "@askfolio/shared/testing";
 import { describe, expect, test } from "vitest";
 import {
   GUIDE_URL,
@@ -15,7 +16,6 @@ import {
 } from "../src/commands/guide.js";
 import { CLI_EXIT_CODES } from "../src/index.js";
 import { run } from "../src/main.js";
-import { fencedBlocks, readDoc, section, tableRows } from "./docs.js";
 import { cli, tempDir } from "./helpers.js";
 
 const DOC_URL = new URL("../../../docs/12-operator-guide.md", import.meta.url);

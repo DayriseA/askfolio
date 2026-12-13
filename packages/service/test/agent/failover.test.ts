@@ -3,6 +3,8 @@
 // the first fails before its first content part; never after it, never after an abort. Exhausted
 // providers are skipped until 00:00 UTC, providers that are down are tried last, and
 // `budget_exhausted` only when every listed provider is exhausted. Mock models only.
+
+import { fixtureProjects } from "@askfolio/shared/node";
 import { APICallError, simulateReadableStream } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import { describe, expect, it, vi } from "vitest";
@@ -17,17 +19,17 @@ import { ProviderHealth } from "../../src/agent/provider-exhaustion.js";
 import { runPhaseCall } from "../../src/job-offer/phases.js";
 import { runRewrite } from "../../src/validation/rewrite.js";
 import { devConfig, T0 } from "../helpers.js";
-import { viewOf } from "../tools/helpers.js";
+import { useFixtureSnapshot, viewOf } from "../tools/helpers.js";
 import {
   drain,
   runtimeOf,
   type StepScript,
   scriptedModel,
   turnInput,
-  useAgentSnapshot,
+  unusedFetch,
 } from "./helpers.js";
 
-const snapshot = useAgentSnapshot();
+const snapshot = useFixtureSnapshot(fixtureProjects({ withPrivate: true }));
 
 const ANTHROPIC_FIRST = {
   ASKFOLIO_LLM_PROVIDERS: "anthropic,openai-compatible",
@@ -47,10 +49,6 @@ function refusal(statusCode: number, body = ""): APICallError {
     isRetryable: statusCode === 429 || statusCode >= 500,
   });
 }
-
-const unusedFetch: typeof globalThis.fetch = async () => {
-  throw new Error("a mock provider made an HTTP request");
-};
 
 /** Two scripted providers behind the failover model, with a settable clock and a log spy. */
 async function twoProviders(

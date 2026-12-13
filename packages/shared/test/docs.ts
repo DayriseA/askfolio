@@ -1,11 +1,14 @@
 // Reads the specification in docs/ so that contract tests fail when a document changes.
 import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 
+/** A document of docs/ (read by path, not by `URL`: a DOM test environment replaces the global `URL`). */
 export function readDoc(name: string): string {
-  return readFileSync(new URL(`../../../docs/${name}`, import.meta.url), "utf8").replace(
-    /\r\n/g,
-    "\n",
-  );
+  return readFileSync(
+    join(dirname(fileURLToPath(import.meta.url)), "../../../docs", name),
+    "utf8",
+  ).replace(/\r\n/g, "\n");
 }
 
 /**
@@ -26,6 +29,14 @@ export function section(doc: string, heading: string): string {
     }
   }
   return lines.slice(start + 1, end).join("\n");
+}
+
+/** The text of `doc` from the first `start` up to the next `end` after it, `start` included. */
+export function between(doc: string, start: string, end: string): string {
+  const from = doc.indexOf(start);
+  const to = doc.indexOf(end, from);
+  if (from === -1 || to === -1) throw new Error(`text not found: ${start} … ${end}`);
+  return doc.slice(from, to);
 }
 
 /** The body rows of every markdown table in `text`, as trimmed cells. */
@@ -66,6 +77,13 @@ function splitRow(line: string): string[] {
   }
   cells.push(current.trim());
   return cells;
+}
+
+/** The rows of `tableRows(text)` whose first cell is a code span, that cell without its backticks. */
+export function codeRows(text: string): string[][] {
+  return tableRows(text)
+    .filter(([name]) => name?.startsWith("`") === true)
+    .map(([name = "", ...cells]) => [name.slice(1, -1), ...cells]);
 }
 
 /** The contents of every fenced block with the info string `lang`, in document order. */

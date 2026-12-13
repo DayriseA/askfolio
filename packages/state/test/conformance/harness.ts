@@ -318,3 +318,11 @@ export function sorted(tables: StateTables): StateTables {
 export async function read(harness: ConformanceHarness): Promise<StateTables> {
   return sorted(await harness.tables());
 }
+
+/** The error `promise` rejects with, or `"resolved"` when it resolves. */
+export async function rejection(promise: Promise<unknown>): Promise<unknown> {
+  return promise.then(
+    () => "resolved",
+    (error: unknown) => error,
+  );
+}

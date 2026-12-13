@@ -2,7 +2,6 @@
 // semantics), a started service on a free port, raw HTTP clients over `node:http`/`node:net`, and
 // the state wiring of tests: a fake UTC clock, a `MemoryStateStore` and a stubbed Siteverify.
 
-import { chmod, mkdtemp, readdir, rm } from "node:fs/promises";
 import { request as httpRequest } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -18,6 +17,7 @@ import {
   fixtureProjects,
   writeFixtureSnapshot,
 } from "@askfolio/shared/node";
+import { makeReadOnly, temporaryDirectories } from "@askfolio/shared/testing";
 import { MemoryStateStore } from "@askfolio/state";
 import { MockLanguageModelV4 } from "ai/test";
 import { afterEach } from "vitest";
@@ -275,41 +275,8 @@ export function testApp(
   return { app, log, config, serviceState };
 }
 
-// Temporary directories, removed after each test (read-only trees are made writable first).
-
-const temporary: string[] = [];
-
-async function makeWritable(dir: string): Promise<void> {
-  await chmod(dir, 0o755);
-  for (const entry of await readdir(dir, { withFileTypes: true })) {
-    const path = join(dir, entry.name);
-    if (entry.isDirectory()) await makeWritable(path);
-    else if (!entry.isSymbolicLink()) await chmod(path, 0o644);
-  }
-}
-
-afterEach(async () => {
-  for (const dir of temporary.splice(0)) {
-    await makeWritable(dir).catch(() => undefined);
-    await rm(dir, { recursive: true, force: true });
-  }
-});
-
-export async function tempDir(prefix = "askfolio-service-"): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), prefix));
-  temporary.push(dir);
-  return dir;
-}
-
-/** Files 0444, directories 0555, as in the owner image (docs/02 §5.3). */
-export async function makeReadOnly(dir: string): Promise<void> {
-  for (const entry of await readdir(dir, { withFileTypes: true })) {
-    const path = join(dir, entry.name);
-    if (entry.isDirectory()) await makeReadOnly(path);
-    else await chmod(path, 0o444);
-  }
-  await chmod(dir, 0o555);
-}
+/** A new temporary directory, removed after each test (read-only parts made writable first). */
+export const tempDir = temporaryDirectories("askfolio-service-", afterEach);
 
 /** A valid fixture snapshot in a new temporary directory; returns its directory and version. */
 export async function fixtureSnapshot(

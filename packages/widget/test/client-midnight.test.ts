@@ -7,35 +7,25 @@
 // fake clock 100 ms past it before the client reads it. Nothing reaches the network.
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { deferred, makeClient, sessionBody } from "./client-helpers.js";
-import { HEALTH_OK, jsonResponse, sseResponse } from "./helpers.js";
+import {
+  chatAnswer,
+  crossing,
+  frame,
+  HEALTH_OK,
+  jobOfferReport,
+  jsonResponse,
+  MIDNIGHT,
+  RECEIVED,
+  SENT,
+  sseResponse,
+} from "./helpers.js";
 
-const MIDNIGHT = Date.UTC(2026, 9, 21);
-const SENT = MIDNIGHT - 200;
-const RECEIVED = MIDNIGHT + 100;
 const DAY = 86_400_000;
-
-/** The response as the service wrote it at `SENT`, handed to the client at `RECEIVED`. */
-function crossing(response: () => Response): () => Response {
-  return () => {
-    const made = response();
-    vi.setSystemTime(RECEIVED);
-    return made;
-  };
-}
-
-function frame(event: string, data: unknown): string {
-  return `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
-}
 
 const DONE = { turnId: "t_dHVybklkMDAwMDAwMDAwMDAw", conversationId: "c_Q29udmVyc2F0aW9uT25lMDE" };
 
 function answered(usage: Record<string, unknown>): Response {
-  return sseResponse([
-    ": open\n\n",
-    frame("message", { text: "Fine.", mode: "streamed", validation: "not_required" }),
-    frame("sources", { files: [] }),
-    frame("done", { ...DONE, status: "ok", ...usage }),
-  ]);
+  return sseResponse(chatAnswer("Fine.", { ...DONE, ...usage }));
 }
 
 /** The refusal at the visitor's ceiling, with the Retry-After the crossing leaves: one second. */
@@ -113,16 +103,7 @@ describe("a response read after the 00:00 UTC that followed its send", () => {
 
   test("a job offer's done at 100: the report is delivered, and its share is not kept", async () => {
     vi.setSystemTime(SENT - 60_000);
-    const report = {
-      formatVersion: 1,
-      language: "en",
-      summary: "Backend role.",
-      requirements: [],
-      gaps: [],
-      questionsForCandidate: [],
-      disclaimer: "AI-generated analysis.",
-      input: { kind: "text", characters: 340, truncated: false },
-    };
+    const report = jobOfferReport({ input: { kind: "text", characters: 340, truncated: false } });
     const { client } = makeClient({
       jobOffer: crossing(() =>
         sseResponse([

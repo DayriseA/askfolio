@@ -13,8 +13,8 @@ import {
   localTargetDir,
   STAGING_PREFIX,
 } from "../../src/push/target-local.js";
-import { tempDir, testEnv } from "../helpers.js";
-import { errorCode, pushWorkspace, readLock, runCli, writeLock } from "./fixture.js";
+import { cli, tempDir, testEnv } from "../helpers.js";
+import { errorCode, pushWorkspace, readLock, writeLock } from "./fixture.js";
 
 const quiet = new Output({
   json: false,
@@ -24,7 +24,7 @@ const quiet = new Output({
 });
 
 async function pushLocal(root: string, dir: string, ...extra: string[]) {
-  return runCli(["push", "--json", "--target", `local:${dir}`, ...extra], { cwd: root });
+  return cli(["push", "--json", "--target", `local:${dir}`, ...extra], { cwd: root });
 }
 
 async function pushState(root: string): Promise<Record<string, Record<string, unknown>>> {
@@ -108,7 +108,7 @@ describe("push --target local:<dir>", () => {
     const fetchSpy = vi.fn();
     const env = await testEnv({ ASKFOLIO_PUBLIC_URL: "https://askfolio.example.com" });
 
-    const first = await runCli(["push", "--target", `local:${target}`], {
+    const first = await cli(["push", "--target", `local:${target}`], {
       cwd: ws.root,
       env,
       services: { fetch: fetchSpy },
@@ -132,7 +132,7 @@ describe("push --target local:<dir>", () => {
       Object.fromEntries(ws.manifest.projects.map((project) => [project.id, project.dirHash])),
     );
 
-    const second = await runCli(["push", "--target", `local:${target}`], { cwd: ws.root, env });
+    const second = await cli(["push", "--target", `local:${target}`], { cwd: ws.root, env });
     expect(second.code).toBe(0);
     expect(second.stdout).toContain("  unchanged  demo-public");
     expect(second.stdout).toContain("nothing to push");
@@ -141,7 +141,7 @@ describe("push --target local:<dir>", () => {
     // A stray file left in the target is gone after a forced push, which replaces everything.
     await mkdir(join(target, "projects", "old-project"));
     await writeFile(join(target, "projects", "old-project", "CARD.md"), "# old\n");
-    const forced = await runCli(["push", "--target", `local:${target}`, "--force"], {
+    const forced = await cli(["push", "--target", `local:${target}`, "--force"], {
       cwd: ws.root,
       env,
     });
@@ -168,24 +168,24 @@ describe("push --target local:<dir>", () => {
     for (const name of await readdir(target)) {
       await rm(join(target, name), { recursive: true, force: true });
     }
-    const emptied = await runCli(["push", "--target", `local:${target}`], { cwd: ws.root });
+    const emptied = await cli(["push", "--target", `local:${target}`], { cwd: ws.root });
     expect(emptied.code).toBe(0);
     expect(emptied.stdout).toContain("no longer holds the pushed snapshot; pushing it again");
     expect(emptied.stdout).not.toContain("nothing to push");
     expect(await treeHash(target)).toBe(await treeHash(ws.paths.snapshotDir));
 
     await rm(target, { recursive: true, force: true }); // a fresh checkout: snapshot/ is gitignored
-    const gone = await runCli(["push", "--target", `local:${target}`], { cwd: ws.root });
+    const gone = await cli(["push", "--target", `local:${target}`], { cwd: ws.root });
     expect(gone.code).toBe(0);
     expect(await treeHash(target)).toBe(await treeHash(ws.paths.snapshotDir));
 
     // A manifest that differs from the pushed one (written by another workspace) is pushed over.
     await appendFile(join(target, "manifest.json"), " ");
-    const other = await runCli(["push", "--target", `local:${target}`], { cwd: ws.root });
+    const other = await cli(["push", "--target", `local:${target}`], { cwd: ws.root });
     expect(other.stdout).not.toContain("nothing to push");
     expect(await treeHash(target)).toBe(await treeHash(ws.paths.snapshotDir));
 
-    const intact = await runCli(["push", "--target", `local:${target}`], { cwd: ws.root });
+    const intact = await cli(["push", "--target", `local:${target}`], { cwd: ws.root });
     expect(intact.stdout).toContain("nothing to push");
   });
 
@@ -222,7 +222,7 @@ describe("push --target local:<dir>", () => {
   test("--dry-run prints the plan and the size and writes nothing", async () => {
     const ws = await pushWorkspace();
     const target = await tempDir();
-    const result = await runCli(["push", "--target", `local:${target}`, "--dry-run"], {
+    const result = await cli(["push", "--target", `local:${target}`, "--dry-run"], {
       cwd: ws.root,
     });
     expect(result.code).toBe(0);
@@ -234,7 +234,7 @@ describe("push --target local:<dir>", () => {
 
   test("a relative local: path resolves against the current directory", async () => {
     const ws = await pushWorkspace();
-    const result = await runCli(["push", "--target", "local:out/snapshot"], { cwd: ws.root });
+    const result = await cli(["push", "--target", "local:out/snapshot"], { cwd: ws.root });
     expect(result.code).toBe(0);
     expect(await treeHash(join(ws.root, "out", "snapshot"))).toBe(
       await treeHash(ws.paths.snapshotDir),
@@ -252,7 +252,7 @@ describe("push --target local:<dir>", () => {
     entry.projects["demo-public"] = "a".repeat(64);
     entry.projects["old-blog"] = "b".repeat(64);
     await writeFile(statePath, JSON.stringify(state));
-    const result = await runCli(["push", "--target", key], { cwd: ws.root });
+    const result = await cli(["push", "--target", key], { cwd: ws.root });
     expect(result.code).toBe(0);
     const dirHash = ws.manifest.projects.find((p) => p.id === "demo-public")?.dirHash ?? "";
     expect(result.stdout).toContain(
@@ -312,7 +312,7 @@ describe("local copy", () => {
     // A crash could also leave a staging directory: tolerated, then removed by the next push.
     await mkdir(join(target, `${STAGING_PREFIX}deadbeef`, "projects"), { recursive: true });
     await expect(checkLocalTarget(target, ws.paths)).resolves.toBeUndefined();
-    const again = await runCli(["push", "--target", `local:${target}`, "--force"], {
+    const again = await cli(["push", "--target", `local:${target}`, "--force"], {
       cwd: ws.root,
     });
     expect(again.code).toBe(0);

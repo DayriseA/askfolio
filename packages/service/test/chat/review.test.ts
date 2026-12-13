@@ -4,6 +4,7 @@
 // `done` is not saved (docs/03 §5). These tests run on fake timers, and the bound closes
 // the socket of a response it aborted.
 import { EventEmitter } from "node:events";
+import { fixtureProjects } from "@askfolio/shared/node";
 import { Hono } from "hono";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { runChatTurn } from "../../src/chat/turn.js";
@@ -17,19 +18,10 @@ import {
 } from "../../src/sse/writer.js";
 import type { JudgeClient } from "../../src/validation/index.js";
 import { LogCapture, TEST_IP } from "../helpers.js";
-import { viewOf } from "../tools/helpers.js";
-import {
-  chatHarness,
-  chatRequest,
-  eventOf,
-  namesOf,
-  postChat,
-  sessionOf,
-  T0,
-  useChatSnapshot,
-} from "./helpers.js";
+import { useFixtureSnapshot, viewOf } from "../tools/helpers.js";
+import { chatHarness, chatRequest, eventOf, namesOf, postChat, sessionOf, T0 } from "./helpers.js";
 
-const snapshot = useChatSnapshot();
+const snapshot = useFixtureSnapshot(fixtureProjects({ withPrivate: true }));
 
 /** A sink whose writes never complete until it is aborted (a client that stopped reading). */
 class StalledSink implements SseSink {

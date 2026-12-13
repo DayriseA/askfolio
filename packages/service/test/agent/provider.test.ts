@@ -6,6 +6,7 @@
 import { createHash } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { fixtureProjects } from "@askfolio/shared/node";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import {
   callPricingOf,
@@ -18,16 +19,10 @@ import { type AgentLanguageModel, createAgentModel } from "../../src/agent/provi
 import { buildProviderOptions, stickyKey } from "../../src/agent/provider-options.js";
 import { computeConfiguredCost, llmPricesOf } from "../../src/state/cost.js";
 import { devConfig } from "../helpers.js";
-import {
-  completionStream,
-  drain,
-  fakeProvider,
-  runtimeOf,
-  turnInput,
-  useAgentSnapshot,
-} from "./helpers.js";
+import { useFixtureSnapshot } from "../tools/helpers.js";
+import { completionStream, drain, fakeProvider, runtimeOf, turnInput } from "./helpers.js";
 
-const snapshot = useAgentSnapshot();
+const snapshot = useFixtureSnapshot(fixtureProjects({ withPrivate: true }));
 
 const OPENROUTER = "https://openrouter.ai/api/v1";
 const OTHER = "https://llm.example.com/v1";

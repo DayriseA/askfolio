@@ -13,9 +13,8 @@ import {
   degradedAllowanceUsd,
 } from "../../src/state/degraded-budget.js";
 import { fakeClock, T0 } from "../helpers.js";
-import { degradedSetup } from "./degraded-harness.js";
+import { degradedSetup, spend, TODAY } from "./degraded-harness.js";
 
-const TODAY = "2026-10-22";
 /** The visitor's spend counter of the day when nothing was spent through a turn (D9). */
 const NO_VISITOR_SPEND = {
   key: `ip:${ipHash(1)}:spend`,
@@ -25,27 +24,6 @@ const NO_VISITOR_SPEND = {
 };
 
 type Holder = ReturnType<typeof degradedSetup>["state"]["holder"];
-
-/**
- * One turn that spends `costUsd`; the admission's code, or `ok`. `budgetUsd` is the configured
- * budget a route passes (`ASKFOLIO_DAILY_BUDGET_USD`, 2 in `devConfig`).
- */
-async function spend(
-  holder: Holder,
-  now: number,
-  costUsd: number,
-  options: { session?: number; budgetUsd?: number } = {},
-): Promise<string> {
-  const session = options.session ?? 1;
-  // As a route: the incoming turn's slot is held, so the reservation counts it (docs/05 §9.2).
-  const reservedUsd = TURN_RESERVATION_USD * (holder.inFlightTurns() + 1);
-  const { admission, turn } = await holder.admitTurn(
-    admitInput({ now, session, budgetUsd: options.budgetUsd ?? 2, reservedUsd }),
-  );
-  if (!admission.ok) return admission.code;
-  await turn?.finish(finishInput({ now, session, spend: [spendRow(now, costUsd)] }));
-  return "ok";
-}
 
 /** Seeds `totalUsd` of today in Convex through the holder, so the remote mirror sees it. */
 async function seedRemote(holder: Holder, totalUsd: number): Promise<void> {

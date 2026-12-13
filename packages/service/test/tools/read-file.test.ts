@@ -9,9 +9,17 @@ import {
 } from "@askfolio/shared";
 import { describe, expect, it } from "vitest";
 import { cutCodePoints, splitLines } from "../../src/tools/read-file.js";
-import { call, contextOf, errorOf, LONG_LINE, toolSnapshot, useToolSnapshot } from "./helpers.js";
+import {
+  call,
+  contextOf,
+  errorOf,
+  LONG_LINE,
+  TOOL_FIXTURE_PROJECTS,
+  toolSnapshot,
+  useFixtureSnapshot,
+} from "./helpers.js";
 
-const snapshot = useToolSnapshot();
+const snapshot = useFixtureSnapshot(TOOL_FIXTURE_PROJECTS);
 
 type Window = {
   path: string;

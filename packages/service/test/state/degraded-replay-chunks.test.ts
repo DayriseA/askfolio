@@ -15,7 +15,6 @@ import {
   REPLAY_CHUNK_MAX_WRITES,
   REPLAY_COSTS,
   type SpendRow,
-  utcDayOf,
 } from "@askfolio/shared";
 import type { MemoryStateStore, ReplayExport, StateTables } from "@askfolio/state";
 import {
@@ -30,9 +29,8 @@ import {
 import { describe, expect, it } from "vitest";
 import { replayCeilings, replayChunks } from "../../src/state/recovery.js";
 import { T0 } from "../helpers.js";
-import { degradedSetup, type Fault, type FaultyNetworkOptions } from "./degraded-harness.js";
+import { degradedSetup, type Fault, type FaultyNetworkOptions, TODAY } from "./degraded-harness.js";
 
-const TODAY = utcDayOf(T0);
 const HOUR_MS = 3_600_000;
 const HOUR_START = T0 - (T0 % HOUR_MS);
 /** A dyadic cost: sums of thousands of rows stay exact, and far under the budget. */

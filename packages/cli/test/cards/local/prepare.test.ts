@@ -22,11 +22,11 @@ import { loadConfig } from "../../../src/config-file.js";
 import { Output } from "../../../src/output.js";
 import { cliVersion } from "../../../src/version.js";
 import { workspacePaths } from "../../../src/workspace.js";
+import { commitFiles, git } from "../../helpers.js";
 import { FAKE } from "../../scan/fixture.js";
 import {
-  commitFiles,
+  COMMIT_DATES,
   FORBIDDEN,
-  gitAt,
   IDS,
   localWorkspace,
   passingCard,
@@ -109,7 +109,7 @@ describe("card prepare: the prepared directory (docs/04 §6.7)", () => {
       expect(entry?.fileCount).toBe(files.length);
 
       const prepare = await readJson<Record<string, unknown>>(fx.prepared(id, "prepare.json"));
-      const commit = await gitAt(fx.repos[id], "rev-parse", "HEAD");
+      const commit = await git({ cwd: fx.repos[id], env: COMMIT_DATES }, "rev-parse", "HEAD");
       const filesHash = await treeHash(fx.prepared(id, "files"));
       const { config: parsed } = await loadConfig(workspacePaths(fx.ws), {
         env: fx.env,
@@ -410,9 +410,13 @@ describe("card prepare: output, failures and reruns (docs/07 §2.9)", () => {
     expect((await fx.run(["card", "prepare", "--all"])).code).toBe(0);
     await writeCard(fx, "demo-private", passingCard("demo-private"));
     const before = await treeHash(fx.prepared("demo-private"));
-    await commitFiles(fx.repos["demo-private"], {
-      "src/keys.ts": `export const key = "${FAKE["aws-access-key-id"]}";\n`,
-    });
+    await commitFiles(
+      fx.repos["demo-private"],
+      {
+        "src/keys.ts": `export const key = "${FAKE["aws-access-key-id"]}";\n`,
+      },
+      COMMIT_DATES,
+    );
     expect((await fx.run(["project", "update", "demo-private"])).code).toBe(0);
 
     const result = await fx.run(["--json", "card", "prepare", "demo-private", "demo-public"]);
@@ -449,7 +453,7 @@ describe("card prepare: output, failures and reruns (docs/07 §2.9)", () => {
     const build = await fx.run(["build", "--no-cards"]);
     expect(build.code, build.stderr).toBe(0);
     const before = await readJson<LockFile>(fx.state("lock.json"));
-    await gitAt(fx.repos["demo-public"], "tag", "v1");
+    await git({ cwd: fx.repos["demo-public"], env: COMMIT_DATES }, "tag", "v1");
     await fx.config({ publicRef: "v1" });
     const result = await fx.run(["card", "prepare", "demo-public"]);
     expect(result.code, result.stderr).toBe(0);
@@ -469,10 +473,14 @@ describe("card prepare: output, failures and reruns (docs/07 §2.9)", () => {
     const fx = await localWorkspace();
     expect((await fx.run(["card", "prepare", "demo-public"])).code).toBe(0);
     const before = await readFile(fx.state("lock.json"), "utf8");
-    await commitFiles(fx.repos["demo-public"], {
-      "src/keys.ts": `export const key = "${FAKE["aws-access-key-id"]}";\n`,
-    });
-    await gitAt(fx.repos["demo-public"], "tag", "v2");
+    await commitFiles(
+      fx.repos["demo-public"],
+      {
+        "src/keys.ts": `export const key = "${FAKE["aws-access-key-id"]}";\n`,
+      },
+      COMMIT_DATES,
+    );
+    await git({ cwd: fx.repos["demo-public"], env: COMMIT_DATES }, "tag", "v2");
     await fx.config({ publicRef: "v2" });
     const result = await fx.run(["card", "prepare", "demo-public"]);
     expect(result.code).toBe(5);

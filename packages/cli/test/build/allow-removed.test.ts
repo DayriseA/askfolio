@@ -13,7 +13,7 @@ import type { CardJson } from "../../src/cards/schema.js";
 import type { ScannerRunner } from "../../src/scan/index.js";
 import { fingerprintOf } from "../../src/scan/index.js";
 import {
-  commitFiles,
+  COMMIT_DATES,
   IDS,
   type Id,
   localWorkspace,
@@ -23,7 +23,7 @@ import {
   type Workspace,
   writeCard,
 } from "../cards/local/fixture.js";
-import { cli, tempDir } from "../helpers.js";
+import { cli, commitFiles, tempDir } from "../helpers.js";
 import { trufflehogLine } from "../scan/fixture.js";
 
 const ADDRESS = "someone@other-domain.dev";
@@ -63,7 +63,7 @@ async function dropCache(fx: Workspace, id: Id): Promise<void> {
 /** A workspace whose `id` repository holds `FILE` with an address, accepted by an entry. */
 async function withAcceptedFile(id: Id): Promise<Workspace> {
   const fx = await localWorkspace({ allow: [allowLine(id, FILE)] });
-  await commitFiles(fx.repos[id], { [FILE]: CONTACT });
+  await commitFiles(fx.repos[id], { [FILE]: CONTACT }, COMMIT_DATES);
   return fx;
 }
 
@@ -86,7 +86,11 @@ async function trufflehogWorkspace(raw: string) {
   };
   const entry = allowLine("demo-public", TOKEN_FILE, fingerprintOf(raw), "trufflehog:Slack");
   const fx = await localWorkspace({ allow: [entry] });
-  await commitFiles(fx.repos["demo-public"], { [TOKEN_FILE]: "token: see the vault\n" });
+  await commitFiles(
+    fx.repos["demo-public"],
+    { [TOKEN_FILE]: "token: see the vault\n" },
+    COMMIT_DATES,
+  );
   const tools = async (mode: "auto" | "off") => {
     const path = join(fx.ws, "askfolio.yaml");
     const text = await readFile(path, "utf8");
@@ -213,7 +217,7 @@ describe("an entry removed for a file of a project", () => {
 
   test("a fingerprint * entry removed takes effect the same way", async () => {
     const fx = await localWorkspace({ allow: [allowLine("demo-public", FILE, "*")] });
-    await commitFiles(fx.repos["demo-public"], { [FILE]: CONTACT });
+    await commitFiles(fx.repos["demo-public"], { [FILE]: CONTACT }, COMMIT_DATES);
     await buildAll(fx);
     // The specific entry still accepts it; no entry does not.
     await fx.config({ allow: [allowLine("demo-public", FILE)] });
@@ -229,7 +233,7 @@ describe("an entry removed for a file of a project", () => {
     const fx = await localWorkspace({ allow: [allowLine("demo-public", FILE)], publicNotes: FILE });
     await mkdir(join(fx.ws, "docs"));
     await writeFile(join(fx.ws, "docs", "contact.md"), "# Demo\n\nBuilt during a course.\n");
-    await commitFiles(fx.repos["demo-public"], { [FILE]: CONTACT });
+    await commitFiles(fx.repos["demo-public"], { [FILE]: CONTACT }, COMMIT_DATES);
     await buildAll(fx);
     await fx.config({ publicNotes: FILE });
     const build = await fx.run(["build"]);
@@ -353,7 +357,7 @@ describe("adding an entry keeps working", () => {
     const fx = await localWorkspace();
     await buildAll(fx);
     // A new commit with an address, prepared and written while the entry is there.
-    await commitFiles(fx.repos["demo-public"], { [FILE]: CONTACT });
+    await commitFiles(fx.repos["demo-public"], { [FILE]: CONTACT }, COMMIT_DATES);
     expect((await fx.run(["project", "update", "demo-public"])).code).toBe(0);
     await fx.config({ allow: [allowLine("demo-public", FILE)] });
     expect((await fx.run(["card", "prepare", "demo-public"])).code).toBe(0);
@@ -417,9 +421,13 @@ describe("push refuses what the current allowlist refuses", () => {
     const entryA = allowLine("demo-public", FILE);
     const entryB = allowLine("demo-private", "docs/private-contact.md");
     const fx = await localWorkspace({ allow: [entryA] });
-    await commitFiles(fx.repos["demo-public"], { [FILE]: CONTACT });
+    await commitFiles(fx.repos["demo-public"], { [FILE]: CONTACT }, COMMIT_DATES);
     await buildAll(fx);
-    await commitFiles(fx.repos["demo-private"], { "docs/private-contact.md": CONTACT });
+    await commitFiles(
+      fx.repos["demo-private"],
+      { "docs/private-contact.md": CONTACT },
+      COMMIT_DATES,
+    );
     expect((await fx.run(["project", "update", "demo-private"])).code).toBe(0);
     await fx.config({ allow: [entryB] });
     expect((await fx.run(["card", "prepare", "demo-private"])).code).toBe(0);
@@ -514,10 +522,14 @@ describe("lock.json does not depend on the order of the scanners' findings", () 
         allowLine("demo-public", file, fingerprintOf(RAWS[i] ?? ""), "trufflehog:Slack"),
       ),
     });
-    await commitFiles(fx.repos["demo-public"], {
-      [FILES[0]]: "token: see the vault\n",
-      [FILES[1]]: "token: see the vault\n",
-    });
+    await commitFiles(
+      fx.repos["demo-public"],
+      {
+        [FILES[0]]: "token: see the vault\n",
+        [FILES[1]]: "token: see the vault\n",
+      },
+      COMMIT_DATES,
+    );
     const path = join(fx.ws, "askfolio.yaml");
     await writeFile(
       path,

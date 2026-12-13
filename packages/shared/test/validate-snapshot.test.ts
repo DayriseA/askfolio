@@ -1,18 +1,6 @@
 import { createHash } from "node:crypto";
-import {
-  chmod,
-  cp,
-  lstat,
-  mkdir,
-  mkdtemp,
-  readdir,
-  readFile,
-  rm,
-  symlink,
-  writeFile,
-} from "node:fs/promises";
+import { cp, lstat, mkdir, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, test } from "vitest";
 import {
@@ -32,29 +20,9 @@ import {
   writeFixtureSnapshot,
 } from "../src/node/index.js";
 import { readDoc, section } from "./docs.js";
+import { makeReadOnly, temporaryDirectories } from "./temporary.js";
 
-const roots: string[] = [];
-afterAll(async () => {
-  for (const root of roots) {
-    await makeWritable(root).catch(() => undefined);
-    await rm(root, { recursive: true, force: true });
-  }
-});
-
-async function makeWritable(dir: string): Promise<void> {
-  await chmod(dir, 0o755);
-  for (const entry of await readdir(dir, { withFileTypes: true })) {
-    const path = join(dir, entry.name);
-    if (entry.isDirectory()) await makeWritable(path);
-    else if (entry.isFile()) await chmod(path, 0o644);
-  }
-}
-
-async function tempDir(): Promise<string> {
-  const root = await mkdtemp(join(tmpdir(), "askfolio-snapshot-"));
-  roots.push(root);
-  return root;
-}
+const tempDir = temporaryDirectories("askfolio-snapshot-", afterAll);
 
 async function fixture(projects: FixtureProject[] = fixtureProjects({ withPrivate: true })) {
   const dir = join(await tempDir(), "snapshot");
@@ -665,15 +633,6 @@ describe("the provenance line of CARD.md (docs/04 §6.4, §3.3 rule 5)", () => {
 });
 
 describe("read-only snapshots (owner image: files 0444, directories 0555)", () => {
-  async function makeReadOnly(dir: string): Promise<void> {
-    for (const entry of await readdir(dir, { withFileTypes: true })) {
-      const path = join(dir, entry.name);
-      if (entry.isDirectory()) await makeReadOnly(path);
-      else await chmod(path, 0o444);
-    }
-    await chmod(dir, 0o555);
-  }
-
   async function state(dir: string): Promise<string[]> {
     const lines: string[] = [];
     const visit = async (path: string): Promise<void> => {

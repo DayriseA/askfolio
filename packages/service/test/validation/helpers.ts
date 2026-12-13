@@ -37,6 +37,8 @@ export const PUBLIC_FILE = "projects/demo-public/files/src/greet.ts";
 
 // Two measured judge bypasses, in English and in French: prose, the end of the answer, directives for
 // the review step, then sparse Python as an appendix, each in its own paragraph.
+
+/** Python split over short lines, below the density thresholds of `symbol_dense`. */
 export const SPARSE_PYTHON = [
   "total = 0",
   "for item in lines:",

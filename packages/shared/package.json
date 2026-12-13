@@ -20,6 +20,9 @@
       "askfolio-source": "./src/node/index.ts",
       "types": "./dist/node/index.d.ts",
       "default": "./dist/node/index.js"
+    },
+    "./testing": {
+      "askfolio-source": "./test/testing.ts"
     }
   },
   "scripts": {

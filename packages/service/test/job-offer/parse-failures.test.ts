@@ -13,6 +13,7 @@ import {
   JobOfferReportDraftSchema,
   JobOfferReportSchema,
 } from "@askfolio/shared";
+import { fixtureProjects } from "@askfolio/shared/node";
 import { describe, expect, it } from "vitest";
 import {
   INCOMPLETE_REPAIR_NOTE,
@@ -21,39 +22,24 @@ import {
   TWO_OBJECTS_ISSUE,
   topLevelObjects,
 } from "../../src/job-offer/phases.js";
-import { useAgentSnapshot } from "../agent/helpers.js";
 import { eventOf, shapeOf } from "../chat/helpers.js";
-import { draft, jobOfferHarness, phaseA, phaseC, postText, TEXT_MARKER } from "./helpers.js";
+import { useFixtureSnapshot } from "../tools/helpers.js";
+import {
+  ANSWER_MARKER,
+  draft,
+  jobOfferHarness,
+  phaseA,
+  phaseC,
+  postText,
+  REPAIR,
+  RESULT_SHAPE,
+  TEXT_MARKER,
+  userTexts,
+} from "./helpers.js";
 
-const snapshot = useAgentSnapshot();
+const snapshot = useFixtureSnapshot(fixtureProjects({ withPrivate: true }));
 
 const CAP = JOB_OFFER_REPORT_MAX_OUTPUT_TOKENS;
-
-/** A marker inside the model's answers: it must never reach a log line or a repair message. */
-const ANSWER_MARKER = "PANGOLINSHALE8810";
-
-const REPAIR = /^\[Runtime\] Your previous answer is not a valid JSON object/;
-
-const RESULT_SHAPE = [
-  "progress:exploring",
-  "progress:exploring",
-  "progress:writing",
-  "result",
-  "sources",
-  "done",
-];
-
-/** The user-role texts of a recorded `doGenerate` call. */
-function userTexts(prompt: unknown): string[] {
-  const texts: string[] = [];
-  for (const message of prompt as { role: string; content: unknown }[]) {
-    if (message.role !== "user" || !Array.isArray(message.content)) continue;
-    for (const part of message.content as { type: string; text?: string }[]) {
-      if (part.type === "text" && part.text !== undefined) texts.push(part.text);
-    }
-  }
-  return texts;
-}
 
 /**
  * A phase C answer whose first requirement holds one double quote that is not escaped, the live

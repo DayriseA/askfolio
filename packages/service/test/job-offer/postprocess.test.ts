@@ -7,6 +7,7 @@ import {
   JobOfferReportSchema,
   type Tier,
 } from "@askfolio/shared";
+import { fixtureProjects } from "@askfolio/shared/node";
 import { describe, expect, it } from "vitest";
 import { buildInstructions, instructionsText } from "../../src/agent/prompts.js";
 import { buildScopeBlock } from "../../src/agent/scope-block.js";
@@ -19,7 +20,8 @@ import {
   parseModelJson,
 } from "../../src/job-offer/phases.js";
 import { postprocessReport } from "../../src/job-offer/postprocess.js";
-import { testSystemPrompt, useAgentSnapshot } from "../agent/helpers.js";
+import { testSystemPrompt } from "../agent/helpers.js";
+import { useFixtureSnapshot } from "../tools/helpers.js";
 import { draft, PRIVATE_FILE, PUBLIC_FILE } from "./helpers.js";
 
 const tiers = new Map<string, Tier>([
@@ -151,7 +153,7 @@ describe("post-processing", () => {
 });
 
 describe("prompt and framing", () => {
-  const version = useAgentSnapshot();
+  const version = useFixtureSnapshot(fixtureProjects({ withPrivate: true }));
 
   it("loads segment 3 with its version and the rules of docs/09 §4.2", async () => {
     const prompt = await loadJobOfferPrompt();

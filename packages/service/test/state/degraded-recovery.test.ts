@@ -14,18 +14,9 @@ import {
 import { describe, expect, it } from "vitest";
 import { systemScheduler } from "../../src/state/recovery.js";
 import { T0 } from "../helpers.js";
-import { degradedSetup } from "./degraded-harness.js";
-
-const TODAY = "2026-10-22";
+import { degradedSetup, memoryTurn, TODAY } from "./degraded-harness.js";
 
 type Setup = ReturnType<typeof degradedSetup>;
-
-async function memoryTurn(setup: Setup, now: number, costUsd: number): Promise<void> {
-  const { admission, turn } = await setup.state.holder.admitTurn(admitInput({ now }));
-  expect(admission.ok).toBe(true);
-  expect(turn?.kind).toBe("memory");
-  await turn?.finish(finishInput({ now, spend: [spendRow(now, costUsd)] }));
-}
 
 async function remoteTotal(setup: Setup): Promise<number | undefined> {
   return (await setup.net.tables()).daily_spend.find((row) => row.day === TODAY)?.total_usd;

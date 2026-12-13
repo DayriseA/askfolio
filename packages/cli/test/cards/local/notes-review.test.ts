@@ -16,11 +16,10 @@ import { CliError } from "../../../src/errors.js";
 import { Output } from "../../../src/output.js";
 import { fingerprintOf } from "../../../src/scan/index.js";
 import { workspacePaths } from "../../../src/workspace.js";
-import { tempDir } from "../../helpers.js";
+import { commitFiles, git, tempDir } from "../../helpers.js";
 import {
+  COMMIT_DATES,
   type ConfigOptions,
-  commitFiles,
-  gitAt,
   IDS,
   type Id,
   localWorkspace,
@@ -126,8 +125,8 @@ describe("notes that cannot be used fail with exit 3", () => {
     // The repository of demo-public, cloned into the workspace, with the notes committed in it.
     const repo = join(fx.ws, "repos", "demo");
     await mkdir(join(fx.ws, "repos"));
-    await gitAt(fx.ws, "clone", "-q", fx.repos[PROJECT], repo);
-    await commitFiles(repo, { "notes.md": NOTES });
+    await git({ cwd: fx.ws, env: COMMIT_DATES }, "clone", "-q", fx.repos[PROJECT], repo);
+    await commitFiles(repo, { "notes.md": NOTES }, COMMIT_DATES);
     await fx.config({ publicSource: "repos/demo", publicNotes: "repos/demo/notes.md" });
     await expectRefused(
       fx,
@@ -152,8 +151,8 @@ describe("notes that a file of the snapshot would publish are a fault of the wor
   async function otherRepository(fx: Workspace): Promise<void> {
     const repo = join(fx.ws, "repos", "b");
     await mkdir(join(fx.ws, "repos"));
-    await gitAt(fx.ws, "clone", "-q", fx.repos[OTHER], repo);
-    await commitFiles(repo, { "context.md": NOTES });
+    await git({ cwd: fx.ws, env: COMMIT_DATES }, "clone", "-q", fx.repos[OTHER], repo);
+    await commitFiles(repo, { "context.md": NOTES }, COMMIT_DATES);
   }
 
   /** Every command refuses, the other project's and the untargeted ones included. */
@@ -230,10 +229,10 @@ describe("notes that a file of the snapshot would publish are a fault of the wor
   describe("a workspace that is the local source of a project (source: .)", () => {
     /** The workspace as a git work tree whose one commit holds a README only. */
     async function initWorkspaceRepository(ws: string): Promise<void> {
-      await gitAt(ws, "init", "-q", "-b", "main");
+      await git({ cwd: ws, env: COMMIT_DATES }, "init", "-q", "-b", "main");
       await writeFile(join(ws, "README.md"), "# Portfolio\n");
-      await gitAt(ws, "add", "README.md");
-      await gitAt(ws, "commit", "-q", "-m", "init");
+      await git({ cwd: ws, env: COMMIT_DATES }, "add", "README.md");
+      await git({ cwd: ws, env: COMMIT_DATES }, "commit", "-q", "-m", "init");
     }
 
     /** The workspace as a git work tree, demo-private's source, and the notes of demo-public. */
@@ -255,7 +254,13 @@ describe("notes that a file of the snapshot would publish are a fault of the wor
 
     test("it is preferred to the general message when a nested repository holds the notes too", async () => {
       const fx = await workspaceSource();
-      await gitAt(fx.ws, "clone", "-q", fx.repos[PROJECT], join(fx.ws, "repos", "demo"));
+      await git(
+        { cwd: fx.ws, env: COMMIT_DATES },
+        "clone",
+        "-q",
+        fx.repos[PROJECT],
+        join(fx.ws, "repos", "demo"),
+      );
       await fx.config({ privateSource: ".", publicSource: "repos/demo", publicNotes: NOTES_PATH });
       // notes/ is not inside repos/demo: only the workspace source holds them.
       expect((await fx.run(["card", "prepare", PROJECT])).stderr).toContain(whole(OTHER));
@@ -273,7 +278,13 @@ describe("notes that a file of the snapshot would publish are a fault of the wor
 
     test("the remedy it names works: a checkout of its own as the source", async () => {
       const fx = await workspaceSource();
-      await gitAt(fx.ws, "clone", "-q", fx.ws, join(fx.ws, "repos", OTHER));
+      await git(
+        { cwd: fx.ws, env: COMMIT_DATES },
+        "clone",
+        "-q",
+        fx.ws,
+        join(fx.ws, "repos", OTHER),
+      );
       await fx.config({ privateSource: `repos/${OTHER}`, publicNotes: NOTES_PATH });
       const result = await fx.run(["card", "prepare", PROJECT, OTHER]);
       expect(result.code, result.stderr).toBe(0);
@@ -296,8 +307,8 @@ describe("notes that a file of the snapshot would publish are a fault of the wor
 
   test("project add refuses a local source that holds the notes of a declared project", async () => {
     const fx = await notesWorkspace(NOTES, {}, "repos/b/context.md");
-    await gitAt(join(fx.ws, "repos", "b"), "init", "-q");
-    await commitFiles(join(fx.ws, "repos", "b"), { "context.md": NOTES });
+    await git({ cwd: join(fx.ws, "repos", "b"), env: COMMIT_DATES }, "init", "-q");
+    await commitFiles(join(fx.ws, "repos", "b"), { "context.md": NOTES }, COMMIT_DATES);
     const before = await readFile(join(fx.ws, "askfolio.yaml"), "utf8");
     const result = await fx.run([
       "project",
@@ -386,7 +397,7 @@ describe("allow entries of the notes", () => {
   test("an entry at a path the notes share with a repository file still serves the files scan, and is not reported unused", async () => {
     const shared = "docs/contact.md";
     const fx = await localWorkspace();
-    await commitFiles(fx.repos[PROJECT], { [shared]: `Contact: ${ADDRESS}\n` });
+    await commitFiles(fx.repos[PROJECT], { [shared]: `Contact: ${ADDRESS}\n` }, COMMIT_DATES);
     const allow = `    - { target: demo-public, path: ${shared}, rule: "builtin:email", fingerprint: ${fingerprintOf(ADDRESS)}, reason: Published on purpose }`;
     // Without notes, the entry accepts the repository file.
     await fx.config({ allow: [allow] });

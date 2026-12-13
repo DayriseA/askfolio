@@ -2,6 +2,8 @@
 // against `MockLanguageModelV4` only: the step limit and the byte budget force an answer, the
 // trace counts steps, the text the runtime adds is emitted as deltas, aborts and failures end the
 // turn with the usage seen so far.
+
+import { fixtureProjects } from "@askfolio/shared/node";
 import { APICallError, streamText } from "ai";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { sumCalls } from "../../src/agent/cost.js";
@@ -11,7 +13,7 @@ import { EMPTY_ANSWER_SENTENCES, FORCE_ANSWER_NOTE } from "../../src/agent/promp
 import { BudgetMirror } from "../../src/state/budget-mirror.js";
 import { computeConfiguredCost, llmPricesOf } from "../../src/state/cost.js";
 import { devConfig, T0 } from "../helpers.js";
-import { DEFAULT_BUDGETS } from "../tools/helpers.js";
+import { DEFAULT_BUDGETS, useFixtureSnapshot } from "../tools/helpers.js";
 import {
   drain,
   KEY_LIMIT_403_BODY,
@@ -22,7 +24,6 @@ import {
   scriptedModel,
   textOf,
   turnInput,
-  useAgentSnapshot,
 } from "./helpers.js";
 
 vi.mock("ai", async (importOriginal) => {
@@ -30,7 +31,7 @@ vi.mock("ai", async (importOriginal) => {
   return { ...actual, streamText: vi.fn(actual.streamText) };
 });
 
-const snapshot = useAgentSnapshot();
+const snapshot = useFixtureSnapshot(fixtureProjects({ withPrivate: true }));
 
 afterEach(() => {
   vi.mocked(streamText).mockClear();

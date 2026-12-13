@@ -9,14 +9,18 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import "../src/index.js";
 import {
+  chatAnswer,
+  crossing,
   HEALTH_OK,
   installTurnstile,
   jsonResponse,
   localHour,
+  MIDNIGHT,
   mount,
   noticeText,
   openReady,
   query,
+  SENT,
   SESSION_OK,
   send,
   sseResponse,
@@ -28,37 +32,16 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const MIDNIGHT = Date.UTC(2026, 9, 21);
-const SENT = MIDNIGHT - 200;
-const RECEIVED = MIDNIGHT + 100;
 const DAY = 86_400_000;
 
-/** The response as the service wrote it at `SENT`, handed to the widget at `RECEIVED`. */
-function crossing(response: () => Response): () => Response {
-  return () => {
-    const made = response();
-    vi.setSystemTime(RECEIVED);
-    return made;
-  };
-}
-
-function frame(event: string, data: unknown): string {
-  return `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
-}
-
 function answer(usage: Record<string, unknown>): Response {
-  return sseResponse([
-    ": open\n\n",
-    frame("delta", { text: "Hello." }),
-    frame("message", { text: "Hello.", mode: "streamed", validation: "not_required" }),
-    frame("sources", { files: [] }),
-    frame("done", {
+  return sseResponse(
+    chatAnswer("Hello.", {
       turnId: "t_b3JpZ2luYWxUdXJuSWQwMQ",
       conversationId: "c_Q2k1bWdQbUZ0dTlXcmNKZg",
-      status: "ok",
       ...usage,
     }),
-  ]);
+  );
 }
 
 function refusal(): Response {

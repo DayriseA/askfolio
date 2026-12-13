@@ -8,7 +8,9 @@ import { describe, expect, test, vi } from "vitest";
 import "../src/index.js";
 import type { AskfolioChatElement } from "../src/index.js";
 import {
+  controlledSse,
   errorResponse,
+  frame,
   installTurnstile,
   jsonResponse,
   mount,
@@ -27,10 +29,6 @@ import {
 import { transcripts } from "./transcripts.js";
 
 const TRANSCRIPT = transcripts().get("Job-offer analysis");
-
-function frame(event: string, data: unknown): string {
-  return `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
-}
 
 /** An offer text above the 200-character minimum. */
 const OFFER = `Senior Backend Engineer (TypeScript). ${"We need Node.js, PostgreSQL and care for tests. ".repeat(6)}`;
@@ -63,29 +61,6 @@ function reportStream(report: unknown = REPORT): string[] {
     frame("sources", { files: [{ path: "index.md", kind: "index" }] }),
     frame("done", { turnId: "t_am9iT2ZmZXJUdXJuSWQwNA", status: "ok" }),
   ];
-}
-
-/** An SSE response the test writes to, chunk by chunk. */
-function controlledSse() {
-  const encoder = new TextEncoder();
-  let controller: ReadableStreamDefaultController<Uint8Array> | null = null;
-  const stream = new ReadableStream<Uint8Array>({
-    start(c) {
-      controller = c;
-    },
-  });
-  return {
-    response: new Response(stream, {
-      status: 200,
-      headers: { "Content-Type": "text/event-stream; charset=utf-8" },
-    }),
-    push(chunk: string) {
-      controller?.enqueue(encoder.encode(chunk));
-    },
-    close() {
-      controller?.close();
-    },
-  };
 }
 
 function pdf(name = "offer.pdf", size = 0, type = "application/pdf"): File {

@@ -52,6 +52,8 @@ import {
 export const PDF_MARKER = "ZEBRAQUILL7731";
 /** A marker inside every pasted offer of these tests. */
 export const TEXT_MARKER = "OKAPIVELLUM4402";
+/** A marker inside the model's answers: it must never reach a log line or a repair message. */
+export const ANSWER_MARKER = "PANGOLINSHALE8810";
 
 export const PDF_FIXTURES = fileURLToPath(new URL("../fixtures/pdf/", import.meta.url));
 export const WORKER_FIXTURES = fileURLToPath(new URL("../fixtures/workers/", import.meta.url));
@@ -435,3 +437,28 @@ export async function postPdf(
 }
 
 export { sessionOf };
+
+/** The events of a report that succeeds after one tool call, as `shapeOf` lists them. */
+export const RESULT_SHAPE = [
+  "progress:exploring",
+  "progress:exploring",
+  "progress:writing",
+  "result",
+  "sources",
+  "done",
+];
+
+/** The start of the runtime's repair note after an answer that is not valid JSON. */
+export const REPAIR = /^\[Runtime\] Your previous answer is not a valid JSON object/;
+
+/** The user-role texts of a recorded `doGenerate` call. */
+export function userTexts(prompt: unknown): string[] {
+  const texts: string[] = [];
+  for (const message of prompt as { role: string; content: unknown }[]) {
+    if (message.role !== "user" || !Array.isArray(message.content)) continue;
+    for (const part of message.content as { type: string; text?: string }[]) {
+      if (part.type === "text" && part.text !== undefined) texts.push(part.text);
+    }
+  }
+  return texts;
+}

@@ -6,6 +6,8 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import "../src/index.js";
 import {
+  chatAnswer,
+  frame,
   HEALTH_OK,
   installTurnstile,
   jsonResponse,
@@ -32,18 +34,10 @@ const CONVERSATION = "c_Q2k1bWdQbUZ0dTlXcmNKZg";
 const NOW = Date.UTC(2026, 9, 20, 15, 12, 0);
 const MIDNIGHT = Date.UTC(2026, 9, 21);
 
-function frame(event: string, data: unknown): string {
-  return `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
-}
-
 function answer(usage: Record<string, unknown>): Response {
-  return sseResponse([
-    ": open\n\n",
-    frame("delta", { text: "Hello." }),
-    frame("message", { text: "Hello.", mode: "streamed", validation: "not_required" }),
-    frame("sources", { files: [] }),
-    frame("done", { turnId: TURN, conversationId: CONVERSATION, status: "ok", ...usage }),
-  ]);
+  return sseResponse(
+    chatAnswer("Hello.", { turnId: TURN, conversationId: CONVERSATION, ...usage }),
+  );
 }
 
 function gauge(el: Element): { shown: boolean; text: string; width: string } {

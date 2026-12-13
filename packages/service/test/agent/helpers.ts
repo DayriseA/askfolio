@@ -2,23 +2,15 @@
 // automated tests use, AGENTS.md), the runtime built over it, and helpers to run a turn to its end.
 // Snapshots come from the tool fixtures (`../tools/helpers.ts`), under os.tmpdir().
 import type { Scope, ServiceConfig } from "@askfolio/shared";
-import { FIXTURE_PROJECTS } from "@askfolio/shared/node";
 import { APICallError, simulateReadableStream } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
-import { beforeAll } from "vitest";
 import type { RuntimeEvent, TurnResult } from "../../src/agent/events.js";
 import { type AgentRuntimeDeps, type AgentTurn, createAgentRuntime } from "../../src/agent/loop.js";
 import { loadSystemPrompt, type SystemPrompt } from "../../src/agent/prompts.js";
 import { type AgentLanguageModel, createAgentModel } from "../../src/agent/provider.js";
 import type { SnapshotVersion } from "../../src/snapshot/version.js";
 import { devConfig } from "../helpers.js";
-import { toolSnapshot, viewOf } from "../tools/helpers.js";
-
-export const AGENT_FIXTURE_PROJECTS = [
-  FIXTURE_PROJECTS.demoPublic,
-  FIXTURE_PROJECTS.demoPrivate,
-  FIXTURE_PROJECTS.demoSummary,
-];
+import { viewOf } from "../tools/helpers.js";
 
 type MockStreamOptions = Parameters<MockLanguageModelV4["doStream"]>[0];
 
@@ -166,7 +158,7 @@ export async function testSystemPrompt(): Promise<SystemPrompt> {
 }
 
 /** A `fetch` that no test reaches: the providers it would serve are mock models. */
-const unusedFetch: typeof globalThis.fetch = async () => {
+export const unusedFetch: typeof globalThis.fetch = async () => {
   throw new Error("a mock provider made an HTTP request");
 };
 
@@ -223,18 +215,6 @@ export function turnInput(
   message = "What does the owner do?",
 ) {
   return { view: viewOf(version, scope), history: [], message, conversationId: "c_fixture" };
-}
-
-/** The read-only agent fixture snapshot (public, private, summary-only), written once per file. */
-export function useAgentSnapshot(): () => SnapshotVersion {
-  let version: SnapshotVersion | undefined;
-  beforeAll(async () => {
-    version = await toolSnapshot({ readOnly: true, projects: AGENT_FIXTURE_PROJECTS });
-  }, 60_000);
-  return () => {
-    if (version === undefined) throw new Error("the fixture snapshot is not written yet");
-    return version;
-  };
 }
 
 // A fake OpenAI-compatible endpoint behind the real provider instance: no network call.

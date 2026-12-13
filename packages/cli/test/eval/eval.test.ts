@@ -5,9 +5,9 @@
 // an injected `fetch`; the grader is `MockLanguageModelV4`. Nothing reaches the network.
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { fencedBlocks, readDoc, section } from "@askfolio/shared/testing";
 import { describe, expect, test } from "vitest";
 import { parseCaseFile } from "../../src/eval/cases.js";
-import { fencedBlocks, readDoc, section } from "../docs.js";
 import {
   CONVERSATION,
   caseFile,

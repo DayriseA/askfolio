@@ -6,6 +6,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import "../src/index.js";
 import { TurnstileChallenge } from "../src/turnstile.js";
 import {
+  captureScripts,
   installTurnstile,
   mount,
   stubFetch,
@@ -13,15 +14,6 @@ import {
   TEST_TURNSTILE_TOKEN,
   waitForState,
 } from "./helpers.js";
-
-/** Captures the scripts added to `document.head` instead of adding them. */
-function captureScripts(): HTMLScriptElement[] {
-  const appended: HTMLScriptElement[] = [];
-  vi.spyOn(document.head, "append").mockImplementation((...nodes) => {
-    appended.push(...(nodes as HTMLScriptElement[]));
-  });
-  return appended;
-}
 
 function parentElement(): HTMLElement {
   const parent = document.createElement("section");

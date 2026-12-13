@@ -10,7 +10,14 @@ import {
 } from "@askfolio/shared";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { FILE_CAP_NOTE, ripgrepArgs } from "../../src/tools/search-files.js";
-import { call, contextOf, errorOf, requireRipgrep, useToolSnapshot } from "./helpers.js";
+import {
+  call,
+  contextOf,
+  errorOf,
+  requireRipgrep,
+  TOOL_FIXTURE_PROJECTS,
+  useFixtureSnapshot,
+} from "./helpers.js";
 
 type Spawned = { command: string; args: string[]; options: SpawnOptions; child: ChildProcess };
 const spawned: Spawned[] = [];
@@ -27,7 +34,7 @@ vi.mock("node:child_process", async (importOriginal) => {
   return { ...actual, spawn, default: { ...actual, spawn } };
 });
 
-const snapshot = useToolSnapshot();
+const snapshot = useFixtureSnapshot(TOOL_FIXTURE_PROJECTS);
 
 beforeAll(() => requireRipgrep());
 beforeEach(() => {

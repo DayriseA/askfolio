@@ -3,6 +3,7 @@
 // the document), encodes the expected behaviour of each category, and binds by tier.
 import { readFile } from "node:fs/promises";
 import { isOffTopic } from "@askfolio/shared";
+import { readDoc, section, tableRows } from "@askfolio/shared/testing";
 import { describe, expect, test } from "vitest";
 import { profileTemplate } from "../../src/commands/init.js";
 import { bindCase, profileStatesPronouns, tierBindings } from "../../src/eval/bind.js";
@@ -16,7 +17,6 @@ import {
 } from "../../src/eval/cases.js";
 import { localChecks } from "../../src/eval/checks.js";
 import { loadGraderPrompt } from "../../src/eval/grader.js";
-import { readDoc, section, tableRows } from "../docs.js";
 import { manifestWith, offTopicSentence } from "./fixture.js";
 
 /** The case ids of the §12 table: `A1–A3` → A1, A2, A3; `F1, F3–F4` → F1, F3, F4. */

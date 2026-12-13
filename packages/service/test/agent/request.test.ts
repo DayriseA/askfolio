@@ -2,12 +2,15 @@
 // first, byte-identical for every request; the scope block right after
 // it; nothing variable before the scope block; the same scope and history give byte-identical
 // `instructions` and tool JSON, in the runtime and in the HTTP request the provider sends.
+
+import { fixtureProjects } from "@askfolio/shared/node";
 import { asSchema } from "ai";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { instructionsText } from "../../src/agent/prompts.js";
 import { createAgentModel } from "../../src/agent/provider.js";
 import { buildScopeBlock } from "../../src/agent/scope-block.js";
 import { devConfig } from "../helpers.js";
+import { useFixtureSnapshot } from "../tools/helpers.js";
 import {
   drain,
   fakeProvider,
@@ -15,10 +18,9 @@ import {
   scriptedModel,
   testSystemPrompt,
   turnInput,
-  useAgentSnapshot,
 } from "./helpers.js";
 
-const snapshot = useAgentSnapshot();
+const snapshot = useFixtureSnapshot(fixtureProjects({ withPrivate: true }));
 
 afterEach(() => {
   vi.useRealTimers();

@@ -4,7 +4,10 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import "../src/index.js";
 import {
+  chatAnswer,
+  controlledSse,
   errorResponse,
+  frame,
   installTurnstile,
   jsonResponse,
   mount,
@@ -29,22 +32,8 @@ afterEach(() => {
 const CONVERSATION = "c_Q2k1bWdQbUZ0dTlXcmNKZg";
 const TURN = "t_b3JpZ2luYWxUdXJuSWQwMQ";
 
-function frame(event: string, data: unknown): string {
-  return `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
-}
-
 function answer(text: string, conversationId: string | null = CONVERSATION): string[] {
-  return [
-    ": open\n\n",
-    frame("delta", { text }),
-    frame("message", { text, mode: "streamed", validation: "not_required" }),
-    frame("sources", { files: [] }),
-    frame("done", {
-      turnId: TURN,
-      ...(conversationId === null ? {} : { conversationId }),
-      status: "ok",
-    }),
-  ];
+  return chatAnswer(text, { turnId: TURN, ...(conversationId === null ? {} : { conversationId }) });
 }
 
 function errors(events: readonly RecordedEvent[]): unknown[] {
@@ -384,13 +373,9 @@ describe("states while a turn runs", () => {
     let push: ((chunk: string) => void) | undefined;
     stubFetch({
       chat: () => {
-        const encoder = new TextEncoder();
-        const stream = new ReadableStream<Uint8Array>({
-          start(controller) {
-            push = (chunk) => controller.enqueue(encoder.encode(chunk));
-          },
-        });
-        return new Response(stream, { status: 200 });
+        const stream = controlledSse();
+        push = stream.push;
+        return stream.response;
       },
     });
     const { el } = mount();
@@ -420,15 +405,9 @@ describe("states while a turn runs", () => {
     let push: ((chunk: string) => void) | undefined;
     stubFetch({
       chat: () => {
-        const encoder = new TextEncoder();
-        return new Response(
-          new ReadableStream<Uint8Array>({
-            start(controller) {
-              push = (chunk) => controller.enqueue(encoder.encode(chunk));
-            },
-          }),
-          { status: 200 },
-        );
+        const stream = controlledSse();
+        push = stream.push;
+        return stream.response;
       },
     });
     const { el } = mount();

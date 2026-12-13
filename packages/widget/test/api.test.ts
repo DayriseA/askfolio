@@ -4,6 +4,7 @@
 import { describe, expect, test, vi } from "vitest";
 import "../src/index.js";
 import {
+  chatAnswer,
   errorResponse,
   HEALTH_OK,
   installTurnstile,
@@ -12,6 +13,7 @@ import {
   never,
   openReady,
   query,
+  SESSION_OK,
   send,
   shadow,
   sseResponse,
@@ -19,17 +21,8 @@ import {
   waitForState,
 } from "./helpers.js";
 
-function frame(event: string, data: unknown): string {
-  return `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
-}
-
 function answer(conversationId: string): string[] {
-  return [
-    ": open\n\n",
-    frame("delta", { text: "Answer." }),
-    frame("message", { text: "Answer.", mode: "streamed", validation: "not_required" }),
-    frame("done", { turnId: "t_b3JpZ2luYWxUdXJuSWQwMQ", conversationId, status: "ok" }),
-  ];
+  return chatAnswer("Answer.", { turnId: "t_b3JpZ2luYWxUdXJuSWQwMQ", conversationId });
 }
 
 const CONVERSATION = "c_Q2k1bWdQbUZ0dTlXcmNKZg";
@@ -69,18 +62,9 @@ describe("open({ draft })", () => {
     stubFetch({
       sessions: () =>
         jsonResponse(201, {
+          ...SESSION_OK,
           token: "af1.x.y",
-          expiresAt: "2026-10-20T17:20:00Z",
-          limits: {
-            messagesPerSession: 120,
-            jobOffersPerSession: 5,
-            maxMessageChars: 5,
-            maxTurnsPerConversation: 40,
-            jobOfferMaxPdfBytes: 5242880,
-            jobOfferMaxPdfPages: 20,
-            jobOfferMaxTextChars: 30000,
-            jobOfferMinTextChars: 200,
-          },
+          limits: { ...SESSION_OK.limits, maxMessageChars: 5 },
         }),
     });
     const { el } = mount();

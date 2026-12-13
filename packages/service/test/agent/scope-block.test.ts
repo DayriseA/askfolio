@@ -3,11 +3,15 @@
 // projects), files embedded as read, memoised per scope.
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { FIXTURE_BUILT_AT, FIXTURE_PROJECTS, type FixtureProject } from "@askfolio/shared/node";
+import {
+  FIXTURE_BUILT_AT,
+  FIXTURE_PROJECTS,
+  type FixtureProject,
+  fixtureProjects,
+} from "@askfolio/shared/node";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildScopeBlock, projectSummary } from "../../src/agent/scope-block.js";
-import { toolSnapshot } from "../tools/helpers.js";
-import { AGENT_FIXTURE_PROJECTS, useAgentSnapshot } from "./helpers.js";
+import { toolSnapshot, useFixtureSnapshot } from "../tools/helpers.js";
 
 const LOCAL_PUBLIC: FixtureProject = {
   id: "local-public",
@@ -17,7 +21,7 @@ const LOCAL_PUBLIC: FixtureProject = {
   files: { "notes.md": "notes\n" },
 };
 
-const snapshot = useAgentSnapshot();
+const snapshot = useFixtureSnapshot(fixtureProjects({ withPrivate: true }));
 
 afterEach(() => {
   vi.useRealTimers();
@@ -105,7 +109,10 @@ describe("buildScopeBlock", () => {
   });
 
   it("is byte-identical whatever the clock, and memoised per scope", async () => {
-    const fresh = await toolSnapshot({ readOnly: true, projects: AGENT_FIXTURE_PROJECTS });
+    const fresh = await toolSnapshot({
+      readOnly: true,
+      projects: fixtureProjects({ withPrivate: true }),
+    });
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(Date.UTC(2031, 0, 2, 3, 4, 5));
     const first = buildScopeBlock(fresh, "project:demo-private");

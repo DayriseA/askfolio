@@ -10,7 +10,10 @@ import "../src/index.js";
 import type { AskfolioChatElement } from "../src/index.js";
 import { STYLES } from "../src/styles.js";
 import {
+  controlledSse,
+  frame,
   installTurnstile,
+  jobOfferReport,
   mount,
   never,
   openReady,
@@ -35,10 +38,6 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function frame(event: string, data: unknown): string {
-  return `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
-}
-
 const TURN = "t_b3JpZ2luYWxUdXJuSWQwMQ";
 
 function active(el: Element): Element | null {
@@ -59,24 +58,6 @@ function key(target: Element, name: string, shiftKey = false): KeyboardEvent {
 
 function panel(el: Element): HTMLElement {
   return query(el, ".panel");
-}
-
-/** An SSE response the test writes to, chunk by chunk. */
-function controlledSse() {
-  const encoder = new TextEncoder();
-  let controller: ReadableStreamDefaultController<Uint8Array> | null = null;
-  const stream = new ReadableStream<Uint8Array>({
-    start(c) {
-      controller = c;
-    },
-  });
-  return {
-    response: new Response(stream, {
-      status: 200,
-      headers: { "Content-Type": "text/event-stream; charset=utf-8" },
-    }),
-    push: (chunk: string) => controller?.enqueue(encoder.encode(chunk)),
-  };
 }
 
 describe("launcher and dialog", () => {
@@ -335,16 +316,10 @@ describe("live region", () => {
   test("a job offer: reading, exploring, writing, verifying once each, then the summary", async () => {
     installTurnstile();
     const said = vi.spyOn(LiveRegion.prototype, "announce");
-    const report = {
-      formatVersion: 1,
-      language: "en",
-      summary: "Backend role.",
+    const report = jobOfferReport({
       requirements: [{ requirement: "Go", importance: "must", match: "none", evidence: [] }],
-      gaps: [],
-      questionsForCandidate: [],
       disclaimer: "AI-generated.",
-      input: { kind: "text", characters: 300, truncated: false },
-    };
+    });
     stubFetch({
       jobOffer: () =>
         sseResponse([

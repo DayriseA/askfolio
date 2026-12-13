@@ -11,6 +11,7 @@ import {
   spendMicroUsd,
   visitorSharePercent,
 } from "@askfolio/shared";
+import { fixtureProjects } from "@askfolio/shared/node";
 import { admitInput, finishInput, spendRow } from "@askfolio/state/testing";
 import { describe, expect, it } from "vitest";
 import { secondsUntilUtcMidnight } from "../../src/state/clock.js";
@@ -23,13 +24,13 @@ import {
   postChat,
   readFile,
   sessionOf,
-  useChatSnapshot,
 } from "../chat/helpers.js";
 import { T0, TEST_IP } from "../helpers.js";
 import { draft, jobOfferHarness, phaseA, phaseC, postText } from "../job-offer/helpers.js";
 import { degradedSetup } from "../state/degraded-harness.js";
+import { useFixtureSnapshot } from "../tools/helpers.js";
 
-const snapshot = useChatSnapshot();
+const snapshot = useFixtureSnapshot(fixtureProjects({ withPrivate: true }));
 const DAY = 86_400_000;
 const T0_DAY = T0 - (T0 % DAY);
 /** A daily budget of 4.00 and a ceiling of 1.00 per visitor: the defaults of D9. */

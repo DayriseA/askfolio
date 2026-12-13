@@ -5,19 +5,27 @@
 // Everything lives under os.tmpdir().
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
-import { chmod, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { chmod, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import type { LockFile, ProjectMeta, ResolvedManifest } from "@askfolio/shared";
 import { treeHash, validateSnapshot, walk } from "@askfolio/shared/node";
+import { fencedBlocks, readDoc } from "@askfolio/shared/testing";
 import { describe, expect, test } from "vitest";
 import { cardDiff } from "../../src/build/card-diff.js";
 import { indexLine, renderIndex } from "../../src/build/index-md.js";
 import type { CardJson } from "../../src/cards/schema.js";
-import type { CliContext } from "../../src/environment.js";
-import { run } from "../../src/main.js";
 import { FIXTURE_FILES, validCard, validSummaryOnlyCard } from "../cards/fixture.js";
-import { fencedBlocks, readDoc } from "../docs.js";
-import { fileUrl, git, tempDir, testEnv } from "../helpers.js";
+import {
+  type CliRun,
+  cli,
+  commitFiles,
+  fileUrl,
+  git,
+  repoWith,
+  tempDir,
+  testEnv,
+  writeTree,
+} from "../helpers.js";
 import { FAKE } from "../scan/fixture.js";
 
 /** Content only the summary-only repository holds: it must never reach the snapshot (rule 8). */
@@ -59,29 +67,6 @@ const SUMMARY_FILES: Record<string, string> = {
 };
 
 const IDS = ["demo-public", "demo-private", "demo-summary"] as const;
-
-async function writeTree(root: string, files: Record<string, string>): Promise<void> {
-  for (const [path, content] of Object.entries(files)) {
-    const target = join(root, ...path.split("/"));
-    await mkdir(dirname(target), { recursive: true });
-    await writeFile(target, content);
-  }
-}
-
-async function repoWith(files: Record<string, string>): Promise<string> {
-  const repo = await tempDir("askfolio-build-repo-");
-  await git(repo, "init", "-q", "-b", "main");
-  await writeTree(repo, files);
-  await git(repo, "add", ".");
-  await git(repo, "commit", "-q", "-m", "init");
-  return repo;
-}
-
-async function commitFiles(repo: string, files: Record<string, string>): Promise<void> {
-  await writeTree(repo, files);
-  await git(repo, "add", ".");
-  await git(repo, "commit", "-q", "-m", "change");
-}
 
 type Fixture = {
   readonly ws: string;
@@ -178,20 +163,8 @@ function defaultCards(): Cards {
   };
 }
 
-type BuildRun = { code: number; stdout: string; stderr: string };
-
-async function cliRun(fx: Fixture, argv: string[], now: Date = T1): Promise<BuildRun> {
-  let stdout = "";
-  let stderr = "";
-  const context: CliContext = {
-    env: fx.env,
-    cwd: fx.ws,
-    stdout: { write: (chunk: string) => (stdout += chunk) },
-    stderr: { write: (chunk: string) => (stderr += chunk) },
-    now: () => now,
-  };
-  const code = await run(argv, context);
-  return { code, stdout, stderr };
+async function cliRun(fx: Fixture, argv: string[], now: Date = T1): Promise<CliRun> {
+  return await cli(argv, { cwd: fx.ws, env: fx.env, now });
 }
 
 /**
@@ -202,7 +175,7 @@ async function writeCards(
   fx: Fixture,
   ids: readonly string[] = IDS,
   cards: Cards = defaultCards(),
-): Promise<BuildRun> {
+): Promise<CliRun> {
   const prepared = await cliRun(fx, ["card", "prepare", ...ids]);
   expect(prepared.code, prepared.stderr).toBe(0);
   for (const id of ids) {
@@ -249,7 +222,7 @@ async function expectNoSummaryContent(fx: Fixture): Promise<void> {
   expect(existsSync(work) ? await readdir(work) : []).toEqual([]);
 }
 
-async function firstBuild(fx: Fixture): Promise<BuildRun> {
+async function firstBuild(fx: Fixture): Promise<CliRun> {
   await writeCards(fx);
   const result = await cliRun(fx, ["build"]);
   expect(result.code, result.stderr).toBe(0);

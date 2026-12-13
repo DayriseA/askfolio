@@ -11,10 +11,10 @@ import { describe, expect, test } from "vitest";
 import { pathWithin } from "../../../src/build/workspace-manifest.js";
 import type { CardJson } from "../../../src/cards/schema.js";
 import { TERM_PLACEHOLDER } from "../../../src/cards/terms.js";
+import { commitFiles, git } from "../../helpers.js";
 import {
+  COMMIT_DATES,
   type ConfigOptions,
-  commitFiles,
-  gitAt,
   localWorkspace,
   passingCard,
   readJson,
@@ -605,11 +605,11 @@ describe("the upgrade from version 4", () => {
 describe("the workspace's own askfolio.yaml never enters a snapshot", () => {
   test("a project whose source is the workspace drops askfolio.yaml, which the filter report shows", async () => {
     const fx = await localWorkspace({ publicSource: ".", ...LIMITS });
-    await gitAt(fx.ws, "init", "-q", "-b", "main");
+    await git({ cwd: fx.ws, env: COMMIT_DATES }, "init", "-q", "-b", "main");
     await writeFile(join(fx.ws, ".gitignore"), ".askfolio/\n");
     await writeFile(join(fx.ws, "README.md"), "# Workspace\n\nThe owner's workspace.\n");
-    await gitAt(fx.ws, "add", ".");
-    await gitAt(fx.ws, "commit", "-q", "-m", "workspace");
+    await git({ cwd: fx.ws, env: COMMIT_DATES }, "add", ".");
+    await git({ cwd: fx.ws, env: COMMIT_DATES }, "commit", "-q", "-m", "workspace");
     await prepare(fx);
     const input = await readJson<{ tree: string[] }>(fx.prepared(PROJECT, "input.json"));
     expect(input.tree).not.toContain("askfolio.yaml");
@@ -667,9 +667,13 @@ describe("the owner's limit at the edges: index.md, retained projects, absent te
   test("a revoked allowance and a forbidden term of a retained project: both reported, exit 5", async () => {
     const allow = `    - { target: demo-public, path: docs/contact.md, rule: "builtin:email", fingerprint: "*", reason: Published on purpose }`;
     const fx = await localWorkspace({ allow: [allow] });
-    await commitFiles(fx.repos["demo-public"], {
-      "docs/contact.md": "Write to ops@corp-mail.dev.\n",
-    });
+    await commitFiles(
+      fx.repos["demo-public"],
+      {
+        "docs/contact.md": "Write to ops@corp-mail.dev.\n",
+      },
+      COMMIT_DATES,
+    );
     for (const id of ["demo-public", "demo-private", "demo-summary"] as const)
       await prepare(fx, id);
     await writeCard(fx, PROJECT, cardNaming(TERM));
@@ -778,10 +782,10 @@ describe("the owner's limit at the edges: index.md, retained projects, absent te
   test("a workspace without the owner's limit drops its manifest all the same, and refuses it as profile", async () => {
     // The one exception to "a workspace without lists behaves as if limits did not exist".
     const fx = await localWorkspace({ publicSource: "." });
-    await gitAt(fx.ws, "init", "-q", "-b", "main");
+    await git({ cwd: fx.ws, env: COMMIT_DATES }, "init", "-q", "-b", "main");
     await writeFile(join(fx.ws, ".gitignore"), ".askfolio/\n");
-    await gitAt(fx.ws, "add", ".");
-    await gitAt(fx.ws, "commit", "-q", "-m", "workspace");
+    await git({ cwd: fx.ws, env: COMMIT_DATES }, "add", ".");
+    await git({ cwd: fx.ws, env: COMMIT_DATES }, "commit", "-q", "-m", "workspace");
     await prepare(fx);
     const input = await readJson<{ tree: string[] }>(fx.prepared(PROJECT, "input.json"));
     expect(input.tree).not.toContain("askfolio.yaml");

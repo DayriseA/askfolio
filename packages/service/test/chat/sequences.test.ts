@@ -2,8 +2,11 @@
 // (AGENTS.md rules 5, 6, 7; docs/06 §13 "Streaming
 // switch"): streamed, buffered, switched mid-turn, rewritten, refused, judge failure and failure
 // after open, each read with the shared `SseParser` and checked against the shared schemas.
+
+import { fixtureProjects } from "@askfolio/shared/node";
 import { describe, expect, it } from "vitest";
 import { REFUSAL_TEXTS } from "../../src/validation/index.js";
+import { useFixtureSnapshot } from "../tools/helpers.js";
 import {
   chatHarness,
   deltasOf,
@@ -14,10 +17,9 @@ import {
   postChat,
   readFile,
   shapeOf,
-  useChatSnapshot,
 } from "./helpers.js";
 
-const snapshot = useChatSnapshot();
+const snapshot = useFixtureSnapshot(fixtureProjects({ withPrivate: true }));
 
 describe("streamed turn (judge does not apply)", () => {
   it("streams deltas with exploring progress between them, then message, sources, done", async () => {

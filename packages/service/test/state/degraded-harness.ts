@@ -4,9 +4,14 @@
 // from the real validators, a handler error, a mutation that commits and then times out), a fake
 // UTC clock and a manual scheduler for the recovery probe. It can also inject a fault at the n-th call
 // of an operation, the per-mutation limits of Convex enforced by convex-test, the arguments of
-// every call, and per-call deployments (shards) for large replays. No test reaches a real
-// deployment.
-import { RedactedString, type ServiceConfig } from "@askfolio/shared";
+// every call, and per-call deployments (shards) for large replays; and the turns the tests run
+// through the holder. No test reaches a real deployment.
+import {
+  RedactedString,
+  type ServiceConfig,
+  TURN_RESERVATION_USD,
+  utcDayOf,
+} from "@askfolio/shared";
 import {
   ConvexStateStore,
   operationOf,
@@ -15,13 +20,17 @@ import {
   TransportFailure,
 } from "@askfolio/state";
 import {
+  admitInput,
+  finishInput,
   type MakeConvexOptions,
   makeConvex,
   readTables,
   SECRET,
+  spendRow,
   type TestConvex,
   testCaller,
 } from "@askfolio/state/testing";
+import { expect } from "vitest";
 import type { ProbeScheduler } from "../../src/state/recovery.js";
 import type { ServiceState } from "../../src/state/wiring.js";
 import {
@@ -31,6 +40,7 @@ import {
   LogCapture,
   siteverifyStub,
   siteverifySuccess,
+  T0,
   testApp,
   testServiceState,
 } from "../helpers.js";
@@ -281,4 +291,53 @@ export function degradedSetup(
         body: JSON.stringify({ turnstileToken: "XXXX.DUMMY.TOKEN.XXXX" }),
       }),
   };
+}
+
+/** The UTC day of `T0`, the fake clock's start. */
+export const TODAY = utcDayOf(T0);
+
+type Holder = DegradedSetup["state"]["holder"];
+
+/** Admits one turn and finishes it at once (not saved); the admission's code, or `ok`. */
+export async function turn(
+  holder: Holder,
+  options: Parameters<typeof admitInput>[0],
+  finish: Partial<Parameters<typeof finishInput>[0]> = {},
+): Promise<string> {
+  const { admission, turn: lease } = await holder.admitTurn(admitInput(options));
+  if (!admission.ok) return admission.code;
+  await lease?.finish(finishInput({ now: options.now, session: options.session, ...finish }));
+  return "ok";
+}
+
+/**
+ * One turn that spends `costUsd`; the admission's code, or `ok`. `budgetUsd` is the configured
+ * budget a route passes (`ASKFOLIO_DAILY_BUDGET_USD`, 2 in `devConfig`).
+ */
+export async function spend(
+  holder: Holder,
+  now: number,
+  costUsd: number,
+  options: { session?: number; budgetUsd?: number } = {},
+): Promise<string> {
+  const session = options.session ?? 1;
+  // As a route: the incoming turn's slot is held, so the reservation counts it (docs/05 §9.2).
+  const reservedUsd = TURN_RESERVATION_USD * (holder.inFlightTurns() + 1);
+  return await turn(
+    holder,
+    { now, session, budgetUsd: options.budgetUsd ?? 2, reservedUsd },
+    { spend: [spendRow(now, costUsd)] },
+  );
+}
+
+/** One turn admitted on the memory store that spends `costUsd`, finished at once. */
+export async function memoryTurn(
+  setup: DegradedSetup,
+  now: number,
+  costUsd: number,
+): Promise<void> {
+  const { admission, turn: lease } = await setup.state.holder.admitTurn(admitInput({ now }));
+  expect(admission.ok).toBe(true);
+  expect(lease?.kind).toBe("memory");
+  await lease?.finish(finishInput({ now, spend: [spendRow(now, costUsd)] }));
 }

@@ -11,6 +11,7 @@ import {
   JOB_OFFER_LOGGED_ISSUES_MAX,
   JOB_OFFER_REPORT_MAX_OUTPUT_TOKENS,
 } from "@askfolio/shared";
+import { fixtureProjects } from "@askfolio/shared/node";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import {
@@ -20,45 +21,32 @@ import {
   parseErrorOffset,
   parseModelJson,
 } from "../../src/job-offer/phases.js";
-import { useAgentSnapshot } from "../agent/helpers.js";
 import { eventOf, shapeOf } from "../chat/helpers.js";
+import { useFixtureSnapshot } from "../tools/helpers.js";
 import {
+  ANSWER_MARKER,
   evidenceSteps,
   jobOfferHarness,
   PRIVATE_FILE,
   phaseA,
   phaseC,
   postText,
+  REPAIR,
+  RESULT_SHAPE,
   TEXT_MARKER,
+  userTexts,
 } from "./helpers.js";
 
-const snapshot = useAgentSnapshot();
+const snapshot = useFixtureSnapshot(fixtureProjects({ withPrivate: true }));
 
 const CAP = JOB_OFFER_REPORT_MAX_OUTPUT_TOKENS;
 const LARGER = JOB_OFFER_LENGTH_RETRY_MAX_OUTPUT_TOKENS;
-
-/** A marker inside the model's answers: it must never reach a log line. */
-const ANSWER_MARKER = "MARMOTQUARTZ5150";
 
 /** A phase C answer cut at the cap: the start of a valid report, not parseable. */
 function truncated(): { text: string; finishReason: "length" } {
   const full = phaseC({ summary: `A backend role (${ANSWER_MARKER}).` });
   return { text: full.slice(0, Math.floor(full.length * 0.6)), finishReason: "length" };
 }
-
-/** The user-role texts of a recorded `doGenerate` call. */
-function userTexts(prompt: unknown): string[] {
-  const texts: string[] = [];
-  for (const message of prompt as { role: string; content: unknown }[]) {
-    if (message.role !== "user" || !Array.isArray(message.content)) continue;
-    for (const part of message.content as { type: string; text?: string }[]) {
-      if (part.type === "text" && part.text !== undefined) texts.push(part.text);
-    }
-  }
-  return texts;
-}
-
-const REPAIR = /^\[Runtime\] Your previous answer is not a valid JSON object/;
 
 type LoggedAttempt = {
   kind: string;
@@ -71,15 +59,6 @@ type LoggedAttempt = {
 function attemptsOf(record: Record<string, unknown> | undefined): LoggedAttempt[] {
   return (record?.attempts ?? []) as LoggedAttempt[];
 }
-
-const RESULT_SHAPE = [
-  "progress:exploring",
-  "progress:exploring",
-  "progress:writing",
-  "result",
-  "sources",
-  "done",
-];
 
 describe("a phase C answer cut at its output cap", () => {
   it("is a length failure when it is truncated, not empty: retried at the larger cap, without the repair note", async () => {

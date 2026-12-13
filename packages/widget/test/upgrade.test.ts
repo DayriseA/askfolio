@@ -14,6 +14,7 @@ import {
   query,
   type RecordedEvent,
   SERVICE_URL,
+  settle,
   shadow,
   stubFetch,
   waitForState,
@@ -60,11 +61,6 @@ function mountUpgraded(attributes: Record<string, string | null> = {}) {
   return { el: parsed as AskfolioChatElement, events };
 }
 
-/** Lets every pending promise and timer of the widget run. */
-async function settle(): Promise<void> {
-  for (let i = 0; i < 5; i += 1) await new Promise((resolve) => setTimeout(resolve, 0));
-}
-
 /** Health responses the test returns by hand, in the order it chooses. */
 function heldHealth() {
   const held: ((response: Response) => void)[] = [];
@@ -75,23 +71,13 @@ function heldHealth() {
   /** Answers the requests that exist; `order` lists their indexes, first answered first. */
   const answer = async (order: readonly number[]): Promise<void> => {
     await vi.waitFor(() => expect(held.length).toBeGreaterThan(0));
-    await settle();
+    await settle(5);
     for (const index of order) {
       held[index]?.(jsonResponse(200, HEALTH_OK));
-      await settle();
+      await settle(5);
     }
   };
   return { health, answer };
-}
-
-/** A challenge that never answers, so its light-DOM child stays and can be counted. */
-function holdTurnstile() {
-  const turnstile = installTurnstile();
-  turnstile.api.render = (container, options) => {
-    turnstile.renders.push({ container, parent: container.parentNode, options });
-    return `widget-${turnstile.renders.length}`;
-  };
-  return turnstile;
 }
 
 function challenges(el: Element): number {
@@ -107,7 +93,7 @@ describe("an upgraded element runs one controller", () => {
     const fetch = stubFetch();
     const { el } = mountUpgraded({ scope: "all", lang: "en" });
     await waitForState(el, "idle");
-    await settle();
+    await settle(5);
     expect(fetch.calls.map((call) => call.path)).toEqual(["/v1/health"]);
     expect(shadow(el).querySelectorAll(".launcher")).toHaveLength(1);
   });
@@ -116,7 +102,7 @@ describe("an upgraded element runs one controller", () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
     const fetch = stubFetch();
     const { el } = mountUpgraded({ "service-url": null, scope: "all", lang: "en" });
-    await settle();
+    await settle(5);
     expect(error).toHaveBeenCalledTimes(1);
     expect(fetch.calls).toEqual([]);
     expect(shadow(el).childNodes).toHaveLength(0);
@@ -131,7 +117,7 @@ describe("an upgraded element runs one controller", () => {
   ] as const) {
     describe(`with the health responses in the order ${order.join(", ")}`, () => {
       test("open({ scope, draft }), close() and state act on the panel on the page", async () => {
-        holdTurnstile();
+        installTurnstile({ fail: false, pending: true });
         const { health, answer } = heldHealth();
         const fetch = stubFetch({ health });
         const { el, events } = mountUpgraded({ scope: "all", lang: "en" });
@@ -160,7 +146,7 @@ describe("an upgraded element runs one controller", () => {
       });
 
       test("the launcher and open() act on one panel, with one Turnstile child", async () => {
-        const turnstile = holdTurnstile();
+        const turnstile = installTurnstile({ fail: false, pending: true });
         const { health, answer } = heldHealth();
         const fetch = stubFetch({ health });
         const { el, events } = mountUpgraded({ scope: "project:site", lang: "en" });
@@ -170,10 +156,10 @@ describe("an upgraded element runs one controller", () => {
         query(el, ".launcher").click();
         await vi.waitFor(() => expect(shadow(el).querySelector(".panel")).not.toBeNull());
         expect(query(el, ".panel").hidden).toBe(false);
-        await settle();
+        await settle(5);
 
         el.open({ draft: "A draft from a site button" });
-        await settle();
+        await settle(5);
         expect(shadow(el).querySelectorAll(".panel")).toHaveLength(1);
         expect(query<HTMLTextAreaElement>(el, "textarea").value).toBe("A draft from a site button");
         expect(challenges(el)).toBe(1);
@@ -204,11 +190,11 @@ for (const [name, mountOn] of paths) {
       const fetch = stubFetch();
       const { el } = mountOn();
       await waitForState(el, "idle");
-      await settle();
+      await settle(5);
       expect(fetch.to("/v1/health")).toHaveLength(1);
       el.setAttribute("service-url", "https://other.test");
       await waitForState(el, "idle");
-      await settle();
+      await settle(5);
       expect(fetch.calls.map((call) => call.url)).toEqual([
         `${SERVICE_URL}/v1/health`,
         "https://other.test/v1/health",
@@ -219,11 +205,11 @@ for (const [name, mountOn] of paths) {
       vi.spyOn(console, "error").mockImplementation(() => undefined);
       const fetch = stubFetch();
       const { el } = mountOn({ "service-url": null });
-      await settle();
+      await settle(5);
       expect(fetch.calls).toEqual([]);
       el.setAttribute("service-url", SERVICE_URL);
       await waitForState(el, "idle");
-      await settle();
+      await settle(5);
       expect(fetch.to("/v1/health")).toHaveLength(1);
       expect(shadow(el).querySelectorAll(".launcher")).toHaveLength(1);
     });
@@ -244,13 +230,13 @@ for (const [name, mountOn] of paths) {
       const fetch = stubFetch();
       const { el } = mountOn();
       await waitForState(el, "idle");
-      await settle();
+      await settle(5);
       const box = document.createElement("div");
       document.body.append(box);
       box.append(el);
       await vi.waitFor(() => expect(fetch.to("/v1/health")).toHaveLength(2));
       await waitForState(el, "idle");
-      await settle();
+      await settle(5);
       expect(fetch.to("/v1/health")).toHaveLength(2);
       expect(shadow(el).querySelectorAll(".launcher")).toHaveLength(1);
     });
@@ -259,15 +245,15 @@ for (const [name, mountOn] of paths) {
       const fetch = stubFetch();
       const { el } = mountOn();
       await waitForState(el, "idle");
-      await settle();
+      await settle(5);
       el.remove();
       el.setAttribute("service-url", "https://other.test");
-      await settle();
+      await settle(5);
       expect(fetch.to("/v1/health")).toHaveLength(1);
       expect(el.state).toBe("unavailable");
       document.body.append(el);
       await waitForState(el, "idle");
-      await settle();
+      await settle(5);
       expect(fetch.calls.map((call) => call.url)).toEqual([
         `${SERVICE_URL}/v1/health`,
         "https://other.test/v1/health",

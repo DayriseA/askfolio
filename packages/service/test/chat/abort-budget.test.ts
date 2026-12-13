@@ -1,11 +1,13 @@
 // Abort on disconnect, turn deadlines and the kill switch on the chat route (docs/03 §8.1, §8.3, §10; docs/05 §2.4, §9.2, §9.3; docs/06 §4.2, §4.7, §13
 // "Kill switch").
 import { RESERVATION_RETRY_AFTER_SECONDS } from "@askfolio/shared";
+import { fixtureProjects } from "@askfolio/shared/node";
 import { APICallError } from "ai";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { spendRow } from "../../src/state/cost.js";
 import type { JudgeClient } from "../../src/validation/index.js";
 import { KEY_LIMIT_403_BODY, MODERATION_403_BODY, providerRefusal } from "../agent/helpers.js";
+import { useFixtureSnapshot } from "../tools/helpers.js";
 import { untilAborted } from "../validation/helpers.js";
 import {
   chatHarness,
@@ -19,10 +21,9 @@ import {
   sessionOf,
   shapeOf,
   T0,
-  useChatSnapshot,
 } from "./helpers.js";
 
-const snapshot = useChatSnapshot();
+const snapshot = useFixtureSnapshot(fixtureProjects({ withPrivate: true }));
 
 /** Seconds from T0 (10:15:30 UTC) to the next 00:00 UTC. */
 const UNTIL_MIDNIGHT = 13 * 3600 + 44 * 60 + 30;

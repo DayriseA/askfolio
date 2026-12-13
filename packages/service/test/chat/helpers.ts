@@ -27,7 +27,6 @@ import {
   type RecordedCall,
   type StepScript,
   testSystemPrompt,
-  useAgentSnapshot,
 } from "../agent/helpers.js";
 import {
   ALLOWED_ORIGIN,
@@ -52,9 +51,6 @@ import {
 export const PUBLIC_FILE = "projects/demo-public/files/src/greet.ts";
 export const PUBLIC_FILE_2 = "projects/demo-public/files/src/farewell.ts";
 export const PRIVATE_FILE = "projects/demo-private/files/src/invoice.ts";
-
-/** The read-only agent fixture snapshot, written once per test file. */
-export const useChatSnapshot = useAgentSnapshot;
 
 export function readFile(path: string) {
   return { toolName: "read_file", input: { path } };

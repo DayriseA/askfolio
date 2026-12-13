@@ -16,6 +16,7 @@ import {
   safeHref,
 } from "../src/markdown.js";
 import {
+  frame,
   installTurnstile,
   mount,
   openReady,
@@ -324,10 +325,6 @@ const PATHOLOGICAL: [string, string][] = [
   ["10000 _a", "_a ".repeat(10_000)],
 ];
 
-function sse(event: string, data: unknown): string {
-  return `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
-}
-
 describe("parser bounds", () => {
   afterEach(() => {
     vi.restoreAllMocks();
@@ -351,10 +348,10 @@ describe("parser bounds", () => {
         chat: () =>
           sseResponse([
             ": open\n\n",
-            sse("delta", { text: input.slice(0, half) }),
-            sse("delta", { text: input.slice(half) }),
-            sse("message", { text: input, mode: "streamed", validation: "not_required" }),
-            sse("done", { turnId: "t_b3JpZ2luYWxUdXJuSWQwMQ", status: "ok" }),
+            frame("delta", { text: input.slice(0, half) }),
+            frame("delta", { text: input.slice(half) }),
+            frame("message", { text: input, mode: "streamed", validation: "not_required" }),
+            frame("done", { turnId: "t_b3JpZ2luYWxUdXJuSWQwMQ", status: "ok" }),
           ]),
       });
       const { el, events } = mount();
@@ -377,9 +374,9 @@ describe("parser bounds", () => {
       chat: () =>
         sseResponse([
           ": open\n\n",
-          sse("delta", { text: "**partial" }),
-          sse("message", { text: "**final**", mode: "streamed", validation: "not_required" }),
-          sse("done", { turnId: "t_b3JpZ2luYWxUdXJuSWQwMQ", status: "ok" }),
+          frame("delta", { text: "**partial" }),
+          frame("message", { text: "**final**", mode: "streamed", validation: "not_required" }),
+          frame("done", { turnId: "t_b3JpZ2luYWxUdXJuSWQwMQ", status: "ok" }),
         ]),
     });
     const { el, events } = mount();

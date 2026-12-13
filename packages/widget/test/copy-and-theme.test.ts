@@ -1,38 +1,15 @@
 // The copy table of docs/08-widget.md §8, parsed from the document, is the
 // widget's table in both languages, key by key and string by string. Theming (§13): the 16
 // custom properties with their documented light defaults.
+import { between, codeRows, readDoc } from "@askfolio/shared/testing";
 import { describe, expect, test } from "vitest";
 import { COPY, t } from "../src/i18n.js";
 import { STYLES } from "../src/styles.js";
-import { readDoc } from "./transcripts.js";
 
 const DOC = readDoc("08-widget.md");
 
-function section(start: string, end: string): string {
-  const from = DOC.indexOf(start);
-  const to = DOC.indexOf(end, from);
-  if (from === -1 || to === -1) throw new Error(`section ${start} not found in docs/08`);
-  return DOC.slice(from, to);
-}
-
-/** Rows `| \`name\` | a | b |` of a markdown table, as `[name, a, b]`. */
-function rows(text: string): [string, string, string][] {
-  const result: [string, string, string][] = [];
-  for (const line of text.split("\n")) {
-    if (!line.startsWith("| `")) continue;
-    const cells = line
-      .slice(1, -1)
-      .split(" | ")
-      .map((cell) => cell.trim());
-    const [name, first, second] = cells;
-    if (name === undefined || first === undefined || second === undefined) continue;
-    result.push([name.slice(1, -1), first, second]);
-  }
-  return result;
-}
-
 describe("copy table (docs/08 §8)", () => {
-  const table = rows(section("## 8. UI copy", "## 9."));
+  const table = codeRows(between(DOC, "## 8. UI copy", "## 9.")) as [string, string, string][];
 
   test("the document table is parsed", () => {
     expect(table.length).toBeGreaterThan(60);
@@ -63,7 +40,7 @@ describe("copy table (docs/08 §8)", () => {
 });
 
 describe("theming (docs/08 §13)", () => {
-  const properties = rows(section("## 13. Theming", "## 14."));
+  const properties = codeRows(between(DOC, "## 13. Theming", "## 14.")) as [string, string][];
 
   test("the 16 custom properties are read with their documented light defaults", () => {
     expect(properties).toHaveLength(16);

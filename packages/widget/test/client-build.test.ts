@@ -11,8 +11,8 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { readDoc } from "@askfolio/shared/testing";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
-import { readDoc } from "./transcripts.js";
 
 const packageDir = join(dirname(fileURLToPath(import.meta.url)), "..");
 const outDir = mkdtempSync(join(tmpdir(), "askfolio-client-build-"));

@@ -1,6 +1,6 @@
 # 10 — Test support: one copy of each helper
 
-**Status:** todo
+**Status:** done
 **Depends on:** 08
 **Human required:** no
 **Size:** M
@@ -122,3 +122,65 @@ node scripts/container.mjs -c 'pnpm lint && pnpm typecheck && pnpm test && pnpm 
   the same rule.
 
 ## Execution notes
+
+**Done.** `@askfolio/shared` gains a test-only subpath `./testing` (`askfolio-source` condition only,
+`test/` not in `files`, so it is not in `dist/`, the published files or the image). It holds
+`test/docs.ts` (the document readers, plus `between` (text between two markers) and `codeRows`) and
+`test/temporary.ts` (`makeReadOnly` and `temporaryDirectories(prefix, afterEach | afterAll)`). The
+CLI's `test/docs.ts` and the widget's `readDoc`, its four `section(start, end)` and its two row
+parsers are gone; `transcripts.ts` keeps only the transcript parser (plus `transcriptOf`/`bodyOf`).
+- Service: `useFixtureSnapshot(projects)` (tools/helpers.ts) replaces `useToolSnapshot`,
+  `useAgentSnapshot` and `useChatSnapshot`. `AGENT_FIXTURE_PROJECTS` is removed and
+  `TOOL_FIXTURE_PROJECTS` is built on `fixtureProjects({ withPrivate: true })`. `userTexts`, `REPAIR`,
+  `RESULT_SHAPE` and `ANSWER_MARKER` move to job-offer/helpers.ts, and `unusedFetch` is exported
+  from agent/helpers.ts. `TODAY`, `turn`, `spend` (now built on `turn`) and `memoryTurn` move to
+  degraded-harness.ts. One bypass corpus: judge-address uses `SPARSE_PYTHON`, and `BYPASS_EN` as
+  its paraphrase 8.
+- State: `rejection` lives in conformance/harness.ts.
+- CLI: one `git(cwd | { cwd, env, config, input }, ...args)`. `writeTree`, `repoWith` and
+  `commitFiles` live in test/helpers.ts, and the card tests pass `COMMIT_DATES`. `cli` accepts
+  `now` as a date or a clock. `cliRun` is a one-line call of `cli`, push's `runCli` is removed, and
+  eval's `runCli` calls `cli`. `lockFor` uses `CARD_PROMPT_VERSIONS[tier]`.
+- Widget (test/helpers.ts): `frame`, `chatAnswer`, `controlledSse`, `jobOfferReport`, `crossing`
+  (with `MIDNIGHT`, `SENT`, `RECEIVED`), `captureScripts`, `settle(rounds = 10)` and
+  `installTurnstile({ fail, pending })`. `fakeService` is the one router, and `stubFetch` is a thin
+  wrapper around it. `SESSION_OK` expires in 2099, and the three written-out copies use it.
+
+**Stayed, or done differently, with the reason.**
+- `remoteTotal`: both copies stay. The recovery tests assert `toBeUndefined()` when no row exists.
+  The chunked-replay tests sum the shards and assert `toBe(0)` when no row exists. No single
+  function returns both without changing an assertion.
+- Widget doc tests: the heading-based `section` reads differently from the widget's
+  substring-to-substring cut (`"## 7."` to `"### When"`), so the cut is now the shared `between`,
+  not `section`. `codeRows` returns the same rows as the two old parsers on docs/08 and docs/13
+  (checked on the current documents). The call sites cast them to the tuple types.
+- The job-offer `REPORT` of job-offer.test.ts stays. It sets every field but two, so overrides
+  would not be shorter. The four minimal reports use `jobOfferReport(overrides)`.
+- The `streamed` builder of client-example.test.ts stays: it has two deltas and a real source.
+- `captureScripts`: the first Turnstile test of session.test.ts keeps its inline spy, because it
+  needs the spy handle for `mockRestore()`.
+- Never-answering Turnstile: lifecycle.test.ts keeps its override, because it asserts the id
+  `widget-pending`. turnstile.test.ts and client-dom.test.ts use `vi.fn` stubs whose calls they
+  assert, a different shape. upgrade and missing-service-url use `pending: true`.
+- `ANSWER_MARKER`: the two copies had different values. One value is kept; the tests only require
+  that it never appears.
+- Small differences now shared, each checked by the suites: `chatAnswer` always sends a delta and an
+  empty sources frame (api.test had no sources frame; the two `answered` builders had no delta).
+  The fake service matches the path by stripping the host. The default session of the client
+  tests is `SESSION_OK` (2099) instead of now + 2 h. The git runner always passes
+  `tag.gpgsign=false`. `makeWritable` chmods regular files only (`rm` needs only directory
+  permissions). The judge-address paraphrases give the same `precheck` hard flags and the same
+  `addressesTheJudge` result with the shared corpus (compared one by one before the change).
+
+**Test counts** (`pnpm test`, before → after): shared 416 → 416, state 325 → 325, widget 458 → 458,
+cli 907 → 907, service 1010 → 1010. No test was added, removed or renamed.
+
+**Follow-ups noticed.**
+- `scripts/dev/make-fixture-snapshot.mjs` has its own `makeReadOnly`. The script uses only the
+  built package, so it was left alone.
+- `REPORT` in widget/test/job-offer.test.ts is exported, and no file imports it.
+- `crossing`'s `DAY` constant (86 400 000) is still declared in both midnight test files.
+
+`codeRows` reads a row whatever its number of cells, where the widget's former readers skipped a row with
+fewer cells than they destructured. The tests read every cell they compare, so a missing value still fails
+them; only a row that lacks a cell no test reads is no longer counted out. Left as it is.

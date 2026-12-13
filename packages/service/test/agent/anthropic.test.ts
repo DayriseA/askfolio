@@ -4,6 +4,7 @@
 // sampling parameter, the three tools), the cost of a call by Anthropic's rule, and the default
 // configuration's request to the OpenAI-compatible provider, unchanged. No network call.
 import { SEARCH_GLOB_PATTERN } from "@askfolio/shared";
+import { fixtureProjects } from "@askfolio/shared/node";
 import { asSchema } from "ai";
 import { describe, expect, it } from "vitest";
 import { callPricingOf, callRecordFromUsage, failedCallRecord } from "../../src/agent/cost.js";
@@ -18,7 +19,7 @@ import { computeConfiguredCost } from "../../src/state/cost.js";
 import { AGENT_TOOLS } from "../../src/tools/index.js";
 import { runRewrite } from "../../src/validation/rewrite.js";
 import { devConfig } from "../helpers.js";
-import { viewOf } from "../tools/helpers.js";
+import { useFixtureSnapshot, viewOf } from "../tools/helpers.js";
 import {
   type CapturedRequest,
   completionStream,
@@ -27,10 +28,9 @@ import {
   runtimeOf,
   testSystemPrompt,
   turnInput,
-  useAgentSnapshot,
 } from "./helpers.js";
 
-const snapshot = useAgentSnapshot();
+const snapshot = useFixtureSnapshot(fixtureProjects({ withPrivate: true }));
 
 const ANTHROPIC_ONLY = {
   ASKFOLIO_LLM_PROVIDERS: "anthropic",

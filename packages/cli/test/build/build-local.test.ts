@@ -17,8 +17,7 @@ import { treeHash, validateSnapshot, walk } from "@askfolio/shared/node";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { CardJson } from "../../src/cards/schema.js";
 import {
-  commitFiles,
-  gitAt,
+  COMMIT_DATES,
   IDS,
   type Id,
   localWorkspace,
@@ -29,7 +28,7 @@ import {
   type Workspace,
   writeCard,
 } from "../cards/local/fixture.js";
-import { type CliRun, cli } from "../helpers.js";
+import { type CliRun, cli, commitFiles, git } from "../helpers.js";
 
 const PROJECT = "demo-public" as const;
 
@@ -285,7 +284,11 @@ describe("build: missing, stale and invalid cards (docs/04 §6.7)", () => {
     {
       name: "the commit (project update)",
       change: async (fx) => {
-        await commitFiles(fx.repos[PROJECT], { "src/extra.ts": "export const extra = 1;\n" });
+        await commitFiles(
+          fx.repos[PROJECT],
+          { "src/extra.ts": "export const extra = 1;\n" },
+          COMMIT_DATES,
+        );
         expect((await fx.run(["project", "update", PROJECT])).code).toBe(0);
       },
       detail: /^commit [0-9a-f]{10} → [0-9a-f]{10}$/,
@@ -367,9 +370,13 @@ describe("build: missing, stale and invalid cards (docs/04 §6.7)", () => {
   test("the build re-pins first: a ref moved to another commit is stale, a ref moved to a tag of the same commit is not", async () => {
     const fx = await localWorkspace();
     await preparedWithCards(fx, [PROJECT]);
-    await gitAt(fx.repos[PROJECT], "tag", "v1");
-    await commitFiles(fx.repos[PROJECT], { "src/extra.ts": "export const extra = 1;\n" });
-    await gitAt(fx.repos[PROJECT], "tag", "v2");
+    await git({ cwd: fx.repos[PROJECT], env: COMMIT_DATES }, "tag", "v1");
+    await commitFiles(
+      fx.repos[PROJECT],
+      { "src/extra.ts": "export const extra = 1;\n" },
+      COMMIT_DATES,
+    );
+    await git({ cwd: fx.repos[PROJECT], env: COMMIT_DATES }, "tag", "v2");
     await fx.config({ publicRef: "v2" });
     const moved = await buildJson(fx, ["--project", PROJECT]);
     expect(moved.code).toBe(6);

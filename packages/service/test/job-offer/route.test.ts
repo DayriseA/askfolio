@@ -11,18 +11,15 @@ import {
   renderReportText,
   type SseEvent,
 } from "@askfolio/shared";
+import { fixtureProjects } from "@askfolio/shared/node";
 import { MockLanguageModelV4 } from "ai/test";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { extractPdfText } from "../../src/job-offer/pdf-worker.js";
 import { REFUSAL_TEXTS } from "../../src/validation/index.js";
-import {
-  KEY_LIMIT_403_BODY,
-  MODERATION_403_BODY,
-  providerRefusal,
-  useAgentSnapshot,
-} from "../agent/helpers.js";
+import { KEY_LIMIT_403_BODY, MODERATION_403_BODY, providerRefusal } from "../agent/helpers.js";
 import { eventOf, shapeOf } from "../chat/helpers.js";
 import { ALLOWED_ORIGIN, TEST_IP, testApp } from "../helpers.js";
+import { useFixtureSnapshot } from "../tools/helpers.js";
 import {
   evidenceSteps,
   forks,
@@ -40,11 +37,12 @@ import {
   postText,
   sessionOf,
   TEXT_MARKER,
+  userTexts,
   watchDiskWrites,
   workerFixture,
 } from "./helpers.js";
 
-const snapshot = useAgentSnapshot();
+const snapshot = useFixtureSnapshot(fixtureProjects({ withPrivate: true }));
 const disk = watchDiskWrites();
 beforeAll(() => disk.start());
 afterAll(() => {
@@ -55,18 +53,6 @@ const HAPPY = [phaseA(), phaseC()];
 
 function resultOf(events: readonly SseEvent[]) {
   return eventOf(events, "result").data.report;
-}
-
-/** The user-role texts of a recorded `doGenerate` call. */
-function userTexts(prompt: unknown): string[] {
-  const texts: string[] = [];
-  for (const message of prompt as { role: string; content: unknown }[]) {
-    if (message.role !== "user" || !Array.isArray(message.content)) continue;
-    for (const part of message.content as { type: string; text?: string }[]) {
-      if (part.type === "text" && part.text !== undefined) texts.push(part.text);
-    }
-  }
-  return texts;
 }
 
 describe("a pasted offer", () => {

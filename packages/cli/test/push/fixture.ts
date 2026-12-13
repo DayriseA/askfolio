@@ -1,7 +1,6 @@
 // Fixtures of the push tests: an initialised workspace whose `.askfolio/snapshot/` is a fixture
 // snapshot (`writeFixtureSnapshot`) with a `lock.json` that matches it, as a complete build would
-// leave them; a fake `CommandRunner` that records every call; an in-process CLI run with injected
-// services. Everything lives under os.tmpdir().
+// leave them; a fake `CommandRunner` that records every call. Everything lives under os.tmpdir().
 import { createHash } from "node:crypto";
 import { readdirSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
@@ -13,12 +12,10 @@ import {
   type ResolvedManifest,
 } from "@askfolio/shared";
 import { type FixtureProject, fixtureProjects, writeFixtureSnapshot } from "@askfolio/shared/node";
-import type { CliContext } from "../../src/environment.js";
-import { type RunServices, run } from "../../src/main.js";
 import type { CommandRunner, RunRequest, RunResult } from "../../src/push/runner.js";
 import { cliVersion } from "../../src/version.js";
 import { type WorkspacePaths, workspacePaths } from "../../src/workspace.js";
-import { testEnv, workspace } from "../helpers.js";
+import { workspace } from "../helpers.js";
 
 export type PushWorkspace = {
   readonly root: string;
@@ -145,31 +142,6 @@ export class FakeRunner {
   names(): string[] {
     return this.calls.map(callName);
   }
-}
-
-export type PushRun = { code: number; stdout: string; stderr: string };
-
-/** Runs the CLI in-process with injected services. */
-export async function runCli(
-  argv: string[],
-  options: {
-    readonly cwd: string;
-    readonly env?: Record<string, string>;
-    readonly services?: RunServices;
-    readonly now?: Date;
-  },
-): Promise<PushRun> {
-  let stdout = "";
-  let stderr = "";
-  const context: CliContext = {
-    env: options.env ?? (await testEnv()),
-    cwd: options.cwd,
-    stdout: { write: (chunk: string) => (stdout += chunk) },
-    stderr: { write: (chunk: string) => (stderr += chunk) },
-    now: () => options.now ?? new Date(),
-  };
-  const code = await run(argv, context, options.services ?? {});
-  return { code, stdout, stderr };
 }
 
 /** The `{ "error": { "code" } }` of a `--json` run, or `null`. */

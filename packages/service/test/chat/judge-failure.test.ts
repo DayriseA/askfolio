@@ -4,8 +4,11 @@
 // nothing saved; the spend of the calls made and the question-log row are recorded. The fixed
 // refusal keeps the one case it describes, and a round where one call fails while another rejects
 // is rewritten. Mock model and fake judge only.
+
+import { fixtureProjects } from "@askfolio/shared/node";
 import { describe, expect, it } from "vitest";
 import { REFUSAL_TEXTS } from "../../src/validation/index.js";
+import { useFixtureSnapshot } from "../tools/helpers.js";
 import {
   type ChatHarness,
   type ChatHarnessOptions,
@@ -15,10 +18,9 @@ import {
   postChat,
   readFile,
   shapeOf,
-  useChatSnapshot,
 } from "./helpers.js";
 
-const snapshot = useChatSnapshot();
+const snapshot = useFixtureSnapshot(fixtureProjects({ withPrivate: true }));
 
 const CANDIDATE = "The invoicing logic adds each line in cents. MARKER-CANDIDATE";
 const REWRITE = "Each total is a sum of lines, in cents. MARKER-REWRITE";

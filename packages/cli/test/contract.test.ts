@@ -4,9 +4,9 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import { readDoc, section, tableRows } from "@askfolio/shared/testing";
 import { describe, expect, test } from "vitest";
 import { CLI_EXIT_CODES } from "../src/index.js";
-import { readDoc, section, tableRows } from "./docs.js";
 
 const srcDir = fileURLToPath(new URL("../src/", import.meta.url));
 

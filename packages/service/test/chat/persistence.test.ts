@@ -2,9 +2,12 @@
 // when `message` was fully sent, the ledger rows of every model and judge call, the question-log
 // row with the documented columns. The persistence tests run against `MemoryStateStore` and
 // against `ConvexStateStore` over the convex-test deployment.
+
+import { fixtureProjects } from "@askfolio/shared/node";
 import { QUESTION_LOG_COLUMNS } from "@askfolio/state";
 import { describe, expect, it } from "vitest";
 import { scriptedModel } from "../agent/helpers.js";
+import { useFixtureSnapshot } from "../tools/helpers.js";
 import {
   type ChatHarness,
   chatHarness,
@@ -15,10 +18,9 @@ import {
   readFile,
   type StoreKind,
   sessionOf,
-  useChatSnapshot,
 } from "./helpers.js";
 
-const snapshot = useChatSnapshot();
+const snapshot = useFixtureSnapshot(fixtureProjects({ withPrivate: true }));
 
 describe.each<StoreKind>(["memory", "convex"])("persistence on the %s store", (kind) => {
   it("issues the conversation on the first turn and appends the next turn to it", async () => {

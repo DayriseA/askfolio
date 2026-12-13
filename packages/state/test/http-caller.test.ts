@@ -8,7 +8,7 @@ import { stateFunctions } from "../src/convex-functions.js";
 import { ConvexStateStore } from "../src/convex-store.js";
 import { StateFunctionError, StateUnavailableError } from "../src/errors.js";
 import { createHttpCaller } from "../src/http-caller.js";
-import { finishInput, spendCounter, T0, T0_DAY } from "./conformance/harness.js";
+import { finishInput, rejection, spendCounter, T0, T0_DAY } from "./conformance/harness.js";
 
 const URL = "https://happy-otter-123.eu-west-1.convex.cloud";
 const SECRET = "http-test-secret-0123456789-abcdefghijk";
@@ -49,13 +49,6 @@ function store(fetch: typeof globalThis.fetch, timeoutMs = 1000) {
     caller: createHttpCaller({ url: URL, timeoutMs, fetch }),
     secret: new RedactedString(SECRET),
   });
-}
-
-async function rejection(promise: Promise<unknown>): Promise<unknown> {
-  return promise.then(
-    () => "resolved",
-    (error: unknown) => error,
-  );
 }
 
 /** The error, its message and its own properties never quote the secret or the arguments. */
