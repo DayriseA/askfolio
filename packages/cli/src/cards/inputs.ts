@@ -7,7 +7,7 @@
 import type { ProjectConfig, ProjectMeta } from "@askfolio/shared";
 
 /** README names, in order of preference, at the root of the filtered set. */
-export const README_NAMES: readonly string[] = Object.freeze([
+const README_NAMES: readonly string[] = Object.freeze([
   "README.md",
   "README.rst",
   "README.txt",

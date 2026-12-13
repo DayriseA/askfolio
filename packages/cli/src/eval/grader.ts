@@ -48,8 +48,6 @@ export type ClaimVerdict =
   | { readonly ok: false; readonly failure: string };
 
 export type Grader = {
-  /** The grader model id, for the report. */
-  readonly model: string;
   rubric(input: {
     readonly criterion: string;
     readonly visitorMessage: string | null;
@@ -117,9 +115,8 @@ export type AskGrader = <T>(
  * A `Grader` over `ask`: the one place that builds the question of each check and turns an answer
  * into a verdict, whichever grader answers (the API, or the verdicts of a local agent, D10).
  */
-export function graderOf(model: string, ask: AskGrader): Grader {
+export function graderOf(ask: AskGrader): Grader {
   return {
-    model,
     async rubric(input) {
       const answer = await ask(
         {
@@ -188,7 +185,6 @@ const defaultSleep = (ms: number): Promise<void> =>
 
 export function createGrader(options: {
   readonly model: GraderLanguageModel;
-  readonly modelId: string;
   readonly prompt: PromptFile;
   /** `ASKFOLIO_LLM_PROVIDER_OPTIONS`, or their default. */
   readonly providerOptions: Readonly<Record<string, unknown>>;
@@ -227,5 +223,5 @@ export function createGrader(options: {
     return { ok: false, failure };
   };
 
-  return graderOf(options.modelId, ask);
+  return graderOf(ask);
 }

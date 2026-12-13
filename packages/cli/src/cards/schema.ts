@@ -80,7 +80,7 @@ const baseShape = {
 };
 
 /** The card of a `public` or `private` project. */
-export const CardJsonSchema = z.strictObject(baseShape);
+const CardJsonSchema = z.strictObject(baseShape);
 export type CardJson = z.infer<typeof CardJsonSchema>;
 
 /**
@@ -88,7 +88,7 @@ export type CardJson = z.infer<typeof CardJsonSchema>;
  * at least 300 words, at least 3 `modules`, at least 3 `challengesAndDecisions`, and quantified
  * `metricsAndFacts` (at least one value holding a number).
  */
-export const SummaryOnlyCardJsonSchema = z.strictObject({
+const SummaryOnlyCardJsonSchema = z.strictObject({
   ...baseShape,
   architecture: words(SUMMARY_ONLY_ARCHITECTURE_WORDS.min),
   modules: z.array(ModuleSchema).min(SUMMARY_ONLY_MODULES_COUNT.min),

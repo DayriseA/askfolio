@@ -31,8 +31,6 @@ import type { CardJson } from "./schema.js";
 import { type LimitMatcher, limitMatchers, matchesFolded } from "./terms.js";
 import { stringLeaves } from "./validate.js";
 
-export { forbiddenPatternKey, forbiddenTermKey, holdsForbiddenTerm } from "./terms.js";
-
 /**
  * The line of `index.md` of a project (docs/04 §7) as the build writes it: the card's `oneLiner`
  * and frameworks (`null` for a project without a current card record), the languages of its

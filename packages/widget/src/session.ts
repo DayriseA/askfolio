@@ -33,7 +33,7 @@ const LIMIT_KEYS = Object.keys(DEFAULT_LIMITS) as (keyof SessionLimits)[];
 /** `{ kind: "turnstile" }`: no Turnstile token, for `reason`, before any request. */
 export type SessionFailure = { kind: "turnstile"; reason: TurnstileFailureReason } | Failure;
 
-export type SessionOutcome = { ok: true } | { ok: false; failure: SessionFailure } | "aborted";
+type SessionOutcome = { ok: true } | { ok: false; failure: SessionFailure } | "aborted";
 
 /** What a session needs to continue after a page load: its token, expiry and limits. */
 export type SessionSnapshot = { token: string; expiresAt: string; limits: SessionLimits };
@@ -70,11 +70,11 @@ export class Session {
   #usage: Usage = { share: null, level: null };
   #sentAt = 0;
   /**
-   * Called with the new snapshot after a session is created (`null` when its expiry cannot be
-   * read, so that it is not persisted), and with `null` after `discard`. Neither `restore` nor
-   * `destroy` calls it. The widget sets none.
+   * Called after a session is created and after `discard`; `snapshot()` then gives what to persist
+   * (`null` after `discard`, or when the new session's expiry cannot be read, so that it is not
+   * persisted). Neither `restore` nor `destroy` calls it. The widget sets none.
    */
-  onChange: ((snapshot: SessionSnapshot | null) => void) | null = null;
+  onChange: (() => void) | null = null;
 
   /**
    * `tokens` gives a fresh Turnstile token per creation (the widget's `TurnstileChallenge`);
@@ -162,7 +162,7 @@ export class Session {
   discard(): void {
     this.#token = null;
     this.#expiresAt = null;
-    this.onChange?.(null);
+    this.onChange?.();
   }
 
   /** Disconnect: drops the token and removes the challenge. */
@@ -215,7 +215,7 @@ export class Session {
     this.#limits = freezeLimits(body.limits);
     this.#usage = readUsage(body);
     this.#tokens.remove();
-    this.onChange?.(this.snapshot());
+    this.onChange?.();
     return { ok: true };
   }
 }

@@ -14,6 +14,7 @@ import {
   INTEGRATION_GUIDE_URL,
 } from "../src/commands/guide.js";
 import { CLI_EXIT_CODES } from "../src/index.js";
+import { run } from "../src/main.js";
 import { fencedBlocks, readDoc, section, tableRows } from "./docs.js";
 import { cli, tempDir } from "./helpers.js";
 
@@ -92,13 +93,20 @@ describe("askfolio guide (docs/07 §2.11)", () => {
     expect(sink.text).toBe("");
   });
 
-  test("a reader that closes the pipe (EPIPE) ends it quietly; another stream error is not hidden", () => {
+  test("a reader that closes the pipe (EPIPE) ends it quietly; another stream error is not hidden", async () => {
     const listeners: ((error: unknown) => void)[] = [];
     const sink = {
       write: () => true,
       on: (_: "error", l: (e: unknown) => void) => listeners.push(l),
     };
-    guide(sink);
+    const code = await run(["guide"], {
+      env: {},
+      cwd: await tempDir(),
+      stdout: sink,
+      stderr: { write: () => true },
+      now: () => new Date(),
+    });
+    expect(code).toBe(0);
     expect(listeners).toHaveLength(1);
     expect(() =>
       listeners[0]?.(Object.assign(new Error("closed"), { code: "EPIPE" })),

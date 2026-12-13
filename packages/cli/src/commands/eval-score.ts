@@ -79,7 +79,7 @@ export async function evalScoreCommand(
     const { graderPrompt, graderInstructions } = record;
     if (questions.length === 0) {
       // Nothing to grade: verdicts.json is not read (docs/07 §2.7).
-      grader = verdictGrader([], new Map(), NO_QUESTION_MODEL);
+      grader = verdictGrader([], new Map());
       graderFingerprint = {
         graderModel: NO_QUESTION_MODEL,
         graderPrompt,
@@ -111,7 +111,7 @@ export async function evalScoreCommand(
         });
       }
       const model = statedModel(check.agent);
-      grader = verdictGrader(questions, check.verdicts, model);
+      grader = verdictGrader(questions, check.verdicts);
       graderFingerprint = {
         graderModel: model,
         graderPrompt,

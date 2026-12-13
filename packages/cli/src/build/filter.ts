@@ -96,8 +96,6 @@ export type FilesStageInput = {
 };
 
 export type FilesStageResult = {
-  readonly id: string;
-  readonly commit: string;
   /** `.askfolio/work/<id>/files`. */
   readonly filesDir: string;
   readonly reportPath: string;
@@ -107,8 +105,6 @@ export type FilesStageResult = {
   readonly filesKey: string;
   /** Tree hash of `filesDir` (docs/04 §2). */
   readonly filesHash: string;
-  /** Warnings printed during the stage (submodules). */
-  readonly warnings: readonly string[];
 };
 
 /** Number of directories `project_too_large` lists. */
@@ -288,7 +284,6 @@ export async function runFilesStage(input: FilesStageInput): Promise<FilesStageR
   const prefixBytes = Buffer.byteLength(`projects/${id}/files/`);
   const dropped: { path: string; reason: FilterReason }[] = [];
   const drop = (path: string, reason: FilterReason) => dropped.push({ path, reason });
-  const warnings: string[] = [];
   const caseFold = new CaseFold();
   const written: Written[] = [];
 
@@ -340,9 +335,7 @@ export async function runFilesStage(input: FilesStageInput): Promise<FilesStageR
         return;
       }
       if (decision === "submodule") {
-        const warning = `submodule ${entry.path} skipped; declare it as its own project`;
-        warnings.push(warning);
-        output.warn(warning);
+        output.warn(`submodule ${entry.path} skipped; declare it as its own project`);
       }
       drop(entry.path, decision);
     },
@@ -416,8 +409,6 @@ export async function runFilesStage(input: FilesStageInput): Promise<FilesStageR
     bytes: kept.reduce((sum, file) => sum + file.bytes, 0),
   };
   return {
-    id,
-    commit,
     filesDir,
     reportPath,
     report,
@@ -425,7 +416,6 @@ export async function runFilesStage(input: FilesStageInput): Promise<FilesStageR
     stats,
     filesKey,
     filesHash: await treeHash(filesDir),
-    warnings,
   };
 }
 

@@ -142,7 +142,6 @@ describe("checks", () => {
     );
     const grader = createGrader({
       model,
-      modelId: "m",
       prompt: await loadGraderPrompt(),
       providerOptions: {},
     });
@@ -179,7 +178,6 @@ describe("readBeforeClaim: no claimed check without a read (D7)", () => {
     );
     const grader = createGrader({
       model,
-      modelId: "m",
       prompt: await loadGraderPrompt(),
       providerOptions: {},
     });
@@ -415,7 +413,6 @@ describe("readBeforeClaim: no claimed check without a read (D7)", () => {
   test("a grader failure or no answer fails the check; it runs after the rubric", async () => {
     const failing = createGrader({
       model: graderModel(() => "not json").model,
-      modelId: "m",
       prompt: await loadGraderPrompt(),
       providerOptions: {},
       sleep: async () => {},
@@ -535,7 +532,6 @@ describe("the grader", () => {
     const wait = recordingSleep();
     const grader = createGrader({
       model,
-      modelId: "m",
       prompt,
       providerOptions: {},
       sleep: wait.sleep,
@@ -550,7 +546,6 @@ describe("the grader", () => {
     const failing = graderModel(() => httpError(500));
     const twice = createGrader({
       model: failing.model,
-      modelId: "m",
       prompt,
       providerOptions: {},
       sleep: async () => {},
@@ -561,7 +556,6 @@ describe("the grader", () => {
     const refused = graderModel(() => httpError(400));
     const once = createGrader({
       model: refused.model,
-      modelId: "m",
       prompt,
       providerOptions: {},
       sleep: async () => {},
@@ -601,7 +595,6 @@ describe("the grader", () => {
     );
     const grader = createGrader({
       model,
-      modelId: "vendor/grader",
       prompt,
       providerOptions: { provider: { data_collection: "deny" } },
     });

@@ -212,7 +212,6 @@ export const MANIFESTS: readonly string[] = Object.freeze([
   "Gemfile",
   "pubspec.yaml",
   "mix.exs",
-  "*.csproj",
 ]);
 
 export function isManifest(name: string): boolean {

@@ -66,7 +66,7 @@ import {
 } from "@askfolio/shared";
 import { treeHash, validateSnapshot, walk } from "@askfolio/shared/node";
 import { renameWithRetry, replaceDirectory, writeFileAtomic } from "../atomic-write.js";
-import { computeCardKey } from "../cards/index.js";
+import { computeCardKey } from "../cards/card-key.js";
 import { forbiddenTermFindings, projectIndexLine, termFailure } from "../cards/limits.js";
 import { probeLocalCard, takeLocalCard } from "../cards/local/take.js";
 import { type OwnerNotes, readOwnerNotes } from "../cards/notes.js";
@@ -241,7 +241,7 @@ function languagesOf(source: Pick<ProjectMeta, "stack">): string[] {
 const EXIT_PRIORITY: readonly number[] = [5, 7, 6, 4, 8, 3, 2, 1];
 
 /** The text written as `CARD.md` of a project built with `--no-cards` before it had any card. */
-export function pendingCard(project: ProjectConfig): string {
+function pendingCard(project: ProjectConfig): string {
   const provenance = cardProvenanceLine({
     cardSource: "none",
     cardPromptVersion: CARD_PROMPT_VERSIONS[project.tier],
@@ -269,7 +269,7 @@ async function provenanceCurrent(dir: string): Promise<boolean> {
 class DirectoryError extends CliError {}
 
 /** The message of a reused directory whose tree hash differs from `lock.json` (docs/04 §6.5). */
-export function modifiedByHand(id: string): CliError {
+function modifiedByHand(id: string): CliError {
   return new DirectoryError(
     "snapshot_invalid",
     `projects/${id} was modified by hand; run askfolio build --project ${id} --force`,
@@ -296,7 +296,7 @@ function filteredDifferently(id: string): CliError {
  * read from the file system (missing, or a read error) is classified as missing, and the directory
  * as modified by hand.
  */
-export function metaUnreadable(id: string): CliError {
+function metaUnreadable(id: string): CliError {
   return new DirectoryError(
     "snapshot_invalid",
     `projects/${id}/${META_FILE} cannot be read by this version of the CLI (written by another version, or damaged); run askfolio build --project ${id} --force`,
@@ -322,7 +322,7 @@ async function sameTree(dir: string, dirHash: string): Promise<boolean> {
  * line of its `meta.json` (docs/04 §6.4): a placeholder of an earlier CLI, which `--no-cards`
  * replaces, or another card, which the project's prepared card replaces.
  */
-export function outdatedProvenance(id: string, cardSource: CardSource): CliError {
+function outdatedProvenance(id: string, cardSource: CardSource): CliError {
   return new DirectoryError(
     "snapshot_invalid",
     cardSource === "none"
@@ -436,7 +436,7 @@ export async function scanOrFail(
  * re-check writes no report and prints only the `injection-phrase` warnings no entry accepts any
  * more.
  */
-export async function recheckOrFail(
+async function recheckOrFail(
   paths: WorkspacePaths,
   record: ScanRecord,
   target: string,

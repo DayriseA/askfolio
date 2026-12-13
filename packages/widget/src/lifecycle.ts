@@ -70,7 +70,7 @@ function truncateCodePoints(text: string, max: number): string {
 }
 
 /** The `waiting` or `verifying` label of a `progress` event (docs/08 §7). */
-export function progressLabel(progress: ProgressEvent): Label {
+function progressLabel(progress: ProgressEvent): Label {
   switch (progress.stage) {
     case "exploring":
       return progress.tool === "read_file" && progress.path !== undefined
@@ -267,7 +267,7 @@ export class Controller {
 
   #applyHealth(result: HealthResult): void {
     this.#health = result;
-    this.#usage.receive({ share: null, level: result.level ?? null }, result.sentAt);
+    this.#usage.receive({ share: null, level: result.level }, result.sentAt);
     // The 00:00 UTC after the request: already past for an answer read after that hour, so the
     // next `open()` asks again.
     this.#budgetResetAt =
@@ -1044,6 +1044,7 @@ export class Controller {
           at: now,
           sentAt,
           reason: null,
+          level: null,
         };
         // The service's own word when it gave one; else the 00:00 UTC after the request.
         this.#budgetResetAt =
@@ -1058,6 +1059,7 @@ export class Controller {
           at: Date.now(),
           sentAt,
           reason: "http_status",
+          level: null,
         };
         this.#setState("unavailable");
         return;

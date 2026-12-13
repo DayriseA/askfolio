@@ -90,7 +90,6 @@ async function failedChecks(evalCase: EvalCase, fixture: Fixture): Promise<strin
   );
   const grader = createGrader({
     model,
-    modelId: "mock-grader",
     prompt: await loadGraderPrompt(),
     providerOptions: {},
     sleep: async () => {},

@@ -73,7 +73,7 @@ With no argument it runs the default groups, which make no paid call:
 |---|---|
 | `tools` | Node 26, pnpm at the version of `packageManager`, git 2.30 or later, Docker with compose v2, ripgrep, flyctl; optional gitleaks and trufflehog |
 | `env` | `.env` and `.env.owner` exist and can be sourced by bash (LF, no BOM, values with spaces or shell characters in single quotes); no `CONVEX_*` variable in them, no `OWNER_*` variable in `.env`, and every `ASKFOLIO_*` name documented in `docs/10-configuration-reference.md` |
-| `workspace` | The workspace, outside the repository, with `askfolio.yaml`, `profile/PROFILE.md`, valid tiers and reachable sources; sample job offers in `job-offers/` checked when present (a `SKIP` when absent) |
+| `workspace` | The workspace, outside the repository, with `askfolio.yaml`, `profile/PROFILE.md`, valid tiers and reachable sources |
 | `fly` | `fly` logged in, the app, no volume (D15), its machines, `OWNER_FLY_REGION` a region code and the region expression starting with it, `ASKFOLIO_PUBLIC_URL` an https origin. Read-only `fly` commands |
 | `convex` | For the production deployment, and the development one when configured: the URL, the deploy key and its type, the deployment's `ASKFOLIO_STATE_SECRET`. A development deployment is a `SKIP` when none of its variables is set and a `FAIL` when partly set; it must differ from production. `ASKFOLIO_STATE_URL` of `.env` is empty or the development deployment, never production. Read-only calls to the Convex deployment API |
 | `turnstile` | `.env` holds Cloudflare's documented test keys, which local development and `askfolio eval` use, and Siteverify accepts the test secret |

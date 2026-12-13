@@ -97,7 +97,6 @@ export async function extractArchive(
       commit,
     ],
     git,
-    { GIT_LFS_SKIP_SMUDGE: "1" },
   );
   const stderr: Buffer[] = [];
   child.stderr.on("data", (chunk: Buffer) => stderr.push(chunk));

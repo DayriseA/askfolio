@@ -28,9 +28,9 @@
     "build": "tsc -p tsconfig.build.json"
   },
   "dependencies": {
-    "zod": "^4.6.7"
+    "zod": "4.6.7"
   },
   "devDependencies": {
-    "yaml": "^2.9.1"
+    "yaml": "2.9.1"
   }
 }

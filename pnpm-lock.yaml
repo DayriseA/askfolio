@@ -279,11 +279,11 @@ importers:
   packages/shared:
     dependencies:
       zod:
-        specifier: ^4.6.7
+        specifier: 4.6.7
         version: 4.6.7
     devDependencies:
       yaml:
-        specifier: ^2.9.1
+        specifier: 2.9.1
         version: 2.9.1
 
   packages/state:
@@ -311,7 +311,7 @@ importers:
         specifier: workspace:*
         version: link:../shared
       marked:
-        specifier: ^18.1.1
+        specifier: 18.1.1
         version: 18.1.1
 
 packages:

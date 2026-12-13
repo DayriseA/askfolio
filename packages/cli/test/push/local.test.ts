@@ -311,7 +311,7 @@ describe("local copy", () => {
 
     // A crash could also leave a staging directory: tolerated, then removed by the next push.
     await mkdir(join(target, `${STAGING_PREFIX}deadbeef`, "projects"), { recursive: true });
-    await expect(checkLocalTarget(target, ws.paths)).resolves.toBe(true);
+    await expect(checkLocalTarget(target, ws.paths)).resolves.toBeUndefined();
     const again = await runCli(["push", "--target", `local:${target}`, "--force"], {
       cwd: ws.root,
     });

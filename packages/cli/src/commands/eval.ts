@@ -75,8 +75,6 @@ import type { Output } from "../output.js";
 import { cliVersion } from "../version.js";
 import { findWorkspace } from "../workspace.js";
 
-export { caseNotes } from "../eval/score.js";
-
 /** Services a test injects in place of the network and the grader model. */
 export type EvalServices = {
   /** The `fetch` of the service client; the global `fetch` otherwise. */
@@ -181,7 +179,6 @@ export async function apiGrader(
   const prompt = await loadGraderPrompt();
   const grader = createGrader({
     model: services.createGraderModel?.(llmConfig) ?? createGraderModel(llmConfig),
-    modelId: graderModel,
     prompt,
     providerOptions: config.llmProviderOptions,
     ...(services.graderSleep === undefined ? {} : { sleep: services.graderSleep }),

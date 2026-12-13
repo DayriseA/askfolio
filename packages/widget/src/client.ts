@@ -481,7 +481,7 @@ function healthOf(result: HealthResult): Health {
     case "idle":
       return {
         status: "available",
-        budget: result.level ?? null,
+        budget: result.level,
         retryAt: null,
         reason: null,
         checkedAt: result.at,
@@ -489,7 +489,7 @@ function healthOf(result: HealthResult): Health {
     case "budget-exhausted":
       return {
         status: "budget_exhausted",
-        budget: result.level ?? null,
+        budget: result.level,
         retryAt: nextUtcMidnight(result.sentAt),
         reason: null,
         checkedAt: result.at,
@@ -747,7 +747,7 @@ export class AskfolioClient {
       );
       if (result === null) return unavailableHealth(null);
       if (result.siteKey !== null) this.#siteKey = result.siteKey;
-      this.#usage.receive({ share: null, level: result.level ?? null }, result.sentAt);
+      this.#usage.receive({ share: null, level: result.level }, result.sentAt);
       return healthOf(result);
     } catch (error) {
       log("health failed unexpectedly", error);

@@ -28,7 +28,6 @@ import {
   type LockFile,
   MANIFEST_PATH,
   PROFILE_PATH,
-  type ProjectMeta,
   type ResolvedManifest,
   ResolvedManifestSchema,
 } from "@askfolio/shared";
@@ -190,12 +189,7 @@ async function forbiddenTermLines(paths: WorkspacePaths, lock: LockFile, config:
     const dir = join(paths.snapshotDir, "projects", project.id);
     const card = await regularText(join(dir, CARD_FILE));
     if (card === null || card.split("\n", 3)[2]?.startsWith("> Card pending:")) continue;
-    let meta: ProjectMeta | null = null;
-    try {
-      meta = await readProjectMeta(dir);
-    } catch {
-      meta = null;
-    }
+    const meta = await readProjectMeta(dir);
     const shown = {
       id: project.id,
       title: meta?.title ?? project.title,

@@ -14,7 +14,7 @@
 // redacted `Match` (the secret replaced with `REDACTED`; entirely `REDACTED` for rules without a
 // secret group) must fit the span; when the corrected span does not, the other combinations are
 // tried, and a finding that fits none cannot be located and fails the scan.
-import { writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { EnvInput } from "@askfolio/shared";
 import {
@@ -200,10 +200,18 @@ export type GitleaksRun = {
   readonly target: string;
   readonly runner: ScannerRunner;
   readonly env: EnvInput;
-  /** Reads a scanned file by its finding path. */
-  readonly read: (path: string) => Promise<Buffer>;
-  readonly readReport: (path: string) => Promise<string | null>;
+  /** The directory the finding paths are relative to. */
+  readonly root: string;
 };
+
+async function readReport(path: string): Promise<string | null> {
+  try {
+    return await readFile(path, "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw error;
+  }
+}
 
 /** Runs gitleaks; `null` when it is not installed. */
 export async function runGitleaks(run: GitleaksRun): Promise<RawFinding[] | null> {
@@ -218,7 +226,7 @@ export async function runGitleaks(run: GitleaksRun): Promise<RawFinding[] | null
   if (result.code !== 0 && result.code !== GITLEAKS_FINDINGS_EXIT) {
     throw scannerError("gitleaks", run.target, `exited with code ${result.code}`);
   }
-  const report = await run.readReport(files.report);
+  const report = await readReport(files.report);
   const parsed = report === null ? null : parseGitleaksReport(report);
   if (parsed === null) {
     throw scannerError("gitleaks", run.target, "wrote a report that cannot be parsed");
@@ -239,7 +247,7 @@ export async function runGitleaks(run: GitleaksRun): Promise<RawFinding[] | null
     }
     let fileLines = lines.get(path);
     if (fileLines === undefined) {
-      fileLines = byteLines(await run.read(path));
+      fileLines = byteLines(await readFile(join(run.root, ...path.split("/"))));
       lines.set(path, fileLines);
     }
     const text = locateMatch(fileLines, finding);

@@ -18,12 +18,12 @@ export type ChallengeAppearance = {
   appearance?: "always" | "interaction-only";
 };
 
-export type ChallengeOptions = ChallengeAppearance & {
+type ChallengeOptions = ChallengeAppearance & {
   /** The `slot` attribute of the child element, for a parent with a shadow root. */
   slot?: string;
 };
 
-export type TurnstileRenderOptions = ChallengeAppearance & {
+type TurnstileRenderOptions = ChallengeAppearance & {
   sitekey: string;
   action: string;
   callback: (token: string) => void;
@@ -46,7 +46,7 @@ export type TokenSource = {
 };
 
 /** The part of the Turnstile API the client modules use. */
-export type TurnstileApi = {
+type TurnstileApi = {
   render(container: HTMLElement, options: TurnstileRenderOptions): string | null | undefined;
   reset(widgetId: string): void;
   remove(widgetId: string): void;
@@ -69,7 +69,7 @@ let loading: Promise<TurnstileApi> | null = null;
  * element added to `document.head`, shared by every instance while it loads. A failed load is
  * forgotten, so the next call (a visitor's retry) adds a new script.
  */
-export function loadTurnstile(doc: Document): Promise<TurnstileApi> {
+function loadTurnstile(doc: Document): Promise<TurnstileApi> {
   const existing = globalTurnstile();
   if (existing !== null) return Promise.resolve(existing);
   if (loading !== null) return loading;

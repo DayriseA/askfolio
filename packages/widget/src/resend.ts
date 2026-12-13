@@ -12,7 +12,7 @@ import type { Failure } from "./stream.js";
  * What to do before the one resend: create a new session and drop the conversation
  * (`new_session`), only drop the conversation (`drop_conversation`), or not resend (`null`).
  */
-export type ResendPlan = "new_session" | "drop_conversation" | null;
+type ResendPlan = "new_session" | "drop_conversation" | null;
 
 /**
  * The resend for `failure` of a request that carried a conversation (`hasConversation`) or not,

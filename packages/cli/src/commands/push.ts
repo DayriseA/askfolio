@@ -52,7 +52,7 @@ import {
   snapshotSize,
 } from "../push/target-local.js";
 import { cliRevision, cliVersion } from "../version.js";
-import { findWorkspace, withWorkspaceLock } from "../workspace.js";
+import { findWorkspace, type WorkspacePaths, withWorkspaceLock } from "../workspace.js";
 
 /** Services a test injects in place of the real tools and network. */
 export type PushServices = {
@@ -72,14 +72,19 @@ export type PushCommandOptions = {
   readonly flyConfig: string | undefined;
 };
 
-type Target =
-  | { readonly kind: "local"; readonly key: string; readonly dir: string }
-  | { readonly kind: "fly"; readonly key: string; readonly app: string };
+type LocalTarget = { readonly kind: "local"; readonly key: string; readonly dir: string };
+type FlyApp = { readonly kind: "fly"; readonly key: string; readonly app: string };
+/** A push target; a fly one with its base image and its fly configuration file. */
+type Target = LocalTarget | (FlyApp & { readonly baseImage: string; readonly flyConfig: string });
 
 /** Fly app names: lowercase letters, digits and hyphens, not at either end. */
 const FLY_APP_NAME = /^[a-z0-9-]{1,63}$/;
 
-function parseTarget(spec: string | undefined, context: CliContext, output: Output): Target {
+function parseTarget(
+  spec: string | undefined,
+  context: CliContext,
+  output: Output,
+): LocalTarget | FlyApp {
   if (spec === undefined) throw usageError("push needs --target local:<dir> or --target fly:<app>");
   if (spec.startsWith("local:") && spec.length > "local:".length) {
     const dir = localTargetDir(spec.slice("local:".length), context.cwd, process.platform, output);
@@ -121,24 +126,25 @@ export async function push(
   output: Output,
   services: PushServices = {},
 ): Promise<void> {
-  const target = parseTarget(options.target, context, output);
-  if (
-    target.kind === "local" &&
-    (options.baseImage !== undefined || options.flyConfig !== undefined)
-  ) {
-    throw usageError("--base-image and --fly-config apply to fly: targets only");
-  }
-  const baseImage =
-    target.kind === "fly"
-      ? checkImageReference(options.baseImage ?? `askfolio:${cliVersion()}`)
-      : null;
-  const paths = findWorkspace(context.cwd, options.workspace);
-  const flyConfig =
-    target.kind === "fly"
-      ? options.flyConfig === undefined
+  const parsed = parseTarget(options.target, context, output);
+  let target: Target;
+  let paths: WorkspacePaths;
+  if (parsed.kind === "local") {
+    if (options.baseImage !== undefined || options.flyConfig !== undefined) {
+      throw usageError("--base-image and --fly-config apply to fly: targets only");
+    }
+    paths = findWorkspace(context.cwd, options.workspace);
+    target = parsed;
+  } else {
+    const baseImage = checkImageReference(options.baseImage ?? `askfolio:${cliVersion()}`);
+    paths = findWorkspace(context.cwd, options.workspace);
+    const flyConfig =
+      options.flyConfig === undefined
         ? join(paths.root, "fly.toml")
-        : resolve(context.cwd, options.flyConfig)
-      : null;
+        : resolve(context.cwd, options.flyConfig);
+    target = { ...parsed, baseImage, flyConfig };
+  }
+  const baseImage = target.kind === "fly" ? target.baseImage : null;
 
   await withWorkspaceLock(paths, "push", context.now(), output, async () => {
     const checked = await checkSnapshot(paths);
@@ -155,16 +161,14 @@ export async function push(
     // with the last push's, so an image rebuilt from a new commit is something to push.
     let base: BaseImageInfo | null = null;
     if (target.kind === "fly") {
-      if (flyConfig === null || baseImage === null)
-        throw new Error("fly target without its settings");
       // Checked before step 1 and packaging: a dry run reports it, and nothing is deployed.
-      if (!existsSync(flyConfig) || !statSync(flyConfig).isFile()) {
+      if (!existsSync(target.flyConfig) || !statSync(target.flyConfig).isFile()) {
         throw deployFailed(
           "image deploy",
-          `fly configuration ${flyConfig} not found; copy deploy/fly.toml.example there (docs/07 §3.1) or pass --fly-config`,
+          `fly configuration ${target.flyConfig} not found; copy deploy/fly.toml.example there (docs/07 §3.1) or pass --fly-config`,
         );
       }
-      base = await checkBaseImage(baseImage, services.cliRevision ?? cliRevision(), step);
+      base = await checkBaseImage(target.baseImage, services.cliRevision ?? cliRevision(), step);
     }
 
     const previous = (await readPushState(paths))[target.key];
@@ -256,16 +260,14 @@ export async function push(
     }
 
     // fly:<app>, whose configuration and base image were checked above.
-    const app = target.app;
-    if (flyConfig === null || baseImage === null)
-      throw new Error("fly target without its settings");
+    const { app, flyConfig } = target;
     const packaged = await packageSnapshot({
       paths,
       pushId,
       now: started,
       manifest: checked.manifest,
       manifestSha256: checked.manifestSha256,
-      baseImage,
+      baseImage: target.baseImage,
       output,
     });
     output.line(`Packaging ${TAR_NAME}… ${formatBytes(packaged.descriptor.tarBytes)}`);

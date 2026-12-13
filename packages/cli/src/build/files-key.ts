@@ -23,8 +23,6 @@ export type FilesKeyInput = {
    * other project is unchanged.
    */
   readonly workspaceManifest?: string | null;
-  /** Defaults to `FILTER_RULES_VERSION`. */
-  readonly filterRulesVersion?: number;
 };
 
 export function computeFilesKey(input: FilesKeyInput): string {
@@ -36,7 +34,7 @@ export function computeFilesKey(input: FilesKeyInput): string {
     [...input.exclude],
     [...input.defaultsExclude],
     [input.limits.maxFileBytes, input.limits.maxProjectBytes, input.limits.maxProjectFiles],
-    input.filterRulesVersion ?? FILTER_RULES_VERSION,
+    FILTER_RULES_VERSION,
     ...(input.workspaceManifest == null ? [] : [["workspace-manifest", input.workspaceManifest]]),
   ]);
   return createHash("sha256").update(canonical, "utf8").digest("hex");

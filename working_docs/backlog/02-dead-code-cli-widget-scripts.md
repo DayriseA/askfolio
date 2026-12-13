@@ -1,6 +1,6 @@
 # 02 — Dead code: CLI, widget, scripts, repository configuration
 
-**Status:** todo
+**Status:** done
 **Depends on:** 01
 **Human required:** no
 **Size:** M
@@ -123,3 +123,54 @@ node scripts/readiness-check.mjs tools hygiene
   not change them, but run the size check anyway.
 
 ## Execution notes
+
+Done: every item of "Scope / In", except the two below that stayed. No behaviour change.
+
+- **CLI.** `Grader.model`, the `modelId` option of `createGrader`, and the model parameter of
+  `graderOf` and `verdictGrader` are removed, along with the arguments callers and tests passed.
+  `cards/index.ts` is deleted, and `orchestrate.ts` imports from `card-key.js`. The re-exports and
+  `export` keywords listed are removed. In `scan/index.ts` the re-exports nobody imports through
+  are dropped: `AllowedFinding`, `ScanKind`, `RuleMatch`, `TextScan`, `TextScanOptions`,
+  `ScannerStatus`, `ScanWarning`, `writeScanReport`, `BUILTIN_RULES`, `previewOf`. Also removed:
+  the `Output.verbose` getter; the second `guardStream` in `guide`; `FilesStageResult.id`,
+  `.commit` and `.warnings`; `analyzeFile`'s `cap` is now a `number`; the `try/catch` around
+  `join("")`; `FilesKeyInput.filterRulesVersion`; `"*.csproj"` in `MANIFESTS`; the `try/catch`
+  around `readProjectMeta`. `checkLocalTarget` now returns `void`. `GitleaksRun` takes `root` in
+  place of `read`/`readReport`, and the report reader moved from `scan/index.ts` into
+  `gitleaks.ts`. `Target`'s `fly` variant carries `baseImage` and `flyConfig`, so the two
+  `throw new Error` are gone. `spawnGit` lost its `extraEnv` parameter.
+- **Widget.** The `memory` and `view` getters are removed. `Session.onChange` is `() => void`, and
+  its subscriber already reads `snapshot()`. In `health.ts`, `?? "ok"` is gone and
+  `HealthResult.level` is `BudgetLevel | null`: it is always present, and `null` only when there
+  is no usable response. That holds for the two results `lifecycle.ts` builds from a refusal too,
+  which now say `level: null`. The `?? null` of its readers is gone. `validPayload` is a type
+  guard, so the two `isObject(data)` re-tests are removed. The listed exports lost their `export`
+  keyword.
+  `ObservedAttribute`, which nothing used once it was no longer exported, is deleted. In the
+  scripts, the exports nobody imports and the main-module guards of `check-size.mjs` are removed.
+- **Scripts and configuration.** `judge-smoke.mjs` is deleted (nothing referenced it). The
+  job-offer sample checks of the readiness check are removed with their constants, and so is the
+  matching sentence of the `workspace` row in `deploy/OWNER-ENVIRONMENT.md`. The ignore entries
+  are removed. The `exclude` of the `cli`, `service` and `state` build configurations is removed.
+  `zod`, `yaml` and `marked` are pinned exactly; the lockfile changes its three specifiers only.
+
+Stayed or done differently:
+
+- `exclude` in `packages/shared/tsconfig.build.json` stays. Without it, the build would inherit
+  `"exclude": ["src/node"]` from `packages/shared/tsconfig.json`, and `dist/node` would no longer
+  be emitted.
+- The main-module guard of `scripts/build-types.mjs` stays: a test imports `dependencyLines` from
+  that script, and the guard keeps the import from running the build. `build.mjs` had no guard.
+- `client.ts` still passes `CLIENT_HEALTH_TIMEOUT_MS` to `checkHealth`: the fetcher follows it in the
+  parameter list, so dropping it would leave a positional `undefined` in its place.
+- The guide test "a reader that closes the pipe (EPIPE)…" now goes through `run(["guide"], …)`,
+  the path production takes, because `guide` itself no longer guards the stream.
+- The samples of `judge-battery.mjs` (L01, L16, B01) are close variants of the three texts
+  `judge-smoke.mjs` sent, not byte-identical copies.
+
+Follow-ups noticed:
+
+- `askfolio-chat.js` is 55 bytes over the validated threshold of `size-budget.json` (37,936 against
+  37,881 bytes), within the 2,048-byte margin. The commit before this task was already 68 bytes
+  over (37,949 bytes, built from its sources), so this change makes the bundle slightly smaller.
+  Lowering the gap needs a new threshold entry, which is the owner's decision.

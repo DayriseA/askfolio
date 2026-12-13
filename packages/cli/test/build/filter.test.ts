@@ -299,7 +299,6 @@ describe("the stages on the golden repository: export-ignore, links, sensitive f
     expect(captured.stderr()).toContain(
       "warning: submodule libs/sub skipped; declare it as its own project\n",
     );
-    expect(result.warnings).toEqual(["submodule libs/sub skipped; declare it as its own project"]);
   });
 
   test(".env is dropped, .env.example kept; package-lock.json dropped after its versions are read", async () => {

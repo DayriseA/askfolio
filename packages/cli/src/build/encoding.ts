@@ -143,14 +143,7 @@ class Analyzer {
 
   finish(changed: boolean): TextAnalysis {
     if (this.#line > this.#maxLine) this.#maxLine = this.#line;
-    let text: string | null = null;
-    if (this.#chunks !== null) {
-      try {
-        text = this.#chunks.join("");
-      } catch {
-        text = null; // longer than the engine's string limit
-      }
-    }
+    const text = this.#chunks === null ? null : this.#chunks.join("");
     return {
       bytes: this.#bytes,
       lines: this.#newlines + (this.#any && !this.#lastWasNewline ? 1 : 0),
@@ -172,12 +165,12 @@ export function analyzeText(text: string): TextAnalysis {
 /**
  * Stage 11: decodes the file strictly as `encoding` (a BOM is stripped), normalises line endings
  * and analyses the result. Returns `null` when decoding fails. The text is collected while its
- * UTF-8 size stays within `cap` (`null`: always collected).
+ * UTF-8 size stays within `cap`.
  */
 export async function analyzeFile(
   path: string,
   encoding: TextEncoding,
-  cap: number | null,
+  cap: number,
 ): Promise<TextAnalysis | null> {
   const decoder = new TextDecoder(encoding, { fatal: true });
   const analyzer = new Analyzer(cap);

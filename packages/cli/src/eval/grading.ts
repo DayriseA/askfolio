@@ -128,7 +128,7 @@ export function questionCollector(): { grader: Grader; questions: IdentifiedQues
     questions.push({ id: `q${questions.length + 1}`, ...question });
     return { ok: false, failure: "waits for a verdict" };
   };
-  return { grader: graderOf("local", ask), questions };
+  return { grader: graderOf(ask), questions };
 }
 
 /** The questions, identifiers included, as compact JSON: what `questionsSha256` hashes. */
@@ -393,7 +393,6 @@ export function checkVerdicts(
 export function verdictGrader(
   questions: readonly IdentifiedQuestion[],
   verdicts: ReadonlyMap<string, unknown>,
-  model: string,
 ): Grader {
   let next = 0;
   const ask: AskGrader = async (question, schema) => {
@@ -409,7 +408,7 @@ export function verdictGrader(
     }
     return { ok: true, value: parsed.data };
   };
-  return graderOf(model, ask);
+  return graderOf(ask);
 }
 
 /** `graderModel` of a local run: `<model>`, then ` (effort <effort>)` when stated. */

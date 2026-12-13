@@ -89,10 +89,6 @@ export class Output {
     this.#json = false;
   }
 
-  get verbose(): boolean {
-    return this.#verbose;
-  }
-
   /** Turns debug lines on (`ASKFOLIO_LOG_LEVEL=debug`). */
   enableDebug(): void {
     this.#verbose = true;

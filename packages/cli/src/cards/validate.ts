@@ -28,14 +28,7 @@ import type { CardFacts } from "./inputs.js";
 import { type CardJson, cardJsonSchemaFor } from "./schema.js";
 import { type LimitMatcher, limitMatchers, maskedText, shownPreview } from "./terms.js";
 
-export const VALIDATION_STEPS = [
-  "schema",
-  "no-code",
-  "urls",
-  "evidence",
-  "numbers",
-  "scan",
-] as const;
+const VALIDATION_STEPS = ["schema", "no-code", "urls", "evidence", "numbers", "scan"] as const;
 export type ValidationStep = (typeof VALIDATION_STEPS)[number];
 
 export type CardValidationContext = {
@@ -100,11 +93,11 @@ const INLINE_CODE = /`([^`\n]+)`/g;
 const OPERATOR = /[=+\-*/%<>!&|^~(){}[\];]/;
 const CODE_SYMBOLS: ReadonlySet<string> = new Set(["{", "}", "(", ")", ";", "=", "<", ">"]);
 /** Longest inline code span allowed, in characters. */
-export const INLINE_CODE_MAX_CHARS = 40;
+const INLINE_CODE_MAX_CHARS = 40;
 /** Lines shorter than this are not judged by the symbol share. */
-export const SYMBOL_RULE_MIN_CHARS = 20;
+const SYMBOL_RULE_MIN_CHARS = 20;
 /** Highest share of `{}();=<>` in a line. */
-export const SYMBOL_MAX_SHARE = 0.1;
+const SYMBOL_MAX_SHARE = 0.1;
 const URL_PATTERN = /https?:\/\/[^\s<>"'`()[\]{}]+/gi;
 const URL_TRAILING = ".,;:!?";
 const NUMBER = /\d+(?:[.,]\d+)*/g;

@@ -25,17 +25,16 @@ export type GitResult = { readonly code: number; readonly stdout: string; readon
 export type GitOptions = { readonly env: EnvInput; readonly output: Output };
 
 /**
- * Spawns `git <args>` with the owner's environment, `GIT_TERMINAL_PROMPT=0` and `extraEnv`; the
+ * Spawns `git <args>` with the owner's environment and `GIT_TERMINAL_PROMPT=0`; the
  * caller reads its output streams. Used directly for output streamed elsewhere (`git archive`).
  */
 export function spawnGit(
   args: readonly string[],
   options: GitOptions,
-  extraEnv: Readonly<Record<string, string>> = {},
 ): ChildProcessByStdio<null, Readable, Readable> {
   options.output.debug(`git ${args.join(" ")}`);
   return spawn("git", args, {
-    env: { ...options.env, ...extraEnv, GIT_TERMINAL_PROMPT: "0" },
+    env: { ...options.env, GIT_TERMINAL_PROMPT: "0" },
     stdio: ["ignore", "pipe", "pipe"],
     windowsHide: true,
   });

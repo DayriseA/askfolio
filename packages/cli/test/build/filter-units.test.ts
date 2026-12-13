@@ -8,7 +8,6 @@ import { analyzeFile, analyzeText, isBinaryContent, utf16Bom } from "../../src/b
 import { computeFilesKey, type FilesKeyInput } from "../../src/build/files-key.js";
 import { runFilesStage } from "../../src/build/filter.js";
 import {
-  FILTER_RULES_VERSION,
   inDependencyDir,
   invalidSegment,
   isBinaryByName,
@@ -198,7 +197,7 @@ describe("encoding and analysis (stages 10, 11)", () => {
 
   test("CRLF and lone CR become LF, also across read chunks; lines count a final partial line", async () => {
     const text = `${"a".repeat(65_535)}\r\nb\rc`;
-    const analysis = await analyzeFile(await file(text), "utf-8", null);
+    const analysis = await analyzeFile(await file(text), "utf-8", 100_000);
     expect(analysis?.text).toBe(`${"a".repeat(65_535)}\nb\nc`);
     expect(analysis?.changed).toBe(true);
     expect(analysis?.lines).toBe(3);
@@ -212,7 +211,7 @@ describe("encoding and analysis (stages 10, 11)", () => {
     const tail = Buffer.concat([Buffer.alloc(200_000, 0x61), Buffer.from([0xc3])]);
     expect(await analyzeFile(await file(tail), "utf-8", 1000)).toBeNull();
     const lone = Buffer.from([0xff, 0xfe, 0x00, 0xd8, 0x61, 0x00]); // unpaired surrogate
-    expect(await analyzeFile(await file(lone), "utf-16le", null)).toBeNull();
+    expect(await analyzeFile(await file(lone), "utf-16le", 1000)).toBeNull();
     const big = await analyzeFile(await file("é".repeat(1000)), "utf-8", 100);
     expect(big?.text).toBeNull();
     expect(big?.bytes).toBe(2000);
@@ -552,13 +551,11 @@ describe("filesKey", () => {
           ...base,
           limits: { ...base.limits, maxProjectBytes: bump(base.limits.maxProjectBytes) },
         };
-      case 7:
+      default:
         return {
           ...base,
           limits: { ...base.limits, maxProjectFiles: bump(base.limits.maxProjectFiles) },
         };
-      default:
-        return { ...base, filterRulesVersion: FILTER_RULES_VERSION + 1 };
     }
   }
 
@@ -569,8 +566,7 @@ describe("filesKey", () => {
       const key = computeFilesKey(base);
       expect(key).toMatch(/^[0-9a-f]{64}$/);
       expect(computeFilesKey(structuredClone(base))).toBe(key);
-      expect(computeFilesKey({ ...base, filterRulesVersion: FILTER_RULES_VERSION })).toBe(key);
-      for (let field = 0; field <= 8; field += 1) {
+      for (let field = 0; field <= 7; field += 1) {
         expect(computeFilesKey(mutate(base, field, next)), `field ${field}`).not.toBe(key);
       }
     }

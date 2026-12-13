@@ -36,7 +36,7 @@ describe("Session", () => {
     const signal = new AbortController().signal;
     const session = new Session(SERVICE_URL, signal, source, fetcher);
     const changes: (SessionSnapshot | null)[] = [];
-    session.onChange = (snapshot) => changes.push(snapshot);
+    session.onChange = () => changes.push(session.snapshot());
     expect(session.expiresAt).toBeNull();
     expect(session.snapshot()).toBeNull();
 
@@ -66,7 +66,7 @@ describe("Session", () => {
     const fetcher = fetcherFor(() => jsonResponse(201, { ...SESSION_OK, expiresAt: "soon" }));
     const session = new Session(SERVICE_URL, new AbortController().signal, tokens(), fetcher);
     const changes: (SessionSnapshot | null)[] = [];
-    session.onChange = (snapshot) => changes.push(snapshot);
+    session.onChange = () => changes.push(session.snapshot());
     expect(await session.create(TEST_SITE_KEY, () => undefined)).toEqual({ ok: true });
     expect(session.bearer()).toBe(SESSION_TOKEN);
     expect(session.expiresAt).toBeNull();

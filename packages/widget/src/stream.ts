@@ -69,7 +69,7 @@ function isErrorCode(value: unknown): value is ErrorCode {
 }
 
 /** `Retry-After` in seconds (delta-seconds or an HTTP date), or `null`. */
-export function parseRetryAfter(header: string | null, now: number): number | null {
+function parseRetryAfter(header: string | null, now: number): number | null {
   if (header === null) return null;
   const trimmed = header.trim();
   if (/^\d{1,10}$/.test(trimmed)) return Number(trimmed);
@@ -120,7 +120,7 @@ export function readUsage(body: unknown): Usage {
 }
 
 /** Reads the `ErrorBody` of a non-success response; never throws. */
-export async function readFailure(response: Response): Promise<Failure> {
+async function readFailure(response: Response): Promise<Failure> {
   let code = codeFromStatus(response.status);
   let body: unknown;
   try {
@@ -261,7 +261,7 @@ function isSourceFile(value: unknown): value is SourceFile {
 }
 
 /** Whether `data` is a valid payload of `event`, as far as the widget reads it. */
-function validPayload(event: string, data: unknown): boolean {
+function validPayload(event: string, data: unknown): data is Json {
   if (!isObject(data)) return false;
   switch (event) {
     case "progress":
@@ -308,10 +308,10 @@ export function decodeEvent(raw: RawSseEvent): SseEvent | null | "invalid" {
     return "invalid";
   }
   if (!validPayload(raw.event, data)) return "invalid";
-  if (raw.event === "sources" && isObject(data) && Array.isArray(data.files)) {
+  if (raw.event === "sources" && Array.isArray(data.files)) {
     data.files = data.files.slice(0, SOURCES_MAX_FILES);
   }
-  if (raw.event === "error" && isObject(data) && !isErrorCode(data.code)) {
+  if (raw.event === "error" && !isErrorCode(data.code)) {
     data.code = "internal_error";
   }
   // The guard above checked every field the widget reads for this event name.

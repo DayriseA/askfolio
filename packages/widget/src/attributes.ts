@@ -14,8 +14,6 @@ export const OBSERVED_ATTRIBUTES = [
   "hide-when-unavailable",
 ] as const;
 
-export type ObservedAttribute = (typeof OBSERVED_ATTRIBUTES)[number];
-
 const LOG_PREFIX = "<askfolio-chat>";
 
 /** `scope`: `all` when absent; an invalid value falls back to `all` with a console warning. */
@@ -28,7 +26,7 @@ export function warnInvalidScope(value: string, fallback: string): void {
   console.warn(`${LOG_PREFIX} invalid scope, using ${fallback}`);
 }
 
-export function readScope(value: string | null): Scope {
+function readScope(value: string | null): Scope {
   if (value === null) return "all";
   if (isScope(value)) return value;
   warnInvalidScope(value, '"all"');
@@ -36,7 +34,7 @@ export function readScope(value: string | null): Scope {
 }
 
 /** `lang`: `fr` or `en`; otherwise `fr` when the document language starts with `fr`. */
-export function readLang(value: string | null, documentLang: string): Lang {
+function readLang(value: string | null, documentLang: string): Lang {
   const lang = value?.trim().toLowerCase();
   if (lang === "fr" || lang === "en") return lang;
   return documentLang.trim().toLowerCase().startsWith("fr") ? "fr" : "en";
@@ -46,7 +44,7 @@ export function readLang(value: string | null, documentLang: string): Lang {
  * A link target from an attribute, resolved against the document base URL; `null` when absent or
  * when its protocol is not in `protocols`.
  */
-export function readLinkUrl(
+function readLinkUrl(
   value: string | null,
   protocols: readonly string[],
   base: string,
@@ -60,8 +58,8 @@ export function readLinkUrl(
   }
 }
 
-export const CONTACT_PROTOCOLS = ["https:", "http:", "mailto:"] as const;
-export const PRIVACY_PROTOCOLS = ["https:", "http:"] as const;
+const CONTACT_PROTOCOLS = ["https:", "http:", "mailto:"] as const;
+const PRIVACY_PROTOCOLS = ["https:", "http:"] as const;
 
 export type WidgetAttributes = {
   serviceUrl: string | null;

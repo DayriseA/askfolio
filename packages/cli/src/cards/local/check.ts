@@ -72,8 +72,6 @@ import {
   staleMessage,
 } from "./prepared.js";
 
-export { CHECK_STEPS, type CheckError, type CheckStep, type CheckWarning } from "./checks.js";
-
 /** One card of the `--json` document, and the content of its `check.json` (docs/07 §2.10). */
 export type CardCheckEntry = {
   readonly id: string;
