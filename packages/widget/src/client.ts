@@ -732,7 +732,8 @@ export class AskfolioClient {
   /**
    * Calls the service's health endpoint (5 s timeout) and says whether to show the chat.
    * Call it when the page loads and when the visitor opens the chat. The client never calls it
-   * on its own, except inside `connect()` when it has not seen the Turnstile site key yet.
+   * on its own, except when it creates a session (in `connect()`, or in a send or a job offer that
+   * needs one) and has not seen the Turnstile site key yet.
    */
   async health(): Promise<Health> {
     try {

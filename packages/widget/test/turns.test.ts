@@ -379,7 +379,7 @@ describe("limits", () => {
 });
 
 describe("states while a turn runs", () => {
-  test("labels: reading with the path, searching, writing, checking, waking", async () => {
+  test("labels: reading with the path, searching, writing, checking", async () => {
     installTurnstile();
     let push: ((chunk: string) => void) | undefined;
     stubFetch({

@@ -326,7 +326,7 @@ describe("re-check on open", () => {
 });
 
 describe("disconnect", () => {
-  test("aborts the in-flight request, removes the Turnstile widget and the light-DOM container", async () => {
+  test("removed while a challenge is pending: removes the Turnstile widget and the light-DOM container, and no request was made", async () => {
     const turnstile = installTurnstile();
     let chatSignal: AbortSignal | undefined;
     const fetch = stubFetch({

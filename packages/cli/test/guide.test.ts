@@ -138,7 +138,7 @@ describe("askfolio guide integration (docs/07 §2.11)", () => {
     expect(readdirSync(dir)).toEqual([]);
   });
 
-  test("another argument or a flag is a usage error; --help names both guides", async () => {
+  test("another argument or a flag is a usage error; --help gives the usage of the three guides and names docs/12 and docs/13", async () => {
     const dir = await tempDir();
     expect((await cli(["guide", "integration", "extra"], { cwd: dir, env: {} })).code).toBe(2);
     expect((await cli(["guide", "integration", "--all"], { cwd: dir, env: {} })).code).toBe(2);

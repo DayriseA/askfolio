@@ -1,5 +1,6 @@
-// Retention (docs/05 §8.4), with the named constants of `@askfolio/shared`. Each rule
-// deletes what is strictly older than its threshold: a document exactly at the threshold is kept.
+// Retention (docs/05 §8.4), with the named constants of `@askfolio/shared`. Each age rule deletes
+// what is strictly older than its threshold: a document exactly at the threshold is kept. A
+// conversation also goes once its session has expired (`sessionExpiresAt <= now`) or is gone.
 // Pure: the hourly Convex cron (server time) and MemoryStateStore (`runRetention`) apply
 // the same cut-offs.
 import {

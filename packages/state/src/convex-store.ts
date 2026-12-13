@@ -4,7 +4,8 @@
 // against the Zod schemas of `@askfolio/shared` before it leaves the process, so an invalid
 // input (a raw IP where a hash belongs, a malformed row) never reaches Convex and fails with a
 // `StateFunctionError` (`invalid_argument`), as in MemoryStateStore. Every call carries the
-// service secret. Results are checked against the same schemas. Failures are classified
+// service secret. Results are checked against the same schemas, except the question log's export
+// page, which `exportQuestionLogPage` returns as Convex sends it. Failures are classified
 // (src/convex-errors.ts): degraded mode switches on `StateUnavailableError` only.
 import {
   type Admission,

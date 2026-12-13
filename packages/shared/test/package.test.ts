@@ -39,7 +39,7 @@ test("no source reads process.env or another Node global", () => {
   }
 });
 
-test("the root entry exports every module", () => {
+test("the root entry exports these names", () => {
   for (const name of [
     "parseScope",
     "TierSchema",

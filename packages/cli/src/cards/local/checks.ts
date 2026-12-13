@@ -158,7 +158,8 @@ function reported(
   if (error.match === undefined) {
     const quoted = error.quoted ?? "";
     const message =
-      // A `numbers` error is not masked: its message stays as written.
+      // A `numbers` error is not masked for a scan match (its message stays as written); a
+      // forbidden term in it still is.
       quoted !== "" && error.step !== "numbers" && matched.has(error.field)
         ? error.message.split(quoted).join("[not shown: the field matches a scan rule]")
         : quoted !== "" && holdsForbiddenTerm(quoted, terms)

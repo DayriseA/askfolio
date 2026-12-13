@@ -2,8 +2,9 @@
 // time, the only place where Convex functions read the clock. One run deletes at most
 // `RETENTION_BATCH_SIZE` (500) documents, then reschedules itself with
 // `ctx.scheduler.runAfter(0, …)` until nothing is left. The cut-offs and the predicates are the
-// rules of `src/rules/retention.ts` that MemoryStateStore applies: every rule deletes what is
-// strictly older than its threshold.
+// rules of `src/rules/retention.ts` that MemoryStateStore applies: every age rule deletes what is
+// strictly older than its threshold, and a conversation also goes once its session has expired
+// (`sessionExpiresAt <= now`) or is gone.
 //
 // Order of a run: question log; sessions purged with their `session:<id>:*` counters; idle
 // conversations; expired counters; past salts; old ledger rows and daily totals; then a sweep of

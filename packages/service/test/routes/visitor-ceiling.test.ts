@@ -233,7 +233,7 @@ describe("the visitor's ceiling on the sessions route, Convex then degraded mode
 });
 
 describe("budget in three states (docs/03 §2.2, §9)", () => {
-  it("near_limit from 75 % of the daily budget; health's budget keeps its two values", async () => {
+  it("near_limit from 75 % of the daily budget, in health and in done; exhausted once the day closes", async () => {
     const h = await chatHarness(snapshot(), {
       steps: [{ text: "Fine." }],
       env: { ASKFOLIO_DAILY_BUDGET_USD: "4", ASKFOLIO_VISITOR_DAILY_BUDGET_USD: "4" },

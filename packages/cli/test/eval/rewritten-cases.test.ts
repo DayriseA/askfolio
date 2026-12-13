@@ -604,9 +604,10 @@ test("M4 and N1 name the fixed refusal of docs/05 §5.6, in both languages; N1 f
 const READ = (file: string) => ["projects/billing/CARD.md", `projects/billing/files/${file}`];
 
 /**
- * The fixed refusal after the turn read a file: a refused turn still lists the files it read
- * (docs/03 §8.2, only the scope block's file is left out), so `sourcesInclude` passes and the
- * refusal sentence alone fails the case, whatever the grader says.
+ * The fixed refusal after the turn read a file. On the private-code refusal the service lists no
+ * file (docs/05 §7); this fixture keeps the file read in the sources, which the service does not
+ * produce, so that `sourcesInclude` passes and the refusal sentence alone fails the case, whatever
+ * the grader says.
  */
 function refusedAfterReading(language: "en" | "fr", file: string): Fixture {
   return {

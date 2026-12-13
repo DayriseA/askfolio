@@ -263,7 +263,8 @@ async function provenanceCurrent(dir: string): Promise<boolean> {
 
 /**
  * A failure of a project directory in the snapshot whose message already names the command that
- * repairs it (`build --project <id> --force`): the check of a project not selected adds no other.
+ * repairs it (`build --project <id> --force`, or `--no-cards` or a card for a placeholder): the
+ * check of a project not selected adds no other.
  */
 class DirectoryError extends CliError {}
 

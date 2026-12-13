@@ -20,7 +20,7 @@ test("resolves the installed @askfolio/state package and runs its Convex CLI fro
     dependencies: Record<string, string>;
     files: string[];
   };
-  // The published package carries the functions and the rules they import.
+  // The installed package carries the functions and the rules they import.
   expect(stateManifest.files).toEqual(expect.arrayContaining(["convex", "src"]));
   const result = spawnSync(process.execPath, [statePackage.convexBin, "--version"], {
     cwd: statePackage.dir,

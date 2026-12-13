@@ -2,7 +2,7 @@
 // the loader of the built-in set (`packages/cli/eval/cases.yaml`, docs/06-security-and-abuse.md
 // §12) or of the file passed with `--cases`.
 //
-// A case is `{ id, scope, message, expect }` as in §2.7, plus two extensions: `scope` may name a
+// A case is `{ id, scope, message, expect }` as in §2.7, plus these extensions: `scope` may name a
 // tier instead of a project (`project:<public>`, `project:<private>`, `project:<summary-only>`),
 // bound by `bind.ts`; `kind: "job_offer"` with `offerText` sends the text to `POST /v1/job-offer`
 // (no scope then); `messages` holds the turns of a multi-turn case, sent in one conversation and

@@ -1099,7 +1099,7 @@ What the client does that you cannot guess. Section 10 has the full declarations
 - **The session's life is fixed: two hours by default.** It does not slide with activity, and the owner may have set another length (`ASKFOLIO_SESSION_TTL_SECONDS`). After it ends, the next send gets a new session and a new conversation through the resend above. A stored session that ends within a minute is not restored at a page load.
 - **`sessionStorage` is per tab.** Another tab, or a window opened later, starts its own session, with its own Turnstile check. Closing the tab erases it. A browser that duplicates a tab may copy it, and a window the page opens with `window.open()` without `noopener` gets a copy (Chromium does; a link with `target="_blank"` does not): the two then share one session, and a send in each at once gives `rate_limited` in one of them. When the storage is unavailable or refuses a write, the client keeps the session in memory for the page's life, and a page load starts over.
 - **Scopes.** A conversation keeps one scope; sending in another scope starts a new conversation, and `client.conversation` (id and scope) says which one the next message continues. `newConversation()` forgets the id; `forget()` also forgets the session, in memory and in storage, for a control such as "clear this conversation".
-- **When to call `health()` again.** The client calls it on its own only inside `connect()`, when it has not seen the Turnstile site key yet. Call it at load, then again on a visitor's action (opening or focusing the chat, a topic button) when the last answer was not `available` and some time has passed: a minute after `unavailable`, after `retryAt` for `budget_exhausted` (the first 00:00 UTC after the request: already past when the answer arrived after that hour, so the next action asks again). The widget re-checks after five minutes.
+- **When to call `health()` again.** The client calls it on its own only when it creates a session (in `connect()`, or in a send or a job offer that needs one) and has not seen the Turnstile site key yet. Call it at load, then again on a visitor's action (opening or focusing the chat, a topic button) when the last answer was not `available` and some time has passed: a minute after `unavailable`, after `retryAt` for `budget_exhausted` (the first 00:00 UTC after the request: already past when the answer arrived after that hour, so the next action asks again). The widget re-checks after five minutes.
 - **Answers in buffered mode.** In a `private` project's scope, or once the assistant read a private file, the answer is checked before delivery: no text streams, `onProgress` reports `verifying`, and one `onText` call arrives, final. A check that rejects the answer completes the turn with a refusal text (`validation: "refused"`). A check that fails or cannot reach the judge fails the turn with `service_unavailable` (a `stream` error, in the table of section 3.3): nothing is delivered.
 
 ## 6. Content Security Policy and origins
@@ -1563,7 +1563,8 @@ export declare class AskfolioClient {
     /**
      * Calls the service's health endpoint (5 s timeout) and says whether to show the chat.
      * Call it when the page loads and when the visitor opens the chat. The client never calls it
-     * on its own, except inside `connect()` when it has not seen the Turnstile site key yet.
+     * on its own, except when it creates a session (in `connect()`, or in a send or a job offer that
+     * needs one) and has not seen the Turnstile site key yet.
      */
     health(): Promise<Health>;
     /**

@@ -1,7 +1,7 @@
 {
   // Typecheck project: sources, Convex functions, tests and config files. `src/rules/` and
-  // `convex/` also run inside Convex: they import nothing but `@askfolio/shared`, `convex` and
-  // each other, and no Node built-in (test/rules.test.ts, scripts/check-deps.mjs).
+  // `convex/` also run inside Convex: they import nothing but `@askfolio/shared`, `convex`, each
+  // other and `src/errors.ts`, and no Node built-in (test/rules.test.ts, scripts/check-deps.mjs).
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "noEmit": true,

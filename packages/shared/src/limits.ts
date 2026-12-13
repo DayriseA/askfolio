@@ -384,7 +384,7 @@ export const JOB_OFFER_LOGGED_ISSUE_MAX_CHARS = 160;
 export const PDF_WORKER_RSS_OVERHEAD_MB = 64;
 /**
  * Interval of the parent's resident-memory check of a PDF extraction child: a decompression bomb
- * grows by about 20 MiB per tick, the overshoot the worker budget of docs/06 §4.7 allows for.
+ * grows by about 20 MiB per tick, the overshoot the worker budget of docs/06 §7 allows for.
  */
 export const PDF_WORKER_RSS_CHECK_INTERVAL_MS = 20;
 /** `Access-Control-Max-Age` of an allowed preflight, in seconds (docs/03 §3). */

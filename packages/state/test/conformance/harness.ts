@@ -278,7 +278,7 @@ export async function expectFunctionError(
   expect((error as StateFunctionError).reason).toBe(reason);
 }
 
-/** `value` with a lone surrogate somewhere, as a JSON body can carry it (`"\uD800"`). */
+/** Lone surrogates, as a JSON body can carry them (`"\uD800"`), and the character that replaces one. */
 export const LONE_HIGH = "\uD800";
 export const LONE_LOW = "\uDFFF";
 export const REPLACEMENT = "�";

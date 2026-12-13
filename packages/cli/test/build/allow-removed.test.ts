@@ -197,7 +197,7 @@ describe("an entry removed for a file of a project", () => {
     expect(existsSync(fx.state("work", "demo-summary"))).toBe(false);
   });
 
-  test("holds when the files are kept under a new card, and when a new commit keeps the card", async () => {
+  test("holds when the files are kept under a new card", async () => {
     // Files kept, card taken again (an override changed): the files' record is re-checked.
     const fx = await withAcceptedFile("demo-public");
     await buildAll(fx);
