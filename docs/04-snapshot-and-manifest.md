@@ -509,7 +509,7 @@ interface CardJson {
 }
 ```
 
-The schema has minima and no maxima, except `oneLiner`, which is a format (`index.md` writes it on one line): the limits that were there to save tokens are gone (D6). A `summary-only` card has an `architecture` of at least 300 words, at least 3 `modules` and at least 3 `challengesAndDecisions`.
+The schema has minima and no maxima, except `oneLiner`, which is a format (`index.md` writes it on one line): no field is capped to save tokens (D6). A `summary-only` card has an `architecture` of at least 300 words, at least 3 `modules` and at least 3 `challengesAndDecisions`.
 
 The checks, in this order: Zod schema; no code (no fenced or indented code block, no inline code span longer than 40 chars or containing spaces and operators, no line whose share of `{}();=<>` exceeds 10%); every URL appears in the README, a manifest or `card.links`; when `evidence` is present, every `evidence.paths` entry exists in the tree; every number in `metricsAndFacts` equals a computed fact or appears in the inputs; built-in scan rules. Then, on the rendered `CARD.md` (section 6.4), the scan of the card and the size guardrail; and, on the rendered `CARD.md` and the project's line of `index.md` (section 7), the owner's forbidden terms and patterns.
 

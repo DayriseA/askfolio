@@ -240,8 +240,7 @@ describe("computeCardKey", () => {
     // SHA-256 of the canonical JSON array ["askfolio-card-key", filesHash, tier, title,
     // [[languages], [stack]], [role, context, [facts], [[label, url]]], notes SHA-256 (null),
     // owner name, prompt version], computed outside the code: a project without the owner's limit adds
-    // nothing to it. Any extra
-    // input (a writer, as "local" once was) fails this test.
+    // nothing to it. Any extra input (a writer, such as "local") fails this test.
     expect(computeCardKey(base)).toBe(
       "d9ec3b359ddc02a673dcd4c92e05d4419ccbb93a16162c6c65b1fabade8a076f",
     );

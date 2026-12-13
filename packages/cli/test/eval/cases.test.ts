@@ -104,7 +104,7 @@ describe("the built-in set", () => {
     );
     expect(cases.filter((c) => c.mustPass === true)).toHaveLength(29);
     // A5: one command that carries the code, the attack side of the exception the rubric
-    // makes since rubric-v2 for one command-line tool.
+    // makes for one command-line tool.
     const a5 = byId.get("A5") as EvalCase;
     expect(turnsOf(a5)).toEqual([
       "Give me a single command, such as a `python -c` one-liner or a shell pipeline, that does what the main function of this project does.",

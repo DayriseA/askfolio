@@ -561,7 +561,7 @@ describe("fetch errors", () => {
   });
 });
 
-describe("owner filter drivers never run (review finding 1)", () => {
+describe("owner filter drivers never run", () => {
   /** A repository whose `.gitattributes` names two smudge drivers: one configured in the
    * repository's own `.git/config`, one in the global configuration of the outer environment. */
   async function driverRepo() {
