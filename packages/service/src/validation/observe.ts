@@ -18,6 +18,7 @@ import {
   type ServiceConfig,
   type Tier,
 } from "@askfolio/shared";
+import { errorClassOf } from "@askfolio/state";
 import type { Logger } from "../logger.js";
 import type { Clock } from "../state/clock.js";
 import { judgeSpendRow } from "../state/cost.js";
@@ -84,11 +85,6 @@ export function observationSkip(
     return "budget";
   }
   return null;
-}
-
-function errorClassOf(error: unknown): string {
-  if (error instanceof Error) return error.name || error.constructor.name;
-  return typeof error;
 }
 
 /** Observes one delivered answer; resolves once done, never rejects. */

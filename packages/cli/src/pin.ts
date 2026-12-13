@@ -2,7 +2,7 @@
 // `lock.json` entry fields (docs/04-snapshot-and-manifest.md §2). Shared by `project add` and
 // `project update`, and by `build` later (a missing pin, or a `ref` that changed).
 import { join } from "node:path";
-import type { LockProject, ProjectConfig, Tier } from "@askfolio/shared";
+import { isoSeconds, type LockProject, type ProjectConfig, type Tier } from "@askfolio/shared";
 import type { CliContext } from "./environment.js";
 import { CliError } from "./errors.js";
 import { type ResolvedRef, type ResolveTarget, resolveRef } from "./git.js";
@@ -56,10 +56,7 @@ export async function pinProject(
       committedAt: resolved.committedAt,
       source: lockSourceOf(project.source, target, resolved.resolvedRef),
       tier: project.tier,
-      pinnedAt: context
-        .now()
-        .toISOString()
-        .replace(/\.\d{3}Z$/, "Z"),
+      pinnedAt: isoSeconds(context.now()),
     },
   };
 }

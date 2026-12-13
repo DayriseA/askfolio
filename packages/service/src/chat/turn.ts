@@ -42,6 +42,7 @@ import {
   type TurnFinish,
   type UsageFields,
 } from "@askfolio/shared";
+import { errorClassOf } from "@askfolio/state";
 import { type CallPricingConfig, callPricingOf } from "../agent/cost.js";
 import type { RuntimeEvent, TurnResult } from "../agent/events.js";
 import type { AgentRuntime } from "../agent/loop.js";
@@ -53,9 +54,9 @@ import type { ScopeView } from "../tools/index.js";
 import {
   isRefusal,
   type JudgeClient,
+  judgeApplies,
   type ObserveDeps,
   observeAnswer,
-  privateIdsOfTurn,
   type ValidationCall,
   type ValidationLayer,
   type ValidationOutcome,
@@ -138,11 +139,6 @@ export class TurnDeadlineError extends Error {
   constructor() {
     super("the turn deadline passed");
   }
-}
-
-function errorClassOf(error: unknown): string {
-  if (error instanceof Error) return error.name || error.constructor.name;
-  return typeof error;
 }
 
 /** The `exploring` progress of a tool call: `tool`, and `path` when it names one in the view. */
@@ -299,12 +295,11 @@ export async function runChatTurn(
         validationCalls,
       });
       costUsd = spendTotal(spend);
-      const touchedPrivate =
-        privateIdsOfTurn({
-          scope: input.view.scope,
-          version: input.view.version,
-          touchedProjects: turn.trace.touchedProjects,
-        }).length > 0;
+      const touchedPrivate = judgeApplies({
+        scope: input.view.scope,
+        version: input.view.version,
+        touchedProjects: turn.trace.touchedProjects,
+      });
       const finishInput = buildFinishTurnInput({
         now,
         sessionId: input.sessionId,

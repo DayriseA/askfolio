@@ -27,6 +27,7 @@ import {
   JOB_OFFER_DISCLAIMERS,
   JOB_OFFER_NOTICES,
   type MessageEvent,
+  nextUtcMidnight,
   normaliseOfferText,
   normaliseVisitorText,
   type ProgressEvent,
@@ -56,7 +57,7 @@ import {
   offerLength,
   type OfferInput as Upload,
 } from "./upload.js";
-import { DayUsage, nextUtcMidnight } from "./usage.js";
+import { DayUsage } from "./usage.js";
 
 // ─── Basics ──────────────────────────────────────────────────────────────────
 

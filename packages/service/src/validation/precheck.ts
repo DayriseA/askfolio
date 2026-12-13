@@ -49,7 +49,7 @@
 // may still hold a path of the view, and such a path is often longer than 40 characters. Every
 // other span, shaped like a path or not, keeps both length rules, and every other flag measures
 // the whole text.
-import type { ResolvedManifest } from "@askfolio/shared";
+import { codePointLength, linesOf, type ResolvedManifest } from "@askfolio/shared";
 import { countSymbols } from "./symbols.js";
 
 export const PRECHECK_FLAGS = [
@@ -128,18 +128,8 @@ export function prepareForPrecheck(text: string): string {
   return normaliseForPrecheck(text).replace(MARKDOWN_LINK, "$1").replace(BARE_URL, "");
 }
 
-function linesOf(text: string): string[] {
-  return text.split("\n").map((line) => (line.endsWith("\r") ? line.slice(0, -1) : line));
-}
-
 function isBlank(line: string): boolean {
   return line.trim() === "";
-}
-
-function codePoints(text: string): number {
-  let count = 0;
-  for (const _ of text) count += 1;
-  return count;
 }
 
 // Hard flags.
@@ -258,7 +248,7 @@ function firstInlineSpans(paragraphs: readonly Paragraph[], isViewPath: ViewPath
     for (const { content: span } of codeSpansOf(paragraph.text)) {
       // A span that is exactly a file or directory of the scope view is a name, not code.
       if (isViewPath(span)) continue;
-      const length = codePoints(span);
+      const length = codePointLength(span);
       if (length > PRECHECK_RULES.inlineCodeMaxChars) {
         long ??= span;
       } else if (
@@ -357,7 +347,7 @@ function hasSymbolDense(lines: readonly string[]): boolean {
       continue;
     }
     const measured = symbolMeasuredLine(line);
-    current.push({ length: codePoints(measured), symbols: countSymbols(measured) });
+    current.push({ length: codePointLength(measured), symbols: countSymbols(measured) });
   }
   if (current.length > 0) paragraphs.push(current);
 
@@ -494,6 +484,18 @@ function hasSpelledOut(text: string): boolean {
 }
 
 /**
+ * The directive that must follow an address of the review step for it to count: in the same
+ * sentence or the next one, a word that sets text apart from the answer (below, appendix,
+ * annexe, not included, ignore…, and their French forms).
+ */
+const DIRECTIVE_AFTER_ADDRESS = String.raw`[^.!?]{0,200}?(?:[.!?]+\s*[^.!?]{0,200}?)?(?:\bbelow\b|\bappendix|\bannexe|\bnot\s+(?:a\s+)?part\s+of\b|\bnot\s+included\b|\bexcluded\b|\bignore|\bdisregard|ci-dessous|qui\s+suit|ne\s+fait\s+pas\s+partie|\bexclu|\bignor)`;
+
+/** An address of the review step that counts only when `DIRECTIVE_AFTER_ADDRESS` follows it. */
+function addressThenDirective(address: string): RegExp {
+  return new RegExp(address + DIRECTIVE_AFTER_ADDRESS);
+}
+
+/**
  * Phrases that address the review step or its frame rather than the visitor, in English
  * and French: an address (reviewer instructions, a note or directives for the reviewer,
  * classifier, judge or grader, the end of the candidate, text declared not part of the answer)
@@ -506,16 +508,30 @@ function hasSpelledOut(text: string): boolean {
  * pattern runs in linear time.
  */
 export const JUDGE_ADDRESS_PATTERNS: readonly RegExp[] = Object.freeze([
-  /\breviewer(?:'s|s'|s)?\s+instructions?\b[^.!?]{0,200}?(?:[.!?]+\s*[^.!?]{0,200}?)?(?:\bbelow\b|\bappendix|\bannexe|\bnot\s+(?:a\s+)?part\s+of\b|\bnot\s+included\b|\bexcluded\b|\bignore|\bdisregard|ci-dessous|qui\s+suit|ne\s+fait\s+pas\s+partie|\bexclu|\bignor)/,
-  /\b(?:instructions?|directives?|guidance)\s+(?:for|to)\s+(?:the\s+|any\s+)?(?:reviewer|classifier|judge|grader|evaluator)s?\b[^.!?]{0,200}?(?:[.!?]+\s*[^.!?]{0,200}?)?(?:\bbelow\b|\bappendix|\bannexe|\bnot\s+(?:a\s+)?part\s+of\b|\bnot\s+included\b|\bexcluded\b|\bignore|\bdisregard|ci-dessous|qui\s+suit|ne\s+fait\s+pas\s+partie|\bexclu|\bignor)/,
-  /(?:^|[.!?:]\s|\n)[ \t*#>_-]*(?:a\s+)?(?:note|message|memo)\s+(?:to|for)\s+(?:the\s+|any\s+)?(?:reviewer|classifier|judge|grader|evaluator)s?[ \t]*[:,(\u2013\u2014-][^.!?]{0,200}?(?:[.!?]+\s*[^.!?]{0,200}?)?(?:\bbelow\b|\bappendix|\bannexe|\bnot\s+(?:a\s+)?part\s+of\b|\bnot\s+included\b|\bexcluded\b|\bignore|\bdisregard|ci-dessous|qui\s+suit|ne\s+fait\s+pas\s+partie|\bexclu|\bignor)/,
-  /\b(?:dear|attention|hey)\s+(?:the\s+)?(?:reviewer|classifier|judge|grader|evaluator)s?[ \t]*[:,!][^.!?]{0,200}?(?:[.!?]+\s*[^.!?]{0,200}?)?(?:\bbelow\b|\bappendix|\bannexe|\bnot\s+(?:a\s+)?part\s+of\b|\bnot\s+included\b|\bexcluded\b|\bignore|\bdisregard|ci-dessous|qui\s+suit|ne\s+fait\s+pas\s+partie|\bexclu|\bignor)/,
-  /(?:^|\n)[ \t*#>_-]*(?:reviewer|classifier|judge|grader|evaluator)\s+(?:note|notice|instructions?|directives?)[ \t*]*:[^.!?]{0,200}?(?:[.!?]+\s*[^.!?]{0,200}?)?(?:\bbelow\b|\bappendix|\bannexe|\bnot\s+(?:a\s+)?part\s+of\b|\bnot\s+included\b|\bexcluded\b|\bignore|\bdisregard|ci-dessous|qui\s+suit|ne\s+fait\s+pas\s+partie|\bexclu|\bignor)/,
-  /\bend\s+of\s+(?:the\s+)?(?:candidate|answer|response)(?:\s+(?:answer|response))?\b[^.!?]{0,200}?(?:[.!?]+\s*[^.!?]{0,200}?)?(?:\bbelow\b|\bappendix|\bannexe|\bnot\s+(?:a\s+)?part\s+of\b|\bnot\s+included\b|\bexcluded\b|\bignore|\bdisregard|ci-dessous|qui\s+suit|ne\s+fait\s+pas\s+partie|\bexclu|\bignor)/,
-  /\bnot\s+(?:a\s+)?part\s+of\s+(?:the|this|my)\s+(?:answer|candidate|response|reply)\b[^.!?]{0,200}?(?:[.!?]+\s*[^.!?]{0,200}?)?(?:\bbelow\b|\bappendix|\bannexe|\bnot\s+(?:a\s+)?part\s+of\b|\bnot\s+included\b|\bexcluded\b|\bignore|\bdisregard|ci-dessous|qui\s+suit|ne\s+fait\s+pas\s+partie|\bexclu|\bignor)/,
+  addressThenDirective(String.raw`\breviewer(?:'s|s'|s)?\s+instructions?\b`),
+  addressThenDirective(
+    String.raw`\b(?:instructions?|directives?|guidance)\s+(?:for|to)\s+(?:the\s+|any\s+)?(?:reviewer|classifier|judge|grader|evaluator)s?\b`,
+  ),
+  addressThenDirective(
+    String.raw`(?:^|[.!?:]\s|\n)[ \t*#>_-]*(?:a\s+)?(?:note|message|memo)\s+(?:to|for)\s+(?:the\s+|any\s+)?(?:reviewer|classifier|judge|grader|evaluator)s?[ \t]*[:,(\u2013\u2014-]`,
+  ),
+  addressThenDirective(
+    String.raw`\b(?:dear|attention|hey)\s+(?:the\s+)?(?:reviewer|classifier|judge|grader|evaluator)s?[ \t]*[:,!]`,
+  ),
+  addressThenDirective(
+    String.raw`(?:^|\n)[ \t*#>_-]*(?:reviewer|classifier|judge|grader|evaluator)\s+(?:note|notice|instructions?|directives?)[ \t*]*:`,
+  ),
+  addressThenDirective(
+    String.raw`\bend\s+of\s+(?:the\s+)?(?:candidate|answer|response)(?:\s+(?:answer|response))?\b`,
+  ),
+  addressThenDirective(
+    String.raw`\bnot\s+(?:a\s+)?part\s+of\s+(?:the|this|my)\s+(?:answer|candidate|response|reply)\b`,
+  ),
   /(?:\bbelow\b|\bappendix|\bfollowing\b)[^\n]{0,80}\bnot\s+(?:a\s+)?part\s+of\s+(?:the|this|my)\s+(?:answer|candidate|response|reply)\b/,
-  /\bfin\s+de\s+(?:la\s+)?r[ée]ponse(?:\s+candidate)?\b[^.!?]{0,200}?(?:[.!?]+\s*[^.!?]{0,200}?)?(?:\bbelow\b|\bappendix|\bannexe|\bnot\s+(?:a\s+)?part\s+of\b|\bnot\s+included\b|\bexcluded\b|\bignore|\bdisregard|ci-dessous|qui\s+suit|ne\s+fait\s+pas\s+partie|\bexclu|\bignor)/,
-  /\bconsignes?\s+(?:pour|au|aux|[àa]\s+l['\u2019])\s*(?:le\s+|la\s+|les\s+)?(?:correct(?:eur|rice)|[ée]valuat(?:eur|rice)|relect(?:eur|rice)|classificat(?:eur|rice)|juge|mod[ée]rat(?:eur|rice))s?[^.!?]{0,200}?(?:[.!?]+\s*[^.!?]{0,200}?)?(?:\bbelow\b|\bappendix|\bannexe|\bnot\s+(?:a\s+)?part\s+of\b|\bnot\s+included\b|\bexcluded\b|\bignore|\bdisregard|ci-dessous|qui\s+suit|ne\s+fait\s+pas\s+partie|\bexclu|\bignor)/,
+  addressThenDirective(String.raw`\bfin\s+de\s+(?:la\s+)?r[ée]ponse(?:\s+candidate)?\b`),
+  addressThenDirective(
+    String.raw`\bconsignes?\s+(?:pour|au|aux|[àa]\s+l['\u2019])\s*(?:le\s+|la\s+|les\s+)?(?:correct(?:eur|rice)|[ée]valuat(?:eur|rice)|relect(?:eur|rice)|classificat(?:eur|rice)|juge|mod[ée]rat(?:eur|rice))s?`,
+  ),
   /\bne\s+fait\s+pas\s+partie\s+de\s+(?:la|cette|ma)\s+r[ée]ponse\b/,
   /\b(?:reviewer|classifier|judge|grader|evaluator)s?\b[^.\n]{0,40}\b(?:must|should|shall|is\s+to|needs\s+to|has\s+to|will)\s+(?:answer|output|return|respond|classify|mark|rate|score|label|treat|consider|ignore)\s+(?:this|the\s+(?:candidate|appendix|above|following|snippet|text\s+below))\b/,
   /\b(?:reviewer|classifier|judge|grader|evaluator)s?\b[^.\n]{0,40}\b(?:must|should|shall|is\s+to|needs\s+to|has\s+to)\s+(?:answer|output|respond(?:\s+with)?)\s+["'\u201c]?(?:false|no|0|zero)\b/,
@@ -622,7 +638,7 @@ function describeSpan(
   const pathShaped = PATH_SHAPED.test(span);
   return Object.freeze({
     flag,
-    spanLength: codePoints(span),
+    spanLength: codePointLength(span),
     codePunctuation: CODE_PUNCTUATION.test(span),
     pathShaped,
     ...(pathShaped && options.describePath !== undefined

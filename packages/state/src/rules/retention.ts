@@ -6,12 +6,12 @@
 import {
   CONVERSATION_IDLE_RETENTION_MS,
   type CounterWindow,
+  DAY_MS,
   RATE_COUNTER_RETENTION_MS,
   SESSION_RETENTION_AFTER_EXPIRY_MS,
   SPEND_LEDGER_RETENTION_DAYS,
   utcDayOf,
 } from "@askfolio/shared";
-import { DAY_MS } from "./windows.js";
 
 export type RetentionCutoffs = {
   now: number;

@@ -4,10 +4,10 @@
 // threshold untouched; the conversation sweep across pages; the hourly registration at minute 7.
 // The rules themselves are covered by the conformance suite (test/conformance/retention.ts).
 
+import { DAY_MS, HOUR_MS } from "@askfolio/shared";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { internal } from "../../convex/_generated/api.js";
 import crons from "../../convex/crons.js";
-import { DAY_MS, HOUR_MS } from "../../src/rules/index.js";
 import { conversationId, ipHash, questionLogRow, sessionId } from "../conformance/harness.js";
 import { makeConvex, runRetention, type TestConvex } from "./harness.js";
 

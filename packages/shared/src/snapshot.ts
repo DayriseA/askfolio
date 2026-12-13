@@ -100,7 +100,27 @@ function chars(min: number, max: number) {
   );
 }
 
-const Sha256Schema = z
+/** Adds an issue at the `id` of every project whose id an earlier project already has. */
+function refuseDuplicateProjectIds(
+  projects: readonly { readonly id: string }[],
+  ctx: z.RefinementCtx,
+): void {
+  const seen = new Set<string>();
+  projects.forEach((project, index) => {
+    if (seen.has(project.id)) {
+      ctx.addIssue({
+        code: "custom",
+        path: [index, "id"],
+        message: `duplicate project id ${quoted(project.id)}`,
+        input: project.id,
+      });
+    }
+    seen.add(project.id);
+  });
+}
+
+/** A lowercase hex SHA-256. */
+export const Sha256Schema = z
   .string()
   .regex(SHA256_HEX_PATTERN, { message: "must be lowercase hex SHA-256" });
 const CommitSchema = z
@@ -329,20 +349,7 @@ export const AskfolioConfigSchema = z
     projects: z
       .array(ProjectConfigSchema)
       .max(MAX_PROJECTS, { message: `at most ${MAX_PROJECTS} projects` })
-      .superRefine((projects, ctx) => {
-        const seen = new Set<string>();
-        projects.forEach((project, index) => {
-          if (seen.has(project.id)) {
-            ctx.addIssue({
-              code: "custom",
-              path: [index, "id"],
-              message: `duplicate project id ${quoted(project.id)}`,
-              input: project.id,
-            });
-          }
-          seen.add(project.id);
-        });
-      }),
+      .superRefine(refuseDuplicateProjectIds),
   })
   .superRefine((config, ctx) => {
     const targets = new Set(["profile", ...config.projects.map((project) => project.id)]);
@@ -475,23 +482,7 @@ export const ResolvedManifestSchema = z.strictObject({
   limits: SnapshotLimitsSchema,
   profile: z.strictObject({ path: z.literal(PROFILE_PATH), sha256: Sha256Schema }),
   index: z.strictObject({ path: z.literal(INDEX_PATH), sha256: Sha256Schema }),
-  projects: z
-    .array(ManifestProjectSchema)
-    .max(MAX_PROJECTS)
-    .superRefine((projects, ctx) => {
-      const seen = new Set<string>();
-      projects.forEach((project, index) => {
-        if (seen.has(project.id)) {
-          ctx.addIssue({
-            code: "custom",
-            path: [index, "id"],
-            message: `duplicate project id ${quoted(project.id)}`,
-            input: project.id,
-          });
-        }
-        seen.add(project.id);
-      });
-    }),
+  projects: z.array(ManifestProjectSchema).max(MAX_PROJECTS).superRefine(refuseDuplicateProjectIds),
 });
 export type ResolvedManifest = z.infer<typeof ResolvedManifestSchema>;
 

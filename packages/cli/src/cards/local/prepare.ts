@@ -24,6 +24,7 @@ import { dirname, join } from "node:path";
 import {
   type AskfolioConfig,
   CARD_PROMPT_VERSIONS,
+  isoSeconds,
   type LockFile,
   type ProjectConfig,
   type Tier,
@@ -94,11 +95,6 @@ export type PreparedProjectResult = {
 };
 
 export type PrepareResult = { readonly projects: readonly PreparedProjectResult[] };
-
-/** UTC ISO 8601, whole seconds. */
-function isoSeconds(date: Date): string {
-  return date.toISOString().replace(/\.\d{3}Z$/, "Z");
-}
 
 /** The system error code of a failed file operation (`EACCES`, `ENOSPC`), or `error`. */
 const systemCode = (error: unknown): string =>

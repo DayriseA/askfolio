@@ -29,11 +29,12 @@ import {
   SSE_ABORT_FLUSH_MS,
   SSE_STREAM_GRACE_MS,
 } from "@askfolio/shared";
+import { errorClassOf } from "@askfolio/state";
 import type { Context } from "hono";
 import type { AppEnv, PostHandler } from "../app.js";
 import { newTurnId } from "../chat/persist.js";
 import { type ChatEngine, ERROR_TEXT } from "../chat/turn.js";
-import type { Rejection } from "../http-errors.js";
+import { type Rejection, retryAfter } from "../http-errors.js";
 import { parsePdfUpload } from "../job-offer/multipart.js";
 import {
   type AnalysedOffer,
@@ -120,10 +121,6 @@ export type JobOfferRouteDeps = {
   readonly logger: Logger;
   readonly options?: JobOfferRouteOptions;
 };
-
-const retryAfter = (seconds: number): Readonly<Record<string, string>> => ({
-  "Retry-After": String(seconds),
-});
 
 const UNREADABLE: Rejection = Object.freeze({ code: "document_unreadable" });
 
@@ -295,7 +292,7 @@ export function jobOfferHandler(deps: JobOfferRouteDeps): PostHandler {
             {
               event: "job_offer_stream_failed",
               requestId,
-              errorClass: error instanceof Error ? error.name : typeof error,
+              errorClass: errorClassOf(error),
             },
             "the job-offer stream failed",
           ),
@@ -440,7 +437,7 @@ async function finishUnstreamed(
       {
         event: "turn_finish_failed",
         requestId: input.requestId,
-        errorClass: error instanceof Error ? error.name : typeof error,
+        errorClass: errorClassOf(error),
         called: true,
       },
       "turns.finish failed",

@@ -44,18 +44,24 @@ function freezeLimits(limits: SessionLimits): SessionLimits {
   );
 }
 
-function isSessionResponse(body: unknown): body is CreateSessionResponse {
-  if (!isObject(body) || !isObject(body.limits)) return false;
-  const limits = body.limits;
+/** A session token as the service issues it: a non-empty string of bounded length. */
+export function isSessionToken(value: unknown): value is string {
+  return typeof value === "string" && value.length > 0 && value.length <= SESSION_TOKEN_MAX_CHARS;
+}
+
+/** Session limits: every limit a non-negative integer (other properties are ignored). */
+export function isSessionLimits(value: unknown): value is SessionLimits {
   return (
-    typeof body.token === "string" &&
-    body.token.length > 0 &&
-    body.token.length <= SESSION_TOKEN_MAX_CHARS &&
+    isObject(value) &&
     LIMIT_KEYS.every((key) => {
-      const value = limits[key];
-      return typeof value === "number" && Number.isInteger(value) && value >= 0;
+      const limit = value[key];
+      return typeof limit === "number" && Number.isInteger(limit) && limit >= 0;
     })
   );
+}
+
+function isSessionResponse(body: unknown): body is CreateSessionResponse {
+  return isObject(body) && isSessionToken(body.token) && isSessionLimits(body.limits);
 }
 
 export class Session {

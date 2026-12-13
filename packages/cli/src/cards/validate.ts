@@ -21,7 +21,7 @@
 // `stats.fileCount`, `stats.lines`, `stats.bytes`, a language's files or lines, or the number of
 // languages or dependencies; the scan runs as for `CARD.md`, and the card entries of `scan.allow`
 // apply, so a false positive the owner accepted in the card does not fail its checks.
-import { type AllowEntry, codePointLength, type Tier } from "@askfolio/shared";
+import { type AllowEntry, codePointLength, linesOf, type Tier } from "@askfolio/shared";
 import { applyAllowlist } from "../scan/allowlist.js";
 import { CARD_PATH, scanText } from "../scan/index.js";
 import type { CardFacts } from "./inputs.js";
@@ -123,10 +123,6 @@ export function stringLeaves(value: unknown, pointer = "", code = true): Leaf[] 
     });
   }
   return [];
-}
-
-function linesOf(text: string): string[] {
-  return text.split("\n").map((line) => (line.endsWith("\r") ? line.slice(0, -1) : line));
 }
 
 function schemaErrors(

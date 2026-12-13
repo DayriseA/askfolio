@@ -16,7 +16,7 @@ import { mkdir } from "node:fs/promises";
 import { dirname } from "node:path";
 import type { Readable } from "node:stream";
 import type { EnvInput } from "@askfolio/shared";
-import { COMMIT_HASH_PATTERN } from "@askfolio/shared";
+import { COMMIT_HASH_PATTERN, isoSeconds } from "@askfolio/shared";
 import { CliError } from "./errors.js";
 import type { Output } from "./output.js";
 
@@ -149,7 +149,7 @@ function ambiguous(ref: string, target: ResolveTarget): CliError {
 function committedAtOf(stdout: string): string {
   const seconds = Number.parseInt(stdout.trim(), 10);
   if (!Number.isFinite(seconds)) throw new Error(`unexpected committer date: ${stdout.trim()}`);
-  return new Date(seconds * 1000).toISOString().replace(/\.\d{3}Z$/, "Z");
+  return isoSeconds(seconds * 1000);
 }
 
 /** Resolves `ref` in `target` to a commit (docs/04 §4.1). */

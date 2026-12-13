@@ -48,6 +48,11 @@ export function codePointLength(text: string): number {
   return length;
 }
 
+/** The lines of a text: split on LF, a trailing CR removed from each. */
+export function linesOf(text: string): string[] {
+  return text.split("\n").map((line) => (line.endsWith("\r") ? line.slice(0, -1) : line));
+}
+
 /** Soft hyphen, zero-width space, non-joiner, joiner, word joiner and byte order mark. */
 const INVISIBLE = /\u00AD|\u200B|\u200C|\u200D|\u2060|\uFEFF/g;
 /**

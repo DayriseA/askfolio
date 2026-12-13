@@ -46,6 +46,7 @@ import {
   type Scope,
   type ServiceConfig,
 } from "@askfolio/shared";
+import { errorClassOf } from "@askfolio/state";
 import {
   APICallError,
   type FinishReason,
@@ -214,11 +215,6 @@ export type AgentRuntimeDeps = {
 function endsWithWhitespace(text: string): boolean {
   const last = text.at(-1);
   return last !== undefined && /\s/.test(last);
-}
-
-function errorClassOf(error: unknown): string {
-  if (error instanceof Error) return error.name || error.constructor.name;
-  return typeof error;
 }
 
 /** `true` for an error the AI SDK already retried, or one no retry can fix. */

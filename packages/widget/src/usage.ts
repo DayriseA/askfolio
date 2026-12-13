@@ -14,13 +14,8 @@
 //
 // A client module (shared with the headless client): it imports only other client modules and
 // zod-free values of `@askfolio/shared`, and touches no DOM at import time.
+import { nextUtcMidnight } from "@askfolio/shared";
 import type { Usage } from "./stream.js";
-
-/** The first 00:00 UTC after `now`, in ms since epoch. */
-export function nextUtcMidnight(now: number): number {
-  const date = new Date(now);
-  return Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate() + 1);
-}
 
 const NOTHING: Usage = Object.freeze({ share: null, level: null });
 

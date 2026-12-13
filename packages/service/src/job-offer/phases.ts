@@ -37,6 +37,7 @@ import {
   RequirementSchema,
   type ServiceConfig,
 } from "@askfolio/shared";
+import { errorClassOf } from "@askfolio/state";
 import { generateText, isStepCount, type ModelMessage } from "ai";
 import { z } from "zod";
 import {
@@ -635,11 +636,6 @@ export type PhaseCallResult =
       readonly aborted: boolean;
       readonly durationMs: number;
     };
-
-function errorClassOf(error: unknown): string {
-  if (error instanceof Error) return error.name || error.constructor.name;
-  return typeof error;
-}
 
 /** One model call without tools (phases A and C); never throws. */
 export async function runPhaseCall(

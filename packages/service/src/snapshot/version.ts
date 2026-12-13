@@ -1,6 +1,7 @@
 // The loaded snapshot (docs/05-agent-runtime.md §10): one immutable `SnapshotVersion` per
 // process, built once at startup and serving every request until the process ends.
 import {
+  deepFreeze,
   type HealthResponse,
   type ResolvedManifest,
   type Scope,
@@ -37,14 +38,6 @@ export type SnapshotVersion = {
    */
   readonly scopeBlockCache: Map<Scope, string>;
 };
-
-function deepFreeze<T>(value: T): T {
-  if (typeof value === "object" && value !== null && !Object.isFrozen(value)) {
-    for (const child of Object.values(value)) deepFreeze(child);
-    Object.freeze(value);
-  }
-  return value;
-}
 
 export function createSnapshotVersion(
   dir: string,

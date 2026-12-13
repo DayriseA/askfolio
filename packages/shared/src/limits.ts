@@ -1,6 +1,7 @@
 // Limit defaults: the single source of every number in docs/10-configuration-reference.md, and
 // the named constants for the fixed values that have no environment variable. Every
 // ceiling used by a package comes from here (AGENTS.md rule 11).
+import { DAY_MS, HOUR_MS } from "./time.js";
 
 /** Range and default of one numeric `ASKFOLIO_*` variable (docs/10, "Type" and "Default"). */
 export type LimitSpec = {
@@ -271,9 +272,6 @@ export const WIDGET_MARKDOWN_MAX_DELIMITERS = 1000;
 /** Most nesting markers (`>`, or `-`, `*`, `+` followed by a space) at the start of one line. */
 export const WIDGET_MARKDOWN_MAX_LINE_DEPTH = 16;
 
-const HOUR_MS = 3_600_000;
-const DAY_MS = 24 * HOUR_MS;
-
 // Retention (docs/05 §8.4), applied by the Convex cron and by MemoryStateStore.
 
 /** Conversations idle for longer than this are deleted. */
@@ -434,12 +432,10 @@ export const LOG_EXPORT_CALL_TIMEOUT_MS = 30_000;
 
 // `askfolio eval` (docs/07-maintainer-cli.md §2.7): fixed by the CLI, without a variable.
 
-/** `--service-url` default (docs/07 §2.7). */
-export const EVAL_DEFAULT_SERVICE_URL = "http://localhost:8787";
+/** `--service-url` default (docs/07 §2.7): a local service on the default port. */
+export const EVAL_DEFAULT_SERVICE_URL = `http://localhost:${LIMIT_SPECS.ASKFOLIO_PORT.default}`;
 /** `--min-score` default (docs/07 §2.7). */
 export const EVAL_DEFAULT_MIN_SCORE = 0.9;
-/** `Origin` of every request when `ASKFOLIO_ALLOWED_ORIGINS` is not set in the CLI environment. */
-export const EVAL_DEFAULT_ORIGIN = "http://localhost:5173";
 /** Deadline of `GET /v1/health` and of `POST /v1/sessions`. */
 export const EVAL_REQUEST_TIMEOUT_MS = 30_000;
 /**

@@ -43,6 +43,7 @@ import {
   type UsageFields,
   utcDayOf,
 } from "@askfolio/shared";
+import { errorClassOf } from "@askfolio/state";
 import type { ModelMessage } from "ai";
 import type { z } from "zod";
 import { callPricingOf, type ModelCallRecord } from "../agent/cost.js";
@@ -58,7 +59,7 @@ import { spendRow } from "../state/cost.js";
 import type { TurnLease } from "../state/holder.js";
 import { AGENT_TOOLS, type ScopeView } from "../tools/index.js";
 import {
-  privateIdsOfTurn,
+  judgeApplies,
   questionLogFields,
   type ValidationCall,
   type ValidationOutcome,
@@ -142,11 +143,6 @@ class AnalysisStop extends Error {
   constructor(readonly code: StreamErrorCode | null) {
     super("the analysis stopped");
   }
-}
-
-function errorClassOf(error: unknown): string {
-  if (error instanceof Error) return error.name || error.constructor.name;
-  return typeof error;
 }
 
 const NOT_JUDGED = Object.freeze({
@@ -549,9 +545,11 @@ export async function runJobOffer(
           answerChars: delivered === null ? 0 : codePointLength(delivered.text),
           steps: modelCalls.length,
           toolCalls: turn?.trace.toolCalls ?? 0,
-          touchedPrivate:
-            privateIdsOfTurn({ scope: view.scope, version: view.version, touchedProjects: touched })
-              .length > 0,
+          touchedPrivate: judgeApplies({
+            scope: view.scope,
+            version: view.version,
+            touchedProjects: touched,
+          }),
           outcome,
           finish,
           costUsd,

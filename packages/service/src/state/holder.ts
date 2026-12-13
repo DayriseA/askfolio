@@ -38,6 +38,7 @@ import {
   type StateStoreState,
   smallerUsd,
   TURN_RESERVATION_USD,
+  utcDayOf,
   type VisitorSpend,
 } from "@askfolio/shared";
 import {
@@ -49,7 +50,7 @@ import {
 import type { BudgetStateProvider, StateStatusProvider } from "../health.js";
 import type { Logger } from "../logger.js";
 import type { BudgetMirror } from "./budget-mirror.js";
-import { type Clock, utcDay } from "./clock.js";
+import type { Clock } from "./clock.js";
 import { CounterCache } from "./counter-cache.js";
 import { type StoreKind, type StoreSide, StoreSwitch, switchesToDegraded } from "./degraded.js";
 import { type BudgetHeadroom, DegradedBudget } from "./degraded-budget.js";
@@ -183,7 +184,7 @@ export class StateHolder {
    * 10 % (docs/05 §5.7).
    */
   budgetHeadroom(): BudgetHeadroom {
-    return this.#budget.headroomFor(utcDay(this.#clock()));
+    return this.#budget.headroomFor(utcDayOf(this.#clock()));
   }
 
   /** The counter cache (tests and diagnostics). */
@@ -407,7 +408,7 @@ export class StateHolder {
       TURN_RESERVATION_USD * this.#switch.inFlightTurns(),
     );
     if (!side.degraded) return { ...input, reservedUsd };
-    const allowance = this.#budget.allowanceFor(utcDay(input.now));
+    const allowance = this.#budget.allowanceFor(utcDayOf(input.now));
     return { ...input, reservedUsd, budgetUsd: smallerUsd(input.budgetUsd, allowance) };
   }
 

@@ -13,14 +13,8 @@
 //
 // A client module (shared with the headless client): it imports only other client modules and
 // zod-free values of `@askfolio/shared`, and touches no DOM at import time.
-import {
-  CLIENT_SESSION_RESTORE_MARGIN_MS,
-  isScope,
-  type Scope,
-  SESSION_TOKEN_MAX_CHARS,
-  type SessionLimits,
-} from "@askfolio/shared";
-import { DEFAULT_LIMITS, type SessionSnapshot } from "./session.js";
+import { CLIENT_SESSION_RESTORE_MARGIN_MS, isScope, type Scope } from "@askfolio/shared";
+import { isSessionLimits, isSessionToken, type SessionSnapshot } from "./session.js";
 import { isObject } from "./stream.js";
 
 /** The subset of the Web Storage API used here. */
@@ -44,21 +38,9 @@ const STORAGE_VERSION = 1;
 /** A conversation id is short (`c_` and 22 characters); anything longer is not one. */
 const CONVERSATION_ID_MAX_CHARS = 64;
 
-const LIMIT_KEYS = Object.keys(DEFAULT_LIMITS) as (keyof SessionLimits)[];
-
 /** The key of the entry for a service URL as `readServiceUrl` returns it. */
 export function storageKey(serviceUrl: string): string {
   return `askfolio:session:${serviceUrl}`;
-}
-
-function isLimits(value: unknown): value is SessionLimits {
-  return (
-    isObject(value) &&
-    LIMIT_KEYS.every((key) => {
-      const limit = value[key];
-      return typeof limit === "number" && Number.isInteger(limit) && limit >= 0;
-    })
-  );
 }
 
 function isConversation(value: unknown): value is { id: string; scope: Scope } {
@@ -85,22 +67,19 @@ function parseStoredSession(text: string, now: number): StoredSession | null {
   if (!isObject(entry) || entry.v !== STORAGE_VERSION) return null;
   const { token, expiresAt, limits, conversation } = entry;
   if (
-    typeof token !== "string" ||
-    token.length === 0 ||
-    token.length > SESSION_TOKEN_MAX_CHARS ||
+    !isSessionToken(token) ||
     typeof expiresAt !== "string" ||
-    !isLimits(limits) ||
+    !isSessionLimits(limits) ||
     !(conversation === null || isConversation(conversation))
   ) {
     return null;
   }
   const expiry = Date.parse(expiresAt);
   if (Number.isNaN(expiry) || expiry - now < CLIENT_SESSION_RESTORE_MARGIN_MS) return null;
-  const kept = Object.fromEntries(LIMIT_KEYS.map((key) => [key, limits[key]])) as SessionLimits;
   return {
     token,
     expiresAt,
-    limits: kept,
+    limits,
     conversation: conversation === null ? null : { id: conversation.id, scope: conversation.scope },
   };
 }

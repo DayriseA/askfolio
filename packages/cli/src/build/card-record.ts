@@ -15,7 +15,7 @@ import {
   type CardSource,
   CardSourceSchema,
   DeclaredProjectIdSchema,
-  SHA256_HEX_PATTERN,
+  Sha256Schema,
   type Tier,
 } from "@askfolio/shared";
 import { z } from "zod";
@@ -35,7 +35,7 @@ export type CardRecord = {
 
 const RecordShape = z.strictObject({
   id: DeclaredProjectIdSchema,
-  cardKey: z.string().regex(SHA256_HEX_PATTERN),
+  cardKey: Sha256Schema,
   cardPromptVersion: z.string().regex(CARD_PROMPT_VERSION_PATTERN),
   cardSource: CardSourceSchema,
   card: z.unknown(),

@@ -23,6 +23,7 @@ import {
   FinishTurnResultSchema,
   type ObservationInput,
   ObservationInputSchema,
+  QuestionLogCursorSchema,
   type RecordSpendInput,
   RecordSpendInputSchema,
   type RedactedString,
@@ -42,24 +43,13 @@ import {
   stateFunctions,
 } from "./convex-functions.js";
 import { StateFunctionError, type StateOperation } from "./errors.js";
-import { wellFormed } from "./rules/index.js";
+import { parseInput, type Schema } from "./input.js";
 
 export type ConvexStateStoreOptions = {
   caller: StateCaller;
   /** `ASKFOLIO_STATE_SECRET`, revealed only when a call is sent. */
   secret: RedactedString;
 };
-
-type Schema<T> = {
-  safeParse(value: unknown): { success: true; data: T } | { success: false };
-};
-
-/** The input, made well formed, checked against `schema`; `invalid_argument` otherwise. */
-function input<T>(operation: StateOperation, schema: Schema<T>, value: unknown): T {
-  const result = schema.safeParse(wellFormed(value));
-  if (!result.success) throw new StateFunctionError(operation, "invalid_argument", "ZodError");
-  return result.data;
-}
 
 /** A function result checked against `schema`; an unexpected shape is a handler error. */
 function output<T>(operation: StateOperation, schema: Schema<T>, value: unknown): T {
@@ -79,16 +69,6 @@ const QUERIES: ReadonlySet<StateFunctionOperation> = new Set([
   "ping",
   "exportQuestionLog",
 ]);
-
-/** The argument of `question_log.exportPage`. */
-const CursorSchema: Schema<{ cursor: string | null }> = {
-  safeParse(value) {
-    const cursor = (value as { cursor?: unknown }).cursor;
-    return cursor === null || typeof cursor === "string"
-      ? { success: true, data: { cursor } }
-      : { success: false };
-  },
-};
 
 /** Without the secret: what a caller passes to a function of `stateFunctions`. */
 type ArgsOf<Ref extends FunctionReference<"query" | "mutation">> = Omit<
@@ -125,7 +105,7 @@ export async function exportQuestionLogPage(
   secret: RedactedString,
   cursor: string | null,
 ): Promise<QuestionLogPage> {
-  const args = input("exportQuestionLog", CursorSchema, { cursor });
+  const args = parseInput("exportQuestionLog", QuestionLogCursorSchema, { cursor });
   return send(caller, secret, "exportQuestionLog", stateFunctions.exportQuestionLog, args);
 }
 
@@ -139,8 +119,8 @@ export class ConvexStateStore implements StateStore {
   }
 
   async dailySalt(day: string, candidate: Uint8Array): Promise<Uint8Array> {
-    const validDay = input("dailySalt", UtcDaySchema, day);
-    const validCandidate = input("dailySalt", DailySaltSchema, candidate);
+    const validDay = parseInput("dailySalt", UtcDaySchema, day);
+    const validCandidate = parseInput("dailySalt", DailySaltSchema, candidate);
     const salt = await this.#send("dailySalt", stateFunctions.dailySalt, {
       day: validDay,
       candidate: toArrayBuffer(validCandidate),
@@ -149,42 +129,42 @@ export class ConvexStateStore implements StateStore {
   }
 
   async createSession(value: CreateSessionInput): Promise<Admission<null>> {
-    const args = input("createSession", CreateSessionInputSchema, value);
+    const args = parseInput("createSession", CreateSessionInputSchema, value);
     const result = await this.#send("createSession", stateFunctions.createSession, args);
     return output("createSession", SessionAdmissionSchema, result);
   }
 
   async admitTurn(value: AdmitTurnInput): Promise<Admission<AdmittedTurn>> {
-    const args = input("admitTurn", AdmitTurnInputSchema, value);
+    const args = parseInput("admitTurn", AdmitTurnInputSchema, value);
     const result = await this.#send("admitTurn", stateFunctions.admitTurn, args);
     return output("admitTurn", TurnAdmissionSchema, result);
   }
 
   async finishTurn(value: FinishTurnInput): Promise<FinishTurnResult> {
-    const args = input("finishTurn", FinishTurnInputSchema, value);
+    const args = parseInput("finishTurn", FinishTurnInputSchema, value);
     const result = await this.#send("finishTurn", stateFunctions.finishTurn, args);
     return output("finishTurn", FinishTurnResultSchema, result);
   }
 
   async recordSpend(value: RecordSpendInput): Promise<BudgetState> {
-    const args = input("recordSpend", RecordSpendInputSchema, value);
+    const args = parseInput("recordSpend", RecordSpendInputSchema, value);
     const result = await this.#send("recordSpend", stateFunctions.recordSpend, args);
     return output("recordSpend", BudgetStateSchema, result);
   }
 
   async replayDegraded(value: ReplayInput): Promise<BudgetState> {
-    const args = input("replayDegraded", ReplayInputSchema, value);
+    const args = parseInput("replayDegraded", ReplayInputSchema, value);
     const result = await this.#send("replayDegraded", stateFunctions.replayDegraded, args);
     return output("replayDegraded", BudgetStateSchema, result);
   }
 
   async recordObservation(value: ObservationInput): Promise<void> {
-    const args = input("recordObservation", ObservationInputSchema, value);
+    const args = parseInput("recordObservation", ObservationInputSchema, value);
     await this.#send("recordObservation", stateFunctions.recordObservation, args);
   }
 
   async budgetState(day: string): Promise<BudgetState> {
-    const validDay = input("budgetState", UtcDaySchema, day);
+    const validDay = parseInput("budgetState", UtcDaySchema, day);
     const result = await this.#send("budgetState", stateFunctions.budgetState, { day: validDay });
     return output("budgetState", BudgetStateSchema, result);
   }

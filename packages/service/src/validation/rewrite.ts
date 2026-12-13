@@ -15,6 +15,7 @@
 // verdict: the turn ends with an error, never the refusal (D8); one cut by the output cap gets the trailing ` …` (docs/05 §4). A rewrite refused for
 // provider exhaustion (a 402 or a key-limit 403) also sets the budget flag.
 import type { ServiceConfig } from "@askfolio/shared";
+import { errorClassOf } from "@askfolio/state";
 import { generateText, isStepCount, type ModelMessage } from "ai";
 import {
   callPricingOf,
@@ -157,11 +158,6 @@ export type RewriteInput = {
 export type RewriteResult =
   | { readonly ok: true; readonly text: string; readonly call: ModelCallRecord }
   | { readonly ok: false; readonly errorClass: string; readonly call: ModelCallRecord };
-
-function errorClassOf(error: unknown): string {
-  if (error instanceof Error) return error.name || error.constructor.name;
-  return typeof error;
-}
 
 /** Runs one rewrite call; never throws. */
 export async function runRewrite(

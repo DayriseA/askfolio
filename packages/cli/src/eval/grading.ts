@@ -16,7 +16,7 @@
 import { createHash } from "node:crypto";
 import { lstat, mkdir, readdir, readFile } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
-import { SHA256_HEX_PATTERN } from "@askfolio/shared";
+import { Sha256Schema } from "@askfolio/shared";
 import { z } from "zod";
 import { writeFileAtomic } from "../atomic-write.js";
 import { parseJsonText } from "../cards/local/prepared.js";
@@ -82,8 +82,6 @@ export type RunRecord = {
   readonly fingerprint: RecordedFingerprint;
   readonly cases: readonly RecordedCase[];
 };
-
-const Sha256Schema = z.string().regex(SHA256_HEX_PATTERN);
 
 const RunRecordSchema = z.object({
   formatVersion: z.literal(RUN_RECORD_FORMAT_VERSION),

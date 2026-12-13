@@ -1,9 +1,6 @@
 // UTC windows of the rate counters (docs/06 §4.4: fixed UTC hours and days) and `Retry-After`
 // arithmetic (docs/03 §10). Pure: also used by the Convex functions.
-import type { CounterWindow } from "@askfolio/shared";
-
-export const HOUR_MS = 3_600_000;
-export const DAY_MS = 24 * HOUR_MS;
+import { type CounterWindow, DAY_MS, HOUR_MS } from "@askfolio/shared";
 
 /** Start of the UTC hour that contains `now`. */
 export function hourStart(now: number): number {
@@ -37,11 +34,6 @@ export function windowEndOf(window: CounterWindow, now: number): number | null {
     case "life":
       return null;
   }
-}
-
-/** The next 00:00 UTC after `now`, when the day's budget starts again (docs/05 §9.3). */
-export function nextUtcMidnight(now: number): number {
-  return dayStart(now) + DAY_MS;
 }
 
 /** Whole seconds from `now` until `until`, rounded up, at least 1 (`Retry-After`). */

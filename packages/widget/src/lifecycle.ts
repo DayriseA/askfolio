@@ -17,6 +17,7 @@ import {
   isScope,
   type JobOfferReport,
   type MessageEvent,
+  nextUtcMidnight,
   normaliseOfferText,
   normaliseVisitorText,
   type ProgressEvent,
@@ -35,10 +36,11 @@ import {
   LauncherView,
   type Notice,
   PanelView,
+  scopeName,
 } from "./chat-view.js";
 import { emit, type WidgetErrorCode } from "./events.js";
 import { checkHealth, type HealthResult } from "./health.js";
-import { megabytes, offerLabel } from "./job-offer-view.js";
+import { offerLabel } from "./job-offer-view.js";
 import { resendPlan } from "./resend.js";
 import { Session } from "./session.js";
 import {
@@ -52,7 +54,7 @@ import { type Failure, isDropped, post, postJson, readStream, readUsage } from "
 import { STYLES } from "./styles.js";
 import { TurnstileChallenge } from "./turnstile.js";
 import { checkOfferText, checkPdf, type OfferInput, offerBody, offerLength } from "./upload.js";
-import { DayUsage, nextUtcMidnight } from "./usage.js";
+import { DayUsage } from "./usage.js";
 
 /** Longest delay `setTimeout` accepts. */
 const MAX_TIMEOUT_MS = 2_147_483_647;
@@ -503,17 +505,12 @@ export class Controller {
     this.#conversationLimit = false;
     panel.setScope(scope);
     if (hadMessages) {
+      const name = scopeName(scope);
       panel.appendDivider({
         key: "conversation.scopeChanged",
-        params: { scope: this.#scopeName(scope) },
+        params: { scope: this.#copy.get(name.key, name.params) },
       });
     }
-  }
-
-  #scopeName(scope: Scope): string {
-    if (scope === "profile") return this.#copy.get("scope.profile");
-    if (scope === "all") return this.#copy.get("scope.all");
-    return this.#copy.get("scope.project", { id: scope.slice("project:".length) });
   }
 
   #newConversation(): void {
@@ -896,12 +893,11 @@ export class Controller {
             ? { key: "jobOffer.errorType" }
             : failure.code !== "payload_too_large"
               ? null
-              : pdf
-                ? {
-                    key: "jobOffer.errorSize",
-                    params: { size: megabytes(limits.jobOfferMaxPdfBytes) },
-                  }
-                : { key: "jobOffer.errorTooLong", params: { max: limits.jobOfferMaxTextChars } };
+              : offerLabel(
+                  pdf
+                    ? { code: "offer_pdf_too_large", limit: limits.jobOfferMaxPdfBytes }
+                    : { code: "offer_text_too_long", limit: limits.jobOfferMaxTextChars },
+                );
     if (inline !== null && failure.kind === "http") {
       // An offer the service refused shows inline, without leaving `idle` (docs/08 §7); a
       // refused file is dropped, so that the visitor can paste the text instead.

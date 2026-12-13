@@ -9,9 +9,9 @@
 import { existsSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
+import { isoSeconds } from "@askfolio/shared";
 import { writeFileAtomic } from "../atomic-write.js";
 import { regenerateIndexAndManifest } from "../build/manifest.js";
-import { isoSeconds } from "../build/orchestrate.js";
 import { preparedBackup, preparedDir } from "../cards/local/prepared.js";
 import { checkEdit, configError, issueAt, loadConfig, removeProjectText } from "../config-file.js";
 import type { CliContext } from "../environment.js";

@@ -30,7 +30,7 @@ import {
   type LockProject,
   type ProjectConfig,
   ProjectMetaSchema,
-  SHA256_HEX_PATTERN,
+  Sha256Schema,
   TierSchema,
 } from "@askfolio/shared";
 import { treeHash, walk } from "@askfolio/shared/node";
@@ -70,8 +70,6 @@ export function preparedBackup(paths: WorkspacePaths, id: string): string {
 export function preparedLabel(id: string, file?: string): string {
   return `${STATE_DIR}/cards/${id}${file === undefined ? "" : `/${file}`}`;
 }
-
-const Sha256Schema = z.string().regex(SHA256_HEX_PATTERN);
 
 /** `prepare.json` (docs/04 §6.7, `PreparedCard`). */
 export const PreparedCardSchema = z.strictObject({

@@ -4,38 +4,29 @@
 // links, and no file content is ever shown.
 import { type SourceFile, WIDGET_SOURCES_VISIBLE } from "@askfolio/shared";
 import type { Copy } from "./chat-view.js";
+import { make } from "./dom.js";
 
 export function renderSources(
   doc: Document,
   copy: Copy,
   files: readonly SourceFile[],
 ): HTMLElement {
-  const details = doc.createElement("details");
-  details.className = "sources";
-  const summary = doc.createElement("summary");
-  copy.text(summary, "sources.title");
-  const list = doc.createElement("ul");
-  details.append(summary, list);
+  const details = make(doc, "details", "sources");
+  copy.text(make(doc, "summary", undefined, details), "sources.title");
+  const list = make(doc, "ul", undefined, details);
   files.forEach((file, index) => {
-    const item = doc.createElement("li");
-    const path = doc.createElement("span");
-    path.className = "path";
-    path.textContent = file.path;
-    item.append(path);
+    const item = make(doc, "li", undefined, list);
+    make(doc, "span", "path", item).textContent = file.path;
     if (file.projectId !== undefined) {
-      const label = doc.createElement("span");
-      label.className = "project";
-      label.textContent = file.projectId;
-      item.append(" ", label);
+      item.append(" ");
+      make(doc, "span", "project", item).textContent = file.projectId;
     }
     if (index >= WIDGET_SOURCES_VISIBLE) item.hidden = true;
-    list.append(item);
   });
   const hiddenCount = files.length - WIDGET_SOURCES_VISIBLE;
   if (hiddenCount > 0) {
-    const more = doc.createElement("button");
+    const more = make(doc, "button", "more");
     more.type = "button";
-    more.className = "more";
     copy.text(more, "sources.more", { n: hiddenCount });
     more.addEventListener("click", () => {
       for (const item of list.children) (item as HTMLElement).hidden = false;

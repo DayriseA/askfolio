@@ -98,6 +98,12 @@ export const DEVELOPMENT_DEFAULTS = Object.freeze({
   ASKFOLIO_TURNSTILE_SECRET: "1x0000000000000000000000000000000AA",
 } as const satisfies Record<`ASKFOLIO_${string}`, string>);
 
+/**
+ * `Origin` of every `askfolio eval` request when `ASKFOLIO_ALLOWED_ORIGINS` is not set in the CLI
+ * environment (docs/07 §2.7): the allowed origin of a development service.
+ */
+export const EVAL_DEFAULT_ORIGIN = DEVELOPMENT_DEFAULTS.ASKFOLIO_ALLOWED_ORIGINS;
+
 /** Cloudflare's documented Turnstile test site keys; rejected in production. */
 export const TURNSTILE_TEST_SITE_KEYS: readonly string[] = Object.freeze([
   "1x00000000000000000000AA",
@@ -455,7 +461,7 @@ export function parseServiceConfig(env: EnvInput): ConfigResult<ServiceConfig> {
   const production = v.ASKFOLIO_ENV !== "development";
 
   // Each listed provider needs its key (D3); an invalid order is reported and the default applies.
-  const providers = v.ASKFOLIO_LLM_PROVIDERS ?? ["openai-compatible"];
+  const providers = v.ASKFOLIO_LLM_PROVIDERS ?? CONFIG_DEFAULTS.ASKFOLIO_LLM_PROVIDERS.split(",");
   if (providers.includes("openai-compatible") && v.ASKFOLIO_LLM_API_KEY === undefined) {
     fail("ASKFOLIO_LLM_API_KEY", "is required when ASKFOLIO_LLM_PROVIDERS lists openai-compatible");
   }

@@ -33,6 +33,11 @@ export type Rejection = {
   readonly fields?: Readonly<Omit<ErrorBody, "error">>;
 };
 
+/** The `Retry-After` header of a refusal, in whole seconds. */
+export function retryAfter(seconds: number): Readonly<Record<string, string>> {
+  return { "Retry-After": String(seconds) };
+}
+
 /** Default message of each code: English, human readable, generic. */
 export const ERROR_MESSAGES: { readonly [C in ErrorCode]: string } = Object.freeze({
   invalid_request: "The request is invalid.",

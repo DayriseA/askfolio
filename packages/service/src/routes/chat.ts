@@ -24,12 +24,13 @@ import {
   SSE_ABORT_FLUSH_MS,
   SSE_STREAM_GRACE_MS,
 } from "@askfolio/shared";
+import { errorClassOf } from "@askfolio/state";
 import type { Context } from "hono";
 import type { z } from "zod";
 import type { AppEnv, PostHandler } from "../app.js";
 import { newConversationId, newTurnId } from "../chat/persist.js";
 import { type ChatEngine, ERROR_TEXT, runChatTurn } from "../chat/turn.js";
-import type { Rejection } from "../http-errors.js";
+import { type Rejection, retryAfter } from "../http-errors.js";
 import type { Logger } from "../logger.js";
 import { type Check, type RequestState, schemaCheck, UNAUTHORIZED } from "../pipeline.js";
 import type { SnapshotVersion } from "../snapshot/version.js";
@@ -99,10 +100,6 @@ export type ChatRouteDeps = {
   readonly logger: Logger;
   readonly options?: ChatRouteOptions;
 };
-
-const retryAfter = (seconds: number): Readonly<Record<string, string>> => ({
-  "Retry-After": String(seconds),
-});
 
 export function chatHandler(deps: ChatRouteDeps): PostHandler {
   const { config, state, engine, logger } = deps;
@@ -240,7 +237,7 @@ export function chatHandler(deps: ChatRouteDeps): PostHandler {
             {
               event: "chat_stream_failed",
               requestId,
-              errorClass: error instanceof Error ? error.name : typeof error,
+              errorClass: errorClassOf(error),
             },
             "the chat stream failed",
           ),

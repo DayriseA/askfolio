@@ -218,7 +218,8 @@ export class AssistantView {
   }
 }
 
-function scopeName(scope: Scope): Label {
+/** The display name of a scope, as a label of the copy. */
+export function scopeName(scope: Scope): Label {
   const parsed = parseScope(scope);
   if (parsed?.kind === "project") return { key: "scope.project", params: { id: parsed.id } };
   return { key: parsed?.kind === "profile" ? "scope.profile" : "scope.all" };

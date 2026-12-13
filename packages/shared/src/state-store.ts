@@ -11,22 +11,16 @@
 // the Convex `v` validators that check them at the function boundary.
 import { z } from "zod";
 import { ConversationIdSchema, SessionIdSchema } from "./api.js";
+import { ErrorLimitSchema } from "./errors.js";
 import { ScopeSchema } from "./scope.js";
 import { SnapshotVersionNameSchema } from "./snapshot.js";
-
-const HOUR_MS = 3_600_000;
-const DAY_MS = 24 * HOUR_MS;
+import { DAY_MS, HOUR_MS, utcDayOf } from "./time.js";
 
 /** Length of a daily IP salt, in bytes (docs/05 §8.1, docs/06 §9). */
 export const DAILY_SALT_BYTES = 32;
 
 /** UTC epoch milliseconds, a safe non-negative integer. */
 export const EpochMsSchema = z.number().int().nonnegative();
-
-/** The UTC day of an epoch-millisecond time, as `YYYY-MM-DD`. */
-export function utcDayOf(at: number): string {
-  return new Date(at).toISOString().slice(0, 10);
-}
 
 /** A real calendar day, `YYYY-MM-DD` (UTC). */
 export const UtcDaySchema = z
@@ -139,9 +133,6 @@ export const VisitorSpendSchema = CounterValueSchema.refine(
 );
 export type VisitorSpend = z.infer<typeof VisitorSpendSchema>;
 
-/** The limit a refusal names: the visitor's spend ceiling of the day (D9). */
-export const AdmissionLimitSchema = z.literal("visitor_daily_budget");
-
 export const AdmissionRefusalSchema = z
   .strictObject({
     ok: z.literal(false),
@@ -149,7 +140,7 @@ export const AdmissionRefusalSchema = z
     retryAfterSeconds: z.number().int().positive().optional(),
     code: AdmissionRefusalCodeSchema,
     /** Set when the visitor's spend ceiling refused (`rate_limited` until 00:00 UTC). */
-    limit: AdmissionLimitSchema.optional(),
+    limit: ErrorLimitSchema.optional(),
     visitorSpend: VisitorSpendSchema.optional(),
   })
   .refine(
@@ -436,6 +427,9 @@ export const QuestionLogRowSchema = z
     path: ["question"],
   });
 export type QuestionLogRow = z.infer<typeof QuestionLogRowSchema>;
+
+/** The argument of `question_log.exportPage`: `null` for the first page, then the cursor of the last one. */
+export const QuestionLogCursorSchema = z.strictObject({ cursor: z.string().nullable() });
 
 /**
  * The end of an admitted turn (docs/05 §8.2 `turns.finish`), sent once for every admitted turn,

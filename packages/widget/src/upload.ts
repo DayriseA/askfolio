@@ -7,11 +7,14 @@
 //
 // A client module (shared with the headless client): it imports only other client modules and
 // zod-free values of `@askfolio/shared`, and touches no DOM at import time.
-import { codePointLength, normaliseOfferText, type SessionLimits } from "@askfolio/shared";
+import {
+  codePointLength,
+  normaliseOfferText,
+  PDF_SIGNATURE_WINDOW_BYTES,
+  type SessionLimits,
+} from "@askfolio/shared";
 
 export const PDF_TYPE = "application/pdf";
-/** The service looks for the signature in the first 1024 bytes (docs/09 §2). */
-const SIGNATURE_WINDOW = 1024;
 /** File name of the part: the visitor's own file name never leaves the browser. */
 const PART_FILE_NAME = "offer.pdf";
 
@@ -27,7 +30,7 @@ export type OfferProblem =
 
 async function hasPdfSignature(file: Blob): Promise<boolean> {
   try {
-    const head = new Uint8Array(await file.slice(0, SIGNATURE_WINDOW).arrayBuffer());
+    const head = new Uint8Array(await file.slice(0, PDF_SIGNATURE_WINDOW_BYTES).arrayBuffer());
     return String.fromCharCode(...head).includes("%PDF-");
   } catch {
     return false;

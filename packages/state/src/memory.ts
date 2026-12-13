@@ -34,6 +34,7 @@ import {
   type VisitorSpend,
 } from "@askfolio/shared";
 import { errorClassOf, StateFunctionError, type StateOperation } from "./errors.js";
+import { parseInput } from "./input.js";
 import {
   type AdmissionRefusalDecision,
   addSpend,
@@ -71,7 +72,6 @@ import {
   visitorSpendIncrements,
   visitorSpendOf,
   visitorSpendRef,
-  wellFormed,
 } from "./rules/index.js";
 
 /** What a degraded process starts from: the counters and revocations last seen from Convex. */
@@ -91,17 +91,6 @@ export type MemoryStateStoreOptions = {
 };
 
 const MemorySeedSchema = ReplayInputSchema.omit({ spend: true });
-
-type Schema<T> = {
-  safeParse(value: unknown): { success: true; data: T } | { success: false };
-};
-
-/** The argument, made well formed, checked against `schema`; `invalid_argument` otherwise. */
-function parse<T>(operation: StateOperation, schema: Schema<T>, value: unknown): T {
-  const result = schema.safeParse(wellFormed(value));
-  if (!result.success) throw new StateFunctionError(operation, "invalid_argument", "ZodError");
-  return result.data;
-}
 
 function fail(operation: StateOperation): never {
   throw new StateFunctionError(operation, "handler_error", "Error");
@@ -147,15 +136,15 @@ export class MemoryStateStore implements StateStore {
   constructor(options: MemoryStateStoreOptions = {}) {
     this.#clock = options.clock ?? Date.now;
     if (options.seed !== undefined) {
-      const seed = parse("constructor", MemorySeedSchema, options.seed);
+      const seed = parseInput("constructor", MemorySeedSchema, options.seed);
       this.#replay(seed.now, seed.counters, seed.revokedSessions);
     }
   }
 
   dailySalt(day: string, candidate: Uint8Array): Promise<Uint8Array> {
     return atomically("dailySalt", () => {
-      const validDay = parse("dailySalt", UtcDaySchema, day);
-      const validCandidate = parse("dailySalt", DailySaltSchema, candidate);
+      const validDay = parseInput("dailySalt", UtcDaySchema, day);
+      const validCandidate = parseInput("dailySalt", DailySaltSchema, candidate);
       let salt = this.#salts.get(validDay);
       if (salt === undefined) {
         salt = new Uint8Array(validCandidate);
@@ -167,7 +156,7 @@ export class MemoryStateStore implements StateStore {
 
   createSession(input: CreateSessionInput): Promise<Admission<null>> {
     return atomically("createSession", () => {
-      const valid = parse("createSession", CreateSessionInputSchema, input);
+      const valid = parseInput("createSession", CreateSessionInputSchema, input);
       if (this.#sessions.has(valid.sessionId)) fail("createSession");
       const today = utcDayOf(valid.now);
       const spend = this.#dailySpend.get(today) ?? null;
@@ -194,7 +183,7 @@ export class MemoryStateStore implements StateStore {
 
   admitTurn(input: AdmitTurnInput): Promise<Admission<AdmittedTurn>> {
     return atomically("admitTurn", () => {
-      const valid = parse("admitTurn", AdmitTurnInputSchema, input);
+      const valid = parseInput("admitTurn", AdmitTurnInputSchema, input);
       const session = this.#sessions.get(valid.session.sessionId) ?? null;
       const conversation =
         valid.conversationId === null
@@ -242,7 +231,7 @@ export class MemoryStateStore implements StateStore {
 
   finishTurn(input: FinishTurnInput): Promise<FinishTurnResult> {
     return atomically("finishTurn", () => {
-      const valid = parse("finishTurn", FinishTurnInputSchema, input);
+      const valid = parseInput("finishTurn", FinishTurnInputSchema, input);
       const { now } = valid;
       const existing =
         valid.conversationId === null
@@ -321,7 +310,7 @@ export class MemoryStateStore implements StateStore {
 
   recordSpend(input: RecordSpendInput): Promise<BudgetState> {
     return atomically("recordSpend", () => {
-      const valid = parse("recordSpend", RecordSpendInputSchema, input);
+      const valid = parseInput("recordSpend", RecordSpendInputSchema, input);
       this.#insertSpend(valid.rows);
       return this.#budgetOf(utcDayOf(valid.now));
     });
@@ -329,7 +318,7 @@ export class MemoryStateStore implements StateStore {
 
   replayDegraded(input: ReplayInput): Promise<BudgetState> {
     return atomically("replayDegraded", () => {
-      const valid = parse("replayDegraded", ReplayInputSchema, input);
+      const valid = parseInput("replayDegraded", ReplayInputSchema, input);
       this.#insertSpend(valid.spend);
       this.#replay(valid.now, valid.counters, valid.revokedSessions);
       return this.#budgetOf(utcDayOf(valid.now));
@@ -338,7 +327,7 @@ export class MemoryStateStore implements StateStore {
 
   recordObservation(input: ObservationInput): Promise<void> {
     return atomically("recordObservation", () => {
-      const valid = parse("recordObservation", ObservationInputSchema, input);
+      const valid = parseInput("recordObservation", ObservationInputSchema, input);
       const row = this.#questionLog.get(valid.questionLogId);
       if (row === undefined) fail("recordObservation");
       row.judge_verdict = valid.verdict;
@@ -347,7 +336,9 @@ export class MemoryStateStore implements StateStore {
   }
 
   budgetState(day: string): Promise<BudgetState> {
-    return atomically("budgetState", () => this.#budgetOf(parse("budgetState", UtcDaySchema, day)));
+    return atomically("budgetState", () =>
+      this.#budgetOf(parseInput("budgetState", UtcDaySchema, day)),
+    );
   }
 
   ping(): Promise<void> {
@@ -430,7 +421,7 @@ export class MemoryStateStore implements StateStore {
 
   /** Applies the six retention rules at `now`; returns the documents deleted per table. */
   runRetention(now: number): RetentionResult {
-    const at = parse("runRetention", EpochMsSchema, now);
+    const at = parseInput("runRetention", EpochMsSchema, now);
     const cutoffs = retentionCutoffs(at, LIMIT_SPECS.ASKFOLIO_LOG_RETENTION_DAYS.default);
     const deleted: RetentionResult = {
       daily_salts: 0,

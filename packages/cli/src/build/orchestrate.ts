@@ -56,6 +56,7 @@ import {
   type CardSource,
   cardProvenanceLine,
   INDEX_PATH,
+  isoSeconds,
   type LockFile,
   type LockProject,
   type LockScans,
@@ -329,11 +330,6 @@ function outdatedProvenance(id: string, cardSource: CardSource): CliError {
       ? `projects/${id}/${CARD_FILE} holds the placeholder of another version of the CLI; run askfolio build --project ${id} --no-cards, or write its card (askfolio card check ${id}), then askfolio build --project ${id}`
       : `projects/${id}/${CARD_FILE} does not hold the provenance line of this version of the CLI (written by another version, or damaged); run askfolio build --project ${id} once its prepared card is current (askfolio card check ${id})`,
   );
-}
-
-/** UTC ISO 8601, whole seconds. */
-export function isoSeconds(date: Date): string {
-  return date.toISOString().replace(/\.\d{3}Z$/, "Z");
 }
 
 export function asCliError(error: unknown): CliError {

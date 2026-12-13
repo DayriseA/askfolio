@@ -26,12 +26,13 @@ import {
   fromMicroUsd,
   smallerUsd,
   spendMicroUsd,
+  utcDayOf,
   withinMicroUsdRange,
 } from "@askfolio/shared";
 import { clientBudgetOf } from "@askfolio/state";
 import type { BudgetStateProvider } from "../health.js";
 import { BudgetMirror } from "./budget-mirror.js";
-import { type Clock, utcDay } from "./clock.js";
+import type { Clock } from "./clock.js";
 
 /** The binary allowance, computed in binary floating point: the upper bound of the rounded one. */
 export function binaryDegradedAllowanceUsd(
@@ -153,7 +154,7 @@ export class DegradedBudget implements BudgetStateProvider {
   current(): BudgetLevel {
     if (!this.#isDegraded()) return this.#remote.current();
     if (this.#remote.providerRefusal() !== null) return "exhausted";
-    const day = utcDay(this.#clock());
+    const day = utcDayOf(this.#clock());
     const spent = this.#memory.stateOf(day) ?? { day, totalUsd: 0, exhausted: false };
     return clientBudgetOf(spent, this.allowanceFor(day));
   }

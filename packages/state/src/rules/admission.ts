@@ -11,6 +11,7 @@ import {
   type CounterWindow,
   type CreateSessionInput,
   fromMicroUsd,
+  nextUtcMidnight,
   oneMoreUnitUsd,
   RESERVATION_RETRY_AFTER_SECONDS,
   spendReaches,
@@ -20,7 +21,7 @@ import {
 import { budgetCloses, budgetRefuses } from "./budget.js";
 import { counterKeys } from "./keys.js";
 import type { ConversationDoc, DailySpendDoc, SessionDoc } from "./records.js";
-import { nextUtcMidnight, retryAfterSeconds, windowEndOf, windowStartOf } from "./windows.js";
+import { retryAfterSeconds, windowEndOf, windowStartOf } from "./windows.js";
 
 /** One counter document: its key, window and window start (the Convex index fields). */
 export type CounterRef = { key: string; window: CounterWindow; windowStart: number };
