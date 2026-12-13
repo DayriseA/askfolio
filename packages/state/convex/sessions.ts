@@ -51,7 +51,7 @@ export const create = serviceMutation({
       value: null,
       budget: budgetStateOf(today, spend),
       counters: decision.counters,
-      ...(visitorSpend === undefined ? {} : { visitorSpend }),
+      visitorSpend,
     };
   },
 });

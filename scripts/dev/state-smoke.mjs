@@ -86,6 +86,7 @@ await step("createSession", async () => {
     expiresAt: tokenSession.expiresAt,
     limits: { rateSessionsPerIpPerHour: limit("ASKFOLIO_RATE_SESSIONS_PER_IP_PER_HOUR") },
     budgetUsd: limit("ASKFOLIO_DAILY_BUDGET_USD"),
+    visitorBudgetUsd: limit("ASKFOLIO_VISITOR_DAILY_BUDGET_USD"),
     reservedUsd: 0,
   });
   if (!result.ok)
@@ -111,6 +112,7 @@ await step("admitTurn", async () => {
       rateJobOfferIpPerDay: limit("ASKFOLIO_RATE_JOB_OFFER_IP_PER_DAY"),
     },
     budgetUsd: limit("ASKFOLIO_DAILY_BUDGET_USD"),
+    visitorBudgetUsd: limit("ASKFOLIO_VISITOR_DAILY_BUDGET_USD"),
     reservedUsd: 0.05,
   });
   if (!result.ok)

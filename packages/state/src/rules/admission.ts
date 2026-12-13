@@ -133,15 +133,13 @@ export function visitorSpendRef(ipHash: string, now: number): CounterRef {
 }
 
 /**
- * The visitor's spend counter as an admission returns it, read with `countOf`: only when the input
- * carries a ceiling (`visitorBudgetUsd`), since an image of 0.1.0 passes none and reads its
- * results with strict schemas (docs/05 §8.3). The callers read it with the quotas' counters.
+ * The visitor's spend counter as an admission returns it, read with `countOf`. The callers read it
+ * with the quotas' counters.
  */
 export function visitorSpendOf(
-  input: { ipHash: string; now: number; visitorBudgetUsd?: number | undefined },
+  input: { ipHash: string; now: number },
   countOf: CountOf,
-): VisitorSpend | undefined {
-  if (input.visitorBudgetUsd === undefined) return undefined;
+): VisitorSpend {
   const ref = visitorSpendRef(input.ipHash, input.now);
   return { ...ref, count: countOf(ref) };
 }
@@ -167,22 +165,19 @@ function refuse(code: AdmissionRefusalCode): AdmissionRefusalDecision {
  *    admitted, `total_usd + TURN_RESERVATION_USD >= budgetUsd`): `budget_exhausted` until
  *    00:00 UTC, and the refusal trips the kill switch when it has not tripped yet. A closed day is
  *    closed for everyone, whatever the visitor's own share;
- * 2. the visitor's recorded spend of the day reached their ceiling (`visitor`, given when the input
- *    carries `visitorBudgetUsd`): `rate_limited` until 00:00 UTC with the limit named, for this
- *    visitor only; the kill switch is untouched, so the day stays open for the others;
+ * 2. the visitor's recorded spend of the day reached their ceiling (`visitor`): `rate_limited`
+ *    until 00:00 UTC with the limit named, for this visitor only; the kill switch is untouched, so the day stays open for the others;
  * 3. one more turn could be admitted, and the reservations of other turns in flight make the sum
  *    reach the budget: a temporary `rate_limited` with `RESERVATION_RETRY_AFTER_SECONDS`, which
  *    leaves `exhausted_at` untouched. Once those turns finish and record their real cost, the next
  *    request is admitted while the sum stays below the budget.
- * Without a visitor, the outcome is the budget check alone: refused whenever
- * `total_usd + reservedUsd >= budgetUsd`, closed or temporary.
  */
 function budgetRefusal(
   spend: DailySpendDoc | null,
   budgetUsd: number,
   reservedUsd: number,
   now: number,
-  visitor: { spentMicroUsd: number; ceilingUsd: number } | null,
+  visitor: { spentMicroUsd: number; ceilingUsd: number },
 ): AdmissionRefusalDecision | null {
   if (budgetCloses(spend, budgetUsd)) {
     return {
@@ -192,7 +187,7 @@ function budgetRefusal(
       tripsKillSwitch: (spend?.exhausted_at ?? null) === null,
     };
   }
-  if (visitor !== null && visitorCeilingReached(visitor.spentMicroUsd, visitor.ceilingUsd)) {
+  if (visitorCeilingReached(visitor.spentMicroUsd, visitor.ceilingUsd)) {
     return {
       ok: false,
       code: "rate_limited",
@@ -214,13 +209,13 @@ function budgetRefusal(
 
 /** The visitor of a money check: their spend counter, read with `countOf`, and their ceiling. */
 function visitorOf(
-  input: { ipHash: string; now: number; visitorBudgetUsd?: number | undefined },
+  input: { ipHash: string; now: number; visitorBudgetUsd: number },
   countOf: CountOf,
-): { spentMicroUsd: number; ceilingUsd: number } | null {
-  const spend = visitorSpendOf(input, countOf);
-  return spend === undefined || input.visitorBudgetUsd === undefined
-    ? null
-    : { spentMicroUsd: spend.count, ceilingUsd: input.visitorBudgetUsd };
+): { spentMicroUsd: number; ceilingUsd: number } {
+  return {
+    spentMicroUsd: visitorSpendOf(input, countOf).count,
+    ceilingUsd: input.visitorBudgetUsd,
+  };
 }
 
 /**
@@ -240,8 +235,8 @@ export type SessionCreationDecision =
 
 /**
  * `sessions.create`: the per-IP hourly quota, then the money checks of `budgetRefusal` (`spend`:
- * the `daily_spend` row of the UTC day of `now`; the visitor's ceiling when the input carries one,
- * since a session could serve a visitor at their ceiling no turn). A refusal writes nothing but `exhausted_at`: a budget refusal of
+ * the `daily_spend` row of the UTC day of `now`; the visitor's ceiling, since a session could
+ * serve a visitor at their ceiling no turn). A refusal writes nothing but `exhausted_at`: a budget refusal of
  * a closed day trips the kill switch as an admission does, so health reports it (docs/06 §4.2),
  * and one due to the reservations of turns in flight is a temporary `rate_limited`. The budget
  * check counts, on top of `reservedUsd` (the turns in flight, docs/05 §9.2), one turn for the new
@@ -372,13 +367,13 @@ export function decideTurnAdmission(
 }
 
 /**
- * The `Admission` refusal of a decision, with the budget state after the refusal's writes and,
- * when the input carried a ceiling, the visitor's spend counter (`visitorSpendOf`).
+ * The `Admission` refusal of a decision, with the budget state after the refusal's writes and the
+ * visitor's spend counter (`visitorSpendOf`).
  */
 export function admissionRefusal(
   decision: AdmissionRefusalDecision,
   budget: BudgetState,
-  visitorSpend?: VisitorSpend,
+  visitorSpend: VisitorSpend,
 ): AdmissionRefusal {
   return {
     ok: false,
@@ -388,6 +383,6 @@ export function admissionRefusal(
       ? {}
       : { retryAfterSeconds: decision.retryAfterSeconds }),
     ...(decision.limit === undefined ? {} : { limit: decision.limit }),
-    ...(visitorSpend === undefined ? {} : { visitorSpend }),
+    visitorSpend,
   };
 }

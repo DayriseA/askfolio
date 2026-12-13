@@ -115,16 +115,11 @@ describe("observeAnswer", () => {
     expect(judge.texts).toEqual([]);
   });
 
-  it("skips without a judge or a question-log row", async () => {
+  it("skips without a judge", async () => {
     const noJudge = depsOf([0.1], { noJudge: true });
     expect(await observeAnswer(noJudge.deps, inputOf().input)).toMatchObject({
       reason: "no_judge",
     });
-    const noRow = depsOf([0.1]);
-    expect(await observeAnswer(noRow.deps, inputOf({ questionLogId: null }).input)).toMatchObject({
-      reason: "no_row",
-    });
-    expect(noRow.judge.texts).toEqual([]);
   });
 
   it("skips when less than 10 % of the budget remains", async () => {
@@ -175,8 +170,8 @@ describe("with the state holder", () => {
     const { admission, turn } = await state.holder.admitTurn(admitInput({ now: T0 }));
     expect(admission.ok).toBe(true);
     const finished = await turn?.finish(finishInput({ now: T0 }));
-    const questionLogId = finished?.questionLogId ?? null;
-    expect(questionLogId).not.toBeNull();
+    const questionLogId = finished?.questionLogId;
+    expect(questionLogId).toEqual(expect.any(String));
     const { deps } = depsOf([0.55], { holder: state.holder });
     const result = await observeAnswer(
       { ...deps, clock },

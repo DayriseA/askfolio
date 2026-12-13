@@ -176,7 +176,7 @@ export class MemoryStateStore implements StateStore {
         value: null,
         budget,
         counters: decision.counters,
-        ...(visitorSpend === undefined ? {} : { visitorSpend }),
+        visitorSpend,
       };
     });
   }
@@ -224,7 +224,7 @@ export class MemoryStateStore implements StateStore {
         },
         budget: budgetStateOf(today, spend),
         counters: decision.counters,
-        ...(visitorSpend === undefined ? {} : { visitorSpend }),
+        visitorSpend,
       };
     });
   }

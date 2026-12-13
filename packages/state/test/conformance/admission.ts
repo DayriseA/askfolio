@@ -21,6 +21,7 @@ import {
   read,
   SECOND,
   sessionId,
+  spendCounter,
   spendRow,
   T0,
   T0_DAY,
@@ -75,6 +76,7 @@ export function admissionScenarios(make: MakeHarness): void {
           { key: `ip:${ipHash(7)}:msg`, window: "hour", windowStart: T0_HOUR, count: 1 },
           { key: `ip:${ipHash(7)}:msg`, window: "day", windowStart: T0_DAY, count: 1 },
         ],
+        visitorSpend: spendCounter(7, T0_DAY, 0),
       });
       expect((await read(harness)).sessions).toEqual([
         {
@@ -351,6 +353,7 @@ export function admissionScenarios(make: MakeHarness): void {
           code: "rate_limited",
           retryAfterSeconds: RESERVATION_RETRY_AFTER_SECONDS,
           budget: { day: utcDayOf(T0), totalUsd: 1.5, exhausted: false },
+          visitorSpend: spendCounter(1, T0_DAY, 0),
         });
       }
       // A refusal writes nothing: exhausted_at stays null, no counter moved.
@@ -391,6 +394,7 @@ export function admissionScenarios(make: MakeHarness): void {
         code: "budget_exhausted",
         retryAfterSeconds: (MIDNIGHT - T0) / SECOND,
         budget: { day: utcDayOf(T0), totalUsd: 2, exhausted: true },
+        visitorSpend: spendCounter(1, T0_DAY, 0),
       });
       const after = await read(harness);
       expect(after.daily_spend).toEqual([{ day: utcDayOf(T0), total_usd: 2, exhausted_at: T0 }]);
@@ -430,6 +434,7 @@ export function admissionScenarios(make: MakeHarness): void {
           code: "budget_exhausted",
           retryAfterSeconds: Math.ceil((MIDNIGHT - (T0 + 1)) / SECOND),
           budget: { day: utcDayOf(T0), totalUsd: 1.95, exhausted: true },
+          visitorSpend: spendCounter(1, T0_DAY, 0),
         });
         const after = await read(harness);
         expect(after.daily_spend).toEqual([
@@ -492,6 +497,7 @@ export function admissionScenarios(make: MakeHarness): void {
         code: "budget_exhausted",
         retryAfterSeconds: (MIDNIGHT - T0) / SECOND,
         budget: { day: utcDayOf(T0), totalUsd: 2.4, exhausted: true },
+        visitorSpend: spendCounter(1, T0_DAY, 0),
       });
     });
 

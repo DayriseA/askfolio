@@ -8,7 +8,7 @@ import { stateFunctions } from "../src/convex-functions.js";
 import { ConvexStateStore } from "../src/convex-store.js";
 import { StateFunctionError, StateUnavailableError } from "../src/errors.js";
 import { createHttpCaller } from "../src/http-caller.js";
-import { finishInput, T0 } from "./conformance/harness.js";
+import { finishInput, spendCounter, T0, T0_DAY } from "./conformance/harness.js";
 
 const URL = "https://happy-otter-123.eu-west-1.convex.cloud";
 const SECRET = "http-test-secret-0123456789-abcdefghijk";
@@ -76,6 +76,7 @@ describe("successful calls", () => {
         : success({
             budget: { day: "2026-10-20", totalUsd: 0, exhausted: false },
             questionLogId: "q1",
+            visitorSpend: spendCounter(1, T0_DAY, 0),
           }),
     );
     const client = store(fetch);
@@ -102,6 +103,7 @@ describe("successful calls", () => {
       success({
         budget: { day: "2026-10-20", totalUsd: 0, exhausted: false },
         questionLogId: "q1",
+        visitorSpend: spendCounter(1, T0_DAY, 0),
       }),
     );
     await store(fetch).finishTurn(

@@ -1,6 +1,6 @@
 # 07 — Remove the support of the 0.1.0 image
 
-**Status:** todo
+**Status:** done
 **Depends on:** 06
 **Human required:** no (the owner's decision is recorded in `00-overview.md`)
 **Size:** M
@@ -121,3 +121,85 @@ node scripts/container.mjs -c 'pnpm lint && pnpm typecheck && pnpm test && pnpm 
   how it was brought in step. No Convex deployment is called.
 
 ## Execution notes
+
+**Done.**
+
+- Contract: `visitorBudgetUsd` required in `CreateSessionInputSchema` and `AdmitTurnInputSchema` and in
+  `createSessionArgs` / `admitTurnArgs`; `visitorSpend` required on both branches of an admission and in
+  `FinishTurnResult`; `FinishTurnResult.questionLogId` non-null (`z.string().min(1)`, `v.string()`). Both
+  stores were checked first: `MemoryStateStore.finishTurn` and `turns.finish` always insert the row and
+  return its id. The 0.1.0 comments went with them.
+- Compatibility checked against the tags: `v0.2.0`, `v0.2.1`, `v0.3.0` and `v0.3.1` all send
+  `visitorBudgetUsd` from the three routes and read `visitorSpend` as optional and `questionLogId` as
+  nullable, so their calls are accepted and every result they now receive parses. Their refusals already
+  carried `visitorSpend` (the stores passed it whenever a ceiling was given), so nothing they receive
+  changes in shape.
+- Rules: `visitorSpendOf` returns the counter always; `visitorOf` and `budgetRefusal` lose the `null`
+  visitor; `admissionRefusal` takes `visitorSpend` as a required argument and always sets it. The four
+  conditional spreads (memory ×2, `sessions.ts`, `turns.ts`) are plain fields.
+- Service: `usageFields` always sets `visitorShare`; the `no_row` skip of `observe.ts` and its test assertion
+  are gone (`questionLogId: string`).
+- Tests: `former-image.test.ts` deleted (see below). Conformance harness: `createSessionInput` and
+  `admitInput` default `visitorBudgetUsd` to `GENEROUS_VISITOR_BUDGET_USD` (1000); `spendCounter` moved
+  from `visitor.ts` to the harness, and the exact-shape `toEqual` literals of `admission.ts`,
+  `salts-and-sessions.ts`, `functions.test.ts`, `http-caller.test.ts` and the service's
+  `degraded-budget.test.ts` gained `visitorSpend`. In `visitor.ts`, the "without one it returns none" part
+  and the "no visitor check runs" scenario became two scenarios: every admission, accepted or refused
+  (`rate_limited` by quota, `not_found`, `unauthorized`, `budget_exhausted`, for `admitTurn` and
+  `createSession`), returns the counter (criterion 3); a call without `visitorBudgetUsd`, or with a string or
+  a negative one, is `invalid_argument` and writes nothing (criterion 2). `rules.test.ts` is unchanged and
+  passes (criterion 6).
+- Documents: `docs/05` §8.2 (interface block, the two table rows, the two paragraphs on the ceiling), §8.3
+  (window stated in full, the 0.1.0 paragraph removed), §9.2 (history clause removed); D15 states the window
+  in full; `docs/02` §10, `AGENTS.md`, `docs/07` §2.6 and §3.8, `docs/12` §8 refer to "the compatibility
+  window of D15" in one clause. `CHANGELOG.md` 0.4.0 has its line.
+- `convex/_generated/` needed no change: `api.d.ts` takes its types from the modules (`typeof import`), and
+  no module was added or removed. No Convex command was run.
+
+`former-image.test.ts`, test by test:
+
+1. "its arguments are accepted and its strict schemas read every result": dropped. Everything it asserts
+   is the 0.1.0 call shape and its frozen schemas, except that `turns.finish` adds a turn's cost to
+   `ip:<hash>:spend`, already asserted by `visitor.ts` ("finishTurn adds the turn's cost…").
+2. "a row without budget_weight … counts its cost": the counting part dropped, already asserted on
+   `finishTurn` by `visitor.ts` ("a weighted row adds its cost times its weight", daily total 0.4) and on
+   `recordSpend`/`replayDegraded` by `spend.ts`; the refusal of an out-of-range `budget_weight` (1.5) was
+   asserted nowhere else and moved to the invalid inputs of `finish.ts` ("an inconsistent or incomplete
+   input is a function error and writes nothing").
+3. "the new argument is optional, typed, and behind the service secret": the secret part dropped (the
+   guard on every function is asserted by `functions.test.ts` "a wrong secret makes every operation…" and
+   `guard.test.ts`); "optional" is reversed; "typed" (a string `visitorBudgetUsd` refused) moved to the new
+   conformance scenario of criterion 2.
+
+**Done beyond the listed files, with reason:**
+
+- `packages/service/src/state/holder.ts`: `#observeVisitorSpend` took `VisitorSpend | undefined` and
+  returned early on `undefined`; that branch existed only for a result without the counter, so it went
+  with the others (the goal's "every branch … that existed only for that image").
+- `packages/state/test/convex/functions.test.ts`: the validator-error test also asserts that
+  `sessions.create` and `turns.admit` refuse a call without `visitorBudgetUsd` at the `v` validators. The
+  conformance suite stops at `ConvexStateStore`'s client-side Zod check, so without it nothing asserted
+  the narrowed function boundary itself.
+- `packages/shared/test/state-store.test.ts`: fixtures gained `visitorBudgetUsd` and `visitorSpend`, plus
+  two assertions that an admission without `visitorSpend` is refused by the schema.
+- Three service tests that build inputs by hand (`chat/review.test.ts`, `state/select.test.ts`,
+  `state/degraded-budget.test.ts`) gained `visitorBudgetUsd: 1000`.
+- The comment of `SpendRowSchema.budget_weight` lost "and an image of 0.2.1 or earlier never sends it",
+  the same history clause as the one removed from `docs/05` §9.2.
+- `docs/decisions/README.md`, the index row of D15: "compatibility with the running image preferred"
+  became "its compatibility window preferred", so the index does not restate half of the window.
+
+**Follow-ups noticed (not done):**
+
+- `docs/03-api-contract.md` and `UsageFieldsSchema` keep `visitorShare` optional in the HTTP API. The
+  service now always sends it on the responses that carry the usage fields, but the API contract and the
+  clients were left as they are (another contract, read by the widget and the headless client).
+- `validators.ts` still marks `budget_weight` and `job_offer_prompt_version` "Additive (docs/05 §8.3 …)",
+  which describes how they were introduced rather than what they are (out of scope by the task).
+- `packages/state/convex/turns.ts`, the doc comment of `admit`, has a line well over the width of the file
+  (it was so before).
+
+Also done: `scripts/dev/state-smoke.mjs` passes `visitorBudgetUsd` (the default of
+`ASKFOLIO_VISITOR_DAILY_BUDGET_USD`) on its `createSession` and `admitTurn` calls, which the store now
+requires. The direct mutation tests of `functions.test.ts` refuse a `budget_weight` out of range inside the
+handler, and the weighted-row scenario of `conformance/visitor.ts` asserts the budget a finish returns.

@@ -22,8 +22,10 @@ import {
   finishInput,
   ipHash,
   questionLogRow,
+  spendCounter,
   spendRow,
   T0,
+  T0_DAY,
 } from "../conformance/harness.js";
 import { makeConvex, makeStore, readTables, SECRET, testCaller } from "./harness.js";
 
@@ -61,6 +63,12 @@ describe("arguments checked again inside the handlers", () => {
           spend: [{ ...spendRow(T0, 1), day: "2026-01-01" }],
           secret: SECRET,
         }),
+      () =>
+        t.mutation(api.turns.finish, {
+          ...finish,
+          spend: [spendRow(T0, 1, { budget_weight: 1.5 })],
+          secret: SECRET,
+        }),
       () => t.mutation(api.turns.finish, { ...finish, offTopic: true, secret: SECRET }),
       () =>
         t.mutation(api.salts.daily, {
@@ -82,8 +90,10 @@ describe("arguments checked again inside the handlers", () => {
     expect(Object.values(tables).every((rows) => rows.length === 0)).toBe(true);
   });
 
-  test("an unknown field or a wrong type is a validator error, classified invalid_argument", async () => {
+  test("an unknown field, a wrong type or a missing field is a validator error, classified invalid_argument", async () => {
     const t = makeConvex();
+    const { visitorBudgetUsd: _session, ...sessionWithout } = createSessionInput({ now: T0 });
+    const { visitorBudgetUsd: _turn, ...turnWithout } = admitInput({ now: T0 });
     const errors = [
       await rejection(
         t.mutation(api.sessions.create, {
@@ -93,6 +103,10 @@ describe("arguments checked again inside the handlers", () => {
         } as never),
       ),
       await rejection(t.query(api.spend.budget, { day: 7, secret: SECRET } as never)),
+      await rejection(
+        t.mutation(api.sessions.create, { ...sessionWithout, secret: SECRET } as never),
+      ),
+      await rejection(t.mutation(api.turns.admit, { ...turnWithout, secret: SECRET } as never)),
     ];
     for (const error of errors) {
       const classified = classifyStateError("createSession", error);
@@ -112,6 +126,7 @@ describe("the budget refusal of turns.admit and sessions.create", () => {
       code: "rate_limited",
       retryAfterSeconds: RESERVATION_RETRY_AFTER_SECONDS,
       budget: { day, totalUsd: 1.5, exhausted: false },
+      visitorSpend: spendCounter(1, T0_DAY, 0),
     };
     const reserved = { budgetUsd: 2, reservedUsd: 0.5 };
     expect(

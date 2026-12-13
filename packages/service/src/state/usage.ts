@@ -16,19 +16,16 @@ import type { Rejection } from "../http-errors.js";
 export type BudgetSource = { budget(): BudgetLevel };
 
 /**
- * The fields of docs/03 §2.2: `visitorShare` from the visitor's spend counter when the store
- * returned one (`visitorSharePercent`, 100 exactly when the next request is refused), and
- * `budget` now.
+ * The fields of docs/03 §2.2: `visitorShare` from the visitor's spend counter the store returned
+ * (`visitorSharePercent`, 100 exactly when the next request is refused), and `budget` now.
  */
 export function usageFields(
   source: BudgetSource,
   visitorBudgetUsd: number,
-  visitorSpend: VisitorSpend | undefined,
+  visitorSpend: VisitorSpend,
 ): UsageFields {
   return {
-    ...(visitorSpend === undefined
-      ? {}
-      : { visitorShare: visitorSharePercent(fromMicroUsd(visitorSpend.count), visitorBudgetUsd) }),
+    visitorShare: visitorSharePercent(fromMicroUsd(visitorSpend.count), visitorBudgetUsd),
     budget: source.budget(),
   };
 }

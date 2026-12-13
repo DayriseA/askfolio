@@ -247,6 +247,7 @@ describe("state holder", () => {
         limits: { rateSessionsPerIpPerHour: 20 },
         budgetUsd: 2,
         reservedUsd: 0,
+        visitorBudgetUsd: 1000,
       })
       .catch(() => undefined);
     expect(createSession.mock.calls[0]?.[0].sessionId).toBe("AAAAAAAAAAAAAAAAAAAA�A");
@@ -265,6 +266,7 @@ describe("state holder", () => {
       limits: { rateSessionsPerIpPerHour: 20 },
       budgetUsd: 0,
       reservedUsd: 0,
+      visitorBudgetUsd: 1000,
     });
     expect(refused.ok).toBe(false);
     await h.recordSpend({ now: T0, rows: [] });

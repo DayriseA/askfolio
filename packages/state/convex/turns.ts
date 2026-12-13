@@ -43,7 +43,7 @@ import {
 
 /**
  * Session record (created on first use, a placeholder completed), conversation, session quotas,
- * IP quotas, closed day, the visitor's spend ceiling (when given), reservations; on success every counter is incremented and the conversation's
+ * IP quotas, closed day, the visitor's spend ceiling, reservations; on success every counter is incremented and the conversation's
  * history returned in `seq` order. A refusal writes nothing but `exhausted_at`.
  */
 export const admit = serviceMutation({
@@ -104,7 +104,7 @@ export const admit = serviceMutation({
       },
       budget: budgetStateOf(today, spend),
       counters: decision.counters,
-      ...(visitorSpend === undefined ? {} : { visitorSpend }),
+      visitorSpend,
     };
   },
 });
@@ -130,8 +130,7 @@ export const finish = serviceMutation({
     }
 
     await insertSpend(ctx.db, input.spend);
-    // The visitor's spend of the day (D9), in the same transaction as the ledger rows. An image
-    // of 0.1.0 calls this function too: its turns count as well.
+    // The visitor's spend of the day (D9), in the same transaction as the ledger rows.
     const ipHash = input.questionLog.ip_hash;
     for (const { ref, microUsd } of visitorSpendIncrements(ipHash, input.spend)) {
       const stored = await counterDoc(ctx.db, ref.key, ref.window, ref.windowStart);

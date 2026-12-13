@@ -44,6 +44,7 @@ const createSession = {
   limits: { rateSessionsPerIpPerHour: 20 },
   budgetUsd: 2,
   reservedUsd: 0.05,
+  visitorBudgetUsd: 0.5,
 };
 
 const admit = {
@@ -64,6 +65,7 @@ const admit = {
   },
   budgetUsd: 2,
   reservedUsd: 0.1,
+  visitorBudgetUsd: 0.5,
 };
 
 const spendRow = {
@@ -314,8 +316,15 @@ describe("results", () => {
         count: 1,
       },
     ];
+    const visitorSpend = {
+      key: `ip:${IP}:spend`,
+      window: "day",
+      windowStart: Date.UTC(2026, 9, 20),
+      count: 120_000,
+    };
     expect(
-      SessionAdmissionSchema.safeParse({ ok: true, value: null, budget, counters }).success,
+      SessionAdmissionSchema.safeParse({ ok: true, value: null, budget, counters, visitorSpend })
+        .success,
     ).toBe(true);
     const value = {
       conversation: { conversationId: CID, scope: "project:alpha", turns: 1 },
@@ -324,13 +333,16 @@ describe("results", () => {
         { seq: 1, role: "assistant", content: "a" },
       ],
     };
-    expect(TurnAdmissionSchema.safeParse({ ok: true, value, budget, counters }).success).toBe(true);
+    expect(
+      TurnAdmissionSchema.safeParse({ ok: true, value, budget, counters, visitorSpend }).success,
+    ).toBe(true);
     expect(
       TurnAdmissionSchema.safeParse({
         ok: true,
         value: { ...value, history: [...value.history].reverse() },
         budget,
         counters,
+        visitorSpend,
       }).success,
     ).toBe(false);
     expect(
@@ -339,18 +351,33 @@ describe("results", () => {
         code: "rate_limited",
         retryAfterSeconds: 60,
         budget,
+        visitorSpend,
       }).success,
     ).toBe(true);
-    expect(TurnAdmissionSchema.safeParse({ ok: false, code: "rate_limited", budget }).success).toBe(
-      false,
-    );
     expect(
-      TurnAdmissionSchema.safeParse({ ok: false, code: "not_found", retryAfterSeconds: 5, budget })
+      TurnAdmissionSchema.safeParse({ ok: false, code: "rate_limited", budget, visitorSpend })
         .success,
     ).toBe(false);
     expect(
-      TurnAdmissionSchema.safeParse({ ok: false, code: "internal_error", budget }).success,
+      TurnAdmissionSchema.safeParse({
+        ok: false,
+        code: "not_found",
+        retryAfterSeconds: 5,
+        budget,
+        visitorSpend,
+      }).success,
     ).toBe(false);
+    expect(
+      TurnAdmissionSchema.safeParse({ ok: false, code: "internal_error", budget, visitorSpend })
+        .success,
+    ).toBe(false);
+    // Every admission, accepted or refused, carries the visitor's spend counter.
+    expect(TurnAdmissionSchema.safeParse({ ok: true, value, budget, counters }).success).toBe(
+      false,
+    );
+    expect(TurnAdmissionSchema.safeParse({ ok: false, code: "not_found", budget }).success).toBe(
+      false,
+    );
     expect(BudgetStateSchema.safeParse(budget).success).toBe(true);
   });
 

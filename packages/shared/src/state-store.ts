@@ -123,9 +123,7 @@ export const RETRY_AFTER_CODES: readonly AdmissionRefusalCode[] = Object.freeze(
 
 /**
  * The visitor's spend counter (`ip:<hash>:spend`, window `day`, `count` in micro-dollars) as the
- * operation left it. An admission returns it exactly when its input carried `visitorBudgetUsd`, so
- * an image of 0.1.0, which passes no visitor ceiling and reads results with strict schemas, never
- * receives it (docs/05 §8.3); `finishTurn` returns it always, in a result read without strictness.
+ * operation left it. Every admission, accepted or refused, and every `finishTurn` returns it.
  */
 export const VisitorSpendSchema = CounterValueSchema.refine(
   (counter) => counter.window === "day" && counter.key.endsWith(":spend"),
@@ -141,7 +139,7 @@ export const AdmissionRefusalSchema = z
     code: AdmissionRefusalCodeSchema,
     /** Set when the visitor's spend ceiling refused (`rate_limited` until 00:00 UTC). */
     limit: ErrorLimitSchema.optional(),
-    visitorSpend: VisitorSpendSchema.optional(),
+    visitorSpend: VisitorSpendSchema,
   })
   .refine(
     (refusal) =>
@@ -166,7 +164,7 @@ export function admissionSchema<T extends z.ZodType>(value: T) {
       budget: BudgetStateSchema,
       /** Every counter the admission incremented, with its value after the increment. */
       counters: z.array(CounterValueSchema),
-      visitorSpend: VisitorSpendSchema.optional(),
+      visitorSpend: VisitorSpendSchema,
     }),
     AdmissionRefusalSchema,
   ]);
@@ -178,7 +176,7 @@ export type Admission<T> =
       value: T;
       budget: BudgetState;
       counters: CounterValue[];
-      visitorSpend?: VisitorSpend;
+      visitorSpend: VisitorSpend;
     }
   | AdmissionRefusal;
 
@@ -224,12 +222,8 @@ export const CreateSessionInputSchema = z
     limits: SessionLimitsInputSchema,
     budgetUsd: UsdSchema,
     reservedUsd: UsdSchema,
-    /**
-     * `ASKFOLIO_VISITOR_DAILY_BUDGET_USD` (D9). Optional, so that an image of 0.1.0,
-     * which does not pass it, keeps working against these functions (docs/05 §8.3); the service
-     * always passes it.
-     */
-    visitorBudgetUsd: UsdSchema.optional(),
+    /** `ASKFOLIO_VISITOR_DAILY_BUDGET_USD` (D9). */
+    visitorBudgetUsd: UsdSchema,
   })
   .refine((input) => input.expiresAt > input.now, {
     message: "expiresAt must be after now",
@@ -272,8 +266,8 @@ export const AdmitTurnInputSchema = z
     limits: TurnLimitsInputSchema,
     budgetUsd: UsdSchema,
     reservedUsd: UsdSchema,
-    /** As for `CreateSessionInput`: optional for an image of 0.1.0. */
-    visitorBudgetUsd: UsdSchema.optional(),
+    /** `ASKFOLIO_VISITOR_DAILY_BUDGET_USD` (D9). */
+    visitorBudgetUsd: UsdSchema,
   })
   .refine((input) => input.kind === "chat" || input.conversationId === null, {
     message: "a job offer has no conversation",
@@ -342,7 +336,7 @@ export const SpendRowSchema = z
     /**
      * What the row counts against the daily budget and the visitor's ceiling, as a fraction of
      * `cost_usd` (D3, `ASKFOLIO_ANTHROPIC_BUDGET_WEIGHT`). Absent counts the whole cost: the
-     * service leaves it out at weight 1, and an image of 0.2.1 or earlier never sends it.
+     * service leaves it out at weight 1.
      */
     budget_weight: z.number().min(0).max(1).optional(),
   })
@@ -480,14 +474,14 @@ export const FinishTurnInputSchema = z
 export type FinishTurnInput = z.infer<typeof FinishTurnInputSchema>;
 
 /**
- * `questionLogId` identifies the row for `recordObservation`; `null` if no row was kept.
+ * `questionLogId` identifies the turn's question-log row for `recordObservation`.
  * `visitorSpend` is the spend counter of the visitor of `questionLog.ip_hash` for the UTC day of
  * `now`, after the turn's cost was added (D9).
  */
 export const FinishTurnResultSchema = z.object({
   budget: BudgetStateSchema,
-  questionLogId: z.string().min(1).nullable(),
-  visitorSpend: VisitorSpendSchema.optional(),
+  questionLogId: z.string().min(1),
+  visitorSpend: VisitorSpendSchema,
 });
 export type FinishTurnResult = z.infer<typeof FinishTurnResultSchema>;
 

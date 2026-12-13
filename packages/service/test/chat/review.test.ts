@@ -323,6 +323,7 @@ describe("hard stream bound", () => {
       },
       budgetUsd: 2,
       reservedUsd: 0,
+      visitorBudgetUsd: 1000,
     });
     if (!admission.ok || lease === null) throw new Error("not admitted");
 

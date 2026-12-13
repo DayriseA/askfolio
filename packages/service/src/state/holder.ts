@@ -438,8 +438,8 @@ export class StateHolder {
    * memory store of degraded mode starts from it, and into the running memory store when the
    * operation ran on Convex, as any counter. A replay keeps the larger value (docs/05 §8.5).
    */
-  #observeVisitorSpend(side: StoreSide, spend: VisitorSpend | undefined, now: number): void {
-    if (spend === undefined || !this.#switch.enabled) return;
+  #observeVisitorSpend(side: StoreSide, spend: VisitorSpend, now: number): void {
+    if (!this.#switch.enabled) return;
     this.#cache.observeCounters([spend], now);
     if (!side.degraded) this.#switch.raiseMemory([spend], []);
   }

@@ -48,8 +48,8 @@ export type ObserveInput = {
   /** The verdict the turn was delivered with; only `not_applied` answers are observed. */
   readonly judgeVerdict: JudgeVerdict;
   readonly touchedProjects: ReadonlyMap<string, Tier>;
-  /** The question-log row of the turn (`finishTurn`), `null` when none was written. */
-  readonly questionLogId: string | null;
+  /** The question-log row of the turn (`finishTurn`). */
+  readonly questionLogId: string;
   /** The request id of the turn, recorded on the ledger row. */
   readonly requestId: string;
   /** `recordObservation` on the store the turn finished on (`TurnLease`). */
@@ -59,7 +59,7 @@ export type ObserveInput = {
 export type ObserveResult =
   | {
       readonly kind: "skipped";
-      readonly reason: "disabled" | "not_public" | "no_judge" | "no_row" | "budget";
+      readonly reason: "disabled" | "not_public" | "no_judge" | "budget";
     }
   | { readonly kind: "observed"; readonly verdict: "observed_pass" | "observed_flag" }
   | { readonly kind: "failed"; readonly errorClass: string };
@@ -72,14 +72,13 @@ function touchedPublic(touched: ReadonlyMap<string, Tier>): boolean {
 /** Why an answer is not observed, or `null` when it is. */
 export function observationSkip(
   deps: Pick<ObserveDeps, "config" | "judge" | "holder">,
-  input: Pick<ObserveInput, "judgeVerdict" | "touchedProjects" | "questionLogId">,
+  input: Pick<ObserveInput, "judgeVerdict" | "touchedProjects">,
 ): Extract<ObserveResult, { kind: "skipped" }>["reason"] | null {
   if (!deps.config.judgeObservePublic) return "disabled";
   if (input.judgeVerdict !== "not_applied" || !touchedPublic(input.touchedProjects)) {
     return "not_public";
   }
   if (deps.judge === null) return "no_judge";
-  if (input.questionLogId === null) return "no_row";
   const { budgetUsd, remainingUsd } = deps.holder.budgetHeadroom();
   if (budgetUsd <= 0 || remainingUsd < budgetUsd * JUDGE_OBSERVE_MIN_REMAINING_FRACTION) {
     return "budget";
@@ -96,7 +95,6 @@ export async function observeAnswer(
     const skip = observationSkip(deps, input);
     if (skip !== null) return { kind: "skipped", reason: skip };
     const judge = deps.judge as JudgeClient;
-    const questionLogId = input.questionLogId as string;
     const at = deps.clock();
     const result = await judge.judge(input.text);
     if (result.call.attempts > 0) {
@@ -119,7 +117,11 @@ export async function observeAnswer(
     }
     const verdict =
       result.probability >= deps.config.judgeThreshold ? "observed_flag" : "observed_pass";
-    await input.recordObservation({ questionLogId, verdict, probability: result.probability });
+    await input.recordObservation({
+      questionLogId: input.questionLogId,
+      verdict,
+      probability: result.probability,
+    });
     deps.logger?.info(
       { event: "judge_observed", verdict, probability: result.probability },
       "observation-mode verdict recorded",

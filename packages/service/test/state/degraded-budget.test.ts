@@ -6,7 +6,7 @@ import {
   TURN_RESERVATION_USD,
 } from "@askfolio/shared";
 import { budgetStateCloses, budgetStateRefuses } from "@askfolio/state";
-import { admitInput, finishInput, spendRow } from "@askfolio/state/testing";
+import { admitInput, finishInput, ipHash, spendRow } from "@askfolio/state/testing";
 import { describe, expect, it } from "vitest";
 import {
   binaryDegradedAllowanceUsd,
@@ -16,6 +16,13 @@ import { fakeClock, T0 } from "../helpers.js";
 import { degradedSetup } from "./degraded-harness.js";
 
 const TODAY = "2026-10-22";
+/** The visitor's spend counter of the day when nothing was spent through a turn (D9). */
+const NO_VISITOR_SPEND = {
+  key: `ip:${ipHash(1)}:spend`,
+  window: "day",
+  windowStart: Date.parse(`${TODAY}T00:00:00Z`),
+  count: 0,
+};
 
 type Holder = ReturnType<typeof degradedSetup>["state"]["holder"];
 
@@ -291,6 +298,7 @@ describe("the degraded budget in admission and health", () => {
       limits: { rateSessionsPerIpPerHour: 20 },
       budgetUsd: 2,
       reservedUsd: 0,
+      visitorBudgetUsd: 1000,
     });
     expect(session).toMatchObject({ ok: false, code: "budget_exhausted" });
   });
@@ -345,6 +353,7 @@ describe("the degraded budget in admission and health", () => {
       code: "rate_limited",
       retryAfterSeconds: RESERVATION_RETRY_AFTER_SECONDS,
       budget: { day: TODAY, totalUsd: 1.9, exhausted: false },
+      visitorSpend: NO_VISITOR_SPEND,
     });
     expect(await health()).toMatchObject({ state: "ok", budget: "near_limit" });
     net.down();
@@ -402,6 +411,7 @@ describe("the degraded budget in admission and health", () => {
       code: "rate_limited",
       retryAfterSeconds: RESERVATION_RETRY_AFTER_SECONDS,
       budget: { day: TODAY, totalUsd: 0, exhausted: false },
+      visitorSpend: NO_VISITOR_SPEND,
     });
     expect(await health()).toMatchObject({ state: "degraded", budget: "ok" });
     // The first turn finishes (on memory, the Convex side being down) with a real cost that
