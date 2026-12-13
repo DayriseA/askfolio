@@ -9,8 +9,8 @@ import { budgetStateCloses, budgetStateRefuses } from "@askfolio/state";
 import { admitInput, finishInput, spendRow } from "@askfolio/state/testing";
 import { describe, expect, it } from "vitest";
 import {
+  binaryDegradedAllowanceUsd,
   degradedAllowanceUsd,
-  formerDegradedAllowanceUsd,
 } from "../../src/state/degraded-budget.js";
 import { fakeClock, T0 } from "../helpers.js";
 import { degradedSetup } from "./degraded-harness.js";
@@ -83,7 +83,7 @@ describe("the allowance", () => {
   });
 });
 
-describe("the rounded allowance against the floating-point one (AGENTS.md rule 12)", () => {
+describe("the rounded allowance against the binary one (AGENTS.md rule 12)", () => {
   const state = (totalUsd: number, exhausted = false): BudgetState => ({
     day: TODAY,
     totalUsd,
@@ -104,71 +104,71 @@ describe("the rounded allowance against the floating-point one (AGENTS.md rule 1
     budget + 0.01,
   ];
 
-  it("is never larger than the former allowance, never negative, and less than 3 µ$ below it", () => {
+  it("is never larger than the binary allowance, never negative, and less than 3 µ$ below it", () => {
     for (const budget of budgets) {
       for (const fraction of fractions) {
         for (const remote of [null, ...totalsOf(budget).map((total) => state(total))]) {
-          const former = formerDegradedAllowanceUsd(budget, fraction, remote);
+          const binary = binaryDegradedAllowanceUsd(budget, fraction, remote);
           const allowance = degradedAllowanceUsd(budget, fraction, remote);
           const where = `budget ${budget}, fraction ${fraction}, remote ${remote?.totalUsd}`;
           expect(allowance, where).toBeGreaterThanOrEqual(0);
-          expect(allowance, where).toBeLessThanOrEqual(former);
+          expect(allowance, where).toBeLessThanOrEqual(binary);
           // Two roundings of under a micro-dollar each, and the micro-dollar of margin.
-          expect(former - allowance, where).toBeLessThan(0.000003);
-          // A whole number of micro-dollars, unless it is the former allowance itself.
-          if (allowance !== former)
+          expect(binary - allowance, where).toBeLessThan(0.000003);
+          // A whole number of micro-dollars, unless it is the binary allowance itself.
+          if (allowance !== binary)
             expect(allowance * 1e6, where).toBeCloseTo(Math.round(allowance * 1e6), 6);
         }
         expect(degradedAllowanceUsd(budget, fraction, state(0, true))).toBe(0);
       }
     }
-    // The former allowance is the plain floating-point expression.
-    expect(formerDegradedAllowanceUsd(2, 0.25, state(1.9))).toBe(Math.min(2 * 0.25, 2 - 1.9));
-    expect(formerDegradedAllowanceUsd(0.2000006, 0.5, null)).toBe(0.2000006 * 0.5);
+    // The binary allowance is the plain floating-point expression.
+    expect(binaryDegradedAllowanceUsd(2, 0.25, state(1.9))).toBe(Math.min(2 * 0.25, 2 - 1.9));
+    expect(binaryDegradedAllowanceUsd(0.2000006, 0.5, null)).toBe(0.2000006 * 0.5);
     // Rounded down: 0.1000003 gives 0.10, never 0.100001 (nearest rounding of the halved
-    // 200 001 µ$ gave that).
+    // 200 001 µ$ would give that).
     expect(degradedAllowanceUsd(0.2000006, 0.5, null)).toBe(0.1);
     expect(degradedAllowanceUsd(2, 0.25, state(1.9000004))).toBe(0.099998);
-    // Too large for micro-dollars: the former allowance, unchanged.
+    // Too large for micro-dollars: the binary allowance, unchanged.
     expect(degradedAllowanceUsd(100000000000.05017, 0.5, null)).toBe(100000000000.05017 * 0.5);
     expect(degradedAllowanceUsd(100000000000.05017, 1, state(100000000000))).toBe(
       100000000000.05017 - 100000000000,
     );
   });
 
-  it("whatever the former memory rule refused against the former allowance is refused", () => {
-    // The former memory rule: refused when the memory kill switch tripped, or the binary sum of
-    // the memory spend and the reservations reached the former allowance. The process may have
+  it("whatever the binary comparison refuses against the binary allowance is refused", () => {
+    // The binary comparison: refused when the memory kill switch tripped, or the binary sum of
+    // the memory spend and the reservations reached the binary allowance. The process may have
     // started degraded (no remote state).
     const R = TURN_RESERVATION_USD;
-    let formerlyRefused = 0;
+    let binaryRefused = 0;
     for (const budget of [...budgets, 100000000000.05017]) {
       for (const fraction of fractions) {
         for (const remote of [null, ...totalsOf(budget).map((total) => state(total))]) {
-          const former = formerDegradedAllowanceUsd(budget, fraction, remote);
+          const binary = binaryDegradedAllowanceUsd(budget, fraction, remote);
           const allowance = degradedAllowanceUsd(budget, fraction, remote);
-          const memoryTotals = [0, 0.0000004, 0.0500004, former / 2, former, allowance];
+          const memoryTotals = [0, 0.0000004, 0.0500004, binary / 2, binary, allowance];
           for (let turns = 1; turns <= 4; turns += 1) {
             for (const edge of [-0.000001, -0.0000004, 0, 0.0000004]) {
-              memoryTotals.push(Math.max(0, former - R * turns + edge));
+              memoryTotals.push(Math.max(0, binary - R * turns + edge));
             }
           }
           for (const totalUsd of memoryTotals) {
             for (let turns = 0; turns <= 4; turns += 1) {
               const memory = { day: TODAY, totalUsd, exhausted: false };
-              if (totalUsd + R * turns < former) continue;
-              formerlyRefused += 1;
+              if (totalUsd + R * turns < binary) continue;
+              binaryRefused += 1;
               const where = `budget ${budget}, fraction ${fraction}, remote ${remote?.totalUsd}, memory ${totalUsd}, ${turns} turn(s)`;
               expect(budgetStateRefuses(memory, allowance, R * turns), where).toBe(true);
-              // Health: the former mirror said exhausted once the memory spend reached the allowance.
-              if (totalUsd >= former)
+              // Health: the binary comparison closes the day once the memory spend reaches the allowance.
+              if (totalUsd >= binary)
                 expect(budgetStateCloses(memory, allowance), where).toBe(true);
             }
           }
         }
       }
     }
-    expect(formerlyRefused).toBeGreaterThan(1000);
+    expect(binaryRefused).toBeGreaterThan(1000);
   });
 
   it("never admits in memory what Convex would refuse once the memory spend is replayed", () => {
@@ -178,7 +178,7 @@ describe("the rounded allowance against the floating-point one (AGENTS.md rule 1
     // open in memory (health ok) is open in Convex. The reverse may differ by a rounding step.
     const R = TURN_RESERVATION_USD;
     const named: [number, number, number][] = [
-      // The review's pair, then its reverse, then fractions hidden by each rounding's tolerance.
+      // A pair next to a rounding step, its reverse, then fractions a rounding's tolerance hides.
       [2, 1.9000004, 0.0499994],
       [2, 1.8999996, 0.0499996],
       [2, 1.9000000009, 0.0499990009],
@@ -225,9 +225,9 @@ describe("the rounded allowance against the floating-point one (AGENTS.md rule 1
 
 describe("the degraded budget in admission and health", () => {
   it("a process that starts degraded: the fraction of an awkward budget is rounded down", async () => {
-    // Budget 0.2000006, fraction 0.5: the former allowance is 0.1000003. With 0.0500004 spent in
+    // Budget 0.2000006, fraction 0.5: the binary allowance is 0.1000003. With 0.0500004 spent in
     // memory, the binary comparison refuses the next lone turn (the binary sum reaches the
-    // allowance). Nearest rounding made the allowance 100 001 µ$ and admitted it.
+    // allowance). Nearest rounding would make the allowance 100 001 µ$ and admit it.
     const { net, state, health } = degradedSetup({
       ASKFOLIO_DAILY_BUDGET_USD: "0.2000006",
       ASKFOLIO_STATE_DEGRADED_BUDGET_FRACTION: "0.5",
@@ -245,8 +245,8 @@ describe("the degraded budget in admission and health", () => {
 
   it("spend recorded on both sides of an outage: memory never admits what Convex then closes", async () => {
     // Budget 2.00, 1.9000004 recorded in Convex, then 0.0499994 in memory. Rounded apart to the
-    // nearest micro-dollar the two totals left room for a lone turn in memory, while Convex,
-    // after the replay, rounded their sum 1.9499998 to 1 950 000 and closed the day.
+    // nearest micro-dollar, the two totals would leave room for a lone turn in memory, while
+    // Convex, after the replay, rounds their sum 1.9499998 to 1 950 000 and closes the day.
     const { net, state, health } = degradedSetup({ ASKFOLIO_DAILY_BUDGET_USD: "2" });
     await seedRemote(state.holder, 1.9000004);
     net.down();
@@ -263,7 +263,7 @@ describe("the degraded budget in admission and health", () => {
 
   it("the reverse pair: closed in memory, and closed in Convex after the replay", async () => {
     // 1.8999996 in Convex and 0.0499996 in memory: rounded to the nearest micro-dollar, memory
-    // said exhausted and Convex, after the recovery, ok. Rounded up, both say exhausted.
+    // would say exhausted and Convex, after the recovery, ok. Rounded up, both say exhausted.
     const { net, state, health } = degradedSetup({ ASKFOLIO_DAILY_BUDGET_USD: "2" });
     await seedRemote(state.holder, 1.8999996);
     net.down();
@@ -468,7 +468,7 @@ describe("the degraded budget in admission and health", () => {
     }
     expect(refusedByConvex).toBeGreaterThan(0);
 
-    // The two cases of the review, explicitly.
+    // Two cases spelled out.
     const busy = await seeded(2, 1.9);
     busy.net.down();
     expect(busy.state.holder.degradedAllowanceFor(TODAY)).toBe(0.099999);

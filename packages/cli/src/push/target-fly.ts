@@ -226,7 +226,7 @@ export async function deployStateFunctions(
     const detail = result === null ? "" : lastLine(result.stderr);
     throw deployFailed(
       "state functions",
-      `convex deploy ${result === null ? "could not start" : `exited with code ${result.code}`}${detail ? ` (${detail})` : ""}; export CONVEX_DEPLOY_KEY with the production deploy key of your Convex deployment, then push again`,
+      `convex deploy ${result === null ? "could not start" : `exited with code ${result.code}`}${detail ? ` (${detail})` : ""}; set CONVEX_DEPLOY_KEY to the production deploy key of the right Convex deployment for the push command only, then push again`,
     );
   }
 }
