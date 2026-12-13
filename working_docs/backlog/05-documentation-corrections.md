@@ -1,6 +1,6 @@
 # 05 — Documentation corrections
 
-**Status:** todo
+**Status:** done
 **Depends on:** none (number order only)
 **Human required:** no
 **Size:** S
@@ -113,3 +113,39 @@ node scripts/container.mjs -c 'pnpm lint && pnpm typecheck && pnpm test && pnpm 
   declarations: do not touch those blocks.
 
 ## Execution notes
+
+Every item of "Scope / In" is done; documents and the three code comments only, plus the usage string of
+`init` in `packages/cli/src/main.ts`.
+
+- `docs/12` §8.1: the minor moves "in the commit that makes it", as `AGENTS.md` says.
+- `docs/02` §4 reduced to the five packages and their roles, with a pointer to the full tree of
+  `AGENTS.md`; the "Tooling" line is kept. The README table is unchanged.
+- `docs/08` §7 `waiting`: "the health request or" removed (`lifecycle.ts`, `#watchWaking` is called for
+  session creation and the first turn only).
+- `docs/05` §2.4, **choice for the owner to review**: the bullet now states the loop's rule
+  (`loop.ts`, `onError`): no retry of a failed response stream once the turn has produced text, in either
+  mode (the AI SDK's own retry of a failed request stays, per step); before that, a step
+  whose stream fails before any output (text, reasoning or a tool call) is retried once per turn, unless
+  the error is final (already retried by the AI SDK, two providers failed, exhaustion, not retryable),
+  and never with `ASKFOLIO_LLM_MAX_RETRIES` 0. No code change.
+- `docs/05` §2.1: `zod` 4.6.7 (the pin of every package), and `ai` 7 in place of `ai@^7`.
+- `docs/06` §6: the rubric "states the intent of D8 … instead of listing cases", pointing to `docs/05` §5.4.
+- `docs/10` §7: one development origin, `http://localhost:5173` (`config.ts` default).
+- `docs/12` §7: a label is 1 to 32 letters, digits, `.`, `_` or `-` (`judge-battery.mjs`, `parseArgs`).
+- `docs/04` §4.2 stage 1: `COM`/`LPT` followed by `¹`, `²` or `³` (`filter-rules.ts`, `WINDOWS_RESERVED`).
+- `docs/02` §5.1: a sentence naming the missing entries and pointing to `docs/07` §1.4.
+- `docs/07` §2.1 and the `init` usage string: `[--owner-email <email>]...`, as `build [--project <id>]...`.
+- README: a validated answer is sent as it is; one that does not pass is rewritten or refused. The same
+  sentence of `docs/11` ("Validation layer") says it the same way.
+- `docs/09` §2: the pinned 6.x major and its property replace the 4.x/5.x version rules. `docs/06` §4.6
+  keeps the security property and points to `docs/09` §2; "suggested" is gone. The T12 row of the threat
+  table in `docs/06` §2 also said "pdf.js at 4.2.67 or later": now "a pinned pdf.js with no eval path".
+- `docs/01` §8 points to `docs/12`.
+- `docs/14` §1: "section 1.3 of the integration guide".
+- `docs/04` §6.3: `packages/shared/src/limits.ts`.
+- Comments: `events.ts` (`provider_exhausted` means every listed provider is exhausted, as
+  `ProvidersExhaustedError`), `push/tar.ts` (the destination is a file stream), `lock-file.ts` (writers are
+  `project add|update|remove`, `build` and `card prepare`).
+
+Done differently: the `lock-file.ts` header also names `card prepare`, which writes the file when it
+moves a pin (`cards/local/prepare.ts`, `preparer.pinsMoved`), besides `build`.

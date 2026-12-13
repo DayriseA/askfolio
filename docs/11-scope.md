@@ -36,7 +36,7 @@ Owner: `docs/02-architecture.md` sections 3.4 and 12.
 
 **Validation layer** (`docs/05-agent-runtime.md` section 5, `docs/06-security-and-abuse.md` section 6; D8):
 
-- Answers that touch a `private` project are buffered and checked by a deterministic pre-check and the judge (OpenAI Decisions API), paragraph by paragraph, then rewritten or refused.
+- Answers that touch a `private` project are buffered and checked by a deterministic pre-check and the judge (OpenAI Decisions API), paragraph by paragraph; an answer that does not pass is rewritten or refused.
 - It fails closed: a check that cannot conclude ends the turn with `service_unavailable`, never with an unchecked answer.
 - An optional observation mode (`ASKFOLIO_JUDGE_OBSERVE_PUBLIC`, off by default) judges streamed public answers after delivery and only logs the verdict.
 

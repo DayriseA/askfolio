@@ -45,7 +45,7 @@ Follow sections 1.1 to 1.3 of the integration guide (`askfolio guide integration
 Three points matter more here:
 
 - **The content must be this site's owner's.** Once the service runs, read `owner.name` in `<checkout>/snapshot/manifest.json`, the snapshot it loads (the file section 3.4 reads project ids from; read only that file there). It must name the person the site belongs to, by the name or the handle the site uses. If it names someone else, or you cannot tell, stop and ask (section 8): every answer would speak for that person.
-- The preflight check of section 1.3 is the one that tells you whether the page can open a session. A refused origin does not show as a clear error in the page: the client reports it as a `network` failure (section 5).
+- The preflight check of section 1.3 of the integration guide is the one that tells you whether the page can open a session. A refused origin does not show as a clear error in the page: the client reports it as a `network` failure (section 5).
 - Serve the page over `http://`, from `<origin>`. A page opened as `file://` has no usable origin, and browsers refuse module scripts there.
 
 ## 2. The client files

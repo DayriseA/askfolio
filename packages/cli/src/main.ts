@@ -115,7 +115,7 @@ const COMMANDS: readonly CommandSpec[] = [
     options: ["owner-name", "owner-email"],
     positionals: [],
     required: 0,
-    usage: "askfolio init [--owner-name <name>] [--owner-email <email>]",
+    usage: "askfolio init [--owner-name <name>] [--owner-email <email>]...",
     run: (context, values, _positionals, output) =>
       init(
         context,

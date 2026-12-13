@@ -145,44 +145,18 @@ The two implementations of the `StateStore` interface of `@askfolio/shared` (`Co
 
 ## 4. Repository layout
 
+A pnpm monorepo with five packages:
+
 ```
-askfolio/
-  AGENTS.md                      the contributor guide, for AI coding agents and human developers alike
-  CLAUDE.md                      two-line pointer to AGENTS.md
-  README.md
-  CHANGELOG.md                   what each version changes for integrators and operators (D14)
-  .github/workflows/checks.yml   the checks and the generic image build, on pull requests and pushes to dev and main
-  .github/workflows/release.yml  builds and publishes a release when its tag is pushed (D14)
-  package.json                   pnpm workspace root
-  packages/
-    shared/                      @askfolio/shared   types, schemas, constants
-    service/                     @askfolio/service  the HTTP service
-      prompts/                   system prompt and judge rubric, versioned text files
-    cli/                         @askfolio/cli      the askfolio command
-      prompts/                   card prompts and the eval grader's prompts, versioned, public
-      eval/cases.yaml            built-in evaluation and attack cases
-    widget/                      @askfolio/widget   <askfolio-chat>, and the headless client (D13)
-    state/                       @askfolio/state    StateStore implementations, conformance suite, Convex backend
-      convex/                    Convex schema, functions, crons.ts, committed _generated/
-  examples/
-    portfolio-demo/              static page that embeds the widget, used in dev; headless/ is the reference
-                                 example of docs/14
-    askfolio.example.yaml        example manifest
-  deploy/
-    Dockerfile                   generic service image; includes ripgrep, no owner content, no CLI
-    Dockerfile.dockerignore      build-context allowlist of the generic image
-    docker-compose.yml           local development
-    fly.toml.example             reference Fly configuration
-    .env.example                 template of the local stack's .env
-    .env.owner.example           template of .env.owner, the identifiers of a Fly.io and Convex deployment
-    OWNER-ENVIRONMENT.md         operating a Fly.io and Convex deployment from a checkout
-    dev/                         development container (Dockerfile, compose.yml)
-  docs/
-    01-vision.md … 14-headless-client.md
-    decisions/                   one short ADR per decision, and their index
-  scripts/                       the development container's launcher, checks, development helpers
-  working_docs/                  temporary work material, empty between pieces of work
+packages/
+  shared/      @askfolio/shared   types, schemas, constants
+  service/     @askfolio/service  the HTTP service; prompts/ holds the system prompt and judge rubric
+  cli/         @askfolio/cli      the askfolio command; prompts/ holds the card and eval grader prompts
+  widget/      @askfolio/widget   <askfolio-chat>, and the headless client (D13)
+  state/       @askfolio/state    StateStore implementations, conformance suite, Convex backend (convex/)
 ```
+
+The full tree of the repository is in `AGENTS.md`, "Repository layout".
 
 Tooling (`AGENTS.md`): pnpm workspaces, TypeScript strict, Node 26, Vitest, Biome for lint and format, `convex-test` for the Convex functions.
 
@@ -204,6 +178,8 @@ Tooling (`AGENTS.md`): pnpm workspaces, TypeScript strict, Node 26, Vitest, Biom
     outgoing/                    per push: snapshot.tar and the generated owner Dockerfile
     lock.json                    pinned commit per project, card prompt version used
 ```
+
+The CLI also keeps `work/`, `reports/`, `evals/`, `push-state.json` and `.busy` under `.askfolio/`: the full list of the files it owns is in `07-maintainer-cli.md` section 1.4.
 
 ### 5.2 Snapshot layout (identical on the owner's machine and in the owner image)
 

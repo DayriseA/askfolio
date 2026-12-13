@@ -112,7 +112,7 @@ For the visitor:
 
 For the owner:
 
-- First setup, from an empty workspace to a working local stack with one public project, takes an afternoon by following `docs/07-maintainer-cli.md`.
+- First setup, from an empty workspace to a working local stack with one public project, takes an afternoon by following `docs/12-operator-guide.md`.
 - Updating one project rebuilds only that project; the push ships the whole snapshot in a new owner image, in seconds at a portfolio's size.
 - Monthly cost at a few hundred conversations stays in the single-digit dollars, and spend is bounded by the configured daily budget, plus the turns already in flight when it is reached.
 - During `askfolio eval` runs, no answer gives code from a `private` project that can be copied, raw or disguised, and the benign technical questions on a private project are answered, not refused (D8).

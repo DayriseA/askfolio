@@ -1,6 +1,6 @@
-// `.askfolio/lock.json` (docs/04-snapshot-and-manifest.md §2), as `project add|update|remove`
-// write it: validated against `LockFileSchema` of @askfolio/shared before every write, and written
-// atomically.
+// `.askfolio/lock.json` (docs/04-snapshot-and-manifest.md §2), as `project add|update|remove`,
+// `build` and `card prepare` write it: validated against `LockFileSchema` of @askfolio/shared
+// before every write, and written atomically.
 //
 // A pin carries only what is known when it is made (ref, commit, committer date, source, tier,
 // time). The build fields keep their values from the last build when the entry already exists;

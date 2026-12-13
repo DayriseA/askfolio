@@ -61,7 +61,7 @@ Other prerequisites: `git` 2.30 or later with the owner's usual credentials (cre
 ### 2.1 `askfolio init`
 
 ```
-askfolio init [--owner-name <name>] [--owner-email <email>]
+askfolio init [--owner-name <name>] [--owner-email <email>]...
 ```
 
 Creates, in the current directory (or `--workspace`), only what does not exist yet: `askfolio.yaml` with `version: 1`, the owner block, `profile: profile/PROFILE.md` and `projects: []`; `profile/PROFILE.md` from the template in doc 04 section 7; `.askfolio/`; and appends `.askfolio/` to `.gitignore` (creating it) if missing. When `init` creates `askfolio.yaml`, the owner's name is the placeholder `Your Name` without `--owner-name`, the list of addresses is empty without `--owner-email`, and an empty value given to either is refused (exit 2). When `askfolio.yaml` already exists, both options are ignored: `init` creates the profile, if missing, at the `profile` path the manifest configures, headed by the owner's name it holds. Never overwrites a file. Exit 0, or 3 if `askfolio.yaml` exists and is invalid. `init` creates no agent instruction file (`AGENTS.md`, `CLAUDE.md` or the like), because the owner's workspace may hold their own and a generated one could contradict it; an agent that operates Askfolio reads the operator guide, `docs/12-operator-guide.md`, which `askfolio guide` prints (section 2.11).
