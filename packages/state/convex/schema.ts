@@ -21,7 +21,6 @@ export default defineSchema({
     .index("by_expires_at", ["expires_at"]),
   conversations: defineTable(conversationFields)
     .index("by_conversation_id", ["conversation_id"])
-    .index("by_session_id", ["session_id"])
     .index("by_updated_at", ["updated_at"]),
   conversation_messages: defineTable(conversationMessageFields).index("by_conversation_seq", [
     "conversation_id",
@@ -30,7 +29,7 @@ export default defineSchema({
   rate_counters: defineTable(rateCounterFields)
     .index("by_key_window", ["key", "window", "window_start"])
     .index("by_window_start", ["window_start"]),
-  spend_ledger: defineTable(spendRowFields).index("by_day", ["day"]).index("by_at", ["at"]),
+  spend_ledger: defineTable(spendRowFields).index("by_at", ["at"]),
   daily_spend: defineTable(dailySpendFields).index("by_day", ["day"]),
-  question_log: defineTable(questionLogFields).index("by_at", ["at"]).index("by_day", ["day"]),
+  question_log: defineTable(questionLogFields).index("by_at", ["at"]),
 });

@@ -547,8 +547,7 @@ export default defineSchema({
     scope: v.string(),                  // fixed for the conversation's lifetime
     created_at: v.number(), updated_at: v.number(),
     turns: v.number(),                  // ≤ ASKFOLIO_MAX_TURNS_PER_CONVERSATION
-  }).index("by_conversation_id", ["conversation_id"]).index("by_session_id", ["session_id"])
-    .index("by_updated_at", ["updated_at"]),
+  }).index("by_conversation_id", ["conversation_id"]).index("by_updated_at", ["updated_at"]),
   conversation_messages: defineTable({
     conversation_id: v.string(), seq: v.number(),
     role: v.string(),                   // "user" | "assistant"
@@ -570,7 +569,7 @@ export default defineSchema({
     cost_usd: v.number(),
     cost_source: v.string(),            // "provider" | "configured" | "estimated"
     budget_weight: v.optional(v.number()), // 0–1; absent counts as 1 (D3, section 9.2)
-  }).index("by_day", ["day"]).index("by_at", ["at"]),
+  }).index("by_at", ["at"]),
   daily_spend: defineTable({
     day: v.string(),
     total_usd: v.number(),              // updated in the same mutation as spend_ledger
@@ -591,7 +590,7 @@ export default defineSchema({
     cost_usd: v.number(), latency_ms: v.number(), model: v.string(),
     system_prompt_version: v.string(), rubric_version: v.string(), snapshot_version: v.string(),
     job_offer_prompt_version: v.optional(v.string()),   // prompts/job-offer.md version; "job_offer" rows only
-  }).index("by_at", ["at"]).index("by_day", ["day"]),
+  }).index("by_at", ["at"]),
 });
 ```
 

@@ -47,16 +47,12 @@ describe("schema", () => {
     expect(indexes).toEqual({
       daily_salts: ["by_day(day)"],
       sessions: ["by_session_id(session_id)", "by_expires_at(expires_at)"],
-      conversations: [
-        "by_conversation_id(conversation_id)",
-        "by_session_id(session_id)",
-        "by_updated_at(updated_at)",
-      ],
+      conversations: ["by_conversation_id(conversation_id)", "by_updated_at(updated_at)"],
       conversation_messages: ["by_conversation_seq(conversation_id,seq)"],
       rate_counters: ["by_key_window(key,window,window_start)", "by_window_start(window_start)"],
-      spend_ledger: ["by_day(day)", "by_at(at)"],
+      spend_ledger: ["by_at(at)"],
       daily_spend: ["by_day(day)"],
-      question_log: ["by_at(at)", "by_day(day)"],
+      question_log: ["by_at(at)"],
     });
   });
 });
