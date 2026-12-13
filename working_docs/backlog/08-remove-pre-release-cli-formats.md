@@ -1,6 +1,6 @@
 # 08 — Remove the formats of pre-release CLIs
 
-**Status:** todo
+**Status:** done
 **Depends on:** 07 (number order)
 **Human required:** one owner check before the first build with the resulting CLI (see below)
 **Size:** M-L
@@ -136,3 +136,78 @@ node scripts/container.mjs -c 'pnpm lint && pnpm typecheck && pnpm test && pnpm 
 - `docs/12` is embedded in the CLI package and compared by `packages/cli/test/guide.test.ts`.
 
 ## Execution notes
+
+**A.** `orchestrate.ts`: `filteredDifferently`, `#builtMeta`, `#firstFilesScan`, `#filterAgain` and
+`#firstCardScan` removed; `#keptFiles(project, entry)` and `#keptCard(project, entry)` now throw
+`scansMissing` (a `DirectoryError`, `snapshot_invalid`, exit 8: `lock.json does not record the scans of
+the last build of <id>; run askfolio build --project <id> --force`) when the entry has no `scans`, and
+otherwise re-check the record as before. `retained` lost its no-record branch and its return value
+(which only carried a reconstructed record), so `Promise<void>` and the caller no longer writes it back.
+Header paragraph reworded. `preconditions.ts`: both lines lose "(made by an earlier version of the
+CLI)"; the project line now names `askfolio build --project <id> --force` (a plain `build` would now
+fail that project), the profile line keeps `askfolio build` (every build scans the profile again).
+`allow-removed.test.ts`: the six no-record tests and the `editSummary` helper replaced by two refusal
+tests (push, build).
+
+**B.** `outdatedProvenance` keeps only its generic message (no `cardSource` parameter). Tests removed
+or made generic as listed in the report of the change; every general mechanism keeps one generic case.
+The doc comments of `DirectoryError` and `#previousCard` reworded to what the code does now (no
+placeholder command, no card "written before that line existed").
+
+**C.** `push-state.ts` comment reworded; the `fly.test.ts` test of a `fly:` record without
+`baseImageRevision` removed; the explanation of such a record removed from the header of
+`push/plan.ts` and from `docs/07` §2.6 (the comparison code is unchanged).
+
+**D.** `docs/04` §2 and §5.4, `docs/07` §1.4, §2.5 (allowlist paragraph, "Projects not selected",
+the `--no-cards` bullet, and the "Directories of projects not selected" bullet, which named the
+placeholder message), §2.6 (both lines), §4 (the scans row reworded to name the build's message too;
+the placeholder row removed); `docs/12` §5 and the exit-8 row of §9; one `CHANGELOG.md` line under 0.4.0.
+The documents and the changelog state the guarantee the code gives: the build never reuses files or a
+card whose record a built entry lacks and never reconstructs the record; where it would reuse them, it
+fails the project with the `--force` command (a build that runs both stages writes a full record).
+
+**Done differently.**
+
+- `packages/shared/src/snapshot.ts`: the schema is **not** made conditional (`scans` required when
+  `dirHash` is not null, `profileScan` required when `profileSha256` is set); only the comments are
+  reworded. The claim conflicts with the rest of the task: `readLockFile` refuses a whole lock that
+  fails `LockFileSchema` (exit 3, "fix the named field … or delete it"), for every command, before the
+  build or push sees any entry. With the condition in the schema, a pre-release lock could not be
+  rebuilt with `askfolio build --project <id> --force` (the command the task, criterion 2 and the
+  changelog line name), only hand-edited or deleted (which re-pins every project), and the refusals of
+  criterion 2 would be unreachable. Kept optional, the entry is refused per project by `build` and
+  `push`, fail closed, and the named command works. Criterion 4 holds trivially (schema unchanged).
+- AC3 needed two wording changes outside the listed items: `build-local.test.ts` and
+  `cards/local/check.test.ts` named a `prepare.json` with an older prompt version "a directory prepared
+  by an earlier CLI", and a comment of `check.test.ts` said "An earlier CLI built other files"; reworded
+  ("prepared under another prompt version", "Another CLI"), behaviour untouched.
+- Generic cases kept for the mechanisms of part B: "a meta.json with a key the schema does not know is
+  unreadable": `build.test.ts` describe "a project directory whose meta.json holds a key the schema does
+  not know" (two tests, selected and not selected, `unknownKey` instead of `cardModel`; the `--no-cards`
+  variant removed) and `validate-snapshot.test.ts` "a meta.json with a key the schema does not know is
+  refused (rule 5)" (was "a meta.json without cardSource"); "a line 3 that is not the provenance line is
+  outdated": `build.test.ts` "--no-cards replaces a previous card whose provenance line disagrees with
+  meta.json" (a neutral line, inputs unchanged: the selected project is not reused and gets the
+  placeholder over its unchanged files) and "a project not selected whose card's provenance line
+  disagrees with meta.json fails the build, naming the command" (the generic `outdatedProvenance`
+  message), each shown to fail with its check neutralised; and the `test.each` of
+  `validate-snapshot.test.ts` (the owner-review case removed); "an unknown flag exits 2": `guide.test.ts` "an unknown flag or an argument is a usage
+  error"; "a cardSource outside local and none is refused": the loops of `snapshot-schemas.test.ts`
+  (`owner`, `null`) and `build.test.ts` "a lock.json naming an unknown card writer, holding an unknown
+  key or no cardSource is refused (D6)" (`owner` and `unknownKey` instead of `api` and `cardModel`).
+- The required-field checks of `cardSource` (a meta.json or lock entry without it) in
+  `snapshot-schemas.test.ts` and in the lock test of `build.test.ts` stay: they test that the field is
+  required, a current contract, not a dated layout.
+
+**Behaviour differences beyond the task text.**
+
+- `build --force --no-cards` on a project whose entry has no record and whose previous card is intact
+  fails with `scansMissing` (the `--no-cards` path keeps the previous card through `#keptCard`); plain
+  `build --project <id> --force` works.
+- A retained directory without a record is refused with `scansMissing` before its tree hash is checked
+  (before: `modified by hand` when not intact); both messages name the same `--force` build.
+- A `summary-only` entry without a record whose card is due and whose files key is unchanged still
+  builds: its files are filtered and scanned and its card taken, as on any card change, so a full
+  record is written. No kept file or card goes unchecked.
+
+**Follow-ups noticed (not done).** None left.

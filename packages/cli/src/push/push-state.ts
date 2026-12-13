@@ -22,10 +22,7 @@ export const PushStateEntrySchema = z.strictObject({
   manifestSha256,
   /** The generic image of the owner image; `null` for a `local:` target, which builds no image. */
   baseImage: z.string().min(1).nullable(),
-  /**
-   * The `org.opencontainers.image.revision` of that generic image; absent for `local:`
-   * targets and in older push records, which then differ from any `fly:` image.
-   */
+  /** The `org.opencontainers.image.revision` of that generic image; absent for `local:` targets. */
   baseImageRevision: z.string().min(1).optional(),
   /** `registry.fly.io/<app>:<pushId>`; absent for `local:` targets. */
   image: z.string().min(1).optional(),

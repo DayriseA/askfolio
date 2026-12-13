@@ -215,7 +215,6 @@ describe("card prompt files", () => {
       );
       // `evidence` is optional (§6.3).
       expect(body).toContain("`evidence` (optional list of objects `claim`, `paths`)");
-      expect(body).not.toMatch(/reviewed by the owner/);
     }
   });
 

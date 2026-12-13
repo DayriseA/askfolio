@@ -401,8 +401,8 @@ export type ScanRecord = z.infer<typeof ScanRecordSchema>;
 
 /**
  * The scans of the directory a lock entry describes: its files, and its card (`null` for the
- * placeholder of `build --no-cards`, which is not scanned). Absent from an entry an earlier CLI wrote,
- * or never built.
+ * placeholder of `build --no-cards`, which is not scanned). Absent from an entry never built
+ * (`dirHash` null); `build` and `push` refuse a built entry without it.
  */
 export const LockScansSchema = z.strictObject({
   files: ScanRecordSchema,
@@ -434,7 +434,7 @@ export const LockFileSchema = z.strictObject({
   cliVersion: NonEmptySchema,
   configSha256: Sha256Schema,
   profileSha256: Sha256Schema.nullable(),
-  /** The scan of the profile the snapshot holds (`profileSha256`); absent from a lock file an earlier CLI wrote. */
+  /** The scan of the profile the snapshot holds (`profileSha256`); absent while `profileSha256` is null. */
   profileScan: ScanRecordSchema.optional(),
   projects: z.record(DeclaredProjectIdSchema, LockProjectSchema),
 });

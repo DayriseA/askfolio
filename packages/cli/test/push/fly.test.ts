@@ -227,26 +227,6 @@ describe("push --target fly:<app>", () => {
     expect(state[`fly:${APP}`].baseImageRevision).toBe(NEW_REVISION);
   });
 
-  test("a push recorded without `baseImageRevision` is followed by a plan", async () => {
-    const ws = await flyWorkspace();
-    expect((await pushFly(ws, new FakeRunner())).code).toBe(0);
-    const state = JSON.parse(await readFile(pushStatePath(ws), "utf8"));
-    delete state[`fly:${APP}`].baseImageRevision;
-    await writeFile(pushStatePath(ws), `${JSON.stringify(state, null, 2)}\n`);
-
-    const result = await pushFly(ws, new FakeRunner(), { extra: ["--dry-run", "--json"] });
-    expect(result.code).toBe(0);
-    const document = JSON.parse(result.stdout);
-    expect(document.nothingToPush).toBe(false);
-    expect(document.plan.map((entry: { status: string }) => entry.status)).toEqual(
-      ws.manifest.projects.map(() => "unchanged"),
-    );
-    const human = await pushFly(ws, new FakeRunner(), { extra: ["--dry-run"] });
-    expect(human.stdout).toContain(
-      `  base image revision changed since the last push (not recorded → ${TEST_REVISION})`,
-    );
-  });
-
   test("a version label mismatch exits 10 version_mismatch before any deploy step", async () => {
     const ws = await flyWorkspace();
     for (const labels of [{ "org.opencontainers.image.version": "0.0.1" }, null]) {

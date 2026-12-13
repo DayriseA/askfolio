@@ -209,7 +209,7 @@ describe("card check: missing and stale cards (docs/04 §6.7)", () => {
       detail: "hints, card overrides or owner name changed",
     },
     {
-      name: "the card prompt (a directory prepared by an earlier CLI)",
+      name: "the card prompt (a directory prepared under another prompt version)",
       change: async (fx) => {
         const path = fx.prepared(PROJECT, "prepare.json");
         const prepare = await readJson<Record<string, unknown>>(path);
@@ -270,7 +270,7 @@ describe("card check: missing and stale cards (docs/04 §6.7)", () => {
     expect((await fx.run(["card", "prepare", PROJECT])).code).toBe(0);
     await writeCard(fx, PROJECT, passingCard(PROJECT));
     expect((await check(fx, [PROJECT])).code).toBe(0);
-    // An earlier CLI built other files at the same filesKey: the lock's filesHash differs.
+    // Another CLI built other files at the same filesKey: the lock's filesHash differs.
     const lockPath = fx.state("lock.json");
     const lock = await readJson<{ projects: Record<string, { filesHash: string }> }>(lockPath);
     const entry = lock.projects[PROJECT];

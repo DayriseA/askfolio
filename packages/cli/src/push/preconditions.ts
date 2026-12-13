@@ -87,7 +87,7 @@ function allowlistLines(
   if (lock.profileScan === undefined) {
     if (recorded && lock.profileSha256 !== null) {
       lines.push(
-        "profile: lock.json does not record the scan of the profile the snapshot holds (made by an earlier version of the CLI); run: askfolio build",
+        "profile: lock.json does not record the scan of the profile the snapshot holds; run: askfolio build",
       );
     }
   } else {
@@ -103,7 +103,7 @@ function allowlistLines(
     if (entry.scans === undefined) {
       if (recorded) {
         lines.push(
-          `${id}: lock.json does not record the scans of its last build (made by an earlier version of the CLI); run: askfolio build`,
+          `${id}: lock.json does not record the scans of its last build; run: askfolio build --project ${id} --force`,
         );
       }
       continue;

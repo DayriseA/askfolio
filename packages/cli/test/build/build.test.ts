@@ -320,7 +320,6 @@ describe("askfolio build (docs/07 §2.5)", () => {
       expect(entry?.commit).toBe(project.commit);
       expect(entry?.cardPending).toBe(false);
       expect(entry?.cardSource).toBe("local");
-      expect(entry).not.toHaveProperty("cardModel");
       expect(entry?.builtAt).toBe("2026-10-22T10:00:00Z");
     }
 
@@ -328,7 +327,6 @@ describe("askfolio build (docs/07 §2.5)", () => {
     for (const project of manifest.projects) {
       const meta = await metaOf(fx, project.id);
       expect(meta.cardSource).toBe("local");
-      expect(meta).not.toHaveProperty("cardModel");
       const card = await readFile(projectPath(fx, project.id, "CARD.md"), "utf8");
       expect(card.split("\n")[2]).toBe(
         `> Card written by a local agent following the public prompt \`${project.cardPromptVersion}\`. Tier: ${project.tier}.`,
@@ -454,54 +452,6 @@ describe("askfolio build (docs/07 §2.5)", () => {
     await expectValid(fx);
   });
 
-  test("the placeholder of an earlier CLI is replaced by the next build --no-cards", async () => {
-    const fx = await fixture();
-    expect((await cliRun(fx, ["build", "--no-cards"])).code).toBe(0);
-    // A snapshot built with --no-cards by an older CLI: its placeholder line, intact for lock.json.
-    const path = projectPath(fx, "demo-private", "CARD.md");
-    await writeFile(
-      path,
-      "# Private demo\n\n> Card pending: run askfolio build to generate it. Tier: private.\n",
-    );
-    const lockPath = join(fx.ws, ".askfolio", "lock.json");
-    const lock = JSON.parse(await readFile(lockPath, "utf8"));
-    lock.projects["demo-private"].dirHash = await treeHash(projectPath(fx, "demo-private"));
-    await writeFile(lockPath, `${JSON.stringify(lock, null, 2)}\n`);
-    const result = await cliRun(fx, ["build", "--no-cards"], T2);
-    expect(result.code, result.stderr).toBe(0);
-    expect(await readFile(path, "utf8")).toBe(
-      "# Private demo\n\n> Card pending: write this project's card, then run askfolio build. Tier: private.\n",
-    );
-    expect((await lockOf(fx)).projects["demo-private"]?.cardPending).toBe(true);
-    await expectValid(fx);
-  });
-
-  test("a targeted build that keeps an earlier placeholder names the command that replaces it", async () => {
-    const fx = await fixture();
-    expect((await cliRun(fx, ["build", "--no-cards"])).code).toBe(0);
-    const path = projectPath(fx, "demo-private", "CARD.md");
-    await writeFile(
-      path,
-      "# Private demo\n\n> Card pending: run askfolio build to generate it. Tier: private.\n",
-    );
-    const lockPath = join(fx.ws, ".askfolio", "lock.json");
-    const lock = JSON.parse(await readFile(lockPath, "utf8"));
-    lock.projects["demo-private"].dirHash = await treeHash(projectPath(fx, "demo-private"));
-    await writeFile(lockPath, `${JSON.stringify(lock, null, 2)}\n`);
-
-    const result = await cliRun(fx, ["build", "--no-cards", "--project", "demo-public"], T2);
-    expect(result.code).toBe(8);
-    expect(result.stderr.split("\n")).toContain(
-      "demo-private (not selected, kept from the previous build): projects/demo-private/CARD.md holds the placeholder of another version of the CLI; run askfolio build --project demo-private --no-cards, or write its card (askfolio card check demo-private), then askfolio build --project demo-private",
-    );
-    const fixed = await cliRun(fx, ["build", "--no-cards", "--project", "demo-private"], T3);
-    expect(fixed.code, fixed.stderr).toBe(0);
-    expect((await readFile(path, "utf8")).split("\n")[2]).toBe(
-      "> Card pending: write this project's card, then run askfolio build. Tier: private.",
-    );
-    await expectValid(fx);
-  });
-
   test("--no-cards takes no card and marks the projects needing a card", async () => {
     const fx = await fixture();
     const pending = await cliRun(fx, ["build", "--no-cards"]);
@@ -512,7 +462,6 @@ describe("askfolio build (docs/07 §2.5)", () => {
       expect(lock.projects[id]?.cardPending).toBe(true);
       expect(lock.projects[id]?.cardSource).toBe("none");
       expect((await metaOf(fx, id)).cardSource).toBe("none");
-      expect(await metaOf(fx, id)).not.toHaveProperty("cardModel");
     }
     expect(lock.configSha256).not.toBe("0".repeat(64));
     expect(await readFile(projectPath(fx, "demo-public", "CARD.md"), "utf8")).toBe(
@@ -733,28 +682,34 @@ describe("askfolio build (docs/07 §2.5)", () => {
     await expectValid(fx);
   });
 
-  test("--no-cards replaces a previous card whose provenance line disagrees with meta.json", async () => {
-    const fx = await fixture();
-    await firstBuild(fx);
-    // A card in an older layout: the old line, its directory intact for lock.json.
+  /**
+   * Writes a line 3 this CLI does not write in the `CARD.md` of demo-private, the directory kept
+   * intact for lock.json; returns the path of that `CARD.md`.
+   */
+  async function otherProvenanceLine(fx: Fixture): Promise<string> {
     const path = projectPath(fx, "demo-private", "CARD.md");
     const lines = (await readFile(path, "utf8")).split("\n");
-    lines[2] =
-      "> Card generated with the public prompt `card-private@2` and reviewed by the owner. Tier: private.";
+    lines[2] = "> A line that is not the provenance line of meta.json. Tier: private.";
     await writeFile(path, lines.join("\n"));
-    const lockPath = join(fx.ws, ".askfolio", "lock.json");
     const lock = await lockOf(fx);
     const entry = lock.projects["demo-private"];
     if (entry === undefined) throw new Error("no lock entry for demo-private");
     entry.dirHash = await treeHash(projectPath(fx, "demo-private"));
-    await writeFile(lockPath, `${JSON.stringify(lock, null, 2)}\n`);
+    await writeFile(join(fx.ws, ".askfolio", "lock.json"), `${JSON.stringify(lock, null, 2)}\n`);
+    return path;
+  }
 
-    // The files change, so the card stage is due; --no-cards cannot keep that card.
-    await git(fx.repos.private, "switch", "-q", "-c", "next");
-    await commitFiles(fx.repos.private, { "src/next.ts": "export const next = 1;\n" });
-    await fx.config({ privateRef: "next" });
+  test("--no-cards replaces a previous card whose provenance line disagrees with meta.json", async () => {
+    const fx = await fixture();
+    await firstBuild(fx);
+    const path = await otherProvenanceLine(fx);
+    // Nothing else changed: the directory is not reused as it is, and --no-cards cannot keep that
+    // card, so the project gets the placeholder over its unchanged files.
     const result = await cliRun(fx, ["build", "--no-cards", "--project", "demo-private"], T2);
     expect(result.code, result.stderr).toBe(0);
+    expect(result.stdout).toMatch(
+      /^demo-private +files · unchanged {3}card · pending \(--no-cards\)$/m,
+    );
     expect(taken(result.stdout)).toEqual([]);
     expect(await readFile(path, "utf8")).toBe(
       "# Private demo\n\n> Card pending: write this project's card, then run askfolio build. Tier: private.\n",
@@ -762,6 +717,17 @@ describe("askfolio build (docs/07 §2.5)", () => {
     const after = (await lockOf(fx)).projects["demo-private"];
     expect([after?.cardPending, after?.cardSource]).toEqual([true, "none"]);
     await expectValid(fx);
+  });
+
+  test("a project not selected whose card's provenance line disagrees with meta.json fails the build, naming the command", async () => {
+    const fx = await fixture();
+    await firstBuild(fx);
+    await otherProvenanceLine(fx);
+    const result = await cliRun(fx, ["build", "--project", "demo-public"], T2);
+    expect(result.code).toBe(8);
+    expect(result.stderr.split("\n")).toContain(
+      "demo-private (not selected, kept from the previous build): projects/demo-private/CARD.md does not hold the provenance line of this version of the CLI (written by another version, or damaged); run askfolio build --project demo-private once its prepared card is current (askfolio card check demo-private)",
+    );
   });
 
   test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
@@ -823,68 +789,30 @@ describe("askfolio build (docs/07 §2.5)", () => {
     },
   );
 
-  describe("a project directory whose meta.json fails the schema (no cardSource or a cardModel, an older line)", () => {
-    const OLD_LINE = (tier: string) =>
-      `> Card generated with the public prompt \`card-${tier}@2\` and reviewed by the owner. Tier: ${tier}.`;
-
-    /** Makes every project of a first build hold an older meta.json and line, intact for lock.json. */
-    async function makeOutdated(fx: Fixture): Promise<void> {
+  describe("a project directory whose meta.json holds a key the schema does not know", () => {
+    /** Adds an unknown key to the meta.json of every project of a first build, intact for lock.json. */
+    async function addUnknownKey(fx: Fixture): Promise<void> {
       const lockPath = join(fx.ws, ".askfolio", "lock.json");
       const lock = JSON.parse(await readFile(lockPath, "utf8"));
       for (const id of IDS) {
         const metaPath = projectPath(fx, id, "meta.json");
         const meta = JSON.parse(await readFile(metaPath, "utf8"));
-        // Two layouts of older CLIs: without cardSource, and with a cardModel.
-        if (id === "demo-private") meta.cardModel = "local-agent";
-        else delete meta.cardSource;
+        meta.unknownKey = "x";
         await writeFile(metaPath, `${JSON.stringify(meta, null, 2)}\n`);
-        const cardPath = projectPath(fx, id, "CARD.md");
-        const lines = (await readFile(cardPath, "utf8")).split("\n");
-        lines[2] = OLD_LINE(meta.tier);
-        await writeFile(cardPath, lines.join("\n"));
         lock.projects[id].dirHash = await treeHash(projectPath(fx, id));
       }
       await writeFile(lockPath, `${JSON.stringify(lock, null, 2)}\n`);
     }
-
-    test("build --no-cards refuses to reuse its files; with --force, each project gets the placeholder", async () => {
-      const fx = await fixture();
-      await firstBuild(fx);
-      await makeOutdated(fx);
-      // No legacy reader: the files of a directory whose meta.json fails the schema are not reused.
-      // The directory is intact for lock.json: its cause is named, not a change by hand.
-      const refused = await cliRun(fx, ["build", "--no-cards"], T2);
-      expect(refused.code).toBe(8);
-      expect(refused.stdout).toMatch(/^demo-public +✖ snapshot_invalid$/m);
-      expect(refused.stderr).toContain(
-        "demo-public: projects/demo-public/meta.json cannot be read by this version of the CLI (written by another version, or damaged); run askfolio build --project demo-public --force",
-      );
-      expect(refused.stderr).not.toContain("modified by hand");
-      const result = await cliRun(fx, ["build", "--no-cards", "--force"], T3);
-      expect(result.code, result.stderr).toBe(0);
-      expect(taken(result.stdout)).toEqual([]);
-      const lock = await lockOf(fx);
-      for (const id of IDS) {
-        const card = await readFile(projectPath(fx, id, "CARD.md"), "utf8");
-        expect(card.split("\n")[2]).toMatch(
-          /^> Card pending: write this project's card, then run askfolio build\./,
-        );
-        expect((await metaOf(fx, id)).cardSource).toBe("none");
-        expect(lock.projects[id]?.cardPending).toBe(true);
-      }
-      await expectValid(fx);
-      await expectNoSummaryContent(fx);
-    });
 
     test("a targeted build names the cause in a project it did not select, and the command to run", async () => {
       const fx = await fixture();
       await firstBuild(fx);
       const lockPath = join(fx.ws, ".askfolio", "lock.json");
       const lock = JSON.parse(await readFile(lockPath, "utf8"));
-      // demo-private: the meta.json of an older CLI, the directory intact for lock.json.
+      // demo-private: a key the schema does not know, the directory intact for lock.json.
       const metaPath = projectPath(fx, "demo-private", "meta.json");
       const meta = JSON.parse(await readFile(metaPath, "utf8"));
-      meta.cardModel = "local-agent";
+      meta.unknownKey = "x";
       await writeFile(metaPath, `${JSON.stringify(meta, null, 2)}\n`);
       lock.projects["demo-private"].dirHash = await treeHash(projectPath(fx, "demo-private"));
       await writeFile(lockPath, `${JSON.stringify(lock, null, 2)}\n`);
@@ -914,7 +842,7 @@ describe("askfolio build (docs/07 §2.5)", () => {
     test("a build refuses to reuse its files; --force rebuilds them and takes each prepared card", async () => {
       const fx = await fixture();
       await firstBuild(fx);
-      await makeOutdated(fx);
+      await addUnknownKey(fx);
       const refused = await cliRun(fx, ["build"], T2);
       expect(refused.code).toBe(8);
       expect(refused.stdout).toMatch(/^demo-public +✖ snapshot_invalid$/m);
@@ -936,17 +864,17 @@ describe("askfolio build (docs/07 §2.5)", () => {
     });
   });
 
-  test("a lock.json naming an API-written card, or recording a card model, is refused (D6)", async () => {
+  test("a lock.json naming an unknown card writer, holding an unknown key or no cardSource is refused (D6)", async () => {
     const fx = await fixture();
     await firstBuild(fx);
     const lockPath = join(fx.ws, ".askfolio", "lock.json");
     const good = await readFile(lockPath, "utf8");
     for (const [change, field] of [
       [
-        (entry: Record<string, unknown>) => Object.assign(entry, { cardSource: "api" }),
+        (entry: Record<string, unknown>) => Object.assign(entry, { cardSource: "owner" }),
         "cardSource",
       ],
-      [(entry: Record<string, unknown>) => Object.assign(entry, { cardModel: "local-agent" }), ""],
+      [(entry: Record<string, unknown>) => Object.assign(entry, { unknownKey: "x" }), ""],
       [(entry: Record<string, unknown>) => delete entry.cardSource, "cardSource"],
     ] as const) {
       const lock = JSON.parse(good);

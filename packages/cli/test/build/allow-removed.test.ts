@@ -8,14 +8,12 @@ import { existsSync } from "node:fs";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { type LockFile, LockFileSchema } from "@askfolio/shared";
-import { treeHash } from "@askfolio/shared/node";
 import { describe, expect, test } from "vitest";
 import type { CardJson } from "../../src/cards/schema.js";
 import type { ScannerRunner } from "../../src/scan/index.js";
 import { fingerprintOf } from "../../src/scan/index.js";
 import {
   commitFiles,
-  gitAt,
   IDS,
   type Id,
   localWorkspace,
@@ -439,196 +437,60 @@ describe("push refuses what the current allowlist refuses", () => {
   });
 });
 
-describe("a workspace whose lock entries have no recorded scans", () => {
-  async function stripScans(fx: Workspace): Promise<void> {
+describe("a built lock entry without the record of its scans", () => {
+  /** Deletes the recorded scans of `ids` and, with `profile`, of the profile from `lock.json`. */
+  async function stripScans(fx: Workspace, ids: readonly Id[], profile = false): Promise<void> {
     const lock = await readLock(fx);
-    for (const entry of Object.values(lock.projects)) delete entry.scans;
-    delete lock.profileScan;
+    for (const id of ids) delete lock.projects[id]?.scans;
+    if (profile) delete lock.profileScan;
     await writeFile(fx.state("lock.json"), `${JSON.stringify(lock, null, 2)}\n`);
   }
 
-  test("push asks for a build; the build records the scans without rebuilding a directory or fetching a kept project", async () => {
+  test("push refuses it and names the forced build of the project", async () => {
     const fx = await withAcceptedFile("demo-public");
     await buildAll(fx);
-    const before = await readLock(fx);
-    await stripScans(fx);
+    await stripScans(fx, ["demo-public"], true);
     const push = await pushDryRun(fx);
     expect(push.code).toBe(10);
     expect(push.stderr).toContain(
-      "demo-public: lock.json does not record the scans of its last build (made by an earlier version of the CLI); run: askfolio build",
+      "demo-public: lock.json does not record the scans of its last build; run: askfolio build --project demo-public --force",
     );
     expect(push.stderr).toContain(
-      "profile: lock.json does not record the scan of the profile the snapshot holds (made by an earlier version of the CLI); run: askfolio build",
+      "profile: lock.json does not record the scan of the profile the snapshot holds; run: askfolio build",
     );
-    await dropCache(fx, "demo-public");
-    await dropCache(fx, "demo-private");
-    const build = await fx.run(["build"]);
-    expect(build.code, build.stderr).toBe(0);
-    const after = await readLock(fx);
-    for (const id of IDS) {
-      expect(build.stdout).toMatch(new RegExp(`^${id} +reused$`, "m"));
-      expect(after.projects[id]?.dirHash).toBe(before.projects[id]?.dirHash);
-      expect(after.projects[id]?.scans).toEqual(before.projects[id]?.scans);
-    }
-    expect(after.configSha256).toBe(before.configSha256);
-    expect(after.profileScan).toEqual(before.profileScan);
-    // public and private are scanned from the snapshot; only summary-only is filtered again.
-    expect(existsSync(fx.state("cache", "demo-public.git"))).toBe(false);
-    expect(existsSync(fx.state("cache", "demo-private.git"))).toBe(false);
-    expect(existsSync(fx.state("work", "demo-summary"))).toBe(false);
-    expect((await pushDryRun(fx)).code).toBe(0);
   });
 
-  test("a summary-only project whose cache is gone: one fetch, in a build of another project too; a failed fetch fails that project only", async () => {
+  test("the build fails its project, selected or not, without fetching or filtering it, until a forced build", async () => {
     const fx = await withAcceptedFile("demo-summary");
     await buildAll(fx);
-    await stripScans(fx);
-    for (const id of IDS) await dropCache(fx, id);
-    const build = await fx.run(["build", "--project", "demo-public"]);
-    expect(build.code, build.stdout + build.stderr).toBe(0);
-    // The one fetch: the summary-only project's pinned commit, into its cache.
-    expect(existsSync(fx.state("cache", "demo-summary.git"))).toBe(true);
-    expect(existsSync(fx.state("cache", "demo-public.git"))).toBe(false);
-    expect(existsSync(fx.state("cache", "demo-private.git"))).toBe(false);
-    expect(existsSync(fx.state("work", "demo-summary"))).toBe(false);
-    expect((await readLock(fx)).projects["demo-summary"]?.scans?.files.allowed).toHaveLength(1);
-
-    // The pinned commit no longer reachable from the source: that project fails, alone.
-    const other = await withAcceptedFile("demo-summary");
-    await buildAll(other);
-    await stripScans(other);
-    await dropCache(other, "demo-summary");
-    const repo = other.repos["demo-summary"];
-    await gitAt(repo, "checkout", "-q", "--orphan", "rewritten");
-    await gitAt(repo, "commit", "-q", "-m", "rewritten");
-    await gitAt(repo, "branch", "-D", "main");
-    await gitAt(repo, "branch", "-m", "main");
-    await gitAt(repo, "reflog", "expire", "--expire=now", "--all");
-    await gitAt(repo, "gc", "-q", "--prune=now");
-    const failed = await other.run(["build"]);
-    expect(failed.code).not.toBe(0);
-    expect(failed.stdout).toMatch(/^demo-summary +✖ ref_not_found$/m);
-    expect(failed.stdout).toMatch(/^demo-public +reused$/m);
-    expect(failed.stdout).toMatch(/^demo-private +reused$/m);
-    const lock = await readLock(other);
-    expect(lock.projects["demo-public"]?.scans).toBeDefined();
-    expect(lock.projects["demo-summary"]?.scans).toBeUndefined();
-  });
-
-  test("a missing record is never read as no finding: with the entry removed, the build fails", async () => {
-    for (const argv of [["build"], ["build", "--project", "demo-private"]]) {
-      const fx = await withAcceptedFile("demo-summary");
-      await buildAll(fx);
-      await stripScans(fx);
-      await fx.config({});
-      const build = await fx.run(argv);
-      expect(build.code).toBe(5);
-      expect(build.stderr).toContain("secret scan failed for demo-summary: 1 finding");
-    }
-  });
-  /** Replaces, in the `demo-summary` block of `askfolio.yaml`, `from` by `to`. */
-  async function editSummary(fx: Workspace, from: string, to: string): Promise<void> {
-    const path = join(fx.ws, "askfolio.yaml");
-    const text = await readFile(path, "utf8");
-    const at = text.indexOf("  - id: demo-summary");
-    expect(text.slice(at)).toContain(from);
-    await writeFile(path, text.slice(0, at) + text.slice(at).replace(from, to));
-  }
-
-  test("a tier changed by project update: the files are those of the tier the directory was built with, never an empty record", async () => {
-    const fx = await withAcceptedFile("demo-summary");
-    await buildAll(fx);
-    const built = await readLock(fx);
-    await stripScans(fx);
-    // The tier of the pin becomes public at the same commit; the directory kept is the
-    // summary-only one, without files/.
-    await fx.config({});
-    await editSummary(fx, "tier: summary-only", "tier: public");
-    expect((await fx.run(["project", "update", "demo-summary"])).code).toBe(0);
-    const pinned = (await readLock(fx)).projects["demo-summary"];
-    expect(pinned?.tier).toBe("public");
-    expect(pinned?.dirHash).toBe(built.projects["demo-summary"]?.dirHash);
-    expect(existsSync(fx.state("snapshot", "projects", "demo-summary", "files"))).toBe(false);
+    const before = await readLock(fx);
+    await stripScans(fx, ["demo-summary"]);
+    await dropCache(fx, "demo-summary");
+    const message =
+      "lock.json does not record the scans of the last build of demo-summary; run askfolio build --project demo-summary --force";
 
     const other = await fx.run(["build", "--project", "demo-public"]);
-    expect(other.code, other.stdout + other.stderr).toBe(5);
+    expect(other.code).toBe(8);
     expect(other.stderr).toContain(
-      "demo-summary (not selected, kept from the previous build): secret scan failed for demo-summary: 1 finding; see .askfolio/reports/demo-summary.secrets.json",
+      `demo-summary (not selected, kept from the previous build): ${message}`,
     );
-    expect((await readLock(fx)).projects["demo-summary"]?.scans).toBeUndefined();
-    expect(existsSync(fx.state("work", "demo-summary"))).toBe(false);
-
-    // Back to summary-only at the same commit: no record was left for an ordinary build to reuse.
-    await fx.config({});
-    expect((await fx.run(["project", "update", "demo-summary"])).code).toBe(0);
     const build = await fx.run(["build"]);
-    expect(build.code).toBe(5);
-    expect(build.stdout).toMatch(/^demo-summary +✖ secrets_found$/m);
-    expect((await readLock(fx)).projects["demo-summary"]?.scans).toBeUndefined();
-    expect((await pushDryRun(fx)).code).toBe(10);
-  });
-
-  test("a directory built as public whose files/ is missing fails the project: no empty record", async () => {
-    const fx = await withAcceptedFile("demo-public");
-    await buildAll(fx);
-    await stripScans(fx);
-    // files/ deleted and the lock made to describe what is left, so that the tree hash matches.
-    const dir = fx.state("snapshot", "projects", "demo-public");
-    await rm(join(dir, "files"), { recursive: true });
-    const lock = await readLock(fx);
-    const entry = lock.projects["demo-public"];
-    if (entry === undefined) throw new Error("no lock entry");
-    entry.dirHash = await treeHash(dir);
-    await writeFile(fx.state("lock.json"), `${JSON.stringify(lock, null, 2)}\n`);
-    await fx.config({});
-    for (const argv of [["build", "--project", "demo-private"], ["build"]]) {
-      const build = await fx.run(argv);
-      expect(build.code, argv.join(" ")).not.toBe(0);
-      expect(build.stderr).toContain(
-        "projects/demo-public was modified by hand; run askfolio build --project demo-public --force",
-      );
-      expect((await readLock(fx)).projects["demo-public"]?.scans).toBeUndefined();
-    }
-  });
-
-  test("a summary-only project whose filters changed: its files record waits for its build, its CARD.md is scanned by a build of another project", async () => {
-    const card = passingCard("demo-summary");
-    const withAddress = {
-      ...card,
-      architecture: `${card.architecture}\n\nQuestions about the design go to ${ADDRESS}.`,
-    } as CardJson;
-    const cardEntry = allowLine("demo-summary", "CARD.md");
-    const fx = await localWorkspace({ allow: [cardEntry] });
-    await buildAll(fx, { "demo-summary": withAddress });
-    await stripScans(fx);
-    const filters = async (allow: readonly string[]) => {
-      await fx.config({ allow });
-      await editSummary(
-        fx,
-        'exclude: ["private-notes/**"]',
-        'exclude: ["private-notes/**", "nothing/**"]',
-      );
-    };
-
-    // The entry still there: the card passes, the files of the kept directory cannot be had again
-    // under the new filters, so the project stays without a record and push refuses it.
-    await filters([cardEntry]);
-    const kept = await fx.run(["build", "--project", "demo-public"]);
-    expect(kept.code, kept.stdout + kept.stderr).toBe(0);
-    expect((await readLock(fx)).projects["demo-summary"]?.scans).toBeUndefined();
+    expect(build.code).toBe(8);
+    expect(build.stdout).toMatch(/^demo-summary +✖ snapshot_invalid$/m);
+    expect(build.stderr).toContain(`demo-summary: ${message}`);
+    // Nothing was fetched, filtered or rebuilt: the entry still has no record.
+    expect(existsSync(fx.state("cache", "demo-summary.git"))).toBe(false);
     expect(existsSync(fx.state("work", "demo-summary"))).toBe(false);
+    expect(existsSync(fx.state("snapshot", "projects", "demo-summary", "files"))).toBe(false);
+    const refused = (await readLock(fx)).projects["demo-summary"];
+    expect(refused?.scans).toBeUndefined();
+    expect(refused?.dirHash).toBe(before.projects["demo-summary"]?.dirHash);
     expect((await pushDryRun(fx)).code).toBe(10);
 
-    // The entry removed: the build of another project reports the card's finding.
-    await filters([]);
-    const build = await fx.run(["build", "--project", "demo-public"]);
-    expect(build.code, build.stdout + build.stderr).toBe(5);
-    expect(build.stderr).toContain(
-      "demo-summary (not selected, kept from the previous build): secret scan failed for demo-summary (CARD.md): 1 finding; see .askfolio/reports/demo-summary.card.secrets.json; then run: askfolio build --project demo-summary",
-    );
-    expect(build.stdout).not.toContain("Run: askfolio push");
-    expect(build.stdout + build.stderr).not.toContain(ADDRESS);
-    expect((await readLock(fx)).projects["demo-summary"]?.scans).toBeUndefined();
+    const forced = await fx.run(["build", "--project", "demo-summary", "--force"]);
+    expect(forced.code, forced.stdout + forced.stderr).toBe(0);
+    expect((await readLock(fx)).projects["demo-summary"]?.scans?.files.allowed).toHaveLength(1);
+    expect((await pushDryRun(fx)).code).toBe(0);
   });
 });
 

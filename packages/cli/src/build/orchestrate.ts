@@ -44,7 +44,8 @@
 // scanning them (a reused project, a card kept over new files, files kept under a new card, a
 // project not selected), it applies the current `scan.allow` to that record (`recheckOrFail`), in
 // memory: a removed entry fails the project at the next build as the scan would, without fetching or
-// scanning anything. An entry without the record (an earlier CLI) has what is missing scanned once.
+// scanning anything. A built entry without the record fails its project with the command that
+// rebuilds it.
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { cp, lstat, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
@@ -259,8 +260,8 @@ async function provenanceCurrent(dir: string): Promise<boolean> {
 
 /**
  * A failure of a project directory in the snapshot whose message already names the command that
- * repairs it (`build --project <id> --force`, or `--no-cards` or a card for a placeholder): the
- * check of a project not selected adds no other.
+ * repairs it (`build --project <id> --force`, or `build --project <id>` once its prepared card is
+ * current): the check of a project not selected adds no other.
  */
 class DirectoryError extends CliError {}
 
@@ -273,13 +274,13 @@ function modifiedByHand(id: string): CliError {
 }
 
 /**
- * The files of a summary-only project, filtered again to scan them for a lock entry without the
- * record of their scan, are not those of its last build.
+ * The message of a built lock entry without the record of the scans of its last build (docs/04
+ * §5.4): what the directory holds cannot be re-checked, so it is not kept.
  */
-function filteredDifferently(id: string): CliError {
+function scansMissing(id: string): CliError {
   return new DirectoryError(
     "snapshot_invalid",
-    `the files of ${id} filtered again differ from its last build; run askfolio build --project ${id} --force`,
+    `lock.json does not record the scans of the last build of ${id}; run askfolio build --project ${id} --force`,
   );
 }
 
@@ -315,15 +316,12 @@ async function sameTree(dir: string, dirHash: string): Promise<boolean> {
 
 /**
  * The message of a directory intact for `lock.json` whose `CARD.md` line 3 is not the provenance
- * line of its `meta.json` (docs/04 §6.4): a placeholder of an earlier CLI, which `--no-cards`
- * replaces, or another card, which the project's prepared card replaces.
+ * line of its `meta.json` (docs/04 §6.4), which the project's prepared card replaces.
  */
-function outdatedProvenance(id: string, cardSource: CardSource): CliError {
+function outdatedProvenance(id: string): CliError {
   return new DirectoryError(
     "snapshot_invalid",
-    cardSource === "none"
-      ? `projects/${id}/${CARD_FILE} holds the placeholder of another version of the CLI; run askfolio build --project ${id} --no-cards, or write its card (askfolio card check ${id}), then askfolio build --project ${id}`
-      : `projects/${id}/${CARD_FILE} does not hold the provenance line of this version of the CLI (written by another version, or damaged); run askfolio build --project ${id} once its prepared card is current (askfolio card check ${id})`,
+    `projects/${id}/${CARD_FILE} does not hold the provenance line of this version of the CLI (written by another version, or damaged); run askfolio build --project ${id} once its prepared card is current (askfolio card check ${id})`,
   );
 }
 
@@ -564,150 +562,28 @@ class Builder {
   }
 
   /**
-   * The `meta.json` of a directory this build keeps, which says what the directory was built as
-   * (its tier, the writer of its card) whatever the pin or `askfolio.yaml` say now. The caller has
-   * checked the directory against its `dirHash`.
+   * The scan of the files of a directory this build keeps without scanning them (docs/04 §5.4):
+   * the one `lock.json` records, re-checked under the current `scan.allow`. A lock entry without
+   * that record fails the project (`scansMissing`). Throws what the scan would.
    */
-  async #builtMeta(dir: string, id: string): Promise<ProjectMeta> {
-    const state = await readProjectMetaState(dir);
-    if (state.kind === "unreadable") throw metaUnreadable(id);
-    if (state.kind === "missing" || state.meta.id !== id) throw modifiedByHand(id);
-    return state.meta;
-  }
-
-  /**
-   * The scan of the files of a directory this build keeps without scanning them (docs/04 §5.4,
-   * the one `lock.json` records, re-checked under the current `scan.allow`. A lock entry
-   * without that record has its files scanned once instead
-   * (`#firstFilesScan`), never read as "no finding". `dir` is the kept directory, `filesDir` the
-   * directory that holds its files (its own `files/`, or their copy in `work/`). Throws what the
-   * scan would.
-   */
-  async #keptFiles(
-    project: ProjectConfig,
-    entry: LockProject,
-    dir: string,
-    filesDir: string = join(dir, "files"),
-  ): Promise<ScanRecord> {
-    const recorded = entry.scans?.files;
-    if (recorded !== undefined) {
-      await recheckOrFail(this.#input.paths, recorded, project.id, "project", this.#scan);
-      return recorded;
-    }
-    const built = await this.#builtMeta(dir, project.id);
-    const scanned = await this.#firstFilesScan(project, entry, built, filesDir);
-    // The caller reuses the files under the key of the lock entry, so they can be filtered as built.
-    if (scanned === null) throw filteredDifferently(project.id);
-    return scanned;
-  }
-
-  /**
-   * The first scan of the files of a kept directory whose lock entry has no record of it. Where
-   * the files are is decided by the tier the directory was built with (`built`, its own
-   * `meta.json`), never by the tier of the pin or of `askfolio.yaml`, which `project update` and an
-   * edit change without building anything:
-   * - built `public` or `private`: `filesDir` is scanned; a directory without it fails the project,
-   *   an absent `files/` is never an empty record;
-   * - built `summary-only`, whose files no directory keeps (rule 8): the files stage runs again as
-   *   that build ran it, in `work/<id>/` from the cache (`#filterAgain`), which fetches the pinned
-   *   commit once when the cache is gone. `null` when the configuration no longer filters the
-   *   pinned commit as the entry's `filesKey` says (the filters, the limits or the commit changed):
-   *   the files of the kept directory cannot be had again, and the record stays absent.
-   */
-  async #firstFilesScan(
-    project: ProjectConfig,
-    entry: LockProject,
-    built: ProjectMeta,
-    filesDir: string,
-  ): Promise<ScanRecord | null> {
-    const notesPath = this.#notesOf(project)?.path ?? null;
-    if (built.tier === "summary-only") {
-      const asBuilt: ProjectConfig = { ...project, tier: built.tier };
-      if (
-        entry.filesKey !==
-        filesKeyOf(this.#input.config, asBuilt, entry.commit, this.#input.paths.root)
-      )
-        return null;
-      return this.#filterAgain(asBuilt, entry, notesPath);
-    }
-    if (!existsSync(filesDir)) throw modifiedByHand(project.id);
-    const files = (await walk(filesDir))
-      .filter((file) => file.kind === "file")
-      .map((file) => file.relative.toString("utf8"));
-    const scanned = await this.scan({
-      target: project.id,
-      root: filesDir,
-      files,
-      kind: "project",
-      notesPath,
-    });
-    return scanRecordOf(scanned);
-  }
-
-  /**
-   * The files stage of a summary-only project run again, in `work/<id>/`, only to scan its files
-   * for a lock entry without the record of their scan (`#firstFilesScan`); `project` is the project
-   * with the tier its directory was built with. The commit is read from the cache, which a build
-   * that built the project holds. Never called while `work/<id>/` holds a directory being
-   * assembled: `work/<id>/` is deleted whatever happens (rule 8).
-   */
-  async #filterAgain(
-    project: ProjectConfig,
-    entry: LockProject,
-    notesPath: string | null,
-  ): Promise<ScanRecord> {
-    const { paths, config, output } = this.#input;
-    try {
-      const stage = await runFilesStage({
-        paths,
-        config,
-        project,
-        lock: entry,
-        git: { env: this.#input.context.env, output },
-      });
-      if (stage.filesHash !== entry.filesHash) throw filteredDifferently(project.id);
-      const scanned = await this.scan({
-        target: project.id,
-        root: stage.filesDir,
-        files: stage.report.kept,
-        kind: "project",
-        notesPath,
-      });
-      return scanRecordOf(scanned);
-    } finally {
-      await rm(join(paths.workDir, project.id), { recursive: true, force: true, maxRetries: 3 });
-    }
+  async #keptFiles(project: ProjectConfig, entry: LockProject): Promise<ScanRecord> {
+    if (entry.scans === undefined) throw scansMissing(project.id);
+    await recheckOrFail(this.#input.paths, entry.scans.files, project.id, "project", this.#scan);
+    return entry.scans.files;
   }
 
   /**
    * The scan of the card of a directory this build keeps: the one `lock.json` records,
-   * re-checked under the current `scan.allow`; for a lock entry without that record, `CARD.md` of
-   * `dir` scanned once (`#firstCardScan`). `null` for the placeholder of `--no-cards`, which is not
-   * scanned.
+   * re-checked under the current `scan.allow`; `null` for the placeholder of `--no-cards`, which
+   * is not scanned. A lock entry without that record fails the project (`scansMissing`).
    */
-  async #keptCard(
-    project: ProjectConfig,
-    entry: LockProject,
-    dir: string,
-  ): Promise<ScanRecord | null> {
-    const scans = entry.scans;
-    if (scans !== undefined) {
-      if (scans.card !== null) {
-        await recheckOrFail(this.#input.paths, scans.card, project.id, "card", this.#scan);
-      }
-      return scans.card;
+  async #keptCard(project: ProjectConfig, entry: LockProject): Promise<ScanRecord | null> {
+    if (entry.scans === undefined) throw scansMissing(project.id);
+    const card = entry.scans.card;
+    if (card !== null) {
+      await recheckOrFail(this.#input.paths, card, project.id, "card", this.#scan);
     }
-    return this.#firstCardScan(project.id, await this.#builtMeta(dir, project.id), dir);
-  }
-
-  /**
-   * The first scan of the `CARD.md` a kept directory holds, for a lock entry without its record;
-   * `null` for a placeholder, as the directory's own `meta.json` (`built`) names it.
-   */
-  async #firstCardScan(id: string, built: ProjectMeta, dir: string): Promise<ScanRecord | null> {
-    if (built.cardSource === "none") return null;
-    const scanned = await this.scan({ target: id, root: dir, files: [CARD_FILE], kind: "card" });
-    return scanRecordOf(scanned);
+    return card;
   }
 
   /**
@@ -784,16 +660,12 @@ class Builder {
    * neither being an input of its keys. A build records the configuration as built only when every
    * retained project passes, so a targeted build never makes an unchecked project pushable. The
    * recorded scans of its files and card are re-checked under the current `scan.allow` for every
-   * retained directory, its lock entry current or not; returns its lock entry with those
-   * records when the entry had none and both were made here (`#firstFilesScan`, `#firstCardScan`),
-   * else `undefined`. Throws what the project's own build would report.
+   * retained directory, its lock entry current or not. Throws what the project's own build would
+   * report.
    */
-  async retained(
-    project: ProjectConfig,
-    entry: LockProject | undefined,
-  ): Promise<LockProject | undefined> {
+  async retained(project: ProjectConfig, entry: LockProject | undefined): Promise<void> {
     const dir = projectDir(this.#input.paths, project.id);
-    if (entry === undefined || entry.dirHash === null || !existsSync(dir)) return undefined;
+    if (entry === undefined || entry.dirHash === null || !existsSync(dir)) return;
     const dirHash = entry.dirHash;
     // Unusable notes leave the project not fresh; said here rather than by a later push.
     const notes = this.#notesOf(project);
@@ -818,7 +690,7 @@ class Builder {
     // line only; the command that replaces it is named here.
     if (card !== null && card.split("\n", 3)[2] !== cardProvenanceLine(meta.meta)) {
       if (!(await intact())) throw modifiedByHand(project.id);
-      throw outdatedProvenance(project.id, meta.meta.cardSource);
+      throw outdatedProvenance(project.id);
     }
     const fresh = this.isFresh(project, entry);
     let termError: CliError | null = null;
@@ -841,22 +713,9 @@ class Builder {
     return alongTermError(termError, async () => {
       // The recorded scans describe the directory the snapshot keeps, whatever the configuration
       // would rebuild: they are re-checked for every retained directory, current or not.
-      const recorded = entry.scans;
-      if (recorded !== undefined) {
-        await this.#keptFiles(project, entry, dir);
-        if (fresh && notes !== null) await this.scanNotes(project.id, notes, null);
-        await this.#keptCard(project, entry, dir);
-        return undefined;
-      }
-      // An entry without them has them made once, from the directory itself: it must be the one
-      // the entry describes, and its own meta.json says what it was built as. The card it holds is
-      // scanned even when its files cannot be had again (`#firstFilesScan`): the entry then stays
-      // without a record, which push refuses, but a finding of the card is reported by this build.
-      if (!(await intact())) throw modifiedByHand(project.id);
-      const files = await this.#firstFilesScan(project, entry, meta.meta, join(dir, "files"));
+      await this.#keptFiles(project, entry);
       if (fresh && notes !== null) await this.scanNotes(project.id, notes, null);
-      const cardScan = await this.#firstCardScan(project.id, meta.meta, dir);
-      return files === null ? undefined : { ...entry, scans: { files, card: cardScan } };
+      await this.#keptCard(project, entry);
     });
   }
 
@@ -974,9 +833,9 @@ class Builder {
           },
         );
         const scans: LockScans = await alongTermError(termError, async () => {
-          const filesScan = await this.#keptFiles(project, entry, dir);
+          const filesScan = await this.#keptFiles(project, entry);
           if (notes !== null) await this.scanNotes(id, notes, null);
-          return { files: filesScan, card: await this.#keptCard(project, entry, dir) };
+          return { files: filesScan, card: await this.#keptCard(project, entry) };
         });
         const pending = needCard;
         return {
@@ -1058,7 +917,7 @@ class Builder {
         .map((file) => file.relative.toString("utf8"))
         .sort(byteOrder);
       // Files not scanned again: their recorded scan, under the current scan.allow.
-      filesScan = await this.#keptFiles(project, entry, dir, filesDir);
+      filesScan = await this.#keptFiles(project, entry);
       files = {
         filesDir,
         kept,
@@ -1140,7 +999,7 @@ class Builder {
           languages: languagesOf(files),
           card: indexCard(),
         }));
-        const scan = await alongTermError(termError, () => this.#keptCard(project, entry, dir));
+        const scan = await alongTermError(termError, () => this.#keptCard(project, entry));
         return { kept, scan };
       });
       cardScan = scan;
@@ -1167,7 +1026,7 @@ class Builder {
         const scan =
           previous === null
             ? null
-            : await alongTermError(termError, () => this.#keptCard(project, entry, dir));
+            : await alongTermError(termError, () => this.#keptCard(project, entry));
         return { previous, scan };
       });
       cardScan = scan;
@@ -1258,8 +1117,8 @@ class Builder {
 
   /**
    * The previous `CARD.md` when its directory is intact, its card is of `tier`, and its line 3 is
-   * the provenance line of its `meta.json` (a card written before that line existed is replaced by
-   * the placeholder, so the snapshot stays valid, docs/04 §3.3 rule 5).
+   * the provenance line of its `meta.json` (any other card is replaced by the placeholder, so the
+   * snapshot stays valid, docs/04 §3.3 rule 5).
    */
   async #previousCard(dir: string, entry: LockProject, tier: string): Promise<string | null> {
     if (!existsSync(dir) || entry.dirHash === null) return null;
@@ -1439,8 +1298,7 @@ export async function runBuild(input: BuildInput): Promise<BuildResult> {
   for (const project of config.projects) {
     if (chosen.has(project.id)) continue;
     try {
-      const recorded = await builder.retained(project, lock.projects[project.id]);
-      if (recorded !== undefined) lock.projects[project.id] = recorded;
+      await builder.retained(project, lock.projects[project.id]);
     } catch (error) {
       const failure = asCliError(error);
       failures.push({

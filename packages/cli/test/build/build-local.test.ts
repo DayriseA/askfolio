@@ -145,9 +145,7 @@ describe("build: cards written by a local agent (docs/04 §6.7)", () => {
       expect(card).toBe(await readFile(fx.prepared(id, "CARD.preview.md"), "utf8"));
       const meta = await metaOf(fx, id);
       expect(meta.cardSource).toBe("local");
-      expect(meta).not.toHaveProperty("cardModel");
       expect(lock.projects[id]).toMatchObject({ cardSource: "local", cardPending: false });
-      expect(lock.projects[id]).not.toHaveProperty("cardModel");
       const record = await readJson<Record<string, unknown>>(
         fx.state("reports", `${id}.card.json`),
       );
@@ -157,7 +155,6 @@ describe("build: cards written by a local agent (docs/04 §6.7)", () => {
         cardSource: "local",
         card: passingCard(id),
       });
-      expect(record).not.toHaveProperty("cardModel");
     }
 
     // Rule 8: the summary-only card's directory holds CARD.md and meta.json only; its code is
@@ -329,7 +326,7 @@ describe("build: missing, stale and invalid cards (docs/04 §6.7)", () => {
       detail: "hints, card overrides or owner name changed",
     },
     {
-      name: "the card prompt (a directory prepared by an earlier CLI)",
+      name: "the card prompt (a directory prepared under another prompt version)",
       change: async (fx) => {
         const path = fx.prepared(PROJECT, "prepare.json");
         const prepare = await readJson<Record<string, unknown>>(path);
@@ -497,23 +494,5 @@ describe("build: missing, stale and invalid cards (docs/04 §6.7)", () => {
     expect(broken.document.projects[0]?.error?.message).toMatch(
       /^card\.json is not valid JSON.*; fix \.askfolio\/cards\/demo-public\/card\.json, then run: askfolio card check demo-public$/,
     );
-  });
-});
-
-describe("build: usage (docs/07 §2.5)", () => {
-  test("--cards, in any form, is an unknown option (exit 2)", async () => {
-    const fx = await localWorkspace();
-    for (const argv of [
-      ["build", "--cards", "local"],
-      ["build", "--cards", "api"],
-      ["build", "--cards=local", "--no-cards"],
-    ]) {
-      const result = await run(fx, ["--json", ...argv]);
-      expect(result.code, argv.join(" ")).toBe(2);
-      const error = JSON.parse(result.stdout).error;
-      expect(error.code).toBe("invalid_request");
-      expect(error.message).toContain("--cards");
-    }
-    expect(existsSync(fx.state("snapshot"))).toBe(false);
   });
 });
