@@ -55,7 +55,7 @@ interface AskfolioChatElement extends HTMLElement {
 
 ## 4. DOM events
 
-All events are `CustomEvent`s dispatched on the element with `bubbles: true` and `composed: true`. They never carry message text, so host scripts such as analytics cannot harvest conversations.
+All events are `CustomEvent`s dispatched on the element with `bubbles: true` and `composed: true`. They carry no message text, only its length and the metadata below, so a host script such as analytics that listens to them receives no conversation (the panel's shadow root is open, so the events are not what keeps the page's scripts from the text).
 
 | Event | When | `detail` |
 |---|---|---|
@@ -103,7 +103,7 @@ The Turnstile container is a light-DOM child the component creates (`<div slot="
 
 - **The gauge.** Nothing below `VISITOR_SHARE_SHOWN_FROM_PERCENT` (50). From 50 to 100, under the status line: the sentence `usage.share` with the share, and beside it a thin bar filled to the share in the muted colour on the border colour. The bar is decoration (`aria-hidden`), never colour alone: the sentence carries the information, as text a screen reader reads in place. It is not a live region: a turn that moves the share is not announced, so a visitor using a screen reader is not interrupted at every answer. The share is the visitor's own, never the service's budget, and never an amount.
 - **At 100.** The state `limited` with `usage.reached`, the hour in the visitor's local time, and the contact link, as for the other limits. `limited` hides nothing: the launcher, the panel and the conversation stay as they are.
-- **A day closed by a turn.** A `done` whose `budget` is `exhausted` leaves the state as it would have been (the answer shown, `idle`): the notice shows `budget.text` with the hour and the contact link, as a line, announced after the answer. Only a `503 budget_exhausted` or health moves to `budget-exhausted`: a site may hide its openers in that state (`13-integration-guide.md` section 3.5), which would leave the answer unreachable.
+- **A day closed by a turn.** A `done` whose `budget` is `exhausted` leaves the state as it would have been (the answer shown, `idle`): the notice shows `budget.text` with the hour and the contact link, as a line, announced after the answer. Only a `503 budget_exhausted` or health moves to `budget-exhausted`: a site may hide its openers in that state (`13-integration-guide.md` section 3.4), which would leave the answer unreachable.
 - **Close to the service's limit.** In `idle`, when `budget` is `near_limit` (from 75 % of the daily budget), the notice shows one discreet line, `budget.near`, with the hour the budget resets in the visitor's local time; no gauge, no percentage, nothing that needs a pointer. `409 conversation_limit` takes the notice first.
 - **The hour.** The next 00:00 UTC (for `budget-exhausted`, the one that follows the request; after a refusal, the end of its `Retry-After`) formatted with `toLocaleTimeString` in the widget's language, hours and minutes, in the time zone of the visitor's browser.
 - A response without `visitorShare` shows no gauge. A field the widget does not know is ignored, and a `budget` value it does not know is read as `ok` (`03-api-contract.md` section 1).

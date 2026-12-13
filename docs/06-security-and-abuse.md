@@ -110,7 +110,7 @@ Counters live in the state store's `rate_counters` table (fixed UTC hour and day
 ### 4.6 Input handling
 
 - **Messages**: UTF-8, length checked after Unicode normalisation: lone surrogates replaced with U+FFFD (`String.prototype.toWellFormed()`), then NFC, control characters except `\n` and `\t` stripped. Well-formed text matters beyond display: the state store rejects strings with lone surrogates, and a rejection triggered by visitor input must never look like an outage (`05-agent-runtime.md` section 8.5). A message is always the content of a user-role message, never concatenated into instructions.
-- **Request bodies**: JSON bodies capped at `ASKFOLIO_MAX_JSON_BODY_BYTES` (64 KiB) for sessions and chat and at `ASKFOLIO_JOB_OFFER_MAX_BODY_BYTES` (128 KiB) for pasted job offers; multipart (PDF) capped at `ASKFOLIO_PDF_MAX_BYTES` while streaming, aborting at the limit with `payload_too_large`.
+- **Request bodies**: JSON bodies capped at `ASKFOLIO_MAX_JSON_BODY_BYTES` (64 KiB) for sessions and chat and at `ASKFOLIO_JOB_OFFER_MAX_BODY_BYTES` (128 KiB) for pasted job offers; multipart (PDF) capped at `ASKFOLIO_PDF_MAX_BYTES` + 65,536 bytes while streaming, aborting at the limit with `payload_too_large`.
 - **PDFs** (flow in `09-job-offer-analysis.md`):
   - Checks before parsing: `%PDF-` magic bytes, size ≤ `ASKFOLIO_PDF_MAX_BYTES` (5 MiB).
   - Parsing runs in a child process forked per upload (`child_process.fork`), with `--max-old-space-size=ASKFOLIO_PDF_MAX_MEMORY_MB` (default 128), killed with `SIGKILL` after `ASKFOLIO_PDF_TIMEOUT_MS` (default 10 000). Bytes are sent over IPC, never written to disk.

@@ -1,7 +1,7 @@
 version: 1                               # config schema version; only 1 is valid
 owner:
   name: Jane Doe                         # used in card prompts and index.md
-  emails: [jane@janedoe.dev]             # the only emails allowed in content (section 5)
+  emails: [jane@janedoe.dev]             # the only emails allowed in content (docs/04 section 5)
 profile: profile/PROFILE.md              # relative to the workspace; must exist
 defaults:
   ref: main                              # used when a project omits ref
@@ -10,11 +10,11 @@ defaults:
     maxFileBytes: 524288                 # 512 KiB
     maxProjectBytes: 20971520            # 20 MiB of filtered text per project
     maxProjectFiles: 5000
-    maxCardChars: 40000                  # guardrail on a rendered CARD.md, in characters (section 6.3)
+    maxCardChars: 40000                  # guardrail on a rendered CARD.md, in characters (docs/04 section 6.3)
     maxNotesChars: 40000                 # guardrail on a project's owner notes, in characters
 scan:
   tools: { gitleaks: auto, trufflehog: auto }   # auto | required | off
-  allow:                                 # false positives, section 5.4
+  allow:                                 # false positives, docs/04 section 5.4
     - target: askfolio                   # project id, or "profile"
       path: packages/cli/test/fixtures/fake-keys.ts
       rule: builtin:aws-access-key-id
@@ -36,7 +36,7 @@ projects:                                # order is preserved in index.md
       context: Open-source side project, 2026
       facts: ["Deployed on janedoe.dev since October 2026"]
       links: [{ label: Live demo, url: "https://janedoe.dev" }]
-      notes: notes/askfolio.md           # owner notes, relative to the workspace (section 6.1)
+      notes: notes/askfolio.md           # owner notes, relative to the workspace (docs/04 section 6.1)
   - { id: billing-engine, title: SaaS billing engine, source: "git@github.com:jane/billing-engine.git", tier: private }
   - id: client-x-platform
     title: Logistics platform for a client
@@ -46,6 +46,6 @@ projects:                                # order is preserved in index.md
     card:
       role: Lead backend engineer in a team of 4
       context: "Freelance mission, 2024-2025"
-      restrictions: ["Name no company, brand or domain of the client"]   # the owner's limit (section 6.3)
+      restrictions: ["Name no company, brand or domain of the client"]   # the owner's limit (docs/04 section 6.3)
       forbiddenTerms: ["Client X", client-x.example]                      # words the card must not hold
       forbiddenPatterns: ['\bclientx\w*']                                # regular expressions it must not match

@@ -289,7 +289,8 @@ function filteredDifferently(id: string): CliError {
 /**
  * The message of a reused directory whose tree hash is the one `lock.json` records but whose
  * `meta.json` does not parse or pass the current schema: written by another version of
- * the CLI (for example one that recorded `cardModel`), or damaged with its lock entry; the files of
+ * the CLI (for example one that recorded a field this version does not know, which the strict
+ * schema refuses), or damaged with its lock entry; the files of
  * such a directory are not reused, and `--force` builds them again. A `meta.json` that cannot be
  * read from the file system (missing, or a read error) is classified as missing, and the directory
  * as modified by hand.

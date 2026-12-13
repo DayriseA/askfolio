@@ -63,7 +63,7 @@ Owner: `docs/07-maintainer-cli.md`.
 - `init`, and `project add|update|remove`: projects cloned at pinned commits with the owner's own git credentials.
 - `card prepare` and `card check`: the inputs from which the owner's local coding agent writes each card from public prompts, and the CLI's checks of that card (D6).
 - `build`: an incremental snapshot, with file filters, a secret and personal-data scan that fails the build, the owner's limits on what a card names, `index.md`, `manifest.json` and `lock.json`, and a diff of changed cards for review (`docs/04-snapshot-and-manifest.md`).
-- `push --target fly:<app>`: the Convex functions, then the owner image built locally and deployed with `fly deploy`, then a health check. `push --target local:<dir>`: the validated snapshot for the local stack.
+- `push --target fly:<app>`: the Convex functions, then the owner image built locally and deployed with `fly deploy`, then, when `ASKFOLIO_PUBLIC_URL` is set, a health check. `push --target local:<dir>`: the validated snapshot for the local stack.
 - `eval` and `eval score`: the built-in case set, run on demand against a local service and graded by the owner's local agent, with an API grader as the fallback (D10).
 - `log export`: the question log as JSON or CSV, read from the state store on the owner's machine.
 - `guide`: the operator, integration and headless-client guides of the CLI's own version.

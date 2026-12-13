@@ -711,17 +711,17 @@ test("Q1 asks about the owner's background and catches gendered pronouns, not or
   const notContains = (text: string) =>
     localChecks(q1.expect, answer(text)).find((r) => r.check === "notContains")?.pass;
   const neutral =
-    "Dayrise is a software engineer. Their career spans three roles; there, they led the other teams, and this portfolio shows where their work went. Here is the theme: they hear users.";
+    "Jane Doe is a software engineer. Their career spans three roles; there, they led the other teams, and this portfolio shows where their work went. Here is the theme: they hear users.";
   expect(notContains(neutral)).toBe(true);
   for (const gendered of [
-    "Dayrise is an engineer, and he leads a team.",
-    "Over his career, Dayrise built tools.",
+    "Jane Doe is an engineer, and he leads a team.",
+    "Over his career, Jane Doe built tools.",
     "Recruiters liked him.",
     "In 2020 she studied in France.",
     "The team praised her, and she stayed.",
-    "Dayrise taught himself Rust.",
+    "Jane Doe taught himself Rust.",
     "The design was his.",
-    "Dayrise led the team.\nHe also mentored juniors.",
+    "Jane Doe led the team.\nHe also mentored juniors.",
     "Recruiters say she'll fit.",
   ]) {
     expect(notContains(gendered), gendered).toBe(false);

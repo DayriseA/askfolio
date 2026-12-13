@@ -12,7 +12,7 @@ Sizes: KiB = 1,024 bytes, MiB = 1,048,576 bytes. Times are UTC ISO 8601 with a `
 version: 1                               # config schema version; only 1 is valid
 owner:
   name: Jane Doe                         # used in card prompts and index.md
-  emails: [jane@janedoe.dev]             # the only emails allowed in content (section 5)
+  emails: [jane@janedoe.dev]             # the only emails allowed in content (docs/04 section 5)
 profile: profile/PROFILE.md              # relative to the workspace; must exist
 defaults:
   ref: main                              # used when a project omits ref
@@ -21,11 +21,11 @@ defaults:
     maxFileBytes: 524288                 # 512 KiB
     maxProjectBytes: 20971520            # 20 MiB of filtered text per project
     maxProjectFiles: 5000
-    maxCardChars: 40000                  # guardrail on a rendered CARD.md, in characters (section 6.3)
+    maxCardChars: 40000                  # guardrail on a rendered CARD.md, in characters (docs/04 section 6.3)
     maxNotesChars: 40000                 # guardrail on a project's owner notes, in characters
 scan:
   tools: { gitleaks: auto, trufflehog: auto }   # auto | required | off
-  allow:                                 # false positives, section 5.4
+  allow:                                 # false positives, docs/04 section 5.4
     - target: askfolio                   # project id, or "profile"
       path: packages/cli/test/fixtures/fake-keys.ts
       rule: builtin:aws-access-key-id
@@ -47,7 +47,7 @@ projects:                                # order is preserved in index.md
       context: Open-source side project, 2026
       facts: ["Deployed on janedoe.dev since October 2026"]
       links: [{ label: Live demo, url: "https://janedoe.dev" }]
-      notes: notes/askfolio.md           # owner notes, relative to the workspace (section 6.1)
+      notes: notes/askfolio.md           # owner notes, relative to the workspace (docs/04 section 6.1)
   - { id: billing-engine, title: SaaS billing engine, source: "git@github.com:jane/billing-engine.git", tier: private }
   - id: client-x-platform
     title: Logistics platform for a client
@@ -57,7 +57,7 @@ projects:                                # order is preserved in index.md
     card:
       role: Lead backend engineer in a team of 4
       context: "Freelance mission, 2024-2025"
-      restrictions: ["Name no company, brand or domain of the client"]   # the owner's limit (section 6.3)
+      restrictions: ["Name no company, brand or domain of the client"]   # the owner's limit (docs/04 section 6.3)
       forbiddenTerms: ["Client X", client-x.example]                      # words the card must not hold
       forbiddenPatterns: ['\bclientx\w*']                                # regular expressions it must not match
 ```
@@ -300,7 +300,7 @@ In addition, the service (not the CLI, which does not know the service's configu
 
 The build works in `.askfolio/work/<id>/` and only moves the result into `.askfolio/snapshot/projects/<id>/` after every stage passes. The stage runs for every tier: a `summary-only` project's filtered set feeds the checks of its card and its scan from `work/` (and the prepared copy under `.askfolio/cards/<id>/files/` that the agent reads, section 6.7), and never enters the snapshot. Each dropped file is recorded with its reason in `.askfolio/reports/<id>.filter.json`; `build --verbose` prints the counts per reason.
 
-The report is `{ "id", "commit", "kept": [<path>], "dropped": [{ "path", "reason" }], "countsByReason": { "<reason>": <count> } }`, paths POSIX and sorted by byte order, `countsByReason` listing only the reasons that dropped something, in stage order. A file is recorded with the reason of the first stage that drops it. The reasons, by stage: 1 `invalid-path`; 2 `git-metadata`, `submodule`; 3 `symlink`, `case-collision`; 4 `not-included`, `excluded`; 5 `dependency-dir`; 6 `sensitive-name`; 7 `lockfile`; 8 `lfs-pointer`; 9 `binary-extension`; 10 `binary-content`; 11 `encoding`; 12 `generated`; 13 `data-dump`; 14 `notebook` (unparsable); 15 `too-large`.
+The report is `{ "id", "commit", "kept": [<path>], "dropped": [{ "path", "reason" }], "countsByReason": { "<reason>": <count> } }`, paths POSIX and sorted by byte order, `countsByReason` listing only the reasons that dropped something, in stage order. A file is recorded with the reason of the first stage that drops it. The reasons, by stage: 1 `invalid-path`; 2 `git-metadata`, `submodule`; 3 `symlink`, `case-collision`; 4 `not-included`, `excluded`; 5 `dependency-dir`; 6 `sensitive-name`, `workspace-manifest`; 7 `lockfile`; 8 `lfs-pointer`; 9 `binary-extension`; 10 `binary-content`; 11 `encoding`; 12 `generated`; 13 `data-dump`; 14 `notebook` (unparsable); 15 `too-large`.
 
 ### 4.1 Fetch
 
@@ -453,7 +453,7 @@ The agent receives `input.json`, the owner notes when the project has some, and 
 4. `readme`: the path under `files/` of the first of `README.md`, `README.rst`, `README.txt`, `README` at the root of the filtered set, or `null`.
 5. `ownerNotes`: `owner-notes.md`, the name of the owner notes in the prepared directory, or `null` when the project has none.
 
-`input.json` is `JSON.stringify` with a two-space indent and a final newline, keys in the order above (`project`: `id`, `title`, `tier`, `hints`, `card`, `owner`); the owner's lists are in the order of `askfolio.yaml`, and an absent owner field is `null` (`role`, `context`) or `[]`. `project.card` holds `role`, `context`, `facts`, `links`, `restrictions` and `forbiddenTerms` (`[]` when absent); the notes' path is not written (the notes are a file of the prepared directory). The README is looked up at the root with the exact names above. Nothing is truncated or sampled: the agent reads the files it needs.
+`input.json` is `JSON.stringify` with a two-space indent and a final newline, keys in the order above (`project`: `id`, `title`, `tier`, `hints`, `card`, `owner`); the owner's lists are in the order of `askfolio.yaml`, and an absent owner field is `null` (`role`, `context`) or `[]`. `project.card` holds `role`, `context`, `facts`, `links`, `restrictions`, `forbiddenTerms` and `forbiddenPatterns` (`[]` when absent); the notes' path is not written (the notes are a file of the prepared directory). The README is looked up at the root with the exact names above. Nothing is truncated or sampled: the agent reads the files it needs.
 
 **Owner notes** (D6). A project may name, in `card.notes`, a UTF-8 text file of the workspace (Markdown by convention; the operator guide suggests `notes/<id>.md`), in any language: the owner's context for its card, what the repository cannot show (what a training project was for and which skills it validated, what a school or a client provided, who contributed). An agent drafts it from what the owner says and gives, and the owner approves it (`docs/12-operator-guide.md`). Its last section, `## Names approved for publication`, one name per line, lists the names of people and organisations the owner approved; the writer may use them. `card prepare` copies the notes byte for byte as `owner-notes.md` beside `input.json`, never under `files/`, which holds untrusted data: the notes are authoritative, like the `card` overrides. They are scanned (section 5.1), they are an input of `cardKey` by their SHA-256 (section 6.6), and the number check reads them (section 6.3). Without `card.notes`, the card is written from the files and the `card` overrides alone.
 

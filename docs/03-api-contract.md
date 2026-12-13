@@ -238,7 +238,7 @@ type JobOfferTextRequest = { text: string }; // ASKFOLIO_JOB_OFFER_MIN_CHARS..AS
 
 | Part | Required | Constraints |
 |---|---|---|
-| `file` | yes | Exactly one part, declared `Content-Type: application/pdf`, first bytes `%PDF-`, size ≤ `ASKFOLIO_PDF_MAX_BYTES`, pages ≤ `ASKFOLIO_PDF_MAX_PAGES`, not encrypted. |
+| `file` | yes | Exactly one part, declared `Content-Type: application/pdf`, `%PDF-` in the first 1024 bytes, size ≤ `ASKFOLIO_PDF_MAX_BYTES`, pages ≤ `ASKFOLIO_PDF_MAX_PAGES`, not encrypted. |
 
 Any other part, a second file, or a total body larger than `ASKFOLIO_PDF_MAX_BYTES + 65536` bytes is rejected (`400 invalid_request` or `413 payload_too_large`). The multipart parser is configured to keep the file in memory only and never write temporary files.
 

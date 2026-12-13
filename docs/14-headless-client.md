@@ -22,7 +22,7 @@ Commands are for a POSIX shell. On Windows, use Git Bash or PowerShell 7, and wr
 1. Create a new local branch in `<site>`, from the branch the human names (otherwise the default branch), and work only there.
 2. Get a running service that allows the site's local origin and holds this site owner's content (section 1).
 3. Get the client files from a release or a build, and copy them and their pin into the site (section 2).
-4. Build the interface from the example (section 3), and do what the site owns: the disclosure, safe rendering, rule 1, accessibility, the notices and the privacy page (section 4). Read section 5 before you change the example's behaviour.
+4. Build the interface from the example (section 3), and do what the site owns: the disclosure, safe rendering, a page that works without the service (rule 1), accessibility, the notices and the privacy page (section 4). Read section 5 before you change the example's behaviour.
 5. Merge the Content Security Policy entries, if the site has a policy (section 6).
 6. Run the checks against the local service (section 7).
 7. Report to the human: the branch, the pin, the checks with what you could not run, and the stop points still open (section 8). Production comes later (section 9).
@@ -32,8 +32,8 @@ Rules for the whole path:
 - **Never push the site's repository, and never touch its default branch,** unless the human approves that one push (section 8). GitHub Pages and similar hosts publish on push, and the branch holds local values.
 - **The site holds no secret.** It holds `<service-url>` and nothing else from the service. The Turnstile site key reaches the client through `GET /v1/health`, and the keys stay in the service's configuration.
 - **Never ask the human to paste a key into the conversation, and never print `<checkout>/.env`.** It holds secrets. Read or change only the line you need: `grep '^ASKFOLIO_ALLOWED_ORIGINS=' <checkout>/.env`.
-- **The site must keep working without the service** (rule 1, section 4.3). The site serves the client files itself, never the service, the chat stays hidden or disabled when the service cannot answer, and no content of the page depends on the chat.
-- **Show the AI disclosure permanently wherever the chat is** (rule 13, section 4.1).
+- **The site must keep working without the service** (rule 1 of the Askfolio repository's `AGENTS.md`: the portfolio never depends on the service; section 4.3). The site serves the client files itself, never the service, the chat stays hidden or disabled when the service cannot answer, and no content of the page depends on the chat.
+- **Show the AI disclosure permanently wherever the chat is** (rule 13 of the Askfolio repository's `AGENTS.md`: the AI disclosure is never hidden; section 4.1).
 - **Never put answer text, report fields or file paths into `innerHTML`,** or into a framework's raw-HTML escape hatch (section 4.2).
 - **Do not edit the client files.** Your code goes in the site's own files.
 - If your harness refuses a command or a write, report it and let the human decide. Do not work around it.
@@ -1202,7 +1202,8 @@ The declarations as they ship, with their comments; `askfolio-client.d.ts` and `
 export type Scope = "profile" | "all" | `project:${string}`;
 /**
  * What every operation resolves to. The client never throws and none of its promises
- * rejects, so a failure cannot break the page (rule 1). Branch on `ok`, then on `error.kind`.
+ * rejects, so a failure cannot break the page (rule 1 of the Askfolio repository's `AGENTS.md`:
+ * the portfolio never depends on the service). Branch on `ok`, then on `error.kind`.
  */
 export type Result<T> = {
     ok: true;
@@ -1257,8 +1258,9 @@ export type InputError = {
  *   allowed origins first.
  * - `dropped`: the stream ended before its last event: silent for 45 seconds (keepalives
  *   included), closed early, or carrying an event the client cannot read (for example a
- *   job-offer report without `disclaimer`, which the client refuses, rule 13). Its quota is
- *   spent. A chat turn dropped before its final text arrived (no `onText` call with
+ *   job-offer report without `disclaimer`, which the client refuses: rule 13 of the Askfolio
+ *   repository's `AGENTS.md`, which keeps the AI disclosure and the report's disclaimer). Its
+ *   quota is spent. A chat turn dropped before its final text arrived (no `onText` call with
  *   `final: true`) was not saved. One dropped after the final text may have been saved: the
  *   service saves the turn once the final text is sent, just before the stream's last event,
  *   so the conversation may already contain the exchange, and the page should keep the final
@@ -1268,7 +1270,8 @@ export type InputError = {
  *   (`container`), or the service refused the token (`rejected`, a `403 turnstile_failed`).
  *   The next `connect()` (or send) resets the challenge and tries again.
  * - `unavailable`: a session was needed, and health says the service cannot serve. Nothing
- *   else was sent. Hide or disable the chat (rule 1).
+ *   else was sent. Hide or disable the chat (rule 1 of the Askfolio repository's `AGENTS.md`:
+ *   the portfolio never depends on the service).
  * - `input`: a client-side check refused the input; nothing was sent.
  * - `busy`: another turn (message or job offer) is in flight on this client; nothing was sent.
  * - `aborted`: `stop()` or `destroy()` ended the operation.
@@ -1641,7 +1644,8 @@ export declare function messageLength(text: string): number;
 export declare function offerTextLength(text: string): number;
 /**
  * The official AI disclosure (docs/06 §10, item 1). Show it permanently wherever the chat is
- * visible, in the page's language: this is your duty (rule 13, D13). You may say more next to it.
+ * visible, in the page's language: this is your duty (rule 13 of the Askfolio repository's
+ * `AGENTS.md`: the AI disclosure is never hidden; D13). You may say more next to it.
  */
 export declare const AI_DISCLOSURE: Readonly<{
     readonly en: "AI assistant. Answers may contain mistakes.";

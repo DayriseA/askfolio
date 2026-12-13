@@ -17,7 +17,7 @@ URL fetching is not supported (D11); it is not planned (`docs/11-scope.md` secti
 
 Extraction runs in the service, before the SSE stream opens, in a separate child process.
 
-1. The HTTP layer reads the multipart body into memory with a hard cap (`ASKFOLIO_PDF_MAX_BYTES`); it never writes a temporary file. It checks the declared MIME type and the `%PDF-` signature in the first 1024 bytes.
+1. The HTTP layer reads the multipart body into memory with a hard cap (`ASKFOLIO_PDF_MAX_BYTES` + 65,536 bytes, the file itself at most `ASKFOLIO_PDF_MAX_BYTES`); it never writes a temporary file. It checks the declared MIME type and the `%PDF-` signature in the first 1024 bytes.
 2. It forks a fresh child for this document: `child_process.fork(extractor, [], { execArgv: ["--max-old-space-size=<ASKFOLIO_PDF_MAX_MEMORY_MB>"], serialization: "advanced", env: {} })`. The empty `env` means the child never sees the LLM, judge, Turnstile or session secrets. A child is never reused for a second document.
 3. The bytes are sent over IPC with `maxPages` (`ASKFOLIO_PDF_MAX_PAGES`) and `maxChars` (`ASKFOLIO_PDF_MAX_CHARS`). The parent arms a timer of `ASKFOLIO_PDF_TIMEOUT_MS`; on expiry it sends `SIGKILL`.
 4. The child opens the document, refuses it if encrypted or if `numPages > maxPages`, then calls `getTextContent()` page by page, joining item strings and inserting a newline where an item ends a line. It stops as soon as the text exceeds `maxChars`, and marks it truncated.

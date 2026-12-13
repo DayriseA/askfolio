@@ -2,8 +2,8 @@
 // with the turn's `instructions` and the same three tools declared (to keep the cached prefix),
 // `toolChoice: "none"`, `stopWhen: isStepCount(1)`, and as messages the turn's messages including
 // tool results, then the rejected candidate as an assistant message, then the `[Runtime]` rewrite
-// instruction as a user-role message. The rejected candidate never leaves the service: it goes
-// back to the model only, and is neither stored nor logged.
+// instruction as a user-role message. The rejected candidate is never sent to the visitor: past
+// the judge, it goes back to the model provider only, and is neither stored nor logged.
 //
 // The turn's messages are the request's messages (history and visitor
 // message) followed by the response messages of the tool loop with their assistant text removed
