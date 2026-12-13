@@ -78,7 +78,7 @@ describe("forbiddenTermRegExp: whole words on the folded text (docs/04 §6.3, D6
   });
 
   test.each([
-    ["wy", "wayward"],
+    ["wy", "lawyer"],
     ["wy", "showy"],
     ["nova", "innovate"],
     ["nova", "NovaCoin"],
@@ -88,7 +88,7 @@ describe("forbiddenTermRegExp: whole words on the folded text (docs/04 §6.3, D6
     ["nova", "Αnova"],
     ["nova", "東京nova"],
     // A combining mark belongs to the word of the letter it follows.
-    ["nova", "nova\u0308"],
+    ["nova", "nova\u0338"],
     ["quuxwerk labs", "quuxwerk labsx"],
     [".co", "zorblax.com"],
     ["c++", "abc++"],
