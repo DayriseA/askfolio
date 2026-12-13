@@ -6,6 +6,8 @@ A version is released when its GitHub release, on the tag `v<version>`, carries 
 
 ## 0.3.1
 
+- **`askfolio push --target fly`, when the state functions fail to deploy,** tells the operator to set `CONVEX_DEPLOY_KEY` to the production deploy key of the right Convex deployment for the push command only, as the operator guide does, rather than to export it. The error code and the exit code do not change.
+
 ## 0.3.0
 
 - **`askfolio eval` is graded by a local agent by default** (`docs/07-maintainer-cli.md` section 2.7). `askfolio eval` replays the cases and applies the checks that need no model, then writes a grading directory `.askfolio/evals/<timestamp>/` and gives no score yet. A separate agent the operator runs (a sub-agent of their coding agent) grades its questions into `verdicts.json`, the operator's agent adds the model and effort it started that agent with (`grader`), and `askfolio eval score` checks the verdicts, prints the scorecard, writes the report and exits 0, 11 or 9 as before; while verdicts are missing or invalid it exits 6 (`verdicts_missing`, `verdicts_invalid`), naming each one. The CLI then needs no model key: it reads `ASKFOLIO_LLM_*` only with `--grader api`. **A script or an agent that ran `askfolio eval` and read its exit code must add the grading and `askfolio eval score`, or pass `--grader api`, which grades in the same run as before; `--model` is now refused without `--grader api`.** `askfolio eval score <directory> --grader api` grades a kept run with the API grader. The report's fingerprint gains `grader` (`local` or `api`), `graderAgent` and `graderInstructions`; its format stays version 1. The criteria of the grader prompt (`eval-grader@2`) are unchanged.
