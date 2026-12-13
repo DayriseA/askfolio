@@ -31,7 +31,7 @@ describe("calls per step", () => {
     expect(trace.reads).toEqual([]);
     trace.startStep();
     expect(errorOf(await call("read_file", { path: "index.md" }, context))).toBeNull();
-    expect(trace).toMatchObject({ toolCalls: 23, steps: 2, callsInStep: 1 });
+    expect(trace).toMatchObject({ toolCalls: 23, steps: 2 });
   });
 
   it("counts calls made before the first startStep in step 1", async () => {

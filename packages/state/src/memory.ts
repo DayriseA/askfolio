@@ -86,8 +86,6 @@ export type RetentionResult = { [T in keyof StateTables]: number };
 export type MemoryStateStoreOptions = {
   /** Start from known counter values and revoked sessions (degraded mode, docs/05 §8.5). */
   seed?: MemorySeed;
-  /** `ASKFOLIO_LOG_RETENTION_DAYS`; the default of `@askfolio/shared` when absent. */
-  logRetentionDays?: number;
   /** Clock of the hourly retention timer only; every operation takes `now` from its caller. */
   clock?: () => number;
 };
@@ -143,17 +141,10 @@ export class MemoryStateStore implements StateStore {
   readonly #replayedRows = new WeakSet<SpendLedgerDoc>();
   readonly #replayedCounts = new Map<string, number>();
   readonly #replayedRevocations = new Set<string>();
-  readonly #logRetentionDays: number;
   readonly #clock: () => number;
   #timer: ReturnType<typeof setInterval> | null = null;
 
   constructor(options: MemoryStateStoreOptions = {}) {
-    const spec = LIMIT_SPECS.ASKFOLIO_LOG_RETENTION_DAYS;
-    const days = options.logRetentionDays ?? spec.default;
-    if (!Number.isInteger(days) || days < spec.min || days > spec.max) {
-      throw new StateFunctionError("constructor", "invalid_argument", "RangeError");
-    }
-    this.#logRetentionDays = days;
     this.#clock = options.clock ?? Date.now;
     if (options.seed !== undefined) {
       const seed = parse("constructor", MemorySeedSchema, options.seed);
@@ -440,7 +431,7 @@ export class MemoryStateStore implements StateStore {
   /** Applies the six retention rules at `now`; returns the documents deleted per table. */
   runRetention(now: number): RetentionResult {
     const at = parse("runRetention", EpochMsSchema, now);
-    const cutoffs = retentionCutoffs(at, this.#logRetentionDays);
+    const cutoffs = retentionCutoffs(at, LIMIT_SPECS.ASKFOLIO_LOG_RETENTION_DAYS.default);
     const deleted: RetentionResult = {
       daily_salts: 0,
       sessions: 0,

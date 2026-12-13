@@ -1,6 +1,6 @@
 # 01 — Dead code: service, shared, state
 
-**Status:** todo
+**Status:** done
 **Depends on:** none
 **Human required:** no
 **Size:** M
@@ -146,3 +146,50 @@ docker build -f deploy/Dockerfile -t askfolio:check .   # on the host: the image
   service manifest.
 
 ## Execution notes
+
+Done. Every item of "Scope / In" is removed, except the one listed below. The ways the code differs from the
+task text:
+
+- `ConvexStateStore.exportQuestionLogPage` **stays**: `scripts/dev/state-smoke.mjs` calls it
+  (`store.exportQuestionLogPage(null)`), so it is not used by a test only. Whether to keep it goes with the
+  owner's decision on `state-smoke.mjs` ("Deferred" in `00-overview.md`).
+- `ProjectIdSchema` is now `z.string().regex(PROJECT_ID_PATTERN)`, with no custom message, and it replaces the
+  three inline copies. Its old message (`must match ^…$`) was read only by a test. Keeping it would have
+  changed the issue text of a job-offer report whose `projectId` is invalid: Zod 4 reports a failed union
+  through the branch that failed, and that text goes into the repair message sent to the model (rule 7).
+- `tool-touch`: `TurnTrace` now receives the caller's `onTouch` as it is. The loop test checks the order on a
+  log of the events and the `onTouch` calls.
+- `resilient-fetch`: the `agentsCreated` getter is removed. The tests count the calls of an injected
+  `createAgent`. The gap-detector test reads the `resumed` log line instead of the removed listener.
+- `isConnectionFailure`, `isKeyLimitRefusal`, `judgedTexts` and `inlineCodeSpans`: their tests now call
+  `connectionFailureOf`, `classifyProviderFailure` (through the existing `exhausted` helper), `judgedUnits` and
+  `codeSpansOf`. To be callable from the test, `codeSpansOf` and its `CodeSpan` type are now exported.
+- `judge-client.ts`: removing the unreachable `last === undefined` branch needs `last` to be definitely
+  assigned, so the two-round loop is unrolled. The abort checks and the retry run in the same order as
+  before.
+- `PHASE_B_EMPTY_NOTES`: confirmed that the empty-answer text goes only into `TurnResult.text`. Phase C uses
+  `responseMessages`, taken from the AI SDK's `stream.responseMessages`. `AgentLoopInput.emptyAnswer` is now
+  optional, and nothing is appended without it. The `emptyAnswer` flag of the result is unchanged. The job-offer
+  tests that capture the requests pass with no change to their expected messages.
+- `messageSent`: `buildFinishTurnInput` derives it from `messages !== null`. The parameter of `isSaved` is now
+  named `delivered`, and `isSaved`, used in its own module only, is no longer exported.
+- `CHECK_ORDER` now ends at `concurrency`. The header comment of `pipeline.ts` says that admission and PDF
+  extraction run in the route handler, after the checks. `docs/03` §2.1 still describes the whole order and
+  needed no change.
+- `rules/index.ts` keeps its `export *` lines. `visitorCeilingReached` is no longer exported by
+  `admission.ts`. The five other names nothing imports (`DailySaltDoc`, `QuotaCheck`,
+  `SessionCreationDecision`, `TurnAdmissionDecision`, `TurnAdmissionState`) are types that appear in the
+  signature of an exported function or in `StateTables`: they stay exported with them, rather than replacing
+  the wildcard exports by name lists.
+- Tests deleted: `packages/service/test/package.test.ts`, the `PACKAGE_NAME` test of the CLI contract,
+  `CHECK_ORDER` against its own copy, the `ConcurrencySlots.run` test, the `KNOWN_VARIABLES` test, the
+  `line N column M` assertion, and the `logRetentionDays` range assertions. The memory retention test uses the
+  default (30 days).
+- `docs/05` §3 no longer names the snapshot version as a field of `ToolContext`: the scope view holds it.
+
+Follow-ups noticed, not done:
+
+- `Located` is gone from `@askfolio/shared`, but `docs/05` §3 still names it as an interface in its type
+  sketch. The sketch describes shapes, so it was left alone, but a reader may look for the type.
+- `packages/service/test/chat/helpers.ts` defines its own `StoreKind` type, unrelated to the service's.
+

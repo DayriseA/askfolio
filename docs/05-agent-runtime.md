@@ -221,7 +221,7 @@ Unit and integration tests use `MockLanguageModelV4` from `ai/test` and `simulat
 
 ## 3. Tools
 
-Three tools, defined with `tool({ description, inputSchema, execute })` and Zod schemas in `packages/service`, shared types in `packages/shared`. Each `execute` receives a per-turn `ToolContext` (the pinned snapshot version, the scope view, the turn trace and budgets) through the AI SDK typed tool `context`. Tools never throw to the model: failures are returned as `{ error: { code, message } }` so the model can recover.
+Three tools, defined with `tool({ description, inputSchema, execute })` and Zod schemas in `packages/service`, shared types in `packages/shared`. Each `execute` receives a per-turn `ToolContext` (the scope view, which holds the pinned snapshot version, the turn trace and budgets) through the AI SDK typed tool `context`. Tools never throw to the model: failures are returned as `{ error: { code, message } }` so the model can recover.
 
 ```ts
 type Tier = "public" | "private" | "summary-only";

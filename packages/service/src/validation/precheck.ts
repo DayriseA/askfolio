@@ -195,14 +195,14 @@ function paragraphsOf(lines: readonly string[]): Paragraph[] {
 }
 
 /** An inline code span: its content, and where its interior lies in the paragraph. */
-type CodeSpan = { readonly content: string; readonly from: number; readonly to: number };
+export type CodeSpan = { readonly content: string; readonly from: number; readonly to: number };
 
 /**
  * The inline code spans of a paragraph: a backtick run opens a span closed by the next run of the
  * same length (CommonMark); a run with no partner is literal text. Linear: the partner of every
  * run is found in one backward pass.
  */
-function codeSpansOf(paragraph: string): CodeSpan[] {
+export function codeSpansOf(paragraph: string): CodeSpan[] {
   const runs: { start: number; length: number }[] = [];
   for (let i = 0; i < paragraph.length; ) {
     if (paragraph[i] !== "`") {
@@ -239,11 +239,6 @@ function codeSpansOf(paragraph: string): CodeSpan[] {
     k = close + 1;
   }
   return spans;
-}
-
-/** The contents of the inline code spans of a paragraph (`codeSpansOf`). */
-export function inlineCodeSpans(paragraph: string): string[] {
-  return codeSpansOf(paragraph).map((span) => span.content);
 }
 
 const CODE_PUNCTUATION = /[();={}]|->/;

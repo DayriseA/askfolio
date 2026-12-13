@@ -33,9 +33,6 @@ import {
   JOB_OFFER_LOGGED_ISSUE_MAX_CHARS,
   JOB_OFFER_LOGGED_ISSUES_MAX,
   JOB_OFFER_PHASE_MAX_CALLS,
-  JOB_OFFER_REPORT_MAX_OUTPUT_TOKENS,
-  JOB_OFFER_REQUIREMENTS_MAX_OUTPUT_TOKENS,
-  type JobOfferReportDraft,
   JobOfferReportDraftSchema,
   RequirementSchema,
   type ServiceConfig,
@@ -121,8 +118,6 @@ export const PHASE_B_FORCE_NOTE =
   "[Runtime] Stop searching and write your notes now, using only what you found.";
 export const PHASE_C_NOTE =
   "[Runtime] Phase C: report. Answer with the JSON object of the report only, from the requirements and the evidence above.";
-/** The phase B text when its last step wrote nothing: the notes are optional. */
-export const PHASE_B_EMPTY_NOTES = "No notes.";
 
 /** The repair message of a phase output that failed its schema (docs/09 §4.3). */
 export function schemaRepairNote(issues: readonly string[]): string {
@@ -154,7 +149,6 @@ export const PhaseASchema = z.object({
     )
     .min(1),
 });
-export type PhaseA = z.infer<typeof PhaseASchema>;
 
 /** At most this many issues are listed in a repair message. */
 const MAX_LISTED_ISSUES = 10;
@@ -515,7 +509,6 @@ export function parseIssueText(diagnosis: ParseDiagnosis): string {
 }
 
 const POSITION = /\bposition (\d+)\b/;
-const LINE_COLUMN = /\bline (\d+) column (\d+)\b/;
 const END_OF_INPUT = /\bUnexpected end of JSON input\b/;
 
 /** `true` when `prefix` is the start of a JSON text: it parses, or fails only at its end. */
@@ -533,22 +526,14 @@ function isJsonPrefix(prefix: string): boolean {
 
 /**
  * Where `JSON.parse` stopped on `json`, as a 0-based character offset. The parser's message may
- * quote the input, so only the numbers it names are read: `position N`, else `line N column M`.
- * V8's `Unexpected token 'x', "…" is not valid JSON` names neither: the offset is then the length
+ * quote the input, so only the number it names is read: `position N`. V8's
+ * `Unexpected token 'x', "…" is not valid JSON` names none: the offset is then the length
  * of the longest prefix that is still the start of a JSON text, found by bisection (the property
  * holds for every shorter prefix too). The message itself is never returned.
  */
 export function parseErrorOffset(json: string, message: string): number {
   const position = POSITION.exec(message)?.[1];
   if (position !== undefined) return Math.min(Number(position), json.length);
-  const lineColumn = LINE_COLUMN.exec(message);
-  if (lineColumn !== null) {
-    const line = Number(lineColumn[1]);
-    const column = Number(lineColumn[2]);
-    const before = json.split("\n").slice(0, Math.max(0, line - 1));
-    const start = before.reduce((sum, text) => sum + text.length + 1, 0);
-    return Math.min(start + Math.max(0, column - 1), json.length);
-  }
   if (isJsonPrefix(json)) return json.length;
   let low = 0; // a JSON prefix
   let high = json.length; // not one
@@ -880,12 +865,3 @@ export async function runStructuredPhase<T>(
         ];
   }
 }
-
-/** Phase A's output cap. */
-export const REQUIREMENTS_MAX_OUTPUT_TOKENS = JOB_OFFER_REQUIREMENTS_MAX_OUTPUT_TOKENS;
-
-/** Phase C's output cap. */
-export const REPORT_MAX_OUTPUT_TOKENS = JOB_OFFER_REPORT_MAX_OUTPUT_TOKENS;
-
-/** The draft schema phase C must satisfy. */
-export const ReportDraftSchema: z.ZodType<JobOfferReportDraft> = JobOfferReportDraftSchema;

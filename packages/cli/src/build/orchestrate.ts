@@ -1520,7 +1520,7 @@ export async function runBuild(input: BuildInput): Promise<BuildResult> {
       ),
     });
   } else {
-    const validation = await validateSnapshot(paths.snapshotDir, { supportedFormatVersions: [1] });
+    const validation = await validateSnapshot(paths.snapshotDir);
     if (!validation.ok) {
       failures.push({
         label: "snapshot",

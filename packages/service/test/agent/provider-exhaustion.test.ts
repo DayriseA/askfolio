@@ -10,7 +10,6 @@ import { createAgentModel } from "../../src/agent/provider.js";
 import {
   classifyProviderFailure,
   failureFields,
-  isKeyLimitRefusal,
   isProviderExhausted,
   KEY_LIMIT_SOURCE,
   ProvidersExhaustedError,
@@ -48,9 +47,7 @@ describe("the OpenAI-compatible provider's exhaustion", () => {
   });
 
   it("is true for the recorded key-limit 403", () => {
-    const error = providerRefusal(403, KEY_LIMIT_403_BODY);
-    expect(isKeyLimitRefusal(error)).toBe(true);
-    expect(exhausted(error)).toBe(true);
+    expect(exhausted(providerRefusal(403, KEY_LIMIT_403_BODY))).toBe(true);
   });
 
   it("accepts either marker on its own: the body's limit source, or the message", () => {

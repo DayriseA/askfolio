@@ -84,9 +84,10 @@ export type FinishInputArgs = {
   readonly conversationId: ConversationId;
   /** `true` when the turn starts the conversation (its id was issued by this turn). */
   readonly newConversation: boolean;
-  /** Whether the `message` event was fully sent. */
-  readonly messageSent: boolean;
-  /** The normalised visitor message and the delivered text, when the message was sent. */
+  /**
+   * The normalised visitor message and the delivered text when the `message` event was fully
+   * sent, `null` otherwise.
+   */
   readonly messages: { readonly user: string; readonly assistant: string } | null;
   readonly spend: readonly SpendRow[];
   readonly questionLog: QuestionLogRow;
@@ -94,15 +95,12 @@ export type FinishInputArgs = {
 };
 
 /** Whether the turn is written to its conversation (docs/03 §5). */
-export function isSaved(
-  messageSent: boolean,
-  questionLog: Pick<QuestionLogRow, "finish">,
-): boolean {
-  return messageSent && !UNSAVED_FINISHES.includes(questionLog.finish);
+function isSaved(delivered: boolean, questionLog: Pick<QuestionLogRow, "finish">): boolean {
+  return delivered && !UNSAVED_FINISHES.includes(questionLog.finish);
 }
 
 export function buildFinishTurnInput(args: FinishInputArgs): FinishTurnInput {
-  const messages = isSaved(args.messageSent, args.questionLog) ? args.messages : null;
+  const messages = isSaved(args.messages !== null, args.questionLog) ? args.messages : null;
   const saved = messages !== null;
   return {
     now: args.now,

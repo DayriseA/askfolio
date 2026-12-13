@@ -155,8 +155,8 @@ export type AgentTurnInput = {
 
 /**
  * One tool loop over a request the caller built (the job-offer evidence phase, docs/09 §4.3): the
- * same loop as a chat turn, with its own step bound, deadline, forced-answer note and empty-answer
- * text. `runTurn` is this loop over the chat request of docs/05 §1.
+ * same loop as a chat turn, with its own step bound, deadline, forced-answer note and, optionally,
+ * empty-answer text. `runTurn` is this loop over the chat request of docs/05 §1.
  */
 export type AgentLoopInput = {
   readonly view: ScopeView;
@@ -168,8 +168,11 @@ export type AgentLoopInput = {
   readonly totalMs: number;
   /** The user-role `[Runtime]` message of a forced answer. */
   readonly forceAnswerNote: string;
-  /** Appended when the final step has no text (`finish = 'error'`, `emptyAnswer`). */
-  readonly emptyAnswer: string;
+  /**
+   * Appended when the final step has no text (`finish = 'error'`, `emptyAnswer`); nothing is
+   * appended without it.
+   */
+  readonly emptyAnswer?: string;
   /** Source of the OpenRouter `session_id`; `null` sends none. */
   readonly conversationId: string | null;
   readonly abortSignal?: AbortSignal;
@@ -278,13 +281,7 @@ export function createAgentRuntime(deps: AgentRuntimeDeps): AgentRuntime {
 
   const runLoop = (input: AgentLoopInput): AgentTurn => {
     const { request, maxSteps } = input;
-    const pendingTouches: RuntimeEvent[] = [];
-    const trace = new TurnTrace({
-      onTouch: async (projectId, tier) => {
-        pendingTouches.push({ type: "tool-touch", projectId, tier });
-        await input.onTouch?.(projectId, tier);
-      },
-    });
+    const trace = new TurnTrace(input.onTouch === undefined ? {} : { onTouch: input.onTouch });
     let started = false;
 
     async function* events(): AsyncGenerator<RuntimeEvent> {
@@ -442,9 +439,6 @@ export function createAgentRuntime(deps: AgentRuntimeDeps): AgentRuntime {
       let aborted = false;
       let completed = false;
 
-      const flushTouches = function* (): Generator<RuntimeEvent> {
-        while (pendingTouches.length > 0) yield pendingTouches.shift() as RuntimeEvent;
-      };
       const fail = (error: unknown, kind?: RuntimeError["kind"]): void => {
         if (failure !== undefined) return;
         const exhausted = isProviderExhausted(error);
@@ -458,7 +452,6 @@ export function createAgentRuntime(deps: AgentRuntimeDeps): AgentRuntime {
       try {
         try {
           for await (const part of stream.fullStream) {
-            yield* flushTouches();
             switch (part.type) {
               case "start-step":
                 stepOpen = true;
@@ -509,7 +502,6 @@ export function createAgentRuntime(deps: AgentRuntimeDeps): AgentRuntime {
           if (signal.aborted) aborted = true;
           else fail(error);
         }
-        yield* flushTouches();
 
         if (stepOpen) {
           // The interrupted call returned no usage: estimate it from what it streamed (§9.1).
@@ -529,12 +521,14 @@ export function createAgentRuntime(deps: AgentRuntimeDeps): AgentRuntime {
           emptyAnswer = true;
           finish = "error";
           const sentence = input.emptyAnswer;
-          const delta =
-            text === "" || endsWithWhitespace(text)
-              ? sentence
-              : `${STEP_TEXT_SEPARATOR}${sentence}`;
-          text += delta;
-          yield { type: "text-delta", text: delta };
+          if (sentence !== undefined) {
+            const delta =
+              text === "" || endsWithWhitespace(text)
+                ? sentence
+                : `${STEP_TEXT_SEPARATOR}${sentence}`;
+            text += delta;
+            yield { type: "text-delta", text: delta };
+          }
         } else if (lastFinishReason === "length") {
           finish = "length";
           text += LENGTH_SUFFIX;

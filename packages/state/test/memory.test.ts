@@ -68,7 +68,7 @@ describe("MemoryStateStore: degraded-mode seed", () => {
     expect(refused.ok === false && refused.code).toBe("unauthorized");
   });
 
-  test("an invalid seed or retention option is refused", () => {
+  test("an invalid seed is refused", () => {
     expect(
       () =>
         new MemoryStateStore({
@@ -79,8 +79,6 @@ describe("MemoryStateStore: degraded-mode seed", () => {
           },
         }),
     ).toThrow(StateFunctionError);
-    expect(() => new MemoryStateStore({ logRetentionDays: 0 })).toThrow(StateFunctionError);
-    expect(() => new MemoryStateStore({ logRetentionDays: 1.5 })).toThrow(StateFunctionError);
   });
 });
 
@@ -263,12 +261,12 @@ describe("MemoryStateStore: retention", () => {
     });
   });
 
-  test("uses ASKFOLIO_LOG_RETENTION_DAYS, by default 30", async () => {
+  test("uses the default of ASKFOLIO_LOG_RETENTION_DAYS, 30", async () => {
     expect(LIMIT_DEFAULTS.ASKFOLIO_LOG_RETENTION_DAYS).toBe(30);
-    const store = new MemoryStateStore({ logRetentionDays: 7 });
+    const store = new MemoryStateStore();
     await store.finishTurn(finishInput({ now: T0 }));
-    expect(store.runRetention(T0 + 7 * DAY).question_log).toBe(0);
-    expect(store.runRetention(T0 + 7 * DAY + 1).question_log).toBe(1);
+    expect(store.runRetention(T0 + 30 * DAY).question_log).toBe(0);
+    expect(store.runRetention(T0 + 30 * DAY + 1).question_log).toBe(1);
   });
 
   test("an invalid time is a function error", () => {

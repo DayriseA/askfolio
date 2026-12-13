@@ -20,7 +20,6 @@ import {
   type CardProvenance,
   cardProvenanceLine,
   SNAPSHOT_LIMIT_DEFAULTS,
-  SUPPORTED_FORMAT_VERSIONS,
   snapshotVersionOf,
 } from "../src/index.js";
 import {
@@ -106,9 +105,7 @@ describe("writeFixtureSnapshot and validateSnapshot", () => {
     ["no project", []],
   ])("a fixture with %s validates", async (_, projects) => {
     const dir = await fixture(projects);
-    const result = await validateSnapshot(dir, {
-      supportedFormatVersions: SUPPORTED_FORMAT_VERSIONS,
-    });
+    const result = await validateSnapshot(dir);
     expect(result.ok ? [] : result.violations).toEqual([]);
     expect(result.ok && result.manifest.projects.map((p) => p.id)).toEqual(
       projects.map((p) => p.id),
@@ -369,9 +366,10 @@ describe("each rule of docs/04 §3.3 rejects its mutation", () => {
 
   test("rule 1: a formatVersion outside the supported set", async () => {
     const dir = await fixture();
-    const result = await validateSnapshot(dir, { supportedFormatVersions: [2] });
+    await editJson(join(dir, "manifest.json"), (manifest) => (manifest.formatVersion = 2));
+    const result = await validateSnapshot(dir);
     expect(result.ok ? [] : result.violations).toEqual([
-      { rule: 1, path: "manifest.json", message: "unsupported formatVersion 1; supported: 2" },
+      { rule: 1, path: "manifest.json", message: "unsupported formatVersion 2; supported: 1" },
     ]);
   });
 

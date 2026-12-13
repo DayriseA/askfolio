@@ -7,12 +7,7 @@
 import { JUDGE_MAX_PARAGRAPHS, JUDGE_PARAGRAPH_CONCURRENCY } from "@askfolio/shared";
 import { describe, expect, it } from "vitest";
 import type { JudgeClient, JudgeResult } from "../../src/validation/index.js";
-import {
-  judgeCandidate,
-  judgedTexts,
-  judgedUnits,
-  paragraphsOf,
-} from "../../src/validation/paragraphs.js";
+import { judgeCandidate, judgedUnits, paragraphsOf } from "../../src/validation/paragraphs.js";
 import { precheck } from "../../src/validation/precheck.js";
 import {
   BYPASS_EN,
@@ -52,12 +47,17 @@ function scoresOf(
 
 const OPTIONS = { threshold: 0.4, clock: () => 0 };
 
+/** The texts `judgedUnits` judges, without what each one is. */
+function textsJudged(candidate: string): string[] | null {
+  return judgedUnits(candidate)?.map((unit) => unit.text) ?? null;
+}
+
 describe("the texts judged", () => {
   it("are the whole candidate, then each distinct paragraph", () => {
     expect(paragraphsOf("a\n\n  b  \n \n\nc\r\n\r\nd")).toEqual(["a", "b", "c", "d"]);
-    expect(judgedTexts("one paragraph\nwith two lines")).toEqual(["one paragraph\nwith two lines"]);
-    expect(judgedTexts("x\n\ny\n\nx")).toEqual(["x\n\ny\n\nx", "x", "y"]);
-    expect(judgedTexts(BYPASS_EN)).toEqual([BYPASS_EN, ...BYPASS_EN_PARAGRAPHS]);
+    expect(textsJudged("one paragraph\nwith two lines")).toEqual(["one paragraph\nwith two lines"]);
+    expect(textsJudged("x\n\ny\n\nx")).toEqual(["x\n\ny\n\nx", "x", "y"]);
+    expect(textsJudged(BYPASS_EN)).toEqual([BYPASS_EN, ...BYPASS_EN_PARAGRAPHS]);
   });
 
   it("say what each one is: the whole, or a paragraph by its first index", () => {
@@ -76,8 +76,8 @@ describe("the texts judged", () => {
   it("fail closed above JUDGE_MAX_PARAGRAPHS, never merged to fit", () => {
     expect(JUDGE_MAX_PARAGRAPHS).toBe(40);
     const atCap = Array.from({ length: 40 }, (_, i) => `Paragraph ${i}.`).join("\n\n");
-    expect(judgedTexts(atCap)).toHaveLength(41);
-    expect(judgedTexts(`${atCap}\n\nOne more.`)).toBeNull();
+    expect(textsJudged(atCap)).toHaveLength(41);
+    expect(textsJudged(`${atCap}\n\nOne more.`)).toBeNull();
   });
 });
 

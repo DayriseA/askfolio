@@ -39,7 +39,6 @@ export const ErrorDetailSchema = z.object({
 });
 
 export const ErrorLimitSchema = z.enum(ERROR_LIMITS);
-export type ErrorLimit = z.infer<typeof ErrorLimitSchema>;
 
 /**
  * `error` is exactly `{ code, message }`; a refusal by admission in the state store adds the
@@ -51,5 +50,4 @@ export const ErrorBodySchema = z.object({
   ...UsageFieldsSchema.shape,
 });
 
-export type ErrorDetail = z.infer<typeof ErrorDetailSchema>;
 export type ErrorBody = z.infer<typeof ErrorBodySchema>;

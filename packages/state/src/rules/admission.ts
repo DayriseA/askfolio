@@ -150,7 +150,7 @@ export function visitorSpendOf(
  * `spendReaches` of `@askfolio/shared`, as the daily budget is, with no reservation (D9: the last
  * admitted turn may pass the ceiling by its own cost).
  */
-export function visitorCeilingReached(spentMicroUsd: number, ceilingUsd: number): boolean {
+function visitorCeilingReached(spentMicroUsd: number, ceilingUsd: number): boolean {
   return spendReaches(fromMicroUsd(spentMicroUsd), 0, ceilingUsd);
 }
 

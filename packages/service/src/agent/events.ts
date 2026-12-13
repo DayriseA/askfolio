@@ -7,11 +7,9 @@
 //                 equals the concatenation of the deltas
 //   tool-call     a call of one of the three tools, with the virtual path it names when that path
 //                 is inside the view (file names only, never content)
-//   tool-touch    the first touch of a project's files (docs/05 §3.5), before the tool result
-//                 that touched it reaches the model
 //   step-finish   the usage and cost record of one model call
 //   finish        the last event: the final text, why the turn ended, steps, tool calls and calls
-import type { AgentToolName, Tier, TurnFinish } from "@askfolio/shared";
+import type { AgentToolName, TurnFinish } from "@askfolio/shared";
 import type { ModelMessage } from "ai";
 import type { TokenUsage } from "../state/cost.js";
 import type { ModelCallRecord } from "./cost.js";
@@ -41,7 +39,10 @@ export type TurnResult = {
   readonly finish: RuntimeFinish;
   /** The answer: the concatenation of every `text-delta` of the turn. */
   readonly text: string;
-  /** `true` when `text` is the fixed empty-answer sentence (finish `error`). */
+  /**
+   * `true` when the final step wrote no text (finish `error`); `text` then ends with the fixed
+   * empty-answer sentence, when the loop was given one.
+   */
   readonly emptyAnswer: boolean;
   /** Model steps started. */
   readonly steps: number;
@@ -70,6 +71,5 @@ export type RuntimeEvent =
       /** The normalised virtual path the call names, when it lies inside the view. */
       readonly path: string | null;
     }
-  | { readonly type: "tool-touch"; readonly projectId: string; readonly tier: Tier }
   | { readonly type: "step-finish"; readonly call: ModelCallRecord }
   | { readonly type: "finish"; readonly result: TurnResult };

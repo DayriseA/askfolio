@@ -5,7 +5,7 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
-  inlineCodeSpans,
+  codeSpansOf,
   type PrecheckFlag,
   precheck,
   prepareForPrecheck,
@@ -144,8 +144,9 @@ describe("long_inline_code (hard)", () => {
     expectNoFlag("The file `packages/service/src/invoice.ts` holds it.", "long_inline_code");
   });
   it("pairs backtick runs of equal length within a paragraph only", () => {
-    expect(inlineCodeSpans("a `x` b ``y ` z`` c")).toEqual(["x", "y ` z"]);
-    expect(inlineCodeSpans("a stray ` backtick")).toEqual([]);
+    const contents = (paragraph: string) => codeSpansOf(paragraph).map((span) => span.content);
+    expect(contents("a `x` b ``y ` z`` c")).toEqual(["x", "y ` z"]);
+    expect(contents("a stray ` backtick")).toEqual([]);
     expectNoFlag(
       "A stray ` backtick in one paragraph.\n\nAnother ` far away, after a blank line, with = and ( and ; signs.",
       "long_inline_code",

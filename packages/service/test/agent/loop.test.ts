@@ -384,7 +384,7 @@ describe("events", () => {
     ]);
   });
 
-  it("emits tool-touch and awaits onTouch before the tool result reaches the model", async () => {
+  it("awaits onTouch before the tool result reaches the model", async () => {
     const { model, calls } = scriptedModel([
       {
         text: "Let me look.",
@@ -395,30 +395,28 @@ describe("events", () => {
       { text: "It sums lines." },
     ]);
     const runtime = await runtimeOf(model);
-    const touches: { id: string; modelCalls: number }[] = [];
-    const { events } = await drain(
-      runtime.runTurn({
-        ...turnInput(snapshot(), "all"),
-        onTouch: async (id) => {
-          await new Promise((resolve) => setTimeout(resolve, 5));
-          touches.push({ id, modelCalls: calls.length });
-        },
-      }),
-    );
-    expect(touches).toEqual([{ id: "demo-private", modelCalls: 1 }]);
-    const types = events.map((event) => event.type);
-    const touch = types.indexOf("tool-touch");
-    expect(events[touch]).toEqual({
-      type: "tool-touch",
-      projectId: "demo-private",
-      tier: "private",
+    const log: string[] = [];
+    const touches: { id: string; tier: string; modelCalls: number }[] = [];
+    const turn = runtime.runTurn({
+      ...turnInput(snapshot(), "all"),
+      onTouch: async (id, tier) => {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        touches.push({ id, tier, modelCalls: calls.length });
+        log.push("touch");
+      },
     });
-    expect(touch).toBeGreaterThan(types.indexOf("tool-call"));
+    for await (const event of turn) {
+      log.push(event.type === "text-delta" ? `text-delta:${event.text}` : event.type);
+    }
+    expect(touches).toEqual([{ id: "demo-private", tier: "private", modelCalls: 1 }]);
+    const touch = log.indexOf("touch");
+    expect(touch).toBeGreaterThan(log.indexOf("tool-call"));
     // Every delta of the step after the touch comes after it.
-    const laterDeltas = events.slice(touch).filter((event) => event.type === "text-delta");
-    expect(laterDeltas.map((event) => (event as { text: string }).text).join("")).toBe(
-      "\n\nIt sums lines.",
-    );
+    const laterDeltas = log
+      .slice(touch)
+      .filter((entry) => entry.startsWith("text-delta:"))
+      .map((entry) => entry.slice("text-delta:".length));
+    expect(laterDeltas.join("")).toBe("\n\nIt sums lines.");
   });
 
   it("joins the text of successive steps with a blank line, emitted as a delta", async () => {

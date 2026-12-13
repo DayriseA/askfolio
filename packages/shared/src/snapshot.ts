@@ -184,7 +184,6 @@ export const ConfigLimitsSchema = z.strictObject({
   maxCardChars: limitSchema("maxCardChars").default(CARD_LIMIT_DEFAULTS.maxCardChars),
   maxNotesChars: limitSchema("maxNotesChars").default(CARD_LIMIT_DEFAULTS.maxNotesChars),
 });
-export type ConfigLimits = z.infer<typeof ConfigLimitsSchema>;
 
 /** The limits recorded in the manifest: every field present; the card guardrails are not recorded. */
 export const SnapshotLimitsSchema = z.strictObject({
@@ -385,7 +384,6 @@ export const AcceptedFindingSchema = z.strictObject({
   rule: z.string().regex(ALLOW_RULE_PATTERN),
   fingerprint: z.string().regex(/^[0-9a-f]{16}$/),
 });
-export type AcceptedFinding = z.infer<typeof AcceptedFindingSchema>;
 
 /** The record of one scan of a project directory in `lock.json` (docs/04 §2, §5.4). */
 export const ScanRecordSchema = z.strictObject({

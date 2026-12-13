@@ -55,8 +55,6 @@ import { type StoreKind, type StoreSide, StoreSwitch, switchesToDegraded } from 
 import { type BudgetHeadroom, DegradedBudget } from "./degraded-budget.js";
 import { type ProbeOutcome, type ProbeScheduler, Recovery } from "./recovery.js";
 
-export type { StoreKind } from "./degraded.js";
-
 export type StateHolderOptions = {
   /** The configured store: Convex, or the memory store of a development service. */
   store: StateStore;
@@ -79,8 +77,6 @@ export type StateHolderOptions = {
 export type TurnLease = {
   /** The store the turn was admitted on. */
   readonly kind: StoreKind;
-  /** Whether that store is the memory store of degraded mode. */
-  readonly degraded: boolean;
   /**
    * `finishTurn` on the turn's store, once. A function error (argument validation, a handler
    * error) reaches the caller after the turn's ledger rows were retried alone with `recordSpend`,
@@ -276,11 +272,6 @@ export class StateHolder {
     return this.#observedBudget(side, value);
   }
 
-  async recordObservation(input: ObservationInput): Promise<void> {
-    const valid = wellFormed(input);
-    await this.#call("recordObservation", (side) => side.store.recordObservation(valid));
-  }
-
   async budgetState(day: string): Promise<BudgetState> {
     const validDay = wellFormed(day);
     const { value, side } = await this.#call("budgetState", (s) => s.store.budgetState(validDay));
@@ -303,7 +294,6 @@ export class StateHolder {
     };
     return {
       kind: admittedOn.kind,
-      degraded: admittedOn.degraded,
       finish: async (input) => {
         // A finish after `release` counts in flight again until its rows landed, so no recovery
         // can export the memory store in between.

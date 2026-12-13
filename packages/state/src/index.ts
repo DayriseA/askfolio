@@ -2,7 +2,6 @@
 // ConvexStateStore over a caller, the HTTP caller of production), the error classes degraded mode
 // tells apart, the question-log columns of `log export`, and the pure rules the Convex functions
 // reuse. The StateStore interface and its record schemas live in @askfolio/shared.
-export const PACKAGE_NAME = "@askfolio/state";
 
 export * from "./convex-errors.js";
 export * from "./convex-functions.js";

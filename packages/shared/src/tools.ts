@@ -10,7 +10,7 @@ import {
   SEARCH_QUERY_MAX_CHARS,
   TOOL_PATH_MAX_BYTES,
 } from "./limits.js";
-import { PROJECT_ID_PATTERN } from "./scope.js";
+import { ProjectIdSchema } from "./scope.js";
 import { TierSchema } from "./tier.js";
 
 export const TOOL_ERROR_CODES = [
@@ -47,15 +47,12 @@ export function notFoundMessage(path: string): string {
   return `No such file or directory in your view: ${path}`;
 }
 
-const ProjectIdField = z.string().regex(PROJECT_ID_PATTERN);
-
 /** Where a result sits in the view; `project` and `tier` for paths under `projects/<id>/`. */
 export const LocatedSchema = z.object({
   path: z.string(),
-  project: ProjectIdField.optional(),
+  project: ProjectIdSchema.optional(),
   tier: TierSchema.optional(),
 });
-export type Located = z.infer<typeof LocatedSchema>;
 
 /**
  * A failed call. The location is set when the path resolved inside the view (`not_found`,
@@ -64,7 +61,7 @@ export type Located = z.infer<typeof LocatedSchema>;
 export const ToolErrorSchema = z.object({
   error: z.object({ code: ToolErrorCodeSchema, message: z.string() }),
   path: z.string().optional(),
-  project: ProjectIdField.optional(),
+  project: ProjectIdSchema.optional(),
   tier: TierSchema.optional(),
 });
 export type ToolError = z.infer<typeof ToolErrorSchema>;

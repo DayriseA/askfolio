@@ -133,23 +133,8 @@ describe("order of checks", () => {
     called.length = 0;
     const rejection = await runChecks(state, { ...checks, schema: record("schema", true) });
     expect(rejection?.code).toBe("invalid_request");
-    // Nothing after the schema ran: no scope, no slot, no admission, no extraction.
+    // Nothing after the schema ran: no scope, no slot.
     expect(called).toEqual(CHECK_ORDER.slice(0, CHECK_ORDER.indexOf("schema") + 1));
-  });
-
-  it("follows docs/03 §2.1", () => {
-    expect(CHECK_ORDER).toEqual([
-      "origin",
-      "accepting",
-      "contentType",
-      "bodySize",
-      "bearerToken",
-      "schema",
-      "scope",
-      "concurrency",
-      "admission",
-      "pdfExtraction",
-    ]);
   });
 
   it("checks the origin before the content type, and the content type before the body size", async () => {
@@ -445,7 +430,6 @@ describe("schema and scope checks", () => {
     const scopeOf = (scope: string) => () => scope;
     const state = stateWith("{}");
     expect(await scopeCheck(loaded.snapshot, scopeOf("project:demo-public"))(state)).toBeNull();
-    expect(state.scope).toEqual({ kind: "project", id: "demo-public" });
     expect(await scopeCheck(loaded.snapshot, scopeOf("all"))(state)).toBeNull();
     expect(await scopeCheck(loaded.snapshot, scopeOf("profile"))(state)).toBeNull();
     for (const scope of ["project:absent", "project:", "Project:demo-public", "everything"]) {

@@ -249,7 +249,6 @@ export type CreateSessionInput = z.infer<typeof CreateSessionInputSchema>;
 export const TURN_KINDS = ["chat", "job_offer"] as const;
 /** A chat turn, or a job-offer analysis (its quotas use their own counter keys). */
 export const TurnKindSchema = z.enum(TURN_KINDS);
-export type TurnKind = z.infer<typeof TurnKindSchema>;
 
 /**
  * The session named by a verified token: `createdAt` and `expiresAt` are its `iat` and `exp` in

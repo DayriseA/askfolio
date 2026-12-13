@@ -377,6 +377,7 @@ describe("hard stream bound", () => {
         sessionId: session.sessionId,
         ipHash,
         lease,
+        usage: () => ({}),
       },
       writer,
     );

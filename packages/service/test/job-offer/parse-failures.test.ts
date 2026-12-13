@@ -10,6 +10,7 @@
 import {
   JOB_OFFER_PHASE_MAX_CALLS,
   JOB_OFFER_REPORT_MAX_OUTPUT_TOKENS,
+  JobOfferReportDraftSchema,
   JobOfferReportSchema,
 } from "@askfolio/shared";
 import { describe, expect, it } from "vitest";
@@ -17,7 +18,6 @@ import {
   INCOMPLETE_REPAIR_NOTE,
   PhaseASchema,
   parseModelJson,
-  ReportDraftSchema,
   TWO_OBJECTS_ISSUE,
   topLevelObjects,
 } from "../../src/job-offer/phases.js";
@@ -89,7 +89,7 @@ describe("extracting the object of an answer", () => {
 
   it("accepts a valid object followed by text that holds braces, and says what it ignored", () => {
     const answer = `${phaseC()}\n\nNotes: the offer asks {${ANSWER_MARKER}} and more {"x": 1}.`;
-    const parsed = parseModelJson(answer, ReportDraftSchema);
+    const parsed = parseModelJson(answer, JobOfferReportDraftSchema);
     expect(parsed).toEqual({
       ok: true,
       value: draft(),
@@ -106,18 +106,21 @@ describe("extracting the object of an answer", () => {
   it("takes the one object that passes when another object comes with it", () => {
     // The phase A object written again before the report: the report passes, the other does not.
     const answer = `${JSON.stringify(PHASE_A_VALUE)}\n${phaseC()}`;
-    const parsed = parseModelJson(answer, ReportDraftSchema);
+    const parsed = parseModelJson(answer, JobOfferReportDraftSchema);
     expect(parsed.ok).toBe(true);
     expect(parsed.ok && parsed.extraction).toMatchObject({ objects: 2, chosen: 1 });
     // A plain answer reports no extraction.
-    expect(parseModelJson(phaseC(), ReportDraftSchema)).toEqual({ ok: true, value: draft() });
+    expect(parseModelJson(phaseC(), JobOfferReportDraftSchema)).toEqual({
+      ok: true,
+      value: draft(),
+    });
   });
 
   it("refuses two objects that both pass: the model answers again with one", () => {
     const parsed = parseModelJson(
       `${phaseC()}
 ${phaseC({ summary: "Another." })}`,
-      ReportDraftSchema,
+      JobOfferReportDraftSchema,
     );
     expect(parsed).toEqual({ ok: false, issues: [TWO_OBJECTS_ISSUE], incomplete: false });
   });
@@ -134,7 +137,7 @@ ${phaseC({ summary: "Another." })}`,
 
 describe("a JSON that does not parse", () => {
   it("names an unescaped double quote and its field, by class and key name only", () => {
-    const parsed = parseModelJson(unescapedQuote(), ReportDraftSchema);
+    const parsed = parseModelJson(unescapedQuote(), JobOfferReportDraftSchema);
     expect(parsed.ok).toBe(false);
     if (parsed.ok) return;
     expect(parsed.issues).toHaveLength(1);
@@ -213,7 +216,7 @@ describe("a JSON that does not parse", () => {
 describe("a phase C answer that ends with stop and does not parse", () => {
   it("gets the repair, not the retry, for one stray quote: the parser names the mistake", async () => {
     const answer = strayQuote();
-    const parsed = parseModelJson(answer, ReportDraftSchema);
+    const parsed = parseModelJson(answer, JobOfferReportDraftSchema);
     expect(parsed.ok || [parsed.incomplete, parsed.diagnosis?.objects]).toEqual([false, 0]);
     const harness = await jobOfferHarness(snapshot(), {
       generations: [phaseA(), answer, phaseC()],

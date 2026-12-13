@@ -3,8 +3,6 @@
 // or later. Node-only helpers (tree hash, snapshot validator, fixture) are in the
 // `@askfolio/shared/node` subpath (`src/node/`).
 
-export const PACKAGE_NAME = "@askfolio/shared";
-
 export * from "./api.js";
 export * from "./card-provenance.js";
 export * from "./config.js";

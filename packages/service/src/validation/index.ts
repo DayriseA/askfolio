@@ -86,7 +86,6 @@ export {
   interpretJudgeResponse,
   JUDGE_INPUT_PREFIX,
   JUDGE_INPUT_SUFFIX,
-  JUDGE_QUESTION_NAME,
   JUDGE_RUBRIC_FILE,
   type JudgeCall,
   type JudgeClient,
@@ -95,28 +94,13 @@ export {
   type JudgeRubric,
   judgeClientFromConfig,
   judgeInput,
-  judgeRequestBody,
   loadJudgeRubric,
   neutraliseFrameDelimiters,
 } from "./judge-client.js";
-export {
-  type ObserveDeps,
-  type ObserveInput,
-  type ObserveResult,
-  observationSkip,
-  observeAnswer,
-} from "./observe.js";
+export { type ObserveDeps, type ObserveInput, observeAnswer } from "./observe.js";
 export { judgeApplies, privateIdsOfTurn } from "./policy.js";
-export {
-  HARD_FLAGS,
-  PRECHECK_FLAGS,
-  type PrecheckFlag,
-  type PrecheckResult,
-  precheck,
-} from "./precheck.js";
 export { isRefusal, REFUSAL_TEXTS, refusalFor } from "./refusal.js";
 export { REASON_PHRASES, rewriteInstruction, rewriteReason } from "./rewrite.js";
-export { SYMBOLS } from "./symbols.js";
 
 /** The `validation` field of the `message` event (docs/03 §8.2). */
 export type ValidationStatus = MessageEvent["validation"];

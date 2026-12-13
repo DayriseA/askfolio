@@ -27,7 +27,7 @@ export type StateOperation =
 export const STATE_UNAUTHORIZED = "state_unauthorized";
 
 /** `ConvexError` codes a Convex handler throws on purpose; anything else is a handler exception. */
-export const FUNCTION_ERROR_CODES = ["invalid_argument", "not_found", "conflict"] as const;
+const FUNCTION_ERROR_CODES = ["invalid_argument", "not_found", "conflict"] as const;
 export type FunctionErrorCode = (typeof FUNCTION_ERROR_CODES)[number];
 
 /** Why the store is out of reach: each one switches to degraded mode. */

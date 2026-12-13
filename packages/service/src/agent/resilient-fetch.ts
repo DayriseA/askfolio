@@ -10,7 +10,7 @@
 //   connection: the agent is replaced first. This retry is outside the AI SDK `maxRetries`. Once a
 //   response arrived, nothing is retried here: a failure while reading the body propagates.
 // - A wall-clock gap detector (a 5 s interval timer, unref'd) that sees more than 30 s between two
-//   ticks replaces the agent proactively and emits `resumed`: the machine was suspended.
+//   ticks replaces the agent proactively and logs `resumed`: the machine was suspended.
 //
 // A request whose body cannot be sent twice (a stream), or whose signal is
 // already aborted, is not retried; a replaced agent is closed gracefully, so requests still in
@@ -44,11 +44,6 @@ const CONNECT_TIMEOUT_CODES: ReadonlySet<string> = new Set(["UND_ERR_CONNECT_TIM
 const MAX_CAUSE_DEPTH = 6;
 
 type ErrorLike = { code?: unknown; syscall?: unknown; cause?: unknown; errors?: unknown };
-
-/** `true` for the connection-level failures that the retry covers (§2.4). */
-export function isConnectionFailure(error: unknown): boolean {
-  return connectionFailureOf(error) !== null;
-}
 
 /**
  * The kind of connection-level failure in `error`: `connect` for a connect that timed out (the
@@ -97,8 +92,6 @@ function isReplayable(input: Parameters<FetchFunction>[0], init: RequestInit | u
   );
 }
 
-export type ResumedEvent = { readonly gapMs: number };
-
 export type ResilientFetchOptions = {
   /** The agent factory; a dedicated undici `Agent` by default. */
   readonly createAgent?: () => Dispatcher;
@@ -116,12 +109,6 @@ export type ResilientFetchOptions = {
 
 export type ResilientFetch = {
   readonly fetch: FetchFunction;
-  /** Listens for resumes; returns the function that removes the listener. */
-  onResumed(listener: (event: ResumedEvent) => void): () => void;
-  /** Replaces the agent now (a resume, or a dead connection). */
-  renewAgent(reason: "resume" | "connection_error"): void;
-  /** Agents created so far (the first one included). */
-  readonly agentsCreated: number;
   /** Stops the detector and closes the agent. */
   stop(): void;
 };
@@ -155,16 +142,13 @@ export function createResilientFetch(options: ResilientFetchOptions = {}): Resil
   const createAgent = options.createAgent ?? defaultAgent;
   const baseFetch = options.fetch ?? globalFetchWithDispatcher;
   const now = options.now ?? Date.now;
-  const listeners = new Set<(event: ResumedEvent) => void>();
   let agent = createAgent();
-  let agentsCreated = 1;
   let stopped = false;
 
   const renewAgent = (reason: "resume" | "connection_error"): void => {
     if (stopped) return;
     const old = agent;
     agent = createAgent();
-    agentsCreated += 1;
     retireAgent(old);
     options.logger?.info({ event: "fetch_agent_renewed", reason }, "outbound connections renewed");
   };
@@ -193,19 +177,10 @@ export function createResilientFetch(options: ResilientFetchOptions = {}): Resil
     if (gapMs <= FETCH_RESUME_GAP_MS) return;
     renewAgent("resume");
     options.logger?.info({ event: "resumed", gapMs }, "wall-clock gap: the machine resumed");
-    for (const listener of listeners) listener({ gapMs });
   });
 
   return {
     fetch,
-    onResumed: (listener) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-    renewAgent,
-    get agentsCreated() {
-      return agentsCreated;
-    },
     stop: () => {
       if (stopped) return;
       stopped = true;

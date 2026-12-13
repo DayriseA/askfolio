@@ -228,7 +228,7 @@ const manifestOf = (fx: Fixture) =>
 const metaOf = (fx: Fixture, id: string) => readJson<ProjectMeta>(projectPath(fx, id, "meta.json"));
 
 async function expectValid(fx: Fixture): Promise<void> {
-  const validation = await validateSnapshot(snapshotDir(fx), { supportedFormatVersions: [1] });
+  const validation = await validateSnapshot(snapshotDir(fx));
   expect(validation.ok ? [] : validation.violations).toEqual([]);
 }
 

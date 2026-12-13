@@ -26,4 +26,4 @@ export function secondsUntilUtcMidnight(now: number): number {
   return retryAfterSeconds(nextUtcMidnight(now), now);
 }
 
-export { nextUtcMidnight, retryAfterSeconds };
+export { nextUtcMidnight };

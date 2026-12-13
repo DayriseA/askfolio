@@ -7,7 +7,6 @@ import {
   DEVELOPMENT_DEFAULTS,
   defaultProviderOptions,
   formatConfigError,
-  KNOWN_VARIABLES,
   LIMIT_DEFAULTS,
   LLM_REASONING_EFFORT_VALUES,
   parseCliConfig,
@@ -94,7 +93,6 @@ describe("parseServiceConfig: development", () => {
     expect(config.turnstileSiteKey).toBe(DEVELOPMENT_DEFAULTS.ASKFOLIO_TURNSTILE_SITE_KEY);
     expect(config.turnstileSecret.reveal()).toBe(DEVELOPMENT_DEFAULTS.ASKFOLIO_TURNSTILE_SECRET);
     expect(config.turnstileTestSecret).toBe(true);
-    expect(config.sessionSecretGenerated).toBe(true);
     expect(config.sessionSecret.reveal().length).toBeGreaterThanOrEqual(32);
     expect(config.llmProviderOptions).toEqual(
       defaultProviderOptions(CONFIG_DEFAULTS.ASKFOLIO_LLM_BASE_URL),
@@ -434,7 +432,6 @@ describe("parseServiceConfig: production", () => {
     expect(result.warnings).toEqual([]);
     expect(config.env).toBe("production");
     expect(config.turnstileTestSecret).toBe(false);
-    expect(config.sessionSecretGenerated).toBe(false);
     expect(config.stateStore.kind).toBe("convex");
   });
 
@@ -757,10 +754,6 @@ describe("parseCliConfig", () => {
     expect(
       cliErrors({ ASKFOLIO_LLM_BASE_URL: "not a url", ASKFOLIO_LLM_TIMEOUT_MS: "x" }, "build"),
     ).toEqual([]);
-  });
-
-  test("no variable configures cards: no command writes one through a model (D6)", () => {
-    expect(KNOWN_VARIABLES.filter((name) => name.includes("CARD"))).toEqual([]);
   });
 
   test("eval --grader api requires the LLM key and reads the allowed origins (D10)", () => {

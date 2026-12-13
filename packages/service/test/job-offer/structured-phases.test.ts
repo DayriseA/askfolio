@@ -345,9 +345,8 @@ describe("issues as the log lists them", () => {
     expect(parseErrorOffset('{"a":[1,2,x]}', "Unexpected token")).toBe(10);
   });
 
-  it("reads the position, or else the line and column, that a parser message names", () => {
+  it("reads the position that a parser message names", () => {
     expect(parseErrorOffset('{"a":1,}', "Expected property name in JSON at position 7")).toBe(7);
-    expect(parseErrorOffset('{\n"a":x}', "Unexpected token at line 2 column 5")).toBe(6);
     expect(parseErrorOffset('{"a":1}', "at position 999")).toBe(7);
   });
 });

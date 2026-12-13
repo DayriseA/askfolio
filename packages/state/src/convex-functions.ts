@@ -1,7 +1,7 @@
 // References to the public Convex functions of `convex/` (docs/05 §8.2), by name, so that the
 // client side never imports the functions' modules (they are bundled for Convex, not for Node).
 // Each takes the store's input plus the service secret; a `v.bytes()` value travels as an
-// `ArrayBuffer`. test/convex/functions.test.ts checks this table against the modules of
+// `ArrayBuffer`. test/convex/guard.test.ts checks this table against the modules of
 // `convex/`: every public function is listed, with its kind, and nothing else.
 import type {
   Admission,

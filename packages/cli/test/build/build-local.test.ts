@@ -89,7 +89,7 @@ const metaOf = (fx: Workspace, id: Id) =>
 const cardText = (fx: Workspace, id: Id) => readFile(join(projectDir(fx, id), "CARD.md"), "utf8");
 
 async function expectValid(fx: Workspace): Promise<void> {
-  const validation = await validateSnapshot(snapshot(fx), { supportedFormatVersions: [1] });
+  const validation = await validateSnapshot(snapshot(fx));
   expect(validation.ok ? [] : validation.violations).toEqual([]);
 }
 

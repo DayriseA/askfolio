@@ -6,7 +6,7 @@ import { ConversationIdSchema, TurnIdSchema, UsageFieldsSchema } from "./api.js"
 import { ErrorDetailSchema } from "./errors.js";
 import { JobOfferReportSchema } from "./job-offer.js";
 import { SOURCES_MAX_FILES } from "./limits.js";
-import { PROJECT_ID_PATTERN } from "./scope.js";
+import { ProjectIdSchema } from "./scope.js";
 import {
   DONE_STATUSES,
   MESSAGE_MODES,
@@ -70,7 +70,7 @@ export const SourceFileSchema = z
   .object({
     path: z.string().min(1),
     kind: z.enum(SOURCE_KINDS),
-    projectId: z.string().regex(PROJECT_ID_PATTERN).optional(),
+    projectId: ProjectIdSchema.optional(),
     tier: TierSchema.optional(),
   })
   .refine(

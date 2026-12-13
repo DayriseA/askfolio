@@ -56,17 +56,6 @@ export function judgedUnits(
   return units;
 }
 
-/**
- * The texts judged for a candidate: the whole, then each distinct paragraph that differs from
- * it; `null` when the candidate has more than `maxParagraphs` paragraphs.
- */
-export function judgedTexts(
-  candidate: string,
-  maxParagraphs: number = JUDGE_MAX_PARAGRAPHS,
-): string[] | null {
-  return judgedUnits(candidate, maxParagraphs)?.map((unit) => unit.text) ?? null;
-}
-
 export type JudgedCall = { readonly at: number; readonly call: JudgeCall };
 
 /** The judged text whose probability rejected a candidate (the highest one, the first on a tie). */

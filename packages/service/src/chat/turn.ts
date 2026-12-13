@@ -119,10 +119,10 @@ export type ChatTurnInput = {
   readonly ipHash: IpHash;
   readonly lease: TurnLease;
   /**
-   * The fields of docs/03 §2.2 for `done` (the routes always pass it): the visitor's share from the finish's counter, or the
+   * The fields of docs/03 §2.2 for `done`: the visitor's share from the finish's counter, or the
    * admission's when the finish failed, and `budget` now.
    */
-  readonly usage?: (finished: FinishTurnResult | null) => UsageFields;
+  readonly usage: (finished: FinishTurnResult | null) => UsageFields;
 };
 
 type StreamErrorCode = "service_unavailable" | "internal_error";
@@ -311,7 +311,6 @@ export async function runChatTurn(
         scope: input.view.scope,
         conversationId: input.conversationId,
         newConversation: input.newConversation,
-        messageSent: delivered !== null,
         messages: delivered === null ? null : { user: input.message, assistant: delivered },
         spend,
         questionLog: chatQuestionLogRow({
@@ -382,13 +381,13 @@ export async function runChatTurn(
     );
 
     if (failure !== null || (delivered !== null && finished === null)) {
-      await writer.send("done", { turnId, status: "error", ...input.usage?.(finished) });
+      await writer.send("done", { turnId, status: "error", ...input.usage(finished) });
     } else if (delivered !== null && outcome !== null) {
       await writer.send("done", {
         turnId,
         ...(saved ? { conversationId: input.conversationId } : {}),
         status: outcome.validation === "refused" ? "refused" : "ok",
-        ...input.usage?.(finished),
+        ...input.usage(finished),
       });
     }
     // A disconnected client gets nothing more.

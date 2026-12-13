@@ -26,15 +26,3 @@ export function parseScope(value: string): ParsedScope | null {
   if (value === "all") return { kind: "all" };
   return { kind: "project", id: value.slice("project:".length) };
 }
-
-/** Inverse of `parseScope`. */
-export function formatScope(scope: ParsedScope): Scope {
-  switch (scope.kind) {
-    case "profile":
-      return "profile";
-    case "all":
-      return "all";
-    case "project":
-      return `project:${scope.id}`;
-  }
-}

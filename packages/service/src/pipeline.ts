@@ -2,18 +2,14 @@
 // §4.7): cheapest check first, the first failure answered. Each check is a function of the
 // request state; a route supplies the checks it needs and `runChecks` always runs them in
 // `CHECK_ORDER`, whatever order the route lists them in. A check that refuses has consumed
-// nothing: quotas and budget are only touched by `admission`, one state store mutation.
+// nothing: quotas and budget are only touched by admission, one state store mutation that the
+// route handler makes once the checks passed.
 //
 //   origin → accepting (shutdown gate, §11) → content type → body size (while reading, before
 //   parsing) → bearer token → body schema → scope (against the loaded snapshot) →
-//   concurrency (in process) → admission (one state store mutation) → PDF extraction (job offer
-//   only) → the stream opens.
-import {
-  type ParsedScope,
-  parseScope,
-  type RedactedString,
-  type TokenSession,
-} from "@askfolio/shared";
+//   concurrency (in process); then, in the handler, admission (one state store mutation) → PDF
+//   extraction (job offer only) → the stream opens.
+import { parseScope, type RedactedString, type TokenSession } from "@askfolio/shared";
 import type { z } from "zod";
 import { allowedOrigin, ORIGIN_NOT_ALLOWED } from "./cors.js";
 import type { Rejection } from "./http-errors.js";
@@ -31,8 +27,6 @@ export const CHECK_ORDER = [
   "schema",
   "scope",
   "concurrency",
-  "admission",
-  "pdfExtraction",
 ] as const;
 export type CheckName = (typeof CHECK_ORDER)[number];
 
@@ -55,8 +49,6 @@ export type RequestState = {
   session?: TokenSession;
   /** The body after schema validation (set by `schema`). */
   payload?: unknown;
-  /** The requested scope (set by `scope`). */
-  scope?: ParsedScope;
   /**
    * Releases registered by checks that hold a resource (concurrency slots). The route
    * runs them in a `finally` block, on success, error and abort alike.
@@ -279,7 +271,6 @@ export function scopeCheck(
     if (scope === null || (scope.kind === "project" && !snapshot.tiers.has(scope.id))) {
       return { code: "invalid_scope" };
     }
-    state.scope = scope;
     return null;
   };
 }

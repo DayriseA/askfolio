@@ -30,6 +30,8 @@ import {
   type FinishTurnInput,
   type FinishTurnResult,
   type IpHash,
+  JOB_OFFER_REPORT_MAX_OUTPUT_TOKENS,
+  JOB_OFFER_REQUIREMENTS_MAX_OUTPUT_TOKENS,
   type JobOfferReport,
   JobOfferReportDraftSchema,
   type QuestionLogRow,
@@ -69,15 +71,12 @@ import {
   type OfferText,
   offerDataMessage,
   PHASE_A_NOTE,
-  PHASE_B_EMPTY_NOTES,
   PHASE_B_FORCE_NOTE,
   PHASE_B_NOTE,
   PHASE_C_NOTE,
   PhaseASchema,
   type PhaseAttempt,
   type PhaseDeps,
-  REPORT_MAX_OUTPUT_TOKENS,
-  REQUIREMENTS_MAX_OUTPUT_TOKENS,
   reportRewriteNote,
   runStructuredPhase,
   type StructuredFailure,
@@ -129,10 +128,10 @@ export type JobOfferRunInput = {
   readonly ipHash: IpHash;
   readonly lease: TurnLease;
   /**
-   * The fields of docs/03 §2.2 for `done` (the routes always pass it): the visitor's share from the finish's counter, or the
+   * The fields of docs/03 §2.2 for `done`: the visitor's share from the finish's counter, or the
    * admission's when the finish failed, and `budget` now.
    */
-  readonly usage?: (finished: FinishTurnResult | null) => UsageFields;
+  readonly usage: (finished: FinishTurnResult | null) => UsageFields;
 };
 
 type StreamErrorCode = "service_unavailable" | "internal_error";
@@ -338,7 +337,7 @@ export async function runJobOffer(
         instructions,
         messages: base,
         schema: PhaseASchema,
-        maxOutputTokens: REQUIREMENTS_MAX_OUTPUT_TOKENS,
+        maxOutputTokens: JOB_OFFER_REQUIREMENTS_MAX_OUTPUT_TOKENS,
         remainingMs,
         abortSignal: stop,
         onCall: recordCall,
@@ -366,7 +365,6 @@ export async function runJobOffer(
         maxSteps: config.jobOfferMaxSteps,
         totalMs: remainingMs(),
         forceAnswerNote: PHASE_B_FORCE_NOTE,
-        emptyAnswer: PHASE_B_EMPTY_NOTES,
         conversationId: null,
         abortSignal: stop,
       });
@@ -396,7 +394,7 @@ export async function runJobOffer(
           instructions,
           messages,
           schema: JobOfferReportDraftSchema,
-          maxOutputTokens: REPORT_MAX_OUTPUT_TOKENS,
+          maxOutputTokens: JOB_OFFER_REPORT_MAX_OUTPUT_TOKENS,
           remainingMs,
           abortSignal: signal,
           onCall: recordCall,
@@ -612,12 +610,12 @@ export async function runJobOffer(
     );
 
     if (failure !== null || (delivered !== null && !finished)) {
-      await writer.send("done", { turnId, status: "error", ...input.usage?.(finishResult) });
+      await writer.send("done", { turnId, status: "error", ...input.usage(finishResult) });
     } else if (delivered !== null) {
       await writer.send("done", {
         turnId,
         status: delivered.kind === "refusal" ? "refused" : "ok",
-        ...input.usage?.(finishResult),
+        ...input.usage(finishResult),
       });
     }
     // A disconnected client gets nothing more.

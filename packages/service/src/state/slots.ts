@@ -45,23 +45,6 @@ export class ConcurrencySlots {
     };
   }
 
-  /**
-   * Runs `turn` holding a slot of `sessionId`, released in `finally` whether it resolves, throws
-   * or is aborted; a refusal when no slot is free.
-   */
-  async run<T>(
-    sessionId: string,
-    turn: () => Promise<T>,
-  ): Promise<{ ok: true; value: T } | { ok: false; retryAfterSeconds: number }> {
-    const grant = this.acquire(sessionId);
-    if (!grant.ok) return grant;
-    try {
-      return { ok: true, value: await turn() };
-    } finally {
-      grant.release();
-    }
-  }
-
   /** Agent turns in flight in the process. */
   inFlight(): number {
     return this.#inFlight;

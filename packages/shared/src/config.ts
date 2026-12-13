@@ -255,17 +255,6 @@ export const cliEnvSchema = z.object({
   ASKFOLIO_PUBLIC_URL: urlRule(),
 });
 
-/** Every Askfolio variable name, whichever component reads it. */
-export const KNOWN_VARIABLES: readonly string[] = Object.freeze(
-  [
-    ...new Set([
-      ...Object.keys(serviceEnvSchema.shape),
-      ...Object.keys(cliEnvSchema.shape),
-      ...Object.keys(convexEnvSchema.shape),
-    ]),
-  ].sort(),
-);
-
 // Results.
 
 export type ConfigWarningCode =
@@ -336,8 +325,6 @@ export type ServiceConfig = { readonly [N in ServiceLimitName as ConfigKey<N>]: 
   /** Lowercased header name, or `null` for the socket address. */
   readonly clientIpHeader: string | null;
   readonly sessionSecret: RedactedString;
-  /** `true` when development replaced an empty session secret with a random one. */
-  readonly sessionSecretGenerated: boolean;
   readonly turnstileSecret: RedactedString;
   readonly turnstileSiteKey: string;
   /** `true` when the secret is a Cloudflare test secret (hostname and action not checked). */
@@ -527,8 +514,7 @@ export function parseServiceConfig(env: EnvInput): ConfigResult<ServiceConfig> {
       message: "Turnstile test keys are configured: every visitor passes or fails the bot check",
     });
   }
-  const sessionSecretGenerated = v.ASKFOLIO_SESSION_SECRET === undefined;
-  if (sessionSecretGenerated) {
+  if (v.ASKFOLIO_SESSION_SECRET === undefined) {
     warnings.push({
       code: "generated_session_secret",
       variables: ["ASKFOLIO_SESSION_SECRET"],
@@ -627,7 +613,6 @@ export function parseServiceConfig(env: EnvInput): ConfigResult<ServiceConfig> {
       v.ASKFOLIO_ALLOWED_ORIGINS ?? Object.freeze([DEVELOPMENT_DEFAULTS.ASKFOLIO_ALLOWED_ORIGINS]),
     clientIpHeader: required(v.ASKFOLIO_CLIENT_IP_HEADER),
     sessionSecret: v.ASKFOLIO_SESSION_SECRET ?? new RedactedString(randomSecret()),
-    sessionSecretGenerated,
     turnstileSecret,
     turnstileSiteKey,
     turnstileTestSecret,
@@ -649,20 +634,18 @@ export function parseServiceConfig(env: EnvInput): ConfigResult<ServiceConfig> {
  * (D10): only the API grader, `--grader api`, reads `ASKFOLIO_LLM_*`; the default local grader
  * needs no model key. `eval` (both graders) reads `ASKFOLIO_ALLOWED_ORIGINS` for its requests.
  */
-export const CLI_COMMANDS = [
-  "init",
-  "project",
-  "build",
-  "card",
-  "push",
-  "eval",
-  "eval --grader api",
-  "eval score",
-  "eval score --grader api",
-  "log export",
-  "guide",
-] as const;
-export type CliCommand = (typeof CLI_COMMANDS)[number];
+export type CliCommand =
+  | "init"
+  | "project"
+  | "build"
+  | "card"
+  | "push"
+  | "eval"
+  | "eval --grader api"
+  | "eval score"
+  | "eval score --grader api"
+  | "log export"
+  | "guide";
 
 /** The commands that grade through the API grader, hence read `ASKFOLIO_LLM_*` (D10). */
 type CliApiGraderCommand = "eval --grader api" | "eval score --grader api";
