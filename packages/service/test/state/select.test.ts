@@ -227,32 +227,6 @@ describe("state holder", () => {
     };
   }
 
-  it("makes every string well formed before the store sees it", async () => {
-    const inner = new MemoryStateStore();
-    const budgetState = vi.spyOn(inner, "budgetState").mockResolvedValue({
-      day: "2026-10-22",
-      totalUsd: 0,
-      exhausted: false,
-    });
-    const createSession = vi.spyOn(inner, "createSession");
-    const { holder: h } = holder(inner);
-    await h.budgetState("2026-10-2\uD800");
-    expect(budgetState).toHaveBeenCalledWith("2026-10-2�");
-    await h
-      .createSession({
-        now: T0,
-        sessionId: "AAAAAAAAAAAAAAAAAAAA\uDC00A",
-        ipHash: "0".repeat(32) as never,
-        expiresAt: T0 + 1000,
-        limits: { rateSessionsPerIpPerHour: 20 },
-        budgetUsd: 2,
-        reservedUsd: 0,
-        visitorBudgetUsd: 1000,
-      })
-      .catch(() => undefined);
-    expect(createSession.mock.calls[0]?.[0].sessionId).toBe("AAAAAAAAAAAAAAAAAAAA�A");
-  });
-
   it("feeds every returned BudgetState to the mirror, refusals included", async () => {
     const clock = fakeClock();
     const inner = new MemoryStateStore({ clock });

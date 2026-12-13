@@ -37,6 +37,7 @@ import {
 import type { FunctionArgs, FunctionReference, FunctionReturnType } from "convex/server";
 import { classifyStateError } from "./convex-errors.js";
 import {
+  isQueryFunction,
   type QuestionLogPage,
   type StateCaller,
   type StateFunctionOperation,
@@ -63,13 +64,6 @@ function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
   return bytes.slice().buffer;
 }
 
-/** The operations whose function is a query; the others are mutations. */
-const QUERIES: ReadonlySet<StateFunctionOperation> = new Set([
-  "budgetState",
-  "ping",
-  "exportQuestionLog",
-]);
-
 /** Without the secret: what a caller passes to a function of `stateFunctions`. */
 type ArgsOf<Ref extends FunctionReference<"query" | "mutation">> = Omit<
   FunctionArgs<Ref>,
@@ -86,7 +80,7 @@ async function send<Ref extends FunctionReference<"query" | "mutation">>(
 ): Promise<FunctionReturnType<Ref>> {
   const withSecret = { ...args, secret: secret.reveal() } as FunctionArgs<Ref>;
   try {
-    const result = QUERIES.has(operation)
+    const result = isQueryFunction(reference)
       ? caller.query(reference as FunctionReference<"query">, withSecret as never)
       : caller.mutation(reference as FunctionReference<"mutation">, withSecret as never);
     return (await result) as FunctionReturnType<Ref>;

@@ -39,6 +39,7 @@ import {
   type AdmissionRefusalDecision,
   addSpend,
   admissionRefusal,
+  admissionSuccess,
   budgetStateOf,
   type ConversationDoc,
   type ConversationMessageDoc,
@@ -70,7 +71,6 @@ import {
   sessionKeyPrefix,
   sessionPurged,
   visitorSpendIncrements,
-  visitorSpendOf,
   visitorSpendRef,
 } from "./rules/index.js";
 
@@ -161,23 +161,11 @@ export class MemoryStateStore implements StateStore {
       const today = utcDayOf(valid.now);
       const spend = this.#dailySpend.get(today) ?? null;
       const decision = decideSessionCreation(valid, this.#countOf, spend);
-      const visitorSpend = visitorSpendOf(valid, this.#countOf);
       if (!decision.ok)
-        return admissionRefusal(
-          decision,
-          this.#tripKillSwitch(decision, today, valid.now),
-          visitorSpend,
-        );
-      const budget = budgetStateOf(today, spend);
+        return admissionRefusal(decision, this.#tripKillSwitch(decision, today, valid.now));
       this.#sessions.set(decision.session.session_id, decision.session);
       this.#writeCounters(decision.counters);
-      return {
-        ok: true,
-        value: null,
-        budget,
-        counters: decision.counters,
-        visitorSpend,
-      };
+      return admissionSuccess(decision, null);
     });
   }
 
@@ -192,13 +180,8 @@ export class MemoryStateStore implements StateStore {
       const today = utcDayOf(valid.now);
       const spend = this.#dailySpend.get(today) ?? null;
       const decision = decideTurnAdmission(valid, { session, conversation, spend }, this.#countOf);
-      const visitorSpend = visitorSpendOf(valid, this.#countOf);
       if (!decision.ok)
-        return admissionRefusal(
-          decision,
-          this.#tripKillSwitch(decision, today, valid.now),
-          visitorSpend,
-        );
+        return admissionRefusal(decision, this.#tripKillSwitch(decision, today, valid.now));
       if (decision.writeSession !== null) {
         this.#sessions.set(decision.writeSession.session_id, decision.writeSession);
       }
@@ -209,23 +192,17 @@ export class MemoryStateStore implements StateStore {
           : [...(this.#messages.get(conversation.conversation_id) ?? [])]
               .sort((a, b) => a.seq - b.seq)
               .map(({ seq, role, content }) => ({ seq, role, content }));
-      return {
-        ok: true,
-        value: {
-          conversation:
-            conversation === null
-              ? null
-              : {
-                  conversationId: conversation.conversation_id,
-                  scope: conversation.scope,
-                  turns: conversation.turns,
-                },
-          history,
-        },
-        budget: budgetStateOf(today, spend),
-        counters: decision.counters,
-        visitorSpend,
-      };
+      return admissionSuccess(decision, {
+        conversation:
+          conversation === null
+            ? null
+            : {
+                conversationId: conversation.conversation_id,
+                scope: conversation.scope,
+                turns: conversation.turns,
+              },
+        history,
+      });
     });
   }
 

@@ -16,8 +16,6 @@ import {
 import { describe, expect, test } from "vitest";
 import {
   addSpend,
-  budgetCloses,
-  budgetRefuses,
   budgetStateCloses,
   budgetStateOf,
   budgetStateRefuses,
@@ -25,6 +23,7 @@ import {
   counterExpired,
   counterIdentity,
   counterKeys,
+  type DailySpendDoc,
   dailySpendExpired,
   dayStart,
   decideSessionCreation,
@@ -134,14 +133,19 @@ describe("counter keys", () => {
 });
 
 describe("budget", () => {
+  /** The `BudgetState` of a `daily_spend` row of the day (none yet: nothing spent). */
+  const stateOf = (row: DailySpendDoc | null) => budgetStateOf("2026-10-20", row);
+
   test("refuses at total + reserved >= budget, and once tripped", () => {
     const row = { day: "2026-10-20", total_usd: 1.5, exhausted_at: null };
-    expect(budgetRefuses(row, 2, 0.25)).toBe(false);
-    expect(budgetRefuses(row, 2, 0.5)).toBe(true);
-    expect(budgetRefuses(null, 0, 0)).toBe(true);
-    expect(budgetRefuses(null, 2, 0)).toBe(false);
-    expect(budgetRefuses({ ...row, total_usd: 0, exhausted_at: T0 }, 2, 0)).toBe(true);
-    // The same rule on a BudgetState (the service's health mirror).
+    expect(budgetStateRefuses(stateOf(row), 2, 0.25)).toBe(false);
+    expect(budgetStateRefuses(stateOf(row), 2, 0.5)).toBe(true);
+    expect(budgetStateRefuses(stateOf(null), 0, 0)).toBe(true);
+    expect(budgetStateRefuses(stateOf(null), 2, 0)).toBe(false);
+    expect(budgetStateRefuses(stateOf({ ...row, total_usd: 0, exhausted_at: T0 }), 2, 0)).toBe(
+      true,
+    );
+    // The same rule on a BudgetState built directly (the service's health mirror).
     const day = "2026-10-22";
     expect(budgetStateRefuses({ day, totalUsd: 1.75, exhausted: false }, 2, 0.25)).toBe(true);
     expect(budgetStateRefuses({ day, totalUsd: 1.7, exhausted: false }, 2, 0)).toBe(false);
@@ -153,22 +157,22 @@ describe("budget", () => {
     const R = TURN_RESERVATION_USD;
     expect(R).toBe(0.05);
     const row = { day: "2026-10-20", total_usd: 1.5, exhausted_at: null };
-    expect(budgetCloses(row, 2)).toBe(false);
-    expect(budgetRefuses(row, 2, 0.5)).toBe(true);
-    expect(budgetCloses({ ...row, total_usd: 1.94 }, 2)).toBe(false);
+    expect(budgetStateCloses(stateOf(row), 2)).toBe(false);
+    expect(budgetStateRefuses(stateOf(row), 2, 0.5)).toBe(true);
+    expect(budgetStateCloses(stateOf({ ...row, total_usd: 1.94 }), 2)).toBe(false);
     // Exact boundary: 1.95 + 0.05 is exactly 2 in floating point, so the day closes.
     expect(1.95 + R).toBe(2);
-    expect(budgetCloses({ ...row, total_usd: 1.95 }, 2)).toBe(true);
-    expect(budgetCloses({ ...row, total_usd: 1.96 }, 2)).toBe(true);
-    expect(budgetCloses({ ...row, total_usd: 2 }, 2)).toBe(true);
-    expect(budgetCloses({ ...row, total_usd: 2.5 }, 2)).toBe(true);
-    expect(budgetCloses({ ...row, exhausted_at: T0 }, 2)).toBe(true);
-    expect(budgetCloses(null, 0)).toBe(true);
+    expect(budgetStateCloses(stateOf({ ...row, total_usd: 1.95 }), 2)).toBe(true);
+    expect(budgetStateCloses(stateOf({ ...row, total_usd: 1.96 }), 2)).toBe(true);
+    expect(budgetStateCloses(stateOf({ ...row, total_usd: 2 }), 2)).toBe(true);
+    expect(budgetStateCloses(stateOf({ ...row, total_usd: 2.5 }), 2)).toBe(true);
+    expect(budgetStateCloses(stateOf({ ...row, exhausted_at: T0 }), 2)).toBe(true);
+    expect(budgetStateCloses(stateOf(null), 0)).toBe(true);
     // A budget at or below one reservation can never admit a turn: closed with nothing spent.
-    expect(budgetCloses(null, R)).toBe(true);
-    expect(budgetCloses(null, 0.0001)).toBe(true);
-    expect(budgetCloses(null, 0.06)).toBe(false);
-    expect(budgetCloses(null, 2)).toBe(false);
+    expect(budgetStateCloses(stateOf(null), R)).toBe(true);
+    expect(budgetStateCloses(stateOf(null), 0.0001)).toBe(true);
+    expect(budgetStateCloses(stateOf(null), 0.06)).toBe(false);
+    expect(budgetStateCloses(stateOf(null), 2)).toBe(false);
     const day = "2026-10-22";
     expect(budgetStateCloses({ day, totalUsd: 1.75, exhausted: false }, 2)).toBe(false);
     expect(budgetStateCloses({ day, totalUsd: 1.95, exhausted: false }, 2)).toBe(true);
@@ -200,6 +204,13 @@ describe("admission", () => {
     ...overrides,
   });
   const empty = { session: null, conversation: null, spend: null };
+  /** The visitor's spend counter a decision returns, at `count` micro-dollars. */
+  const visitorSpend = (count: number) => ({
+    key: `ip:${ipHash(1)}:spend`,
+    window: "day",
+    windowStart: T0_DAY,
+    count,
+  });
 
   test("chat quotas: session life and hour, then IP hour and day", () => {
     const input = admitInput({ now: T0 });
@@ -277,6 +288,7 @@ describe("admission", () => {
       code: "rate_limited",
       retryAfterSeconds: (T0_DAY + DAY - T0) / SECOND,
       tripsKillSwitch: false,
+      visitorSpend: visitorSpend(1),
     });
   });
 
@@ -300,6 +312,7 @@ describe("admission", () => {
       code: "rate_limited",
       retryAfterSeconds: RESERVATION_RETRY_AFTER_SECONDS,
       tripsKillSwitch: false,
+      visitorSpend: visitorSpend(0),
     };
     const input = (reservedUsd: number) => admitInput({ now: T0, budgetUsd: 2, reservedUsd });
     expect(decideTurnAdmission(input(0.5), { ...empty, spend }, zero)).toEqual(temporary);
@@ -322,7 +335,13 @@ describe("admission", () => {
 
   test("no room for one more turn closes the day, other turns in flight or not", () => {
     const midnight = { retryAfterSeconds: (T0_DAY + DAY - T0) / SECOND };
-    const closed = { ok: false, code: "budget_exhausted", ...midnight, tripsKillSwitch: true };
+    const closed = {
+      ok: false,
+      code: "budget_exhausted",
+      ...midnight,
+      tripsKillSwitch: true,
+      visitorSpend: visitorSpend(0),
+    };
     // 1.95 + 0.05 = 2 exactly, 1.96, the budget itself, above it.
     for (const total_usd of [1.95, 1.96, 2, 2.4]) {
       const spend = { day: "2026-10-20", total_usd, exhausted_at: null };
@@ -496,8 +515,9 @@ describe("admission", () => {
             // the same answer; the refusal closes the day exactly when the closing check says so,
             // so a lone turn is never refused for a few seconds by its own reservation.
             expect(creation, where).toEqual(turn.ok ? expect.objectContaining({ ok: true }) : turn);
-            const closes = budgetCloses(spend, budgetUsd);
-            expect(budgetRefuses(spend, budgetUsd, reservedUsd), where).toBe(!turn.ok);
+            const state = budgetStateOf(spend.day, spend);
+            const closes = budgetStateCloses(state, budgetUsd);
+            expect(budgetStateRefuses(state, budgetUsd, reservedUsd), where).toBe(!turn.ok);
             if (!turn.ok) {
               expect(turn.code, where).toBe(closes ? "budget_exhausted" : "rate_limited");
               expect(turn.tripsKillSwitch, where).toBe(closes && !tripped);

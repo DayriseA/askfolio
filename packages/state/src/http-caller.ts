@@ -116,7 +116,7 @@ export function createHttpCaller(options: HttpCallerOptions): StateCaller {
       const client = new ConvexHttpClient(options.url, {
         fetch: boundedFetch(
           base,
-          options.operationTimeoutsMs?.[operation as StateFunctionOperation] ?? options.timeoutMs,
+          options.operationTimeoutsMs?.[operation] ?? options.timeoutMs,
           outcome,
         ),
         logger: false,

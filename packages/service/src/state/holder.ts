@@ -4,9 +4,8 @@
 // `StateUnavailableError` moves the single reference to a `MemoryStateStore` seeded from the
 // counter cache and is retried once there; any other error reaches the caller unchanged.
 //
-// What the holder adds to every call, whatever the store behind it:
-// - every string of the arguments made well formed (`toWellFormed()`, docs/05 §8), so no visitor
-//   input can make a store validator reject a call;
+// What the holder adds to every call, whatever the store behind it (each store makes every string
+// of the arguments well formed itself, docs/05 §8):
 // - on a degraded memory admission, the degraded budget of the day as the budget argument
 //   (`degraded-budget.ts`); on every admission, a reservation of at least `TURN_RESERVATION_USD` per turn in
 //   flight on any side (docs/05 §9.2);
@@ -41,12 +40,7 @@ import {
   utcDayOf,
   type VisitorSpend,
 } from "@askfolio/shared";
-import {
-  errorClassOf,
-  isStateFunctionError,
-  isStateUnavailableError,
-  wellFormed,
-} from "@askfolio/state";
+import { errorClassOf, isStateFunctionError, isStateUnavailableError } from "@askfolio/state";
 import type { BudgetStateProvider, StateStatusProvider } from "../health.js";
 import type { Logger } from "../logger.js";
 import type { BudgetMirror } from "./budget-mirror.js";
@@ -214,37 +208,32 @@ export class StateHolder {
   }
 
   async dailySalt(day: string, candidate: Uint8Array): Promise<Uint8Array> {
-    const validDay = wellFormed(day);
-    const { value } = await this.#call("dailySalt", (side) =>
-      side.store.dailySalt(validDay, candidate),
-    );
+    const { value } = await this.#call("dailySalt", (side) => side.store.dailySalt(day, candidate));
     return value;
   }
 
   async createSession(input: CreateSessionInput): Promise<Admission<null>> {
-    const valid = wellFormed(input);
     const { value, side } = await this.#call("createSession", (s) =>
-      s.store.createSession(this.#admissionInput(s, valid)),
+      s.store.createSession(this.#admissionInput(s, input)),
     );
     this.#observeBudget(side, value.budget);
-    this.#observeVisitorSpend(side, value.visitorSpend, valid.now);
+    this.#observeVisitorSpend(side, value.visitorSpend, input.now);
     if (value.ok) {
-      this.#observeCounters(side, value.counters, valid.now, {
-        sessionId: valid.sessionId,
-        expiresAt: valid.expiresAt,
+      this.#observeCounters(side, value.counters, input.now, {
+        sessionId: input.sessionId,
+        expiresAt: input.expiresAt,
       });
     }
     return value;
   }
 
   async admitTurn(input: AdmitTurnInput): Promise<TurnAdmission> {
-    const valid = wellFormed(input);
     // The turn counts as in flight on its side from before the call, so no recovery can start
     // between the admission and the lease; it ends again when the admission refuses or fails.
     const inFlight: { end: () => void } = { end: () => undefined };
     const { value: admission, side } = await this.#call("admitTurn", (s) => {
       inFlight.end();
-      const admissionInput = this.#admissionInput(s, valid);
+      const admissionInput = this.#admissionInput(s, input);
       inFlight.end = s.begin();
       return s.store.admitTurn(admissionInput);
     }).catch((error: unknown) => {
@@ -252,30 +241,29 @@ export class StateHolder {
       throw error;
     });
     this.#observeBudget(side, admission.budget);
-    this.#observeVisitorSpend(side, admission.visitorSpend, valid.now);
+    this.#observeVisitorSpend(side, admission.visitorSpend, input.now);
     if (!admission.ok) {
       inFlight.end();
-      if (admission.code === "unauthorized" && valid.session.expiresAt > valid.now) {
+      if (admission.code === "unauthorized" && input.session.expiresAt > input.now) {
         // A valid, unexpired token refused: the session is revoked in the store.
-        this.#observeRevocation(side, valid.session.sessionId, valid.now, valid.session.expiresAt);
+        this.#observeRevocation(side, input.session.sessionId, input.now, input.session.expiresAt);
       }
       return { admission, turn: null };
     }
-    this.#observeCounters(side, admission.counters, valid.now, {
-      sessionId: valid.session.sessionId,
-      expiresAt: valid.session.expiresAt,
+    this.#observeCounters(side, admission.counters, input.now, {
+      sessionId: input.session.sessionId,
+      expiresAt: input.session.expiresAt,
     });
     return { admission, turn: this.#lease(side, inFlight.end) };
   }
 
   async recordSpend(input: RecordSpendInput): Promise<BudgetState> {
-    const { value, side } = await this.#recordSpend(wellFormed(input));
+    const { value, side } = await this.#recordSpend(input);
     return this.#observedBudget(side, value);
   }
 
   async budgetState(day: string): Promise<BudgetState> {
-    const validDay = wellFormed(day);
-    const { value, side } = await this.#call("budgetState", (s) => s.store.budgetState(validDay));
+    const { value, side } = await this.#call("budgetState", (s) => s.store.budgetState(day));
     return this.#observedBudget(side, value);
   }
 
@@ -303,7 +291,7 @@ export class StateHolder {
         try {
           if (finished) throw new Error("the turn was already finished");
           finished = true;
-          return await this.#finish(admittedOn, wellFormed(input), (side) => {
+          return await this.#finish(admittedOn, input, (side) => {
             finishedOn = side;
           });
         } finally {
@@ -313,10 +301,9 @@ export class StateHolder {
         }
       },
       recordObservation: async (input) => {
-        const valid = wellFormed(input);
         await this.#call(
           "recordObservation",
-          (side) => side.store.recordObservation(valid),
+          (side) => side.store.recordObservation(input),
           finishedOn,
         );
       },

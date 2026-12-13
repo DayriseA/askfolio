@@ -1,6 +1,6 @@
 # 09 — State store: small simplifications
 
-**Status:** todo
+**Status:** done
 **Depends on:** 07
 **Human required:** no
 **Size:** S-M
@@ -80,3 +80,69 @@ node scripts/container.mjs -c 'pnpm lint && pnpm typecheck && pnpm test && pnpm 
 - Code under `packages/state/src/rules/` also runs inside Convex: no Node built-in, no clock, no timer.
 
 ## Execution notes
+
+What was done:
+
+- **Admission success projection.** `admissionSuccess(decision, value)` sits next to `admissionRefusal`
+  in `src/rules/admission.ts`. Both successful decisions now carry `budget` (the state of the UTC day of
+  `now`, as read), `counters` and `visitorSpend` (a shared `AdmittedDecision` shape), so
+  `MemoryStateStore.createSession`/`admitTurn` and `convex/sessions.ts`/`convex/turns.ts` each return
+  `admissionSuccess(decision, value)`. The stores keep their own reads and writes.
+- **Visitor counter read once.** `decideSessionCreation` and `decideTurnAdmission` read the visitor's
+  counter once and return it in every decision, refusals included. `admissionRefusal(decision, budget)`
+  takes it from the decision. `visitorSpendOf` is now private to `admission.ts`, and `visitorOf` is gone.
+  `decideTurnAdmission`'s session and conversation checks moved into a private `sessionRefusal`, so that
+  every refusal gets the counter at one point. The order of the checks is unchanged.
+- **Budget wrappers.** `budgetCloses` and `budgetRefuses` were removed. `budgetRefusal` takes a
+  `BudgetState`, built by the decision with `budgetStateOf(utcDayOf(now), spend)`, which is the same
+  value the stores used to build for the result, so the day is no longer made up. `tripsKillSwitch` is
+  `!budget.exhausted`, which is the same as `exhausted_at === null`.
+- **Function kinds stated once.** `queryRef` in `src/convex-functions.ts` records each query's name.
+  `isQueryFunction(reference)` reads that record, and `ConvexStateStore`'s `send` uses it in place of the
+  `QUERIES` set, which is gone. The guard test checks `isQueryFunction` of every entry against the kind
+  of the registered function in the modules, with no hand-written list. `operationOf` returns
+  `StateFunctionOperation | null`, and the cast in `http-caller.ts` is gone.
+- **Well-formed strings.** The `wellFormed` calls of `StateHolder` (`dailySalt`, `createSession`,
+  `admitTurn`, `recordSpend`, `budgetState`, `lease.finish`, `lease.recordObservation`) and of `Recovery`
+  (the replay chunk) were removed. The holder's header comment now says the stores do this, and the
+  variables called `valid`/`validDay` are gone. The test "makes every string well formed before the
+  store sees it" of `service/test/state/select.test.ts` was removed. The store-level conformance
+  scenarios (`test/conformance/well-formed.ts`) stay.
+
+Acceptance criterion 3, checked:
+
+- Every store the holder or recovery can reach is a `ConvexStateStore` (configured store, recovery's
+  remote) or a `MemoryStateStore` (development store, degraded store). No other `StateStore`
+  implementation exists outside tests. Every operation of both runs its input through `parseInput`, and
+  `parseInput` applies `wellFormed` before the schema check. So every path still goes through a store's
+  own pass.
+- What the holder keeps for itself after a call comes from the store's result (counters, visitor spend,
+  budget) or from `sessionId`, `now` and `expiresAt` of the input. `SessionIdSchema` is
+  `^[A-Za-z0-9_-]{22}$`: any accepted id is ASCII, and `wellFormed` returns it unchanged. An id with a
+  lone surrogate fails the store's schema, the call rejects, and nothing is observed. So the counter
+  cache keys and revocations never depended on the copy.
+- The recovery chunk comes from `MemoryStateStore.pendingReplay`, whose contents were already parsed (so
+  made well formed) when written. `markReplayed` always received the original chunk.
+
+Differences, none observable:
+
+- `decideTurnAdmission` now computes the quotas, the budget state and the visitor's counter before the
+  session checks. All three are pure and read counters the stores already read. The results are
+  identical.
+- The decision objects (an internal type of `src/rules/`) carry `visitorSpend` and, on success,
+  `budget`. Three expectations of `test/rules.test.ts` that compare whole refusal decisions with
+  `toEqual` gain the `visitorSpend` field ("Retry-After is the latest reset…", "other turns in
+  flight…", "no room for one more turn…"). Their other fields are unchanged.
+- In `test/rules.test.ts`, the calls of `budgetCloses`/`budgetRefuses` became
+  `budgetStateCloses`/`budgetStateRefuses` on `budgetStateOf(day, row)`. That covers the "budget" tests
+  and the rule-12 test "beyond whole cents…". The asserted values are unchanged.
+- No contract changes: `StateStore` operations, Convex function arguments and results, and the schema
+  are as before. `CHANGELOG.md` is untouched.
+
+Follow-ups noticed (not done):
+
+- `finishTurn` builds the visitor's spend counter by hand in `MemoryStateStore` and in `convex/turns.ts`
+  (`visitorSpendRef` plus a count). That is the same projection as the now-private `visitorSpendOf`.
+- `wellFormed` is still exported from `@askfolio/state` (through `rules/index.ts`), but nothing outside
+  the package uses it any more.
+- `StoreSwitch.#validSeed` (`service/src/state/degraded.ts`) has the same misleading `valid` naming.

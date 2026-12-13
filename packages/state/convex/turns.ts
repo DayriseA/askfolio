@@ -4,7 +4,7 @@
 import { AdmitTurnInputSchema, FinishTurnInputSchema, utcDayOf } from "@askfolio/shared";
 import {
   admissionRefusal,
-  budgetStateOf,
+  admissionSuccess,
   conversationMismatch,
   decideTurnAdmission,
   messageSeqs,
@@ -13,7 +13,6 @@ import {
   sessionExpiryOf,
   turnQuotas,
   visitorSpendIncrements,
-  visitorSpendOf,
   visitorSpendRef,
 } from "../src/rules/index.js";
 import {
@@ -64,13 +63,8 @@ export const admit = serviceMutation({
     ]);
 
     const decision = decideTurnAdmission(input, { session, conversation, spend }, countOf);
-    const visitorSpend = visitorSpendOf(input, countOf);
     if (!decision.ok) {
-      return admissionRefusal(
-        decision,
-        await tripKillSwitch(ctx.db, decision, today, input.now),
-        visitorSpend,
-      );
+      return admissionRefusal(decision, await tripKillSwitch(ctx.db, decision, today, input.now));
     }
     if (decision.writeSession !== null) {
       if (storedSession === null) await ctx.db.insert("sessions", decision.writeSession);
@@ -89,23 +83,17 @@ export const admit = serviceMutation({
               )
               .collect()
           ).map(({ seq, role, content }) => ({ seq, role, content }));
-    return {
-      ok: true as const,
-      value: {
-        conversation:
-          conversation === null
-            ? null
-            : {
-                conversationId: conversation.conversation_id,
-                scope: conversation.scope,
-                turns: conversation.turns,
-              },
-        history,
-      },
-      budget: budgetStateOf(today, spend),
-      counters: decision.counters,
-      visitorSpend,
-    };
+    return admissionSuccess(decision, {
+      conversation:
+        conversation === null
+          ? null
+          : {
+              conversationId: conversation.conversation_id,
+              scope: conversation.scope,
+              turns: conversation.turns,
+            },
+      history,
+    });
   },
 });
 

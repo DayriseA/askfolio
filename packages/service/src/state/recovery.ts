@@ -36,7 +36,6 @@ import {
   isStateUnavailableError,
   type MemoryStateStore,
   type ReplayExport,
-  wellFormed,
   windowEndOf,
 } from "@askfolio/state";
 import type { Logger } from "../logger.js";
@@ -251,9 +250,7 @@ export class Recovery {
       let replayedSpendRows = 0;
       try {
         for (const chunk of chunks) {
-          const budget = await this.#remote.replayDegraded(
-            wellFormed({ now: this.#clock(), ...chunk }),
-          );
+          const budget = await this.#remote.replayDegraded({ now: this.#clock(), ...chunk });
           // Committed: never sent again, even if the replay fails at a later chunk.
           store.markReplayed(chunk);
           committed += 1;
