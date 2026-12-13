@@ -127,12 +127,12 @@ Builds `.askfolio/snapshot/` incrementally. For each project (all, or those name
 
 Files and a card the build keeps without scanning them (step 4, a card kept over files that changed, files kept under a card taken again) have the current `scan.allow` applied to the findings their last scan accepted, which the project's `lock.json` entry records (doc 04 sections 2 and 5.4): a removed allow entry fails the project at the next build with `secrets_found` (exit 5) and the report and message of its own scan, without fetching or scanning anything, and the project keeps its previous directory and lock entry. Only `scan.allow` is applied anew: a recorded finding counts until a scan of its target replaces the record (a files stage that runs, `--force`, a card taken again), whatever `scan.tools` now says. A lock entry without that record has what its directory holds scanned once instead: from the snapshot, and for a `summary-only` project by its files stage run again in `work/`, which fetches the pinned commit once when the project's cache is gone (at the next build, in a build of another project too; a failed fetch fails that project only).
 
-The build takes each card it must write from `.askfolio/cards/<id>/card.json`, prepared by `card prepare` (section 2.9) and written by a local agent (doc 04 sections 6 and 6.7). It makes no model call and reads no `ASKFOLIO_LLM_*` variable. A project whose card must be written and whose prepared card is missing or not current fails with `card_missing` or `card_stale` (exit 6), its previous directory and lock entry untouched. A project whose card is current also gets its prepared `card.json` when that card is current and differs from its recorded card, and a stale prepared card of a project that needs no card prints a note (`· checkout-surge: prepared card is stale (commit 4f0c2a9e1d → 9e8d7c6b5a); the current card is kept`). The checks are those of `card check`, run against the build's own filtered set. The message of a failed project names what to run next:
+The build takes each card it must write from `.askfolio/cards/<id>/card.json`, prepared by `card prepare` (section 2.9) and written by a local agent (doc 04 sections 6 and 6.7). It makes no model call and reads no `ASKFOLIO_LLM_*` variable. A project whose card must be written and whose prepared card is missing or not current fails with `card_missing` or `card_stale` (exit 6), its previous directory and lock entry untouched. A project whose card is current also gets its prepared `card.json` when that card is current and differs from its recorded card, and a stale prepared card of a project that needs no card prints a note (`· storefront-api: prepared card is stale (commit 4f0c2a9e1d → 9e8d7c6b5a); the current card is kept`). The checks are those of `card check`, run against the build's own filtered set. The message of a failed project names what to run next:
 
 ```
 billing-engine: card_missing: no card at .askfolio/cards/billing-engine/card.json; write it following .askfolio/cards/billing-engine/instructions.md, then run: askfolio card check billing-engine
-hg-poc: card_missing: hg-poc is not prepared; run: askfolio card prepare hg-poc
-checkout-surge: card_stale: the project changed since askfolio card prepare (commit 4f0c2a9e1d → 9e8d7c6b5a); run: askfolio card prepare checkout-surge, update card.json (the previous one is previous-card.json), then askfolio card check checkout-surge
+ocr-poc: card_missing: ocr-poc is not prepared; run: askfolio card prepare ocr-poc
+storefront-api: card_stale: the project changed since askfolio card prepare (commit 4f0c2a9e1d → 9e8d7c6b5a); run: askfolio card prepare storefront-api, update card.json (the previous one is previous-card.json), then askfolio card check storefront-api
 ```
 
 The owner notes of every project are read once when the build starts (their SHA-256 is part of `cardKey`): notes that cannot be used (missing or unreadable, not a regular file, outside the workspace, inside `.askfolio/`, not UTF-8, over `limits.maxNotesChars`) fail their project with `invalid_config` (exit 3, doc 04 section 1.3). Notes inside the local source directory of any declared project, or that are the profile file, are refused earlier, when `askfolio.yaml` is loaded, whatever `--project` names (doc 04 section 1.3). The notes of each selected project are scanned in every build, the project reused or not, like the profile (doc 04 section 5.1), on the bytes read; a finding fails the project with `secrets_found` (exit 5), its report in `.askfolio/reports/<id>.notes.secrets.json`.
@@ -403,9 +403,9 @@ Prepares the inputs a local agent writes a card from (doc 04 section 6.7). For e
 It makes no model call, needs no `ASKFOLIO_LLM_*` variable and never touches `.askfolio/snapshot/`. It holds the workspace lock. A project that fails keeps its previous prepared directory and the others still prepare; the exit code is the highest-priority failure (5, then 7, then 4, then 3, then 1). Exit 0, 3 (an unknown id, before anything runs; or owner notes that cannot be used, doc 04 section 1.3, which fail their project), 4, 5, 7, 12, or 1 (a prepared directory or its backup that cannot be inspected, copied from or restored, below: the message names the path and what to do, and it is not a defect of the CLI).
 
 ```
-✔ checkout-surge   prepared .askfolio/cards/checkout-surge (card-public@5, 773 files, 7.4 MiB, owner notes notes/checkout-surge.md)
+✔ storefront-api   prepared .askfolio/cards/storefront-api (card-public@5, 773 files, 7.4 MiB, owner notes notes/storefront-api.md)
 ✔ billing-engine   prepared .askfolio/cards/billing-engine (card-private@5, 27 files, 124.8 KiB; card.json moved to previous-card.json)
-✖ hg-poc           secrets_found
+✖ ocr-poc          secrets_found
 Next: write .askfolio/cards/<id>/card.json following its instructions.md, then run: askfolio card check <id>
 ```
 
@@ -442,7 +442,7 @@ It makes no model call, needs no `ASKFOLIO_LLM_*` variable, writes nothing else,
   To accept a false positive, add to askfolio.yaml under scan.allow:
     - { target: billing-engine, path: CARD.md, rule: "builtin:email", fingerprint: cf8bb8e170ee0f60, reason: "<why>" }
   Fix .askfolio/cards/billing-engine/card.json, then run: askfolio card check billing-engine
-✔ checkout-surge   passed (card-public@5); review .askfolio/cards/checkout-surge/CARD.preview.md
+✔ storefront-api   passed (card-public@5); review .askfolio/cards/storefront-api/CARD.preview.md
     card: 14207 characters (about 3600 tokens)
 ```
 
@@ -462,9 +462,9 @@ With `--json`:
           "allow": { "target": "billing-engine", "path": "CARD.md", "rule": "builtin:email",
                      "fingerprint": "cf8bb8e170ee0f60", "reason": "<why>" } } ],
       "warnings": [], "preview": null, "chars": 9812, "estimatedTokens": 2500 },
-    { "id": "checkout-surge", "tier": "public", "cardPromptVersion": "card-public@5",
-      "status": "passed", "card": ".askfolio/cards/checkout-surge/card.json", "errorCount": 0,
-      "errors": [], "warnings": [], "preview": ".askfolio/cards/checkout-surge/CARD.preview.md",
+    { "id": "storefront-api", "tier": "public", "cardPromptVersion": "card-public@5",
+      "status": "passed", "card": ".askfolio/cards/storefront-api/card.json", "errorCount": 0,
+      "errors": [], "warnings": [], "preview": ".askfolio/cards/storefront-api/CARD.preview.md",
       "chars": 14207, "estimatedTokens": 3600 } ] }
 ```
 

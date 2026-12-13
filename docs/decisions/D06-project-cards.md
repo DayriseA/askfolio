@@ -19,7 +19,7 @@ Rejected alternatives:
 - **A card writer inside the CLI that calls the configured LLM**, with or without a tool loop: a second agent harness to build and secure inside the CLI, to replace a tool the owner already has.
 - **Using what the owner says in conversation directly**: nothing would keep it, and the checks could not accept its numbers and dates.
 - **A deterministic check on names of people and organisations**: a program cannot tell a name.
-- **Forbidden terms matched as substrings**: a short term would refuse cards that never meant it (`smic` in "cosmic").
+- **Forbidden terms matched as substrings**: a short term would refuse cards that never meant it (`nova` in "innovate").
 - **Giving the owner's limits to the runtime assistant**: they would sit in the prompt of a public service.
 
 ## Decision

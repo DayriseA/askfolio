@@ -324,14 +324,14 @@ describe("AskfolioConfigSchema (docs/04 §1)", () => {
   test("card.forbiddenPatterns: valid regular expressions that do not match the empty text (D6)", () => {
     const ok = (forbiddenPatterns: unknown) =>
       AskfolioConfigSchema.safeParse(project({ card: { forbiddenPatterns } })).success;
-    expect(ok(["\\bsmic\\w*", "(?<=haoge\\.)co\\b", "\\p{Lu}"])).toBe(true);
+    expect(ok(["\\bnova\\w*", "(?<=zorblax\\.)co\\b", "\\p{Lu}"])).toBe(true);
     expect(ok([])).toBe(true);
-    for (const bad of ["smic(", "[a-", "\\p{NoSuchClass}", "", "x*", "(?:)", "a|"]) {
+    for (const bad of ["nova(", "[a-", "\\p{NoSuchClass}", "", "x*", "(?:)", "a|"]) {
       expect(ok([bad]), bad).toBe(false);
     }
-    const messages_ = messages(project({ card: { forbiddenPatterns: ["smicx(", "(?:smicy)*"] } }));
+    const messages_ = messages(project({ card: { forbiddenPatterns: ["novax(", "(?:novay)*"] } }));
     expect(messages_).toHaveLength(2);
-    for (const message of messages_) expect(message).not.toContain("smic");
+    for (const message of messages_) expect(message).not.toContain("nova");
   });
 
   test("card.notes is a path relative to the workspace, inside it", () => {

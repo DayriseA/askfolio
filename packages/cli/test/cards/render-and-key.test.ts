@@ -258,12 +258,12 @@ describe("computeCardKey", () => {
           links: [{ label: "Live demo", url: "https://demo.example.dev" }],
           restrictions: ["No names"],
           forbiddenTerms: ["Zorblax"],
-          forbiddenPatterns: ["\\bsmic\\w*"],
+          forbiddenPatterns: ["\\bnova\\w*"],
         },
       }),
     );
     expect(computeCardKey({ ...base, project: limited })).toBe(
-      "bc967e6e662c87c2c6dda578ccd9b4732e07a508d7a8732b6c92b5df25d1b369",
+      "7d03f11fc18209a699c628963d5a6ceb8b0869b98e9aac9e83ce87f4f7f0b6c3",
     );
     const empty = fixtureProject(
       fixtureConfig("public", {
