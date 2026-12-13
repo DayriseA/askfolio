@@ -178,7 +178,7 @@ describe("the rounded allowance against the binary one (AGENTS.md rule 12)", () 
     // open in memory (health ok) is open in Convex. The reverse may differ by a rounding step.
     const R = TURN_RESERVATION_USD;
     const named: [number, number, number][] = [
-      // The review's pair, then its reverse, then fractions hidden by each rounding's tolerance.
+      // A pair next to a rounding step, its reverse, then fractions a rounding's tolerance hides.
       [2, 1.9000004, 0.0499994],
       [2, 1.8999996, 0.0499996],
       [2, 1.9000000009, 0.0499990009],
@@ -263,7 +263,7 @@ describe("the degraded budget in admission and health", () => {
 
   it("the reverse pair: closed in memory, and closed in Convex after the replay", async () => {
     // 1.8999996 in Convex and 0.0499996 in memory: rounded to the nearest micro-dollar, memory
-    // said exhausted and Convex, after the recovery, ok. Rounded up, both say exhausted.
+    // would say exhausted and Convex, after the recovery, ok. Rounded up, both say exhausted.
     const { net, state, health } = degradedSetup({ ASKFOLIO_DAILY_BUDGET_USD: "2" });
     await seedRemote(state.holder, 1.8999996);
     net.down();
@@ -468,7 +468,7 @@ describe("the degraded budget in admission and health", () => {
     }
     expect(refusedByConvex).toBeGreaterThan(0);
 
-    // The two cases of the review, explicitly.
+    // Two cases spelled out.
     const busy = await seeded(2, 1.9);
     busy.net.down();
     expect(busy.state.holder.degradedAllowanceFor(TODAY)).toBe(0.099999);

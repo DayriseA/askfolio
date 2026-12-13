@@ -591,7 +591,7 @@ describe("admission", () => {
             );
             expect(turn.ok).toBe(!exactRefused);
             expect(creation.ok).toBe(!exactRefused);
-            // Rule 12 against the former code: what it refused is still refused.
+            // Rule 12: what the binary comparison refuses is refused.
             if (binaryRefused) expect(turn.ok).toBe(false);
             if (binaryRefused !== exactRefused) {
               expect(binaryRefused).toBe(false);
