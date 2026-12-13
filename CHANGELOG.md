@@ -4,7 +4,9 @@ What each version of Askfolio changes for an integrator (the widget, the headles
 
 A version is released when its GitHub release, on the tag `v<version>`, carries its files; 0.1.0, closed before releases carried files, is the one version its tag alone closes. The version the repository states and that has no release yet is the one in progress: the version rule and the release procedure are in `docs/12-operator-guide.md` section 8.1. The entry of a version is the notes of its GitHub release, so each entry starts with a heading `## <version>` and holds no other heading of that level.
 
-## 0.3.2
+## 0.4.0
+
+- **The CLI no longer validates `ASKFOLIO_ENV`, `ASKFOLIO_LLM_TIMEOUT_MS` and `ASKFOLIO_LLM_MAX_RETRIES`**, which it never read (`docs/07-maintainer-cli.md` section 1.3, `docs/10-configuration-reference.md`). A value the service would refuse in the `.env` the CLI shares with it no longer fails an `askfolio` command, `eval --grader api` included: like any other service variable, it is a debug line, shown with `--verbose` or `ASKFOLIO_LOG_LEVEL=debug`. The grader's timeout and retries stay fixed. The service validates the three variables as before.
 
 ## 0.3.1
 

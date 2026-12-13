@@ -25,17 +25,16 @@ function decimal(defaultValue: number, min: number, max: number = UNBOUNDED): Li
 
 /** Every numeric variable of docs/10 with its default and range. */
 export const LIMIT_SPECS = Object.freeze({
-  // §1 Both components
-  // One model call (D9): a step of 8 192 output tokens at 60 to 120 tokens per second takes 70 to
-  // 140 s. The first-chunk and between-chunk timeouts catch a silent provider, so this total can be
-  // generous.
-  ASKFOLIO_LLM_TIMEOUT_MS: int(180_000, 1000),
-  ASKFOLIO_LLM_MAX_RETRIES: int(2, 0, 5),
   // §2.1 HTTP, sessions, bot check
   ASKFOLIO_PORT: int(8787, 1, 65_535),
   ASKFOLIO_MAX_JSON_BODY_BYTES: int(65_536, 1024),
   ASKFOLIO_SESSION_TTL_SECONDS: int(7200, 300, 86_400),
   // §2.2 Agent model and cost
+  // One model call (D9): a step of 8 192 output tokens at 60 to 120 tokens per second takes 70 to
+  // 140 s. The first-chunk and between-chunk timeouts catch a silent provider, so this total can be
+  // generous.
+  ASKFOLIO_LLM_TIMEOUT_MS: int(180_000, 1000),
+  ASKFOLIO_LLM_MAX_RETRIES: int(2, 0, 5),
   ASKFOLIO_LLM_PRICE_INPUT_PER_MTOK: decimal(1.0, 0),
   ASKFOLIO_LLM_PRICE_CACHE_READ_PER_MTOK: decimal(0.1, 0),
   ASKFOLIO_LLM_PRICE_CACHE_WRITE_PER_MTOK: decimal(1.25, 0),

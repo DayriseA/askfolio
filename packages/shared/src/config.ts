@@ -208,14 +208,11 @@ const serviceLimitRules = Object.fromEntries(
 ) as { [N in ServiceLimitName]: Rule<number> };
 
 const commonRules = {
-  ASKFOLIO_ENV: enumRule(ENVIRONMENTS, CONFIG_DEFAULTS.ASKFOLIO_ENV),
   ASKFOLIO_LOG_LEVEL: enumRule(LOG_LEVELS, CONFIG_DEFAULTS.ASKFOLIO_LOG_LEVEL),
   ASKFOLIO_LLM_BASE_URL: urlRule(CONFIG_DEFAULTS.ASKFOLIO_LLM_BASE_URL),
   ASKFOLIO_LLM_API_KEY: secretRule(),
   ASKFOLIO_LLM_MODEL: stringRule(CONFIG_DEFAULTS.ASKFOLIO_LLM_MODEL),
   ASKFOLIO_LLM_PROVIDER_OPTIONS: providerOptionsRule,
-  ASKFOLIO_LLM_TIMEOUT_MS: numberRule("ASKFOLIO_LLM_TIMEOUT_MS"),
-  ASKFOLIO_LLM_MAX_RETRIES: numberRule("ASKFOLIO_LLM_MAX_RETRIES"),
   ASKFOLIO_STATE_URL: urlRule(),
   ASKFOLIO_STATE_SECRET: stateSecretRule,
   ASKFOLIO_ALLOWED_ORIGINS: originsRule(),
@@ -225,6 +222,7 @@ const commonRules = {
 export const serviceEnvSchema = z.object({
   ...commonRules,
   ...serviceLimitRules,
+  ASKFOLIO_ENV: enumRule(ENVIRONMENTS, CONFIG_DEFAULTS.ASKFOLIO_ENV),
   ASKFOLIO_CLIENT_IP_HEADER: clientIpHeaderRule,
   ASKFOLIO_SESSION_SECRET: secretRule(SECRET_MIN_CHARS),
   ASKFOLIO_TURNSTILE_SECRET: secretRule(),
@@ -669,15 +667,12 @@ type CliLlmConfig = {
   readonly llmApiKey: RedactedString;
   readonly llmModel: string;
   readonly llmProviderOptions: Readonly<Record<string, unknown>>;
-  readonly llmTimeoutMs: number;
-  readonly llmMaxRetries: number;
 };
 
 type CliStateConfig = { readonly stateUrl: string; readonly stateSecret: RedactedString };
 
 export type CliConfig<C extends CliCommand = CliCommand> = {
   readonly command: C;
-  readonly env: Environment;
   readonly logLevel: LogLevel;
 } & (C extends CliApiGraderCommand ? CliLlmConfig : unknown) &
   (C extends CliReplayCommand ? { readonly allowedOrigins: readonly string[] | null } : unknown) &
@@ -689,14 +684,12 @@ const CLI_LLM_VARIABLES = [
   "ASKFOLIO_LLM_API_KEY",
   "ASKFOLIO_LLM_MODEL",
   "ASKFOLIO_LLM_PROVIDER_OPTIONS",
-  "ASKFOLIO_LLM_TIMEOUT_MS",
-  "ASKFOLIO_LLM_MAX_RETRIES",
 ] as const;
 
 type CliVariable = keyof typeof cliEnvSchema.shape;
 
 function cliVariables(command: CliCommand): readonly CliVariable[] {
-  const names: CliVariable[] = ["ASKFOLIO_ENV", "ASKFOLIO_LOG_LEVEL"];
+  const names: CliVariable[] = ["ASKFOLIO_LOG_LEVEL"];
   if (CLI_API_GRADER_COMMANDS.includes(command)) names.push(...CLI_LLM_VARIABLES);
   if (CLI_REPLAY_COMMANDS.includes(command)) names.push("ASKFOLIO_ALLOWED_ORIGINS");
   if (command === "push") names.push("ASKFOLIO_PUBLIC_URL");
@@ -732,7 +725,6 @@ export function parseCliConfig<C extends CliCommand>(
 
   const config: Record<string, unknown> = {
     command,
-    env: v.ASKFOLIO_ENV === "development" ? "development" : "production",
     logLevel: required(v.ASKFOLIO_LOG_LEVEL),
   };
   if (CLI_API_GRADER_COMMANDS.includes(command)) {
@@ -742,8 +734,6 @@ export function parseCliConfig<C extends CliCommand>(
       llmApiKey: required(v.ASKFOLIO_LLM_API_KEY),
       llmModel: required(v.ASKFOLIO_LLM_MODEL),
       llmProviderOptions: v.ASKFOLIO_LLM_PROVIDER_OPTIONS ?? defaultProviderOptions(llmBaseUrl),
-      llmTimeoutMs: required(v.ASKFOLIO_LLM_TIMEOUT_MS),
-      llmMaxRetries: required(v.ASKFOLIO_LLM_MAX_RETRIES),
     } satisfies CliLlmConfig);
   }
   if (CLI_REPLAY_COMMANDS.includes(command))

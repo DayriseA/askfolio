@@ -44,7 +44,7 @@ The one exception is `log export`, from the moment it starts its export: it hand
 
 | Variable | Needed by | Default |
 |---|---|---|
-| `ASKFOLIO_LLM_BASE_URL`, `ASKFOLIO_LLM_API_KEY`, `ASKFOLIO_LLM_MODEL` | `eval --grader api` and `eval score --grader api` (the fallback grader, section 2.7, D10). No other command calls a model: `eval` and `eval score` with the default local grader, `build`, `card prepare`, `card check` and `guide` read none of them | As in `docs/10-configuration-reference.md`; same OpenAI-compatible interface as the service |
+| `ASKFOLIO_LLM_BASE_URL`, `ASKFOLIO_LLM_API_KEY`, `ASKFOLIO_LLM_MODEL`, `ASKFOLIO_LLM_PROVIDER_OPTIONS` | `eval --grader api` and `eval score --grader api` (the fallback grader, section 2.7, D10). No other command calls a model: `eval` and `eval score` with the default local grader, `build`, `card prepare`, `card check` and `guide` read none of them | As in `docs/10-configuration-reference.md`; same OpenAI-compatible interface as the service |
 | `ASKFOLIO_STATE_URL`, `ASKFOLIO_STATE_SECRET` | `log export` | None; the same values as the service's (`docs/10-configuration-reference.md` section 2.7) |
 | `ASKFOLIO_PUBLIC_URL` | `push` | None. When set, `push --target fly` checks `GET /v1/health` after the deploy |
 
