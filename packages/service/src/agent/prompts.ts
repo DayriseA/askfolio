@@ -9,8 +9,8 @@
 // `instructions` (AI SDK 7) are system blocks: segment 1, then segment 2, each with the Anthropic
 // provider's cache breakpoint (D3), so nothing variable can precede the scope block; the
 // conversation follows as messages. The OpenAI-compatible provider receives them joined into one
-// string, `segment1 + "\n\n" + segment2` (`provider.ts`), byte for byte its system prompt of before. The runtime texts the loop adds as user-role
-// messages (the forced answer) and the fixed sentences it delivers are defined here too.
+// system prompt, `segment1 + "\n\n" + segment2` (`provider.ts`). The runtime texts the loop adds as
+// user-role messages (the forced answer) and the fixed sentences it delivers are defined here too.
 import { readFile } from "node:fs/promises";
 import type { SystemModelMessage } from "ai";
 import { ANTHROPIC_CACHE_CONTROL, ANTHROPIC_PROVIDER_NAME } from "./provider-options.js";

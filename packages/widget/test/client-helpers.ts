@@ -39,7 +39,7 @@ export function fakeService(routes: Routes = {}) {
   const counts = new Map<string, number>();
   const fetch = vi.fn((input: unknown, init: RequestInit = {}): Promise<Response> => {
     const url = String(input);
-    // The path, whatever the host (the draft's example has its own service URL).
+    // The path, whatever the host (the guide's example, docs/14 section 3.2, has its own service URL).
     const path = url.replace(/^https?:\/\/[^/]+/, "");
     const body = typeof init.body === "string" ? (JSON.parse(init.body) as unknown) : undefined;
     const call: Call = {

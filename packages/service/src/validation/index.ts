@@ -465,8 +465,8 @@ export function createValidationLayer(deps: ValidationDeps): ValidationLayer {
       }
 
       // No judge: no candidate could ever be delivered, so no rewrite is asked for, whatever the
-      // pre-check found (D8). After the abort check and the first pre-check, as before, so the
-      // `verifying` event and the flags of the candidate are what they were.
+      // pre-check found (D8). After the abort check and the first pre-check, so the `verifying`
+      // event is sent and the candidate's flags and diagnostics are recorded as with a judge.
       // The `verifying` event may have found the visitor gone: an abort stays an abort.
       if (judge === null) return judgeFailed(isAborted(signal) ? "aborted" : "not_configured");
 

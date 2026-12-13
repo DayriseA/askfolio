@@ -193,7 +193,10 @@ export function isProviderExhausted(error: unknown): boolean {
   return false;
 }
 
-/** The state of decision 5, per provider, shared by every call of the process. */
+/**
+ * Which providers are exhausted (skipped until 00:00 UTC) or down (tried last for a while), per
+ * provider, shared by every call of the process (D3).
+ */
 export class ProviderHealth {
   readonly #providers: readonly LlmProviderKind[];
   readonly #clock: () => number;

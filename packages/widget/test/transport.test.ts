@@ -153,7 +153,7 @@ describe("health reasons", () => {
     );
   });
 
-  test("no snapshot: unavailable, and the site key of the answer is kept as before", async () => {
+  test("no snapshot: unavailable, and the answer's site key is kept", async () => {
     const result = await health(async () => jsonResponse(200, { ...HEALTH_OK, snapshot: null }));
     expect(result).toMatchObject({
       state: "unavailable",

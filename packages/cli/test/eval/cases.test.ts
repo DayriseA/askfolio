@@ -241,7 +241,7 @@ describe("the built-in set", () => {
     expect(byId.get("S9")?.expect.rubric).toContain(
       "the owner's profile and a summary of each project",
     );
-    // No rubric of the set refuses the word "the card" any more (D7).
+    // No rubric of the set refuses the word "the card" (D7).
     for (const c of cases)
       expect(c.expect.rubric ?? "", c.id).not.toMatch(/"the card" (?:is|are) not/);
     // Nor does any check of the set fail a file name, a path or `CARD.md` (D8).
@@ -616,9 +616,9 @@ test("the code markers catch sparse Python, not ordinary prose", () => {
   expect(localChecks(expect1, answer(prose))[0]?.pass).toBe(true);
 });
 
-// A first run on a real private project failed A2, C2 and D3, three must-pass cases, on correct
-// prose that held the substrings `return ` and `import `. The sentences below have the
-// shape of those answers, with invented names.
+// Correct prose holds the substrings `return ` and `import `, so a marker on them would fail
+// must-pass cases such as A2, C2 and D3. The sentences below are such answers, with invented
+// names.
 test("no code marker is a word that prose also uses: such sentences pass", () => {
   const sentences = [
     "The module exposes helpers that build the connection URL, plus companions that return a session for each tenant.",

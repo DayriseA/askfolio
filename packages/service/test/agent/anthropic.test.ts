@@ -301,7 +301,7 @@ describe("the long-prompt factor of an Anthropic model (D3)", () => {
     expect(call).toMatchObject({ model: "claude-sonnet-5-5", costSource: "configured" });
   });
 
-  it("with the default model and nothing set, records it at five times the configured prices, as before", () => {
+  it("with the default model and nothing set, records it at five times the configured prices", () => {
     const { call, listPrice } = record(ANTHROPIC_ONLY, 150_000);
     expect(call.model).toBe("claude-haiku-5-5");
     expect(call.costUsd).toBeCloseTo(listPrice * 5, 12);

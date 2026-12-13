@@ -147,7 +147,7 @@ describe("the visitor's ceiling on the job-offer route", () => {
     const response = await postText(h);
     expect(response.status).toBe(200);
     const counter = h.tables().rate_counters.find((doc) => doc.key.endsWith(":spend"));
-    // Decision 7: the analysis counts in the same share, by the cost of its own ledger rows.
+    // A job-offer analysis counts in the visitor's same share, by the cost of its own ledger rows (D9).
     const analysisRows = h.tables().spend_ledger.slice(ledgerBefore);
     expect(analysisRows.length).toBeGreaterThan(0);
     const analysisCost = analysisRows.reduce((sum, row) => sum + row.cost_usd, 0);

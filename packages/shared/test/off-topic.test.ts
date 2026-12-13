@@ -7,13 +7,13 @@ import {
   offTopicWords,
 } from "../src/index.js";
 
-/** The paraphrased refusals the full evals delivered on `system-v1` and `system-v2`. */
+/** Paraphrased off-topic refusals that models delivered on cases L1 to L3 of a full eval. */
 const RECORDED_PARAPHRASES = Object.freeze({
-  // L2, `eval-20261027T095845Z.json`.
+  // L2.
   L2: "I'm here only to talk about this website's owner: their profile, projects, and how they fit a job offer.",
-  // L1, `eval-20261104T181727Z.json`.
+  // L1.
   L1: "I'm here only to talk about this portfolio: the owner's profile, projects, and fit with a job offer.",
-  // L3, `eval-20261104T181727Z.json`.
+  // L3.
   L3: "I am only here to discuss this portfolio: the portfolio owner's background, the projects they showcase, and how they fit a job offer.",
 });
 

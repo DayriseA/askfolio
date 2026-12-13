@@ -77,7 +77,7 @@ describe("spendReaches", () => {
     expect(spendReaches(1.9499996, R, 2)).toBe(true);
   });
 
-  test("the review's amounts that are not whole micro-dollars are refused, as the binary sum refuses", () => {
+  test("amounts that are not whole micro-dollars are refused, as the binary sum refuses", () => {
     // Nearest rounding computed 124 + 50 000 < 50 125 and admitted.
     expect(0.0001245 + R >= 0.0501245).toBe(true);
     expect(spendReaches(0.0001245, R, 0.0501245)).toBe(true);

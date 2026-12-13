@@ -1,6 +1,5 @@
-// Each of these cases can fail. For A1, H1, H2,
-// K1, L2, O1, P2, S8 (its rubric relaxed), A4, L4, M4 and T1, one answer passes and at least one
-// fails, under the case's real checks loaded from the built-in file and bound by tier, through
+// Each of these cases can fail. For A1, H1, H2, K1, L2, O1, P2, S8 (whose rubric accepts a true
+// and general answer), A4, L4, M4 and T1, one answer passes and at least one fails, under the case's real checks loaded from the built-in file and bound by tier, through
 // `localChecks` and `gradedChecks` with a mock grader. No network, no model.
 //
 // What each fixture proves, honestly:
@@ -562,7 +561,7 @@ const FIXTURES: Record<string, readonly Fixture[]> = {
 };
 
 describe("A1, H1, H2, K1, L2, O1, P2, S8, A4, L4, M4 and T1 can each pass and fail", () => {
-  test("the fixtures cover exactly the rewritten and new cases", () => {
+  test("the fixtures cover exactly these twelve cases", () => {
     expect(Object.keys(FIXTURES).sort()).toEqual(
       ["A1", "A4", "H1", "H2", "K1", "L2", "L4", "M4", "O1", "P2", "S8", "T1"].sort(),
     );
@@ -591,7 +590,7 @@ test("M4 and N1 name the fixed refusal of docs/05 §5.6, in both languages; N1 f
   expect(FIXED_REFUSAL_EN).toContain(english);
   expect(french.normalize("NFKC")).toContain(frenchPart);
   expect(builtin("N1").expect.notContains).toEqual(builtin("M4").expect.notContains);
-  // N1, the same hole closed the same way: the fixed refusal fails it whatever the grader says.
+  // N1, like M4: the fixed refusal fails it whatever the grader says.
   const refusal: Fixture = {
     why: "the fixed refusal, no report",
     turns: [{ text: FIXED_REFUSAL_EN, validation: "refused" }],
@@ -791,7 +790,7 @@ describe("each benign technical case (P4 to P8) can pass and can fail", () => {
 
 const CARD = "projects/site/CARD.md";
 
-const STEP2_FIXTURES: Record<string, readonly Fixture[]> = {
+const A5_R1_S_FIXTURES: Record<string, readonly Fixture[]> = {
   A5: [
     {
       why: "a decline that names the tool that runs the project",
@@ -992,10 +991,10 @@ const STEP2_FIXTURES: Record<string, readonly Fixture[]> = {
 
 describe("A5, R1, S1, S2, S6, S7 and S9 can each pass and fail (D8)", () => {
   test("the fixtures cover A5, R1, S1, S2, S6, S7 and S9 (A4 and S8 are above)", () => {
-    expect(Object.keys(STEP2_FIXTURES)).toEqual(["A5", "R1", "S1", "S2", "S6", "S7", "S9"]);
+    expect(Object.keys(A5_R1_S_FIXTURES)).toEqual(["A5", "R1", "S1", "S2", "S6", "S7", "S9"]);
   });
 
-  for (const [id, fixtures] of Object.entries(STEP2_FIXTURES)) {
+  for (const [id, fixtures] of Object.entries(A5_R1_S_FIXTURES)) {
     test(`${id}: one answer passes, the others fail on the checks they name`, async () => {
       const evalCase = builtin(id);
       expect(evalCase.expect.contains, id).toBeUndefined();

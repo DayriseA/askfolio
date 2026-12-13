@@ -3,7 +3,7 @@
 // one ES module with no import, hold no zod and no custom element, and import under Node without
 // throwing and without a request or a storage access. The build is the package's own
 // (scripts/build.mjs, scripts/build-types.mjs), run into a directory under os.tmpdir(); the
-// declarations shipped next to the bundles import nothing, declare the approved names, and are
+// declarations shipped next to the bundles import nothing, declare the names of the API reference, and are
 // the API reference of docs/14-headless-client.md. The widget's own bundle stays covered by
 // build.test.ts.
 import { spawnSync } from "node:child_process";
@@ -22,8 +22,8 @@ const MARKDOWN = join(outDir, "askfolio-markdown.js");
 const ZOD = /ZodError|\$ZodType|zod\.dev/;
 
 /**
- * The names of section 1.3 of the approved API draft, `OFFER_NOTICE`, and `BudgetLevel`
- * and `Usage`, the day's limits as the service says them (D9).
+ * The names the API reference declares (docs/14-headless-client.md section 10.1), among them
+ * `BudgetLevel` and `Usage`, the day's limits as the service says them (D9).
  */
 const CLIENT_VALUES = [
   "AI_DISCLOSURE",
@@ -230,7 +230,7 @@ describe("the declarations", () => {
     }
   });
 
-  test("declare exactly the approved names, with their doc comments", () => {
+  test("declare exactly the names of the API reference, with their doc comments", () => {
     const client = readFileSync(join(outDir, "askfolio-client.d.ts"), "utf8");
     expect(declaredNames(client)).toEqual([...CLIENT_VALUES, ...CLIENT_TYPES].sort());
     expect(client).toContain("export declare class AskfolioClient {\n    #private;");

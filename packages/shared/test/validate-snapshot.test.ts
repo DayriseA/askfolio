@@ -596,7 +596,7 @@ describe("the provenance line of CARD.md (docs/04 §6.4, §3.3 rule 5)", () => {
     ]);
   });
 
-  test("the placeholder says how a card is made now; the local agent's line is unchanged", () => {
+  test("the placeholder says how a card is made; the local agent's line names its prompt and tier", () => {
     expect(
       cardProvenanceLine({
         cardSource: "none",
@@ -648,7 +648,8 @@ describe("the provenance line of CARD.md (docs/04 §6.4, §3.3 rule 5)", () => {
     const result = await validateSnapshot(dir);
     expect(result.ok).toBe(false);
     const violations = result.ok ? [] : result.violations;
-    // Both fields of an API-written card fail: the writer `api`, and `cardModel`, which is gone.
+    // Both fields of an API-written card fail: the writer `api`, and `cardModel`, which the schema
+    // does not know.
     expect(violations.map((v) => [v.rule, v.path])).toEqual([
       [5, "projects/demo-public/meta.json"],
       [5, "projects/demo-public/meta.json"],
@@ -670,7 +671,7 @@ describe("the provenance line of CARD.md (docs/04 §6.4, §3.3 rule 5)", () => {
       (line: string) => line.replace(CARD_PROMPT_VERSIONS.public, "card-public@1"),
     ],
     [
-      "the former review claim",
+      "a claim of an owner review",
       () =>
         "> Card generated with the public prompt `card-public@2` and reviewed by the owner. Tier: public.",
     ],

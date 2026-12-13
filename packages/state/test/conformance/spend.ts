@@ -50,7 +50,7 @@ export function spendScenarios(make: MakeHarness): void {
       expect(await harness.store.recordSpend({ now: T0, rows: [weighted] })).toMatchObject({
         totalUsd: 0.15,
       });
-      // A row without a weight, or with weight 1, counts its whole cost, as before the weight.
+      // A row without a weight, or with weight 1, counts its whole cost.
       expect(
         await harness.store.recordSpend({
           now: T0,

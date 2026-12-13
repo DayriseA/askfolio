@@ -352,8 +352,8 @@ describe("admission", () => {
   test("a turn alone at total + 0.05 = budget closes the day, as decimal arithmetic says", () => {
     // Every cent from 0 to 4 USD with the budget one reservation above, written as a decimal.
     // Compared in whole micro-dollars, every such day is closed (a lone turn and a session
-    // creation with nothing in flight: budget_exhausted, never rate_limited). The former
-    // floating-point rule admitted a lone turn where the binary sum fell a hair under the budget
+    // creation with nothing in flight: budget_exhausted, never rate_limited). The binary
+    // comparison alone admits a lone turn where the binary sum falls a hair under the budget
     // (0.35 + 0.05 is 0.39999999999999997): exact arithmetic refuses those, a stricter refusal.
     const binaryAdmitted: string[] = [];
     for (let cents = 0; cents <= 400; cents += 1) {
@@ -404,7 +404,7 @@ describe("admission", () => {
     expect(spendMicroUsd(0.05 * 6)).toBe(300_000);
   });
 
-  test("the review's counterexamples: amounts that are not whole micro-dollars", () => {
+  test("amounts that are not whole micro-dollars", () => {
     const day = "2026-10-20";
     const R = TURN_RESERVATION_USD;
     const closed = { ok: false, code: "budget_exhausted", tripsKillSwitch: true };
@@ -421,8 +421,8 @@ describe("admission", () => {
         { day, total_usd, exhausted_at: null },
       );
     // 1. A budget of 0.0501245 with 0.0001245 spent: the binary comparison refuses a lone turn
-    // (the binary sum reaches the budget); nearest rounding computed 124 + 50 000 < 50 125 and
-    // admitted it. Refused, and the day is closed (health says exhausted).
+    // (the binary sum reaches the budget); a comparison in micro-dollars rounded to the nearest
+    // would compute 124 + 50 000 < 50 125 and admit it. Refused, and the day is closed (health says exhausted).
     expect(0.0001245 + R >= 0.0501245).toBe(true);
     expect(turn(0.0501245, 0.0001245, 1)).toMatchObject(closed);
     expect(creation(0.0501245, 0.0001245, 0)).toMatchObject(closed);
@@ -457,7 +457,7 @@ describe("admission", () => {
       100000000000.05017,
     ];
     const steps = [-0.01, -0.000001, -0.0000005, -0.0000001, 0, 0.0000001, 0.0000005, 0.000001];
-    let formerlyRefused = 0;
+    let binaryRefused = 0;
     let differences = 0;
     for (const budgetUsd of budgets) {
       for (let others = 0; others <= 8; others += 1) {
@@ -473,8 +473,8 @@ describe("admission", () => {
             const spend = { day: "2026-10-20", total_usd, exhausted_at };
             const tripped = exhausted_at !== null;
             const reservedUsd = R * (others + 1);
-            const formerTurn = tripped || total_usd + reservedUsd >= budgetUsd;
-            const formerCreation = tripped || total_usd + R * others >= budgetUsd;
+            const binaryRefusesTurn = tripped || total_usd + reservedUsd >= budgetUsd;
+            const binaryRefusesCreation = tripped || total_usd + R * others >= budgetUsd;
             const turn = decideTurnAdmission(
               admitInput({ now: T0, budgetUsd, reservedUsd }),
               { ...empty, spend },
@@ -487,11 +487,11 @@ describe("admission", () => {
             );
             const where = `budget ${budgetUsd}, spent ${total_usd}, ${others} other(s)`;
             // Rule 12: every difference from the binary comparison is a refusal.
-            if (formerTurn) {
-              formerlyRefused += 1;
+            if (binaryRefusesTurn) {
+              binaryRefused += 1;
               expect(turn.ok, where).toBe(false);
             } else if (!turn.ok) differences += 1;
-            if (formerCreation) expect(creation.ok, where).toBe(false);
+            if (binaryRefusesCreation) expect(creation.ok, where).toBe(false);
             // Path independence: a session is admitted exactly when its first turn would be, with
             // the same answer; the refusal closes the day exactly when the closing check says so,
             // so a lone turn is never refused for a few seconds by its own reservation.
@@ -507,7 +507,7 @@ describe("admission", () => {
         }
       }
     }
-    expect(formerlyRefused).toBeGreaterThan(0);
+    expect(binaryRefused).toBeGreaterThan(0);
     expect(differences).toBeGreaterThan(0);
   });
 
@@ -558,9 +558,9 @@ describe("admission", () => {
     // it) and a session creation (R × others, plus its first turn) are refused exactly when
     // total + reserved >= budget in exact arithmetic, or the day is tripped. Only closed days (no
     // room for one more turn, or tripped) answer budget_exhausted, and the kill switch trips only
-    // on a closed day not yet tripped. The former binary floating-point rule never refused what
-    // this one admits; it differed only where a binary sum fell a hair under the budget, which it
-    // admitted and exact arithmetic refuses (listed below).
+    // on a closed day not yet tripped. The binary comparison alone never refuses what the exact
+    // one admits; they differ only where a binary sum falls a hair under the budget, which the
+    // binary comparison admits and exact arithmetic refuses (listed below).
     const R_CENTS = 5;
     const binaryDiffers: string[] = [];
     for (const budgetCents of [0, 4, 5, 6, 7, 33, 40, 50, 200]) {
@@ -606,7 +606,7 @@ describe("admission", () => {
         }
       }
     }
-    // The cases of the review, among the ones the binary rule admitted.
+    // Among them: 0.35 spent and one turn in flight against a budget of 0.4.
     expect(binaryDiffers).toContain("0.35+1x0.05/0.4");
     expect(binaryDiffers.length).toBeGreaterThan(0);
   });

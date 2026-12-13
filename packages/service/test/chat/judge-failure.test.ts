@@ -92,7 +92,7 @@ describe("a judge that cannot give a verdict ends the turn with an error (D8)", 
       finish: "error",
       rubric_version: "rubric-v4",
     });
-    // The warning and the outcome line are unchanged.
+    // The outcome line: an error, validation `refused`, not saved.
     expect(harness.log.events("chat_turn")[0]).toMatchObject({
       finish: "error",
       validation: "refused",
@@ -219,8 +219,8 @@ describe("a judge that cannot give a verdict ends the turn with an error (D8)", 
   });
 });
 
-describe("what still gives the refusal or a rewrite (D8)", () => {
-  it("every candidate rejected: the fixed refusal, saved, as before", async () => {
+describe("what gives the refusal or a rewrite (D8)", () => {
+  it("every candidate rejected: the fixed refusal, saved", async () => {
     const harness = await chatHarness(snapshot(), {
       steps: [{ toolCalls: [readFile(PRIVATE_FILE)] }, { text: CANDIDATE }],
       judge: [0.9],

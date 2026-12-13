@@ -247,7 +247,7 @@ describe("deploy/fly.toml.example", () => {
   test("has no [build] section, which would override the --dockerfile of push", () => {
     // flyctl prefers [build] dockerfile over --dockerfile and resolves it against the directory
     // of fly.toml, the owner workspace, so the generated Dockerfile of the outgoing directory
-    // would be ignored (seen live on a production push).
+    // would be ignored and the image step would fail.
     expect(sections).not.toContain("[build]");
     expect(toml).not.toMatch(/^\s*(dockerfile|image|builder)\s*=/m);
   });

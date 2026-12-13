@@ -980,7 +980,7 @@ describe("askfolio build (docs/07 §2.5)", () => {
   });
 });
 
-describe("askfolio build: reuse paths and recovery (review)", () => {
+describe("askfolio build: reuse paths and recovery", () => {
   test("a filesKey change that keeps the files keeps every card (card · unchanged)", async () => {
     const fx = await fixture();
     await firstBuild(fx);

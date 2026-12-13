@@ -1,5 +1,5 @@
 // The job-offer checks as a client module: they return a code and the limit it broke
-// instead of copy; the widget maps the code to the inline error it showed before. The request
+// instead of copy; the widget maps the code to its inline error. The request
 // stays one `file` part named `offer.pdf`, whatever the visitor's file is called.
 import { describe, expect, test } from "vitest";
 import { megabytes, offerLabel } from "../src/job-offer-view.js";

@@ -73,7 +73,7 @@ describe("the samples", () => {
     expect(new Set(SAMPLES.map((sample) => sample.id)).size).toBe(SAMPLES.length);
   });
 
-  it("keep the borderline ones the owner named", () => {
+  it("keep the borderline samples, in order", () => {
     expect(SAMPLES.filter((s) => s.class === "borderline").map((s) => s.label)).toEqual([
       "five settings with their defaults, as a list",
       "one value in a sentence",

@@ -364,7 +364,7 @@ export type SpendRow = z.infer<typeof SpendRowSchema>;
 
 /**
  * What a ledger row adds to the day's total and to its visitor's spend counter (D3): its cost
- * times its `budget_weight`, or its cost when the row has none (bit for bit the cost of before).
+ * times its `budget_weight`, or its cost, bit for bit, when the row has none.
  */
 export function countedUsd(row: Pick<SpendRow, "cost_usd" | "budget_weight">): number {
   return row.budget_weight === undefined ? row.cost_usd : row.cost_usd * row.budget_weight;

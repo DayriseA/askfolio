@@ -89,7 +89,7 @@ describe("card prepare with owner notes", () => {
     expect(json.projects[0].ownerNotes).toBe(NOTES_PATH);
   });
 
-  test("a project without notes is prepared as before: no owner-notes.md, ownerNotes null", async () => {
+  test("a project without notes is prepared without them: no owner-notes.md, ownerNotes null", async () => {
     const fx = await localWorkspace();
     await prepare(fx);
     expect(existsSync(fx.prepared(PROJECT, "owner-notes.md"))).toBe(false);

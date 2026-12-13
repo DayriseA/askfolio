@@ -144,7 +144,10 @@ export function warningMessage(target: string, warning: ScanWarning): string {
   return `scan.allow entry #${warning.entry} (target ${target}, path ${warning.path}, rule ${warning.rule}, fingerprint ${warning.fingerprint}) matched nothing; remove it`;
 }
 
-/** The report file of a target (see the decisions above). */
+/**
+ * The report file of a target (docs/04 §5.4): `<target>.secrets.json`, with `.card` or `.notes`
+ * before `.secrets.json` for a card or owner notes.
+ */
 export function scanReportPath(paths: WorkspacePaths, target: string, kind: ScanKind): string {
   const name = kind === "card" || kind === "notes" ? `${target}.${kind}` : target;
   return join(paths.reportsDir, `${name}.secrets.json`);

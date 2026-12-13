@@ -206,8 +206,8 @@ export class Session {
       };
     }
     this.#token = body.token;
-    // Not checked by the guard, which accepts what the widget always accepted: an unreadable
-    // expiry leaves the session usable, and only keeps the client from persisting it.
+    // Not checked by the guard, which ignores the expiry: an unreadable expiry leaves the session
+    // usable, and only keeps the client from persisting it.
     const expiresAt: unknown = body.expiresAt;
     this.#expiresAt =
       typeof expiresAt === "string" && !Number.isNaN(Date.parse(expiresAt)) ? expiresAt : null;
