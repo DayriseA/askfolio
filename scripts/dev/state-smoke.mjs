@@ -167,8 +167,13 @@ await step("budgetState", async () => {
 
 await step("question_log.exportPage", async () => {
   const page = await store.exportQuestionLogPage(null);
-  const columns = page.rows[0] === undefined ? [] : Object.keys(page.rows[0]);
-  if (page.rows.length > 0 && columns.length !== QUESTION_LOG_COLUMNS.length) {
+  const row = page.rows[0];
+  const columns = row === undefined ? [] : Object.keys(row);
+  // Every column; the optional `job_offer_prompt_version` only on job-offer rows.
+  const expected = QUESTION_LOG_COLUMNS.filter(
+    (column) => column !== "job_offer_prompt_version" || row?.kind === "job_offer",
+  );
+  if (row !== undefined && columns.length !== expected.length) {
     throw new Error("columns");
   }
   return `${page.rows.length} rows on the first page`;

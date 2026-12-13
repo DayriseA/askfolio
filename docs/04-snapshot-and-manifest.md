@@ -730,7 +730,7 @@ The local target (`push --target local:<dir>`) skips the image: it validates the
 
 The scope view (architecture section 6) maps virtual paths to real paths under `ASKFOLIO_SNAPSHOT_DIR` (default `/snapshot`, read-only in the owner image). Every tool call path goes through one resolver:
 
-1. Reject input that is longer than 512 bytes (`docs/05-agent-runtime.md` section 3.1), contains NUL, `\` or control characters, or is absolute on the host. Normalise with POSIX rules relative to `/` of the view; reject if a `..` would climb above `/`.
+1. Reject input that is longer than 512 bytes (`docs/05-agent-runtime.md` section 3.1) or contains NUL, `\`, control characters or a lone surrogate. Strip one leading `/` (`""` and `.` mean the root of the view); reject what is still absolute on the host (`//x`, a drive letter). Normalise with POSIX rules; reject any `..` segment, even one that normalisation would absorb.
 2. Check the normalised virtual path against the scope's allowed roots (for `project:<id>`: `profile/PROFILE.md`, `projects/<id>/CARD.md`, `projects/<id>/files/`). Comparison is segment-wise, never a string prefix: `projects/app` must not admit `projects/app-secret` (CVE-2025-53110).
 3. Join to the snapshot root and canonicalise with `realpath`. Check that the real path equals the allowed real root or starts with it followed by `/` (CVE-2025-53109: check the resolved path, not the requested one).
 4. `lstat` every component; refuse any symlink even though the build never produces one. Open files with `O_RDONLY | O_NOFOLLOW`.
