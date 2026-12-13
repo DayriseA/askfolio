@@ -1,8 +1,10 @@
 // Phase answers that end with `stop` but do not parse as one JSON object (docs/09
-// §4.3), in two shapes: a valid object followed by more text that holds a `}` (a second object or
-// prose), which an extraction from the first `{` to the last `}` would turn into a parse failure;
-// and a syntax error inside the object, mostly a double quote that is not escaped. The first is
-// accepted (docs/09: text around the object is ignored), the second gets a repair message that names the likely mistake and the field. Every call is a ledger row
+// §4.3), in two shapes: a valid object followed by more text that holds a `}` (prose, or a second
+// object that does not pass the schema), which an extraction from the first `{` to the last `}`
+// would turn into a parse failure; and a syntax error inside the object, mostly a double quote
+// that is not escaped. The first is accepted (docs/09: text around the object is ignored; two
+// objects that both pass are refused), the second gets a repair message that names the likely
+// mistake and the field. Every call is a ledger row
 // (rule 12), and the log carries classes, counts and schema key names, never a character of the
 // offer or the answer (rule 9). Over the scripted mock model and a `MemoryStateStore`.
 import {

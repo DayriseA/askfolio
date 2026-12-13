@@ -243,8 +243,8 @@ export type StalenessInput = {
   /** `preparedFilesHash` of the prepared directory. */
   readonly filesTreeHash: string | null;
   /**
-   * The `filesHash` the card's key is computed with; default `filesTreeHash`, never the
-   * `filesHash` of `lock.json` (see the header). The build passes the one of its own files stage.
+   * The `filesHash` the card's key is computed with; default `filesTreeHash`. The build passes
+   * the one of its own files stage.
    */
   readonly filesHash?: string;
 };
