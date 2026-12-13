@@ -20,7 +20,6 @@
 // all exit 10. Then the snapshot is validated against docs/04 §3.3 (exit 8, `snapshot_invalid`).
 // Every failed check of a kind is listed, one line each.
 import { createHash } from "node:crypto";
-import { lstat, readFile } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
 import {
   type AskfolioConfig,
@@ -38,6 +37,7 @@ import { describeTermFinding, forbiddenTermFindings } from "../cards/limits.js";
 import { declaresLimit } from "../cards/terms.js";
 import { parseConfigText } from "../config-file.js";
 import { CliError } from "../errors.js";
+import { readOptional, readRegularFile } from "../file-system.js";
 import { readLockFile } from "../lock-file.js";
 import { recheckScan, scanReportPath } from "../scan/index.js";
 import { CONFIG_FILE, STATE_DIR, type WorkspacePaths } from "../workspace.js";
@@ -51,15 +51,6 @@ export type CheckedSnapshot = {
 
 const sha256 = (bytes: Uint8Array): string => createHash("sha256").update(bytes).digest("hex");
 const short = (commit: string): string => commit.slice(0, 12);
-
-async function readOptional(path: string): Promise<Buffer | null> {
-  try {
-    return await readFile(path);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
-    throw error;
-  }
-}
 
 function invalidSnapshot(message: string): CliError {
   return new CliError("snapshot_invalid", `${STATE_DIR}/snapshot is invalid:\n${message}`);
@@ -138,20 +129,6 @@ function allowlistLines(
 }
 
 /**
- * The text of `path` when it is a regular file this check can read, else `null`: a file that is
- * not one (a directory, a FIFO), or that cannot be read, is the snapshot validation's to report,
- * never this check's.
- */
-async function regularText(path: string): Promise<string | null> {
-  try {
-    if (!(await lstat(path)).isFile()) return null;
-    return await readFile(path, "utf8");
-  } catch {
-    return null;
-  }
-}
-
-/**
  * The line of `index.md` the build wrote for a project (docs/04 §7, `index-md.ts`): the one that
  * starts with its title, scope and tier and ends with the path of its card, as `indexLine` writes
  * them, so a title or a description that quotes another project's scope is never taken for that
@@ -187,7 +164,7 @@ async function forbiddenTermLines(paths: WorkspacePaths, lock: LockFile, config:
     if (entry === undefined || entry.dirHash === null) continue;
     if (!declaresLimit(project)) continue;
     const dir = join(paths.snapshotDir, "projects", project.id);
-    const card = await regularText(join(dir, CARD_FILE));
+    const card = await readRegularFile(join(dir, CARD_FILE));
     if (card === null || card.split("\n", 3)[2]?.startsWith("> Card pending:")) continue;
     const meta = await readProjectMeta(dir);
     const shown = {
@@ -196,7 +173,8 @@ async function forbiddenTermLines(paths: WorkspacePaths, lock: LockFile, config:
       tier: meta?.tier ?? project.tier,
     };
     if (indexLines === undefined) {
-      indexLines = (await regularText(join(paths.snapshotDir, INDEX_PATH)))?.split("\n") ?? null;
+      indexLines =
+        (await readRegularFile(join(paths.snapshotDir, INDEX_PATH)))?.split("\n") ?? null;
     }
     const line = indexLines === null ? null : projectLine(indexLines, shown);
     if (indexLines !== null && line === null) {

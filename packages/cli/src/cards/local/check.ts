@@ -39,8 +39,8 @@ import { filesKeyOf } from "../../build/filter.js";
 import { type BuildServices, mostSevere } from "../../build/orchestrate.js";
 import type { CliContext } from "../../environment.js";
 import { CliError, type CliErrorCode } from "../../errors.js";
-import type { Output } from "../../output.js";
-import { CARD_PATH, type ScanContext, scanTarget } from "../../scan/index.js";
+import { idColumnWidth, type Output } from "../../output.js";
+import { CARD_PATH, type ScanContext, scanContext, scanTarget } from "../../scan/index.js";
 import { suggestedAllowEntry } from "../../scan/report.js";
 import { refuseWhileBusy, type WorkspacePaths } from "../../workspace.js";
 import { cardTermFindings, termErrors } from "../limits.js";
@@ -118,14 +118,12 @@ class Checker {
 
   constructor(input: CheckInput) {
     this.#input = input;
-    this.#scan = {
-      config: input.config,
-      env: input.context.env,
-      output: input.output,
-      ...(input.services.scannerRunner === undefined
-        ? {}
-        : { runner: input.services.scannerRunner }),
-    };
+    this.#scan = scanContext(
+      input.config,
+      input.context.env,
+      input.output,
+      input.services.scannerRunner,
+    );
   }
 
   async card(project: ProjectConfig, notesRead: OwnerNotes | null | CliError): Promise<Checked> {
@@ -419,7 +417,7 @@ export async function runCheck(input: CheckInput): Promise<CheckResult> {
     else await rm(preview, { force: true });
   }
 
-  const width = Math.max(0, ...input.projects.map((project) => project.id.length)) + 3;
+  const width = idColumnWidth(input.projects);
   for (const checked of results) printCard(checked, width, output);
   const cards = results.map((checked) => checked.entry);
   const result: CheckResult = { passed: cards.every((card) => card.status === "passed"), cards };

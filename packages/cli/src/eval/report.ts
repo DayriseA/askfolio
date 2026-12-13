@@ -8,6 +8,7 @@
 import { constants } from "node:fs";
 import { access, mkdir } from "node:fs/promises";
 import { join } from "node:path";
+import { snapshotVersionOf } from "@askfolio/shared";
 import { writeFileAtomic } from "../atomic-write.js";
 import type { Output } from "../output.js";
 import type { WorkspacePaths } from "../workspace.js";
@@ -88,9 +89,9 @@ export type EvalReport = {
   readonly cases: readonly CaseReport[];
 };
 
-/** `20261027T101500Z` (UTC, no separator a file system refuses). */
+/** `20261027T101500Z` (UTC, no separator a file system refuses), as a snapshot version. */
 export function compactUtc(time: Date): string {
-  return `${time.toISOString().slice(0, 19).replace(/[-:]/g, "")}Z`;
+  return snapshotVersionOf(time.toISOString());
 }
 
 async function exists(path: string): Promise<boolean> {

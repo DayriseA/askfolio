@@ -10,8 +10,8 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { AskfolioConfig, ProjectConfig } from "@askfolio/shared";
 import { walk } from "@askfolio/shared/node";
-import { byteOrder } from "../../build/filter.js";
-import { isManifest } from "../../build/filter-rules.js";
+import { isManifest, nameOf, PACKAGE_MANIFESTS } from "../../build/filter-rules.js";
+import { byteOrder } from "../../file-system.js";
 import { CARD_PATH } from "../../scan/index.js";
 import { type CardFacts, readmePathOf } from "../inputs.js";
 import type { CardJson } from "../schema.js";
@@ -30,13 +30,8 @@ import {
 
 /** Build and package manifests by name (docs/04 §6.3). */
 const BUILD_MANIFEST_NAMES: ReadonlySet<string> = new Set([
-  "package.json",
-  "pyproject.toml",
-  "Cargo.toml",
-  "go.mod",
+  ...PACKAGE_MANIFESTS,
   "pom.xml",
-  "composer.json",
-  "Gemfile",
   "Dockerfile",
   "Makefile",
   "tsconfig.json",
@@ -71,7 +66,7 @@ export async function urlSourcesOf(
 ): Promise<string[]> {
   const urlSources: string[] = [];
   for (const path of paths) {
-    const name = path.slice(path.lastIndexOf("/") + 1);
+    const name = nameOf(path);
     if (path === readmePath || isBuildManifest(path) || isManifest(name)) {
       urlSources.push(await read(path));
     }

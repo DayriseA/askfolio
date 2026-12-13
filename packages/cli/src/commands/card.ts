@@ -6,8 +6,7 @@
 import type { BuildServices } from "../build/orchestrate.js";
 import { runCheck } from "../cards/local/check.js";
 import { runPrepare } from "../cards/local/prepare.js";
-import { selectCardProjects } from "../cards/local/prepared.js";
-import { loadConfig } from "../config-file.js";
+import { loadConfig, selectProjects } from "../config-file.js";
 import type { CliContext } from "../environment.js";
 import { usageError } from "../errors.js";
 import { emptyLockFile, readLockFile } from "../lock-file.js";
@@ -36,7 +35,7 @@ export async function cardPrepare(
   const paths = findWorkspace(context.cwd, options.workspace);
   await withWorkspaceLock(paths, "card prepare", context.now(), output, async () => {
     const { config } = await loadConfig(paths, { env: context.env, output });
-    const projects = selectCardProjects(config, options.ids, options.all);
+    const projects = selectProjects(config, options.all ? "all" : options.ids);
     const lock = (await readLockFile(paths)) ?? emptyLockFile();
     output.setResult(
       await runPrepare({ paths, config, lock, context, output, services, projects }),
@@ -53,7 +52,7 @@ export async function cardCheck(
   const paths = findWorkspace(context.cwd, options.workspace);
   await refuseWhileBusy(paths);
   const { config } = await loadConfig(paths, { env: context.env, output });
-  const projects = selectCardProjects(config, options.ids, options.all);
+  const projects = selectProjects(config, options.all ? "all" : options.ids);
   const lock = await readLockFile(paths);
   output.setResult(await runCheck({ paths, config, lock, context, output, services, projects }));
 }

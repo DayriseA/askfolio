@@ -1,6 +1,8 @@
 // CLI errors and exit codes (docs/07-maintainer-cli.md §1.2). `CLI_EXIT_CODES` is the single
 // mapping from an error code to the process exit code; every failure of a command is a `CliError`
 // and leaves the process with the code of its error code.
+import { schemaIssues } from "@askfolio/shared";
+import type { z } from "zod";
 
 /** Error code → exit code, the table of docs/07 §1.2. */
 export const CLI_EXIT_CODES = Object.freeze({
@@ -62,4 +64,14 @@ export class CliError extends Error {
 /** A usage error: unknown command or flag, missing or extra argument (exit 2). */
 export function usageError(message: string): CliError {
   return new CliError("invalid_request", message);
+}
+
+/** The internal error of a file about to be written that its schema refuses: `what` names it. */
+export function invalidToWrite(what: string, error: z.ZodError): CliError {
+  return new CliError(
+    "internal_error",
+    `refusing to write an invalid ${what}: ${schemaIssues(error)
+      .map((issue) => `${issue.path.map(String).join(".")}: ${issue.message}`)
+      .join("; ")}`,
+  );
 }

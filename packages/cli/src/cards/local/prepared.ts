@@ -35,7 +35,7 @@ import {
 } from "@askfolio/shared";
 import { treeHash, walk } from "@askfolio/shared/node";
 import { z } from "zod";
-import { CliError } from "../../errors.js";
+import { readRegularFile } from "../../file-system.js";
 import { sameSource, shortCommit } from "../../pin.js";
 import { STATE_DIR, type WorkspacePaths } from "../../workspace.js";
 import { computeCardKey, ownerInputsSha256 } from "../card-key.js";
@@ -132,19 +132,14 @@ export function inputJsonText(
 }
 
 /** The text of the prepared `card.json` of `dir`, or `null` when there is no such regular file. */
-export async function readCardText(dir: string): Promise<string | null> {
-  const path = join(dir, PREPARED_FILES.card);
-  try {
-    return (await lstat(path)).isFile() ? await readFile(path, "utf8") : null;
-  } catch {
-    return null;
-  }
+export function readCardText(dir: string): Promise<string | null> {
+  return readRegularFile(join(dir, PREPARED_FILES.card));
 }
 
 async function readJson(path: string): Promise<{ text: string; value: unknown } | null> {
+  const text = await readRegularFile(path);
+  if (text === null) return null;
   try {
-    if (!(await lstat(path)).isFile()) return null;
-    const text = await readFile(path, "utf8");
     return { text, value: JSON.parse(text) };
   } catch {
     return null;
@@ -346,25 +341,4 @@ export function parseJsonText(text: string, name: string): { value: unknown } | 
 /** `parseJsonText` of `card.json`. */
 export function parseCardJson(text: string): { value: unknown } | { error: string } {
   return parseJsonText(text, "card.json");
-}
-
-/**
- * The projects a `card` command names, in `askfolio.yaml` order: every project with `--all`, or
- * those of `ids`; an unknown id fails with exit 3 before anything runs.
- */
-export function selectCardProjects(
-  config: AskfolioConfig,
-  ids: readonly string[],
-  all: boolean,
-): ProjectConfig[] {
-  if (all) return [...config.projects];
-  const declared = new Set(config.projects.map((project) => project.id));
-  const unknown = [...new Set(ids)].filter((id) => !declared.has(id));
-  if (unknown.length > 0) {
-    throw new CliError(
-      "invalid_config",
-      unknown.map((id) => `unknown project id ${JSON.stringify(id)}`).join("\n"),
-    );
-  }
-  return config.projects.filter((project) => ids.includes(project.id));
 }

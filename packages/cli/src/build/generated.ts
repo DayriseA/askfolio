@@ -17,6 +17,7 @@ import {
   hasGeneratedName,
   LONG_LINE_CHARS,
   MINIFIED_MIN_BYTES,
+  nameOf,
   PROSE_EXTENSIONS,
 } from "./filter-rules.js";
 
@@ -124,7 +125,7 @@ export class LinguistAttributes {
 
   /** `true` when `path` is marked `linguist-generated` or `linguist-vendored`. */
   isGeneratedOrVendored(path: string): boolean {
-    const name = path.slice(path.lastIndexOf("/") + 1);
+    const name = nameOf(path);
     const states = new Map<LinguistAttribute, boolean | undefined>();
     for (const file of this.#files) {
       if (file.dir !== "" && !path.startsWith(`${file.dir}/`)) continue;
@@ -144,7 +145,7 @@ function depth(dir: string): number {
 
 /** Stage 12 by name or attribute: decided before the content is looked at. */
 export function generatedByName(path: string, attributes: LinguistAttributes): boolean {
-  const name = path.slice(path.lastIndexOf("/") + 1);
+  const name = nameOf(path);
   return hasGeneratedName(name) || attributes.isGeneratedOrVendored(path);
 }
 

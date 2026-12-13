@@ -14,9 +14,8 @@ import {
   type ProjectConfig,
   type ProjectMeta,
   ProjectMetaSchema,
-  schemaIssues,
 } from "@askfolio/shared";
-import { CliError } from "../errors.js";
+import { invalidToWrite } from "../errors.js";
 
 export const META_FILE = "meta.json";
 export const CARD_FILE = "CARD.md";
@@ -55,12 +54,7 @@ export function projectMeta(input: MetaInput): ProjectMeta {
   };
   const result = ProjectMetaSchema.safeParse(meta);
   if (!result.success) {
-    throw new CliError(
-      "internal_error",
-      `refusing to write an invalid meta.json for ${project.id}: ${schemaIssues(result.error)
-        .map((issue) => `${issue.path.map(String).join(".")}: ${issue.message}`)
-        .join("; ")}`,
-    );
+    throw invalidToWrite(`meta.json for ${project.id}`, result.error);
   }
   return result.data;
 }

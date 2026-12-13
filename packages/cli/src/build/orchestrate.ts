@@ -74,10 +74,12 @@ import { type OwnerNotes, readOwnerNotes } from "../cards/notes.js";
 import { cardSize } from "../cards/render.js";
 import type { CardJson } from "../cards/schema.js";
 import { declaresLimit, limitMatchers, maskedDiffLine } from "../cards/terms.js";
+import { selectProjects } from "../config-file.js";
 import type { CliContext } from "../environment.js";
 import { CLI_EXIT_CODES, CliError, type CliErrorCode } from "../errors.js";
+import { byteOrder, readOptional, realDirectory } from "../file-system.js";
 import { pinnedProject, UNBUILT_HASH, writeLockFile } from "../lock-file.js";
-import type { Output } from "../output.js";
+import { formatBytes, idColumnWidth, type Output } from "../output.js";
 import { pinProject, sameSource, shortCommit } from "../pin.js";
 import {
   INDEX_TARGET,
@@ -89,6 +91,7 @@ import {
   type ScanInput,
   type ScannerRunner,
   type ScanResult,
+  scanContext,
   scanPassed,
   scanRecordOf,
   scanReportPath,
@@ -99,19 +102,11 @@ import { cliVersion } from "../version.js";
 import { STATE_DIR, type WorkspacePaths } from "../workspace.js";
 import { cardDiff } from "./card-diff.js";
 import { readCardRecord, writeCardRecord } from "./card-record.js";
-import {
-  byteOrder,
-  filesKeyOf,
-  formatBytes,
-  printFilterCounts,
-  realDirectory,
-  runFilesStage,
-} from "./filter.js";
+import { filesKeyOf, printFilterCounts, runFilesStage } from "./filter.js";
 import { oneLine } from "./index-md.js";
 import {
   indexText,
   projectDir,
-  readOptionalText,
   removeUndeclaredProjects,
   snapshotProjects,
   writeManifest,
@@ -258,7 +253,7 @@ function pendingCard(project: ProjectConfig): string {
 async function provenanceCurrent(dir: string): Promise<boolean> {
   const meta = await readProjectMeta(dir);
   if (meta === null) return false;
-  const card = await readOptionalText(join(dir, CARD_FILE));
+  const card = await readOptional(join(dir, CARD_FILE), "utf8");
   return card !== null && card.split("\n", 3)[2] === cardProvenanceLine(meta);
 }
 
@@ -546,14 +541,12 @@ class Builder {
     this.#input = input;
     this.#ownerNotes = ownerNotes;
     this.#builtAt = isoSeconds(input.context.now());
-    this.#scan = {
-      config: input.config,
-      env: input.context.env,
-      output: input.output,
-      ...(input.services.scannerRunner === undefined
-        ? {}
-        : { runner: input.services.scannerRunner }),
-    };
+    this.#scan = scanContext(
+      input.config,
+      input.context.env,
+      input.output,
+      input.services.scannerRunner,
+    );
   }
 
   get builtAt(): string {
@@ -820,7 +813,7 @@ class Builder {
       (stat) => stat.isFile(),
       () => false,
     );
-    const card = isFile ? await readOptionalText(cardPath) : null;
+    const card = isFile ? await readOptional(cardPath, "utf8") : null;
     // A card or placeholder of another version of the CLI: the validation's rule 5 would name the
     // line only; the command that replaces it is named here.
     if (card !== null && card.split("\n", 3)[2] !== cardProvenanceLine(meta.meta)) {
@@ -1219,7 +1212,7 @@ class Builder {
       }
     }
     const dirHash = await treeHash(work);
-    const previousCard = await readOptionalText(join(dir, CARD_FILE));
+    const previousCard = await readOptional(join(dir, CARD_FILE), "utf8");
     if (takenRecord !== null) await writeCardRecord(paths, takenRecord, output);
     await realDirectory(join(paths.snapshotDir, "projects"));
     await replaceDirectory(work, dir, `${work}.previous`, output);
@@ -1277,7 +1270,7 @@ class Builder {
     const meta = await readProjectMeta(dir);
     if (meta === null || !meta.cardPromptVersion.startsWith(`card-${tier}@`)) return null;
     if (meta.cardPromptVersion !== entry.cardPromptVersion) return null;
-    const card = await readOptionalText(join(dir, CARD_FILE));
+    const card = await readOptional(join(dir, CARD_FILE), "utf8");
     if (card === null || card.split("\n", 3)[2] !== cardProvenanceLine(meta)) return null;
     return card;
   }
@@ -1390,18 +1383,7 @@ export async function runBuild(input: BuildInput): Promise<BuildResult> {
   }
   await realDirectory(join(paths.snapshotDir, "projects"));
 
-  const declared = new Set(config.projects.map((project) => project.id));
-  const unknown = options.projects.filter((id) => !declared.has(id));
-  if (unknown.length > 0) {
-    throw new CliError(
-      "invalid_config",
-      unknown.map((id) => `unknown project id ${JSON.stringify(id)}`).join("\n"),
-    );
-  }
-  const selected =
-    options.projects.length === 0
-      ? config.projects
-      : config.projects.filter((project) => options.projects.includes(project.id));
+  const selected = selectProjects(config, options.projects.length === 0 ? "all" : options.projects);
 
   await restoreInterrupted(paths, config, output);
   await clearWork(paths, output);
@@ -1421,7 +1403,7 @@ export async function runBuild(input: BuildInput): Promise<BuildResult> {
   const diffs: (readonly string[])[] = [];
   const cardsChanged: string[] = [];
   const notes: string[] = [];
-  const width = Math.max(0, ...selected.map((project) => project.id.length)) + 3;
+  const width = idColumnWidth(selected);
 
   for (const project of selected) {
     const outcome = await builder.project(project, lock.projects[project.id]);
@@ -1479,6 +1461,7 @@ export async function runBuild(input: BuildInput): Promise<BuildResult> {
   for (const id of await removeUndeclaredProjects(paths, config, warnRemoval)) {
     output.line(`removed projects/${id}/ (not in askfolio.yaml)`);
   }
+  const declared = new Set(config.projects.map((project) => project.id));
   for (const id of Object.keys(lock.projects)) {
     if (!declared.has(id)) delete lock.projects[id];
   }

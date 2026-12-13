@@ -10,7 +10,7 @@
 // the pin of `lock.json`. `dirHash` is recomputed from the directory; `fileCount` and `bytes`
 // are the `meta.json` `stats` of a project with files, 0 for `summary-only` (informational).
 import { existsSync } from "node:fs";
-import { readdir, readFile, rm } from "node:fs/promises";
+import { readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import {
   type AskfolioConfig,
@@ -21,11 +21,10 @@ import {
   type ProjectMeta,
   type ResolvedManifest,
   ResolvedManifestSchema,
-  schemaIssues,
 } from "@askfolio/shared";
 import { sha256File, treeHash } from "@askfolio/shared/node";
 import { writeFileAtomic } from "../atomic-write.js";
-import { CliError } from "../errors.js";
+import { invalidToWrite } from "../errors.js";
 import type { Output } from "../output.js";
 import type { WorkspacePaths } from "../workspace.js";
 import { readCardRecord } from "./card-record.js";
@@ -162,12 +161,7 @@ export async function buildManifest(input: {
   };
   const result = ResolvedManifestSchema.safeParse(manifest);
   if (!result.success) {
-    throw new CliError(
-      "internal_error",
-      `refusing to write an invalid ${MANIFEST_PATH}: ${schemaIssues(result.error)
-        .map((issue) => `${issue.path.map(String).join(".")}: ${issue.message}`)
-        .join("; ")}`,
-    );
+    throw invalidToWrite(MANIFEST_PATH, result.error);
   }
   return result.data;
 }
@@ -197,16 +191,6 @@ export async function writeManifest(
     output,
   );
   return manifest;
-}
-
-/** Reads a text file, or `null` when it does not exist. */
-export async function readOptionalText(path: string): Promise<string | null> {
-  try {
-    return await readFile(path, "utf8");
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
-    throw error;
-  }
 }
 
 /**

@@ -3,6 +3,8 @@
 // source is kept exactly as the owner wrote it; only local paths are resolved, against the
 // workspace root, when git runs.
 import { isAbsolute, resolve } from "node:path";
+import { type GitOptions, isGitWorkTree } from "./git.js";
+import { quoted } from "./output.js";
 
 export type SourceKind =
   | { readonly kind: "git"; readonly url: string }
@@ -21,8 +23,6 @@ const SCP_LIKE_WITH_PASSWORD = /^[^\s/\\@:]+:[^\s/\\@]*@[^\s/\\:@]+:.+$/;
 const SCHEME = /^([A-Za-z][A-Za-z0-9+.-]*):\/\//;
 /** A Windows drive path: `C:\…` or `C:/…`. */
 const DRIVE_PATH = /^[A-Za-z]:[\\/]/;
-
-const quoted = (value: string) => JSON.stringify(value);
 
 /**
  * The kind of a source, or the §1.3 problem with it (insecure URL, credentials, unrecognised form).
@@ -73,4 +73,15 @@ export function isSourceProblem(value: SourceKind | SourceProblem): value is Sou
 /** Absolute path of a local source, relative paths being relative to the workspace root. */
 export function localSourcePath(workspaceRoot: string, path: string): string {
   return isAbsolute(path) || DRIVE_PATH.test(path) ? resolve(path) : resolve(workspaceRoot, path);
+}
+
+/** The problem of a local source that is not a git work tree, or `null` when it is one. */
+export async function localSourceProblem(
+  workspaceRoot: string,
+  path: string,
+  options: GitOptions,
+): Promise<string | null> {
+  return (await isGitWorkTree(localSourcePath(workspaceRoot, path), options))
+    ? null
+    : `local source ${quoted(path)} is not a git repository`;
 }

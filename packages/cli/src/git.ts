@@ -18,7 +18,7 @@ import type { Readable } from "node:stream";
 import type { EnvInput } from "@askfolio/shared";
 import { COMMIT_HASH_PATTERN, isoSeconds } from "@askfolio/shared";
 import { CliError } from "./errors.js";
-import type { Output } from "./output.js";
+import { type Output, quoted } from "./output.js";
 
 export type GitResult = { readonly code: number; readonly stdout: string; readonly stderr: string };
 
@@ -128,8 +128,6 @@ function refName(ref: string): RefName {
   if (ref.startsWith("tags/")) return { kind: "names", candidates: [`refs/${ref}`], bare: false };
   return { kind: "names", candidates: [`refs/heads/${ref}`, `refs/tags/${ref}`], bare: true };
 }
-
-const quoted = (value: string) => JSON.stringify(value);
 
 function describe(target: ResolveTarget): string {
   return target.kind === "git" ? target.url : `local source ${quoted(target.display)}`;

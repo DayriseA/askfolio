@@ -14,7 +14,7 @@
 // member of every turn; a record whose questions this CLI does not rebuild identically is refused
 // the same way. The identifiers are `q<n>` in the order of the questions and name no case.
 import { createHash } from "node:crypto";
-import { lstat, mkdir, readdir, readFile } from "node:fs/promises";
+import { mkdir, readdir, readFile } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 import { Sha256Schema } from "@askfolio/shared";
 import { z } from "zod";
@@ -22,6 +22,7 @@ import { writeFileAtomic } from "../atomic-write.js";
 import { parseJsonText } from "../cards/local/prepared.js";
 import { PROMPTS_DIR, type PromptFile, parsePromptFile } from "../cards/prompts.js";
 import { CliError, type CliErrorCode, usageError } from "../errors.js";
+import { readRegularFile } from "../file-system.js";
 import type { Output } from "../output.js";
 import { STATE_DIR, type WorkspacePaths } from "../workspace.js";
 import type { EvalExpect } from "./cases.js";
@@ -507,14 +508,6 @@ export async function latestGradingDir(paths: WorkspacePaths): Promise<string> {
     throw usageError(`no grading directory in ${STATE_DIR}/evals/; run: askfolio eval`);
   }
   return join(paths.evalsDir, latest);
-}
-
-async function readRegularFile(path: string): Promise<string | null> {
-  try {
-    return (await lstat(path)).isFile() ? await readFile(path, "utf8") : null;
-  } catch {
-    return null;
-  }
 }
 
 /** The text of `verdicts.json` in `dir`, `null` when there is no such regular file. */

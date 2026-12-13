@@ -20,8 +20,8 @@ import {
   type ScanRecord,
   type ToolMode,
 } from "@askfolio/shared";
-import { byteOrder } from "../build/filter.js";
 import { CliError } from "../errors.js";
+import { byteOrder } from "../file-system.js";
 import type { Output } from "../output.js";
 import type { WorkspacePaths } from "../workspace.js";
 import { applyAllowlist, type ScanKind, unusedAllowEntries } from "./allowlist.js";
@@ -95,6 +95,16 @@ export type ScanContext = {
   /** Runs the external scanners; spawns them by default. */
   readonly runner?: ScannerRunner;
 };
+
+/** The scan context of a command, with the scanner runner it was given, if any. */
+export function scanContext(
+  config: AskfolioConfig,
+  env: EnvInput,
+  output: Output,
+  runner: ScannerRunner | undefined,
+): ScanContext {
+  return { config, env, output, ...(runner === undefined ? {} : { runner }) };
+}
 
 /** Checks the target name against its kind: a misuse is an internal error. */
 function checkTarget(input: ScanInput): void {

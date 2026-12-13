@@ -12,7 +12,7 @@
 //
 // Writes happen only under `.askfolio/work/<id>/`, `.askfolio/cache/` (fetch) and
 // `.askfolio/reports/`; no link is ever created or followed.
-import { lstat, mkdir, readFile, rm, rmdir, unlink } from "node:fs/promises";
+import { lstat, readFile, rm, rmdir, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import {
   type AskfolioConfig,
@@ -25,9 +25,10 @@ import {
 import { MAX_PATH_BYTES, MAX_SEGMENT_BYTES, treeHash, walk } from "@askfolio/shared/node";
 import { writeFileAtomic } from "../atomic-write.js";
 import { CliError } from "../errors.js";
+import { byteOrder, realDirectory } from "../file-system.js";
 import type { GitOptions } from "../git.js";
 import { compileGlob } from "../globs.js";
-import type { Output } from "../output.js";
+import { formatBytes, type Output } from "../output.js";
 import type { WorkspacePaths } from "../workspace.js";
 import {
   type ArchiveEntry,
@@ -66,6 +67,7 @@ import {
   LFS_POINTER_MAX_BYTES,
   LFS_POINTER_PREFIX,
   NOTEBOOK_READ_FACTOR,
+  nameOf,
 } from "./filter-rules.js";
 import { generatedByContent, generatedByName, LinguistAttributes } from "./generated.js";
 import { checkCleanCache, isolatedGit, prepareCleanCache } from "./isolated-git.js";
@@ -131,20 +133,6 @@ export function filesKeyOf(
   });
 }
 
-/** Creates `dir` if needed (its parent must exist) and checks that it is a real directory. */
-export async function realDirectory(dir: string): Promise<void> {
-  await mkdir(dir).catch((error: NodeJS.ErrnoException) => {
-    if (error.code !== "EEXIST") throw error;
-  });
-  const stats = await lstat(dir);
-  if (stats.isSymbolicLink() || !stats.isDirectory()) {
-    throw new CliError(
-      "internal_error",
-      `${dir} must be a directory, not a link or a file; remove it and run the build again`,
-    );
-  }
-}
-
 /** Case-insensitive collisions (stage 3): full paths and their directories, in archive order. */
 class CaseFold {
   readonly #seen = new Map<string, string>();
@@ -163,22 +151,6 @@ class CaseFold {
 
 type Written = { readonly path: string; readonly segments: readonly string[] };
 type Kept = { readonly path: string; readonly bytes: number; readonly lines: number };
-
-function nameOf(path: string): string {
-  return path.slice(path.lastIndexOf("/") + 1);
-}
-
-/** Compares POSIX paths by their UTF-8 bytes (the order of every report). */
-export function byteOrder(a: string, b: string): number {
-  return Buffer.compare(Buffer.from(a), Buffer.from(b));
-}
-
-/** `1.3 MiB`, `12.0 KiB`, `512 B`. */
-export function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1_048_576) return `${(bytes / 1024).toFixed(1)} KiB`;
-  return `${(bytes / 1_048_576).toFixed(1)} MiB`;
-}
 
 /** The `project_too_large` error: the exceeded limits, then the largest directories. */
 function tooLarge(id: string, kept: readonly Kept[], limits: SnapshotLimits): CliError | null {

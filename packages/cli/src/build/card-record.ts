@@ -21,9 +21,9 @@ import {
 import { z } from "zod";
 import { writeFileAtomic } from "../atomic-write.js";
 import { type CardJson, cardJsonSchemaFor } from "../cards/schema.js";
+import { realDirectory } from "../file-system.js";
 import type { Output } from "../output.js";
 import type { WorkspacePaths } from "../workspace.js";
-import { realDirectory } from "./filter.js";
 
 export type CardRecord = {
   readonly id: string;

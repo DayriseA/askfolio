@@ -17,6 +17,7 @@ import {
   type AskfolioConfig,
   AskfolioConfigSchema,
   type EnvInput,
+  type ProjectConfig,
   schemaIssues,
   type Tier,
 } from "@askfolio/shared";
@@ -36,10 +37,9 @@ import {
 import { profileIsManifest } from "./build/workspace-manifest.js";
 import { notesOverlaps } from "./cards/notes.js";
 import { CliError } from "./errors.js";
-import { isGitWorkTree } from "./git.js";
 import { isValidGlob } from "./globs.js";
-import type { Output } from "./output.js";
-import { classifySource, isSourceProblem, localSourcePath } from "./source.js";
+import { type Output, quoted } from "./output.js";
+import { classifySource, isSourceProblem, localSourcePath, localSourceProblem } from "./source.js";
 import { CONFIG_FILE, type WorkspacePaths } from "./workspace.js";
 
 /** One validation failure, with its 1-based position in `askfolio.yaml`. */
@@ -72,8 +72,6 @@ type Path = readonly PropertyKey[];
 /** Messages of the docs/04 §1.3 table, which the shared schema already words as documented. */
 const TABLE_MESSAGE =
   /^(?:unknown key |unsupported config version |invalid project id |reserved project id |duplicate project id |ambiguous ref |invalid tier |invalid limit |invalid link URL |invalid notes path |reserved notes path |invalid allow entry #)/;
-
-const quoted = (value: string) => JSON.stringify(value);
 
 function parse(text: string): ParsedConfig {
   const lineCounter = new LineCounter();
@@ -246,13 +244,8 @@ export async function checkConfig(
     if (isSourceProblem(source)) {
       at(["projects", index, "source"], source.message);
     } else if (source.kind === "local") {
-      const path = localSourcePath(root, source.path);
-      if (!(await isGitWorkTree(path, options))) {
-        at(
-          ["projects", index, "source"],
-          `local source ${quoted(source.path)} is not a git repository`,
-        );
-      }
+      const problem = await localSourceProblem(root, source.path, options);
+      if (problem !== null) at(["projects", index, "source"], problem);
     }
   }
 
@@ -307,6 +300,29 @@ export async function loadConfigWithDigest(
   const issues = await checkConfig(result.loaded, paths.root, options);
   if (issues.length > 0) throw configError(issues);
   return { loaded: result.loaded, sha256: createHash("sha256").update(bytes).digest("hex") };
+}
+
+/** The error of ids that `askfolio.yaml` does not declare (exit 3): one line per id. */
+export function unknownProjectIds(ids: readonly string[]): CliError {
+  return new CliError(
+    "invalid_config",
+    ids.map((id) => `unknown project id ${quoted(id)}`).join("\n"),
+  );
+}
+
+/**
+ * The projects a command names, in `askfolio.yaml` order: every project, or those of `ids`; an
+ * unknown id fails with exit 3 before any project is processed.
+ */
+export function selectProjects(
+  config: AskfolioConfig,
+  ids: readonly string[] | "all",
+): ProjectConfig[] {
+  if (ids === "all") return [...config.projects];
+  const declared = new Set(config.projects.map((project) => project.id));
+  const unknown = [...new Set(ids)].filter((id) => !declared.has(id));
+  if (unknown.length > 0) throw unknownProjectIds(unknown);
+  return config.projects.filter((project) => ids.includes(project.id));
 }
 
 // Edits.
@@ -375,7 +391,8 @@ function dashOffset(text: string, item: unknown): number {
   return text[offset] === "-" ? offset : range(item)[0];
 }
 
-function projectLines(project: NewProject, indent: string, newline: string): string {
+/** The keys and values of a new project entry, in the order they are written. */
+function projectEntries(project: NewProject): [string, string][] {
   const entries: [string, string][] = [
     ["id", project.id],
     ["title", project.title],
@@ -383,7 +400,11 @@ function projectLines(project: NewProject, indent: string, newline: string): str
   ];
   if (project.ref !== undefined) entries.push(["ref", project.ref]);
   entries.push(["tier", project.tier]);
-  return entries
+  return entries;
+}
+
+function projectLines(project: NewProject, indent: string, newline: string): string {
+  return projectEntries(project)
     .map(
       ([key, value], index) =>
         `${indent}${index === 0 ? "- " : "  "}${key}: ${scalarText(value, false)}${newline}`,
@@ -392,14 +413,9 @@ function projectLines(project: NewProject, indent: string, newline: string): str
 }
 
 function projectFlow(project: NewProject): string {
-  const entries: [string, string][] = [
-    ["id", project.id],
-    ["title", project.title],
-    ["source", project.source],
-  ];
-  if (project.ref !== undefined) entries.push(["ref", project.ref]);
-  entries.push(["tier", project.tier]);
-  return `{ ${entries.map(([key, value]) => `${key}: ${scalarText(value, true)}`).join(", ")} }`;
+  return `{ ${projectEntries(project)
+    .map(([key, value]) => `${key}: ${scalarText(value, true)}`)
+    .join(", ")} }`;
 }
 
 /** `askfolio.yaml` with `project` appended to `projects`. */

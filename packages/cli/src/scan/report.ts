@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { codePointLength, type ScannerStatus } from "@askfolio/shared";
 import { parse as parseYaml } from "yaml";
 import { writeFileAtomic } from "../atomic-write.js";
-import { realDirectory } from "../build/filter.js";
+import { realDirectory } from "../file-system.js";
 import type { Output } from "../output.js";
 import type { WorkspacePaths } from "../workspace.js";
 import type { AllowedFinding, ScanKind } from "./allowlist.js";

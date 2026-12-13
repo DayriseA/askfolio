@@ -34,6 +34,7 @@ import { lstat, readFile, realpath } from "node:fs/promises";
 import { basename, dirname, join, resolve, sep } from "node:path";
 import { type AskfolioConfig, codePointLength, type ProjectConfig } from "@askfolio/shared";
 import { CliError } from "../errors.js";
+import { quoted } from "../output.js";
 import { classifySource, isSourceProblem, localSourcePath } from "../source.js";
 import type { WorkspacePaths } from "../workspace.js";
 
@@ -52,8 +53,6 @@ export type OwnerNotes = {
   /** Characters (code points) of `text`. */
   readonly chars: number;
 };
-
-const quoted = (value: string) => JSON.stringify(value);
 
 function notesError(id: string, path: string, problem: string, fix: string): CliError {
   return new CliError("invalid_config", `owner notes ${quoted(path)} of ${id} ${problem}; ${fix}`);

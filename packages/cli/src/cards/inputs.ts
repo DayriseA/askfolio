@@ -14,7 +14,7 @@ const README_NAMES: readonly string[] = Object.freeze([
   "README",
 ]);
 
-/** The facts the CLI computed (§6.1). */
+/** The facts the CLI computed: `facts` of `input.json` (§6.1). */
 export type CardFacts = {
   readonly stats: ProjectMeta["stats"];
   readonly stack: ProjectMeta["stack"];
@@ -38,13 +38,6 @@ export type InputProject = {
     readonly forbiddenPatterns: readonly string[];
   };
   readonly owner: { readonly name: string };
-};
-
-/** `facts` of `input.json` (§6.1). */
-export type InputFacts = {
-  readonly stats: ProjectMeta["stats"];
-  readonly stack: ProjectMeta["stack"];
-  readonly committedAt: string;
 };
 
 /** An owner text: `null` when absent or blank. */
@@ -82,7 +75,7 @@ export function inputProject(project: ProjectConfig, ownerName: string): InputPr
 }
 
 /** `facts` of a prepared `input.json` (§6.1). */
-export function inputFacts(facts: CardFacts): InputFacts {
+export function inputFacts(facts: CardFacts): CardFacts {
   return {
     stats: {
       fileCount: facts.stats.fileCount,

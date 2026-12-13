@@ -17,6 +17,7 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { EnvInput } from "@askfolio/shared";
+import { readOptional } from "../file-system.js";
 import {
   mapReportedPath,
   type RawFinding,
@@ -204,15 +205,6 @@ export type GitleaksRun = {
   readonly root: string;
 };
 
-async function readReport(path: string): Promise<string | null> {
-  try {
-    return await readFile(path, "utf8");
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
-    throw error;
-  }
-}
-
 /** Runs gitleaks; `null` when it is not installed. */
 export async function runGitleaks(run: GitleaksRun): Promise<RawFinding[] | null> {
   const files = gitleaksFiles(run.tmp);
@@ -226,7 +218,7 @@ export async function runGitleaks(run: GitleaksRun): Promise<RawFinding[] | null
   if (result.code !== 0 && result.code !== GITLEAKS_FINDINGS_EXIT) {
     throw scannerError("gitleaks", run.target, `exited with code ${result.code}`);
   }
-  const report = await readReport(files.report);
+  const report = await readOptional(files.report, "utf8");
   const parsed = report === null ? null : parseGitleaksReport(report);
   if (parsed === null) {
     throw scannerError("gitleaks", run.target, "wrote a report that cannot be parsed");

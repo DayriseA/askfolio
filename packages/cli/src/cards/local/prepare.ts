@@ -30,12 +30,7 @@ import {
   type Tier,
 } from "@askfolio/shared";
 import { renameWithRetry, replaceDirectory, writeFileAtomic } from "../../atomic-write.js";
-import {
-  formatBytes,
-  printFilterCounts,
-  realDirectory,
-  runFilesStage,
-} from "../../build/filter.js";
+import { printFilterCounts, runFilesStage } from "../../build/filter.js";
 import {
   asCliError,
   type BuildServices,
@@ -48,9 +43,10 @@ import {
 } from "../../build/orchestrate.js";
 import type { CliContext } from "../../environment.js";
 import { CliError, type CliErrorCode } from "../../errors.js";
+import { realDirectory } from "../../file-system.js";
 import { writeLockFile } from "../../lock-file.js";
-import type { Output } from "../../output.js";
-import type { ScanContext } from "../../scan/index.js";
+import { formatBytes, idColumnWidth, type Output } from "../../output.js";
+import { type ScanContext, scanContext } from "../../scan/index.js";
 import { cliVersion } from "../../version.js";
 import { STATE_DIR, type WorkspacePaths } from "../../workspace.js";
 import { computeCardKey, ownerInputsSha256 } from "../card-key.js";
@@ -201,14 +197,12 @@ class Preparer {
     this.#input = input;
     this.#preparedAt = isoSeconds(input.context.now());
     this.lock = { ...input.lock, projects: { ...input.lock.projects } };
-    this.#scan = {
-      config: input.config,
-      env: input.context.env,
-      output: input.output,
-      ...(input.services.scannerRunner === undefined
-        ? {}
-        : { runner: input.services.scannerRunner }),
-    };
+    this.#scan = scanContext(
+      input.config,
+      input.context.env,
+      input.output,
+      input.services.scannerRunner,
+    );
   }
 
   async project(project: ProjectConfig): Promise<Outcome> {
@@ -373,7 +367,7 @@ export async function runPrepare(input: PrepareInput): Promise<PrepareResult> {
     await realDirectory(dir);
   }
   const preparer = new Preparer(input);
-  const width = Math.max(0, ...input.projects.map((project) => project.id.length)) + 3;
+  const width = idColumnWidth(input.projects);
   const results: PreparedProjectResult[] = [];
   const failures: { id: string; error: CliError }[] = [];
   for (const project of input.projects) {
