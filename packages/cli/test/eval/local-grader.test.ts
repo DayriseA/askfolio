@@ -497,7 +497,7 @@ describe("askfolio eval score (D10)", () => {
     );
   });
 
-  test("eval score <directory> --grader api grades a kept run, as eval --grader api would (decision 7)", async () => {
+  test("eval score <directory> --grader api grades a kept run, as eval --grader api would (D10)", async () => {
     const file = await caseFile(CASES);
     const apiWs = await evalWorkspace(PROJECTS);
     const api = await runEval(apiWs, ["--cases", file], service(), apiModel(failingRubric).model);
@@ -653,7 +653,7 @@ describe("askfolio eval score (D10)", () => {
       error: { code: "verdicts_invalid" },
       problems: [{ id: null, message }],
     });
-    // A grader with a tool and no model, as the earlier format had, is refused the same way.
+    // A grader with a tool and no model is refused the same way.
     await writeVerdicts(dir, passingAll, (file) => ({ ...file, grader: { tool: "claude-code" } }));
     const invalid = await score(ws);
     expect(invalid.code).toBe(6);

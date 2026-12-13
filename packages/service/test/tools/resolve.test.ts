@@ -269,8 +269,8 @@ async function plant(target: string, path: string, context: TestContext): Promis
 
 /**
  * The projects the links point into and out of. Not the full tool fixture: its 400-file project,
- * which none of these tests reads, made writing the snapshot take 1.5 to 4 s under CPU load (task
- * 28e), most of the first test's time.
+ * which none of these tests reads, makes writing the snapshot take 1.5 to 4 s under CPU load, most
+ * of the first test's time.
  */
 const LINK_PROJECTS = [FIXTURE_PROJECTS.demoPublic, FIXTURE_PROJECTS.demoPrivate];
 

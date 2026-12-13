@@ -26,7 +26,7 @@ import {
 /**
  * SHA-256 of each prompt file, per `<id>@<version>`. A changed prompt needs a new version and a
  * new line here; a line is never edited. A changed prompt or schema also requires running
- * `askfolio eval` once it exists (AGENTS.md "How to make a change", step 6).
+ * `askfolio eval` (AGENTS.md "How to make a change", step 6).
  */
 const PROMPT_HASHES: Readonly<Record<string, string>> = {
   "card-public@1": "db06d98d761223f09d162c6081621607f6a5ee8a10e441829824da327bce2fa1",
@@ -255,7 +255,7 @@ describe("card prompt files", () => {
         "except in `roleAndContext`, which states the dates and numbers that the owner's inputs state, the day of the last commit (`committedAt`) included",
       );
       // Rule 9: the commit date is not repeated in metricsAndFacts; the owner's facts are not
-      // repeated in roleAndContext; roleAndContext is no longer named for the commit date.
+      // repeated in roleAndContext; the commit date is not barred from roleAndContext.
       expect(body).toContain(
         "the date of `committedAt` to the card's metrics and facts: do not repeat them in `metricsAndFacts`.",
       );

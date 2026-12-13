@@ -450,7 +450,7 @@ describe("build: missing, stale and invalid cards (docs/04 §6.7)", () => {
     expect(document.projects[1]?.cardSource).toBe("local");
   });
 
-  test("a number added to input.json by the agent fails card check and the build alike (review)", async () => {
+  test("a number added to input.json by the agent fails card check and the build alike", async () => {
     const fx = await localWorkspace();
     await preparedWithCards(fx, [PROJECT]);
     const inputPath = fx.prepared(PROJECT, "input.json");

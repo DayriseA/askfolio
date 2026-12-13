@@ -10,15 +10,15 @@
 //   nobody waits for the answer then. A streamed call to a provider that is not the last of the
 //   order is buffered until its first content part, which must come within
 //   `LLM_PROVIDER_FIRST_PART_TIMEOUT_MS`; the last provider's stream is passed through as it comes,
-//   under the AI SDK's own first-chunk timeout. After the first content part nothing changes: an
-//   error part follows the present path. A refusal (`content-filter`) is a finish, not a failure.
+//   under the AI SDK's own first-chunk timeout. After the first content part the stream is passed
+//   through as it comes: an error part reaches the caller like any other part. A refusal (`content-filter`) is a finish, not a failure.
 // - Every failure is classified and recorded (`provider-exhaustion.ts`) and logged with the
 //   provider, the status, the error type and the error code, never the body or the message.
 // - The `finish` part, or the generate result, says which provider served under
 //   `providerMetadata.askfolioServedBy.provider`; the usage and the provider metadata are those
 //   of the provider that served.
 // - Retries (§2.4): the AI SDK's `maxRetries` wraps this model. When only one provider was tried,
-//   its error is thrown as it is and retried as before; when two were tried, `ProvidersFailedError`
+//   its error is thrown as it is and retried like any error of a single provider; when two were tried, `ProvidersFailedError`
 //   is thrown, which the AI SDK does not retry, so two providers never multiply the attempts of a
 //   failing call. When every listed provider is exhausted, `ProvidersExhaustedError`.
 import { LLM_PROVIDER_FIRST_PART_TIMEOUT_MS, type LlmProviderKind } from "@askfolio/shared";

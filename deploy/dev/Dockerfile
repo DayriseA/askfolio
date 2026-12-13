@@ -1,6 +1,6 @@
 # Askfolio development container.
 # Linux toolchain in which agents and developers run every development command (pnpm install, lint,
-# typecheck, test, build, task verification commands) with real POSIX semantics. Not the service
+# typecheck, test, build, the checks of a change) with real POSIX semantics. Not the service
 # image: that is deploy/Dockerfile. Run it through `node scripts/container.mjs`, which passes the
 # pnpm version of the root `packageManager` field and tags the image by content.
 # The build context is this directory only: no repository file, `.env` or secret enters the image;

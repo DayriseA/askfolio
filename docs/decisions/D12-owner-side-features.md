@@ -18,7 +18,7 @@ Much of the value of a portfolio assistant for its owner is the feedback loop: k
 ### Positive
 
 - The owner sees what visitors ask and can improve the profile and the cards.
-- The agent keeps no side-effecting tool, and the service stores no visitor personal data beyond hashed IP addresses.
+- The agent keeps no side-effecting tool. Of a visitor, the question log stores the text of their chat questions with the IP address hashed (never the address, never a job offer's text), for `ASKFOLIO_LOG_RETENTION_DAYS`, 30 days by default (`docs/06-security-and-abuse.md` section 9).
 
 ### Negative
 

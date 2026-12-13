@@ -27,7 +27,7 @@ import {
   testApp,
 } from "./helpers.js";
 
-/** A POST from the allowed origin, with a valid session token for the chat and job-offer stubs. */
+/** A POST from the allowed origin, with a valid session token for the chat and job-offer routes. */
 const json = (body: string, headers: Record<string, string> = {}): RequestInit => ({
   method: "POST",
   headers: { Origin: ALLOWED_ORIGIN, "Content-Type": "application/json", ...bearer(), ...headers },
@@ -187,7 +187,7 @@ describe("order of checks", () => {
     const noSnapshot = await app.request("/v1/chat", json(VALID_CHAT));
     expect(noSnapshot.status).toBe(503);
     expect(await errorCode(noSnapshot)).toBe("service_unavailable");
-    // The sessions route is complete: an unknown field fails its body schema.
+    // The sessions route: an unknown field fails its body schema.
     const sessions = await app.request("/v1/sessions", json('{"x":1}'));
     expect(sessions.status).toBe(400);
     expect(await errorCode(sessions)).toBe("invalid_request");

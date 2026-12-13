@@ -10,9 +10,8 @@
 // site remove (the contact link under each notice, the job-offer form, the topic buttons, with
 // which the page still recovers from a notice), keeps an offer typed during an analysis,
 // announces an offer error found before sending, and keeps the Turnstile container out of sight
-// while a notice is shown, back in the layout once it is lifted. The five defects found by the
-// first real integration each have a test: a note above an answer keeps a log that was
-// at its bottom there, the counter takes the session's limits (also when a job offer opened the
+// while a notice is shown, back in the layout once it is lifted. Behaviours of a page in a real
+// site each have a test: a note above an answer keeps a log that was at its bottom there, the counter takes the session's limits (also when a job offer opened the
 // session), Enter rechecks a notice whose time has passed, a stored log of another shape does not
 // stop the start, and a report takes the focus only when the visitor's last action was in the chat
 // and the chat is still on screen. Also the visitor's share (a gauge from 50 %), the
@@ -603,7 +602,7 @@ describe("the visitor's share and the service's budget (D9)", () => {
   });
 });
 
-describe("the parts the guide lets a site remove, and the review's findings", () => {
+describe("the parts the guide lets a site remove, a refused session, and the job-offer form's offer and errors", () => {
   const NO_CONTACT = [".askfolio-contact"];
 
   test("without the contact link: the budget notice at load, Send disabled, the page still works", async () => {
@@ -834,7 +833,7 @@ describe("the parts the guide lets a site remove, and the review's findings", ()
   });
 });
 
-describe("the defects found by the first real integration", () => {
+describe("the log, the limits, Enter after a notice, the stored log and the report's focus", () => {
   /**
    * Gives the log the layout happy-dom does not compute: each item 40 pixels high in a view of
    * 100, a scroll position clamped as a browser clamps it, and the items' boxes where that

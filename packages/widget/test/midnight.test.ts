@@ -182,7 +182,7 @@ describe("a response read after the 00:00 UTC that followed its send", () => {
     );
   });
 
-  test("a done at 100 sent and read on the same day: limited until 00:00 UTC, as before", async () => {
+  test("a done at 100 sent and read on the same day: limited until 00:00 UTC", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(SENT - 60_000);
     installTurnstile();

@@ -1,10 +1,10 @@
 // The report of `askfolio eval` (docs/07-maintainer-cli.md §2.7): every case result and the
 // configuration fingerprint (service health version, snapshot versions, grader model and prompt,
 // case set and its `--only` filter), written to `.askfolio/reports/eval-<UTC timestamp>.json` and,
-// with `--json`, to stdout. Offer texts are not copied into it: the case file holds them. Members
-// were added (`mustPass`, `toolCalls`, `score.mustPassFailed`, `cases.only`, `cases.selected`,
-// and the grader members `grader`, `graderAgent`, `graderInstructions`, D10) without removing or
-// changing any: the format version stays 1.
+// with `--json`, to stdout. Offer texts are not copied into it: the case file holds them. The
+// format is version 1: members are added to it (`mustPass`, `toolCalls`, `score.mustPassFailed`,
+// `cases.only`, `cases.selected`, and the grader members `grader`, `graderAgent`,
+// `graderInstructions`, D10), never removed or changed, so its version stays 1.
 import { constants } from "node:fs";
 import { access, mkdir } from "node:fs/promises";
 import { join } from "node:path";

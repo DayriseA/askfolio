@@ -242,8 +242,8 @@ describe("validation", () => {
     expect(row).toMatchObject({ judge_verdict: "refused", rewrites: 2, finish: "ok" });
   });
 
-  // D8: a judge failure ends the analysis with an error, where it sent the refusal
-  // before; fail closed is unchanged: neither the report nor the refusal reaches the stream.
+  // D8: a judge failure ends the analysis with an error, not the refusal; fail closed: neither
+  // the report nor the refusal reaches the stream.
   it("ends with error service_unavailable when the judge fails (fail closed, D8)", async () => {
     const harness = await jobOfferHarness(snapshot(), {
       steps: evidenceSteps(PRIVATE_FILE),

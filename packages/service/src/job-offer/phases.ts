@@ -413,7 +413,7 @@ export function topLevelObjects(text: string): { start: number; end: number }[] 
  * The JSON object of a model answer (docs/09 §4.3: a code fence or text around the object is
  * ignored). Fences are stripped, then each top-level object of the answer is tried in order; the
  * one object that parses and passes `schema` is the answer: text after the object, even with
- * braces, or a second object that does not pass, no longer hides a valid one. Two
+ * braces, or a second object that does not pass, does not hide a valid one. Two
  * objects that both pass are a schema failure (`TWO_OBJECTS_ISSUE`). When none passes, the
  * issues are those of the first object that parses, else the parse failure of the longest object
  * (from the first `{` to the last `}`, or to the end, when no object closes).

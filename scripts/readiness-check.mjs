@@ -716,7 +716,7 @@ function llmProviderOptions(host) {
       : { options: {}, source: "none (non-OpenRouter host)" };
   }
   if (Buffer.byteLength(raw, "utf8") > 4096)
-    return { error: "ASKFOLIO_LLM_PROVIDER_OPTIONS exceeds 4 KiB (docs/10 section 6)" };
+    return { error: "ASKFOLIO_LLM_PROVIDER_OPTIONS exceeds 4 KiB (docs/10 section 7)" };
   let parsed;
   try {
     parsed = JSON.parse(raw);
@@ -724,7 +724,7 @@ function llmProviderOptions(host) {
     return { error: "ASKFOLIO_LLM_PROVIDER_OPTIONS is not valid JSON (single-quote it in .env)" };
   }
   if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
-    return { error: "ASKFOLIO_LLM_PROVIDER_OPTIONS must be a JSON object (docs/10 section 6)" };
+    return { error: "ASKFOLIO_LLM_PROVIDER_OPTIONS must be a JSON object (docs/10 section 7)" };
   }
   if (host === "openrouter.ai" && parsed.provider?.data_collection !== "deny") {
     return {

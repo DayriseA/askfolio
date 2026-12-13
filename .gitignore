@@ -23,4 +23,3 @@ data/
 .env.owner
 deploy/fly.toml
 examples/portfolio-demo/assets/
-examples/portfolio-demo/assets/askfolio-chat.js

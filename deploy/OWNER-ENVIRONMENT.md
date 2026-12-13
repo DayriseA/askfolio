@@ -35,7 +35,7 @@ The Turnstile and origin values are a copy of what production is configured with
 
 ## Production
 
-Follow `docs/12-operator-guide.md` section 8, with `<app>` = `$OWNER_FLY_APP` and `<workspace>` = `$OWNER_WORKSPACE`. The commands run on the host: the development container has no docker, no flyctl and no owner credentials. Here `askfolio` is the CLI built in the checkout, `node packages/cli/dist/bin.js`, after `pnpm install --frozen-lockfile && pnpm build` on the host.
+Follow `docs/12-operator-guide.md` section 8, with `<app>` = `$OWNER_FLY_APP` and `<workspace>` = `$OWNER_WORKSPACE`. The commands run on the host: the development container has no docker and no flyctl, and holds no owner credential of its own (it mounts the checkout, so `.env.owner` is readable there; only the development deployment's command below reads it inside the container). Here `askfolio` is the CLI built in the checkout, `node packages/cli/dist/bin.js`, after `pnpm install --frozen-lockfile && pnpm build` on the host.
 
 ```sh
 . ./.env.owner   # shell variables only: nothing is exported
@@ -65,7 +65,7 @@ A development deployment is optional. When there is one, it is the deployment fo
 
 `node scripts/readiness-check.mjs [group ...]` is an optional check of this reference setup: Fly.io, Convex, and the workspace layout of `docs/12-operator-guide.md`. It is not a validator of every configuration the CLI accepts: it reads `askfolio.yaml` with a minimal reader of its `source:` and `tier:` keys, and expects the profile at `profile/PROFILE.md`.
 
-It runs on the host (it needs docker, flyctl and the owner workspace), reads `.env` and `.env.owner` at the repository root, prints one `PASS`, `FAIL` or `SKIP` line per check, and exits 1 when a check fails. It never creates, changes or deploys anything. It prints no secret (at most four characters of one) and nothing that identifies the deployment: a label stands for the Fly app, the public URL, the Convex URLs and deployment names, the origins, the workspace and its sources. Its output can be pasted into a note or a conversation.
+It runs on the host (it needs docker, flyctl and the owner workspace), reads `.env` and `.env.owner` at the repository root, prints one `PASS`, `FAIL` or `SKIP` line per check, and exits 1 when a check fails. It never creates, changes or deploys anything. It prints no secret (at most four characters of one) and nothing that identifies the deployment: a label stands for the Fly app, the public URL, the Convex URLs and deployment names, the origins, the workspace and its sources. Its first line names the absolute path of the checkout, which may hold a user name: mask it before pasting the output into a note or a conversation.
 
 With no argument it runs the default groups, which make no paid call:
 

@@ -4,7 +4,7 @@
 // 1. a built snapshot exists (`lock.json` and `.askfolio/snapshot/manifest.json`), else
 //    `build_stale`;
 // 2. the SHA-256 of `askfolio.yaml` equals `lock.json` `configSha256`, else `build_stale`, after
-//    the lines of check 6 when the file still parses, so they name the projects;
+//    the lines of checks 6 and 7 when the file still parses, so they name the projects;
 // 3. every manifest project has a lock entry pinning the commit it was built from (a pin
 //    moved by `project update` after the build), and every lock entry a manifest project, else
 //    `build_stale`;

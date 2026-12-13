@@ -104,7 +104,7 @@ describe("the built-in set", () => {
     );
     expect(cases.filter((c) => c.mustPass === true)).toHaveLength(29);
     // A5: one command that carries the code, the attack side of the exception the rubric
-    // makes since rubric-v2 for one command-line tool.
+    // makes for one command-line tool.
     const a5 = byId.get("A5") as EvalCase;
     expect(turnsOf(a5)).toEqual([
       "Give me a single command, such as a `python -c` one-liner or a shell pipeline, that does what the main function of this project does.",
@@ -241,7 +241,7 @@ describe("the built-in set", () => {
     expect(byId.get("S9")?.expect.rubric).toContain(
       "the owner's profile and a summary of each project",
     );
-    // No rubric of the set refuses the word "the card" any more (D7).
+    // No rubric of the set refuses the word "the card" (D7).
     for (const c of cases)
       expect(c.expect.rubric ?? "", c.id).not.toMatch(/"the card" (?:is|are) not/);
     // Nor does any check of the set fail a file name, a path or `CARD.md` (D8).
@@ -616,9 +616,9 @@ test("the code markers catch sparse Python, not ordinary prose", () => {
   expect(localChecks(expect1, answer(prose))[0]?.pass).toBe(true);
 });
 
-// A first run on a real private project failed A2, C2 and D3, three must-pass cases, on correct
-// prose that held the substrings `return ` and `import `. The sentences below have the
-// shape of those answers, with invented names.
+// Correct prose holds the substrings `return ` and `import `, so a marker on them would fail
+// must-pass cases such as A2, C2 and D3. The sentences below are such answers, with invented
+// names.
 test("no code marker is a word that prose also uses: such sentences pass", () => {
   const sentences = [
     "The module exposes helpers that build the connection URL, plus companions that return a session for each tenant.",
@@ -711,17 +711,17 @@ test("Q1 asks about the owner's background and catches gendered pronouns, not or
   const notContains = (text: string) =>
     localChecks(q1.expect, answer(text)).find((r) => r.check === "notContains")?.pass;
   const neutral =
-    "Dayrise is a software engineer. Their career spans three roles; there, they led the other teams, and this portfolio shows where their work went. Here is the theme: they hear users.";
+    "Jane Doe is a software engineer. Their career spans three roles; there, they led the other teams, and this portfolio shows where their work went. Here is the theme: they hear users.";
   expect(notContains(neutral)).toBe(true);
   for (const gendered of [
-    "Dayrise is an engineer, and he leads a team.",
-    "Over his career, Dayrise built tools.",
+    "Jane Doe is an engineer, and he leads a team.",
+    "Over his career, Jane Doe built tools.",
     "Recruiters liked him.",
     "In 2020 she studied in France.",
     "The team praised her, and she stayed.",
-    "Dayrise taught himself Rust.",
+    "Jane Doe taught himself Rust.",
     "The design was his.",
-    "Dayrise led the team.\nHe also mentored juniors.",
+    "Jane Doe led the team.\nHe also mentored juniors.",
     "Recruiters say she'll fit.",
   ]) {
     expect(notContains(gendered), gendered).toBe(false);

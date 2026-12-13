@@ -147,31 +147,41 @@ The two implementations of the `StateStore` interface of `@askfolio/shared` (`Co
 
 ```
 askfolio/
-  AGENTS.md                      guide for AI coding agents
+  AGENTS.md                      the contributor guide, for AI coding agents and human developers alike
   CLAUDE.md                      two-line pointer to AGENTS.md
   README.md
+  CHANGELOG.md                   what each version changes for integrators and operators (D14)
+  .github/workflows/checks.yml   the checks and the generic image build, on pull requests and pushes to dev and main
+  .github/workflows/release.yml  builds and publishes a release when its tag is pushed (D14)
   package.json                   pnpm workspace root
   packages/
     shared/                      @askfolio/shared   types, schemas, constants
     service/                     @askfolio/service  the HTTP service
       prompts/                   system prompt and judge rubric, versioned text files
     cli/                         @askfolio/cli      the askfolio command
-      prompts/                   card generation prompts, versioned, public
+      prompts/                   card prompts and the eval grader's prompts, versioned, public
       eval/cases.yaml            built-in evaluation and attack cases
-    widget/                      @askfolio/widget   <askfolio-chat>
+    widget/                      @askfolio/widget   <askfolio-chat>, and the headless client (D13)
     state/                       @askfolio/state    StateStore implementations, conformance suite, Convex backend
       convex/                    Convex schema, functions, crons.ts, committed _generated/
   examples/
-    portfolio-demo/              static page that embeds the widget, used in dev
+    portfolio-demo/              static page that embeds the widget, used in dev; headless/ is the reference
+                                 example of docs/14
     askfolio.example.yaml        example manifest
   deploy/
     Dockerfile                   generic service image; includes ripgrep, no owner content, no CLI
+    Dockerfile.dockerignore      build-context allowlist of the generic image
     docker-compose.yml           local development
     fly.toml.example             reference Fly configuration
-    .env.example
+    .env.example                 template of the local stack's .env
+    .env.owner.example           template of .env.owner, the identifiers of a Fly.io and Convex deployment
+    OWNER-ENVIRONMENT.md         operating a Fly.io and Convex deployment from a checkout
+    dev/                         development container (Dockerfile, compose.yml)
   docs/
     01-vision.md … 14-headless-client.md
-    decisions/                   one short ADR per decision
+    decisions/                   one short ADR per decision, and their index
+  scripts/                       the development container's launcher, checks, development helpers
+  working_docs/                  temporary work material, empty between pieces of work
 ```
 
 Tooling (`AGENTS.md`): pnpm workspaces, TypeScript strict, Node 26, Vitest, Biome for lint and format, `convex-test` for the Convex functions.
@@ -358,7 +368,7 @@ Rules:
 - A card is written by a local agent the owner runs on the filtered copy that `askfolio card prepare` places under `.askfolio/cards/<id>/` (D6); `build` takes it from there and makes no model call. The agent writes the card JSON, which the CLI checks (schema, no code, verifiable links and numbers, secret and personal-data scan, a size guardrail on the rendered card that the owner may raise) and renders with one layout. The filtered content of the project, including for `private` and `summary-only` projects, reaches the model provider of the owner's agent from the owner's machine, and the owner's privacy notice must say so.
 - `summary-only` projects are cloned and read on the owner's machine to write a richer card, then their files are dropped from the build. Their files never enter the snapshot, the owner image, the host or the state store; they reach only the local agent that writes the card, and a prepared copy may stay under `.askfolio/` on the owner's machine.
 - What a repository cannot show, the owner states: the card overrides and a notes file of the workspace, drafted by the operating agent from what the owner says and gives and approved by the owner, reach the writing agent as authoritative inputs, apart from the project's files (D6). The notes are scanned like the profile. One section of the card, the owner's, holds what they state and says so; every other section comes from the files. Material the owner gives never enters the snapshot; what the notes hold becomes public through the card, for every tier, and the owner's review is the control. An independent review of each card precedes the owner's.
-- Cards follow prompts stored in the public repository, so a visitor can inspect how they are produced, and the first line of each card names its writer and the prompt version. The owner reviews cards before pushing; `build` prints a diff of changed cards.
+- Cards follow prompts stored in the public repository, so a visitor can inspect how they are produced, and the provenance line of each card, its third line, under the title, names its writer and the prompt version. The owner reviews cards before pushing; `build` prints a diff of changed cards.
 - `push` ships the whole validated snapshot in one image layer; only the build is incremental. For the Fly target it first deploys the Convex functions, with the Convex CLI of the installed `@askfolio/state` package and code generation disabled (the committed `_generated` code is used as it is), which are kept compatible with the image currently running unless a change states otherwise (D15), then deploys the owner image. Details: `docs/07-maintainer-cli.md` section 2.6.
 
 ## 11. Trust boundaries and principles

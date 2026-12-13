@@ -13,8 +13,8 @@
 //       `enforced_spend_limit_reached` or `contract_spend_limit_reached`.
 // - `down` for `LLM_PROVIDER_COOLDOWN_MS`: 401, 403, 404, 408, 429, 5xx, 529, a network error, no
 //   first part in time. A provider that is down is tried after the others, never skipped.
-// - `request`: any other 400, 413 or 422, probably a fault of the request for that provider (task
-//   61). The call fails over, the provider stays first, and the failure is logged as an error.
+// - `request`: any other 400, 413 or 422, probably a fault of the request for that provider. The
+//   call fails over, the provider stays first, and the failure is logged as an error.
 //
 // The status and the body are read from an `APICallError` (`responseBody`) or a
 // `ProviderStreamError` (`statusCode`, `data`) alike. Nothing here logs or returns a provider's
@@ -193,7 +193,10 @@ export function isProviderExhausted(error: unknown): boolean {
   return false;
 }
 
-/** The state of decision 5, per provider, shared by every call of the process. */
+/**
+ * Which providers are exhausted (skipped until 00:00 UTC) or down (tried last for a while), per
+ * provider, shared by every call of the process (D3).
+ */
 export class ProviderHealth {
   readonly #providers: readonly LlmProviderKind[];
   readonly #clock: () => number;

@@ -6,8 +6,8 @@
 //
 //   origin → accepting (shutdown gate, §11) → content type → body size (while reading, before
 //   parsing) → bearer token → body schema → scope (against the loaded snapshot) →
-//   concurrency (in process) → admission (one state store mutation, 20) → PDF extraction (21) →
-//   the stream opens.
+//   concurrency (in process) → admission (one state store mutation) → PDF extraction (job offer
+//   only) → the stream opens.
 import {
   type ParsedScope,
   parseScope,

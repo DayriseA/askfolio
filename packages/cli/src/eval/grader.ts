@@ -90,7 +90,7 @@ export const GRADER_ANSWER_SCHEMAS = Object.freeze({
 /**
  * One question to the grader: the JSON object the API grader receives as its message, and, with an
  * `id` added, a question of a grading directory (D10). Members in this order; `visitorMessage` is
- * absent for a job-offer report.
+ * absent for a job-offer report and for the `language` task.
  */
 export type GraderQuestion =
   | {

@@ -152,9 +152,8 @@ function boundApp(
 
 // Deterministic: the timers of the bound, the turn deadline and the final flush are fake, so the
 // order in which they fire never depends on the scheduling of a loaded machine. On real time,
-// under full-suite load the turn deadline (30 ms) of the last test
-// passed before its turn reached `message`, so the test waited forever for a `message` that never
-// came and hit its timeout (5 s, then 30 s).
+// under full-suite load, the turn deadline (30 ms) of the last test can pass before its turn
+// reaches `message`, and the test would wait for a `message` that never comes.
 describe("hard stream bound", () => {
   afterEach(() => {
     vi.useRealTimers();

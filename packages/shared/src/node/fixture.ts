@@ -1,6 +1,6 @@
 // Fixture snapshot for tests and local verification: a valid snapshot (docs/02 §5.2, docs/04 §3)
-// written straight into a directory, with the layout of `ASKFOLIO_SNAPSHOT_DIR`, so later tasks
-// can exercise the service without a build or an LLM. Cards follow the layout of docs/04 §6.4 and
+// written straight into a directory, with the layout of `ASKFOLIO_SNAPSHOT_DIR`, so that tests
+// and a developer can exercise the service without a build or an LLM. Cards follow the layout of docs/04 §6.4 and
 // the index the line format of §7; their prose is placeholder text. Each card is recorded as
 // written by a local agent and opens with that provenance line (§6.4).
 import { createHash } from "node:crypto";

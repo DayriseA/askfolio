@@ -238,7 +238,7 @@ Opening with a scope other than the current conversation's starts a new conversa
 
 - `open({ scope, draft, view })`: shows the panel. All options are optional; `view` is `"chat"` or `"job-offer"`. `close()` hides it and does not abort a turn in flight. `state` is read-only.
 - States: `unavailable`, `idle`, `waiting`, `streaming`, `verifying`, `limited`, `budget-exhausted`, `error`.
-- Events are dispatched on the element and they bubble. They never carry message text, so a host script such as analytics cannot harvest conversations:
+- Events are dispatched on the element and they bubble. They carry no message text, only its length and the metadata below, so a host script such as analytics that listens to them receives no conversation:
 
   | Event | `detail` |
   |---|---|

@@ -134,7 +134,7 @@ describe("prompts/system.md", () => {
 
   it("keeps the private tier's prohibition and lists nothing as allowed (system-v6, D8)", async () => {
     const { text } = await loadSystemPrompt();
-    // The one change: a private file is named by its name, no longer by its full path.
+    // A private file is named by its name, not by its full path.
     expect(text).not.toContain("write its full path as the tools give it");
     const tier = text.slice(text.indexOf("\n- private: "), text.indexOf("\n- summary-only: "));
     expect(tier).toBe(

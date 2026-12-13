@@ -350,7 +350,7 @@ export const PDF_SIGNATURE_WINDOW_BYTES = 1024;
 /**
  * `maxOutputTokens` of a phase C call (the report, docs/09 §4.3): a cap of its own, sized for
  * up to 15 requirements with their evidence, independent of the per-step
- * `ASKFOLIO_MAX_OUTPUT_TOKENS` (chosen when that was 1,500; it is 8,192 under D9). A length failure
+ * `ASKFOLIO_MAX_OUTPUT_TOKENS` (8,192 by default, D9). A length failure
  * is retried once at `JOB_OFFER_LENGTH_RETRY_MAX_OUTPUT_TOKENS`.
  */
 export const JOB_OFFER_REPORT_MAX_OUTPUT_TOKENS = 4000;
@@ -384,7 +384,7 @@ export const JOB_OFFER_LOGGED_ISSUE_MAX_CHARS = 160;
 export const PDF_WORKER_RSS_OVERHEAD_MB = 64;
 /**
  * Interval of the parent's resident-memory check of a PDF extraction child: a decompression bomb
- * grows by about 20 MiB per tick, the overshoot the worker budget of docs/06 §4.7 allows for.
+ * grows by about 20 MiB per tick, the overshoot the worker budget of docs/06 §7 allows for.
  */
 export const PDF_WORKER_RSS_CHECK_INTERVAL_MS = 20;
 /** `Access-Control-Max-Age` of an allowed preflight, in seconds (docs/03 §3). */

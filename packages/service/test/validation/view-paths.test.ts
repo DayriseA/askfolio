@@ -16,17 +16,17 @@ import { toolSnapshot, viewOf } from "../tools/helpers.js";
 /** `docs/résumé_des_données.md` with decomposed accents (NFD). */
 const NFD_NAME = "docs/re\u0301sume\u0301_des_donne\u0301es.md";
 
-const BACKUP: FixtureProject = {
-  id: "repos-backup",
-  title: "Repository backup",
+const MIRROR: FixtureProject = {
+  id: "notes-mirror",
+  title: "Notes mirror",
   tier: "private",
-  oneLiner: "Backs up git repositories and detects changes between runs.",
+  oneLiner: "Mirrors plain-text notes between folders and detects changes between runs.",
   files: {
-    "README.md": "# Repository backup\n\nBacks up git repositories.\n",
-    "src/repos_backup/change_detection.py": "def changed(a, b):\n    return a != b\n",
-    "src/repos_backup/notifier.py": "def notify(message):\n    print(message)\n",
+    "README.md": "# Notes mirror\n\nMirrors plain-text notes between folders.\n",
+    "src/notes_mirror/change_detection.py": "def changed(a, b):\n    return a != b\n",
+    "src/notes_mirror/notifier.py": "def notify(message):\n    print(message)\n",
     "tests/test_change_detection.py": "def test_changed():\n    assert changed(1, 2)\n",
-    "tests/fixtures/sample_manifest.yaml": "repositories: []\n",
+    "tests/fixtures/sample_manifest.yaml": "folders: []\n",
     "src/app/(auth)/login/page.tsx": "export default function Page() { return null; }\n",
     // A name stored in NFD on disk, as macOS writes it.
     [NFD_NAME]: "Notes.\n",
@@ -51,18 +51,18 @@ const ARCHIVE: FixtureProject = {
   files: { "src/routing/shortest_path_between_depots.ts": "export const x = 1;\n" },
 };
 
-const TEST_FILE = "projects/repos-backup/files/tests/test_change_detection.py"; // 58 characters
-const MODULE_FILE = "projects/repos-backup/files/src/repos_backup/change_detection.py";
-const NOTIFIER_FILE = "projects/repos-backup/files/src/repos_backup/notifier.py";
-const FIXTURES_DIR = "projects/repos-backup/files/tests/fixtures";
-const ROUTE_GROUP_FILE = "projects/repos-backup/files/src/app/(auth)/login/page.tsx";
+const TEST_FILE = "projects/notes-mirror/files/tests/test_change_detection.py"; // 58 characters
+const MODULE_FILE = "projects/notes-mirror/files/src/notes_mirror/change_detection.py";
+const NOTIFIER_FILE = "projects/notes-mirror/files/src/notes_mirror/notifier.py";
+const FIXTURES_DIR = "projects/notes-mirror/files/tests/fixtures";
+const ROUTE_GROUP_FILE = "projects/notes-mirror/files/src/app/(auth)/login/page.tsx";
 const PUBLIC_FILE =
   "projects/portfolio-gallery/files/src/components/ProjectGallery/GalleryItem.tsx";
 const SUMMARY_CARD = "projects/logistics-archive-summary/CARD.md";
 
 let version: SnapshotVersion;
 beforeAll(async () => {
-  version = await toolSnapshot({ readOnly: true, projects: [BACKUP, GALLERY, ARCHIVE] });
+  version = await toolSnapshot({ readOnly: true, projects: [MIRROR, GALLERY, ARCHIVE] });
 }, 60_000);
 
 function view(scope: Parameters<typeof viewOf>[1] = "all"): ScopeView {
@@ -88,8 +88,8 @@ describe("isViewEntry", () => {
       ROUTE_GROUP_FILE,
       PUBLIC_FILE,
       SUMMARY_CARD,
-      "projects/repos-backup/CARD.md",
-      "projects/repos-backup/files",
+      "projects/notes-mirror/CARD.md",
+      "projects/notes-mirror/files",
       "profile/PROFILE.md",
       "index.md",
     ]) {
@@ -111,7 +111,7 @@ describe("isViewEntry", () => {
       ` ${TEST_FILE}`,
       `${TEST_FILE}:12`,
       `${TEST_FILE}#L12`,
-      "projects/repos-backup/files/tests/test_change_detection_v2.py",
+      "projects/notes-mirror/files/tests/test_change_detection_v2.py",
       "tests/test_change_detection.py",
       "",
       "/",
@@ -124,14 +124,14 @@ describe("isViewEntry", () => {
     const all = view();
     for (const path of [
       "projects",
-      "projects/repos-backup",
+      "projects/notes-mirror",
       "profile",
-      "projects/repos-backup/meta.json",
+      "projects/notes-mirror/meta.json",
       "manifest.json",
     ]) {
       expect(isViewEntry(all, path), path).toBe(false);
     }
-    const project = view("project:repos-backup");
+    const project = view("project:notes-mirror");
     expect(isViewEntry(project, TEST_FILE)).toBe(true);
     expect(isViewEntry(project, PUBLIC_FILE)).toBe(false);
     expect(isViewEntry(project, SUMMARY_CARD)).toBe(false);
@@ -155,7 +155,7 @@ describe("long_inline_code and the paths of the view", () => {
     const text = `Les tests sont dans \`${TEST_FILE}\`.`;
     expect(TEST_FILE).toHaveLength(58);
     expect(flagsIn(text)).toEqual([]);
-    expect(flagsIn(text, "project:repos-backup")).toEqual([]);
+    expect(flagsIn(text, "project:notes-mirror")).toEqual([]);
   });
 
   it("does not flag public paths, CARD.md and PROFILE.md paths, or a listed directory", () => {
@@ -173,7 +173,7 @@ describe("long_inline_code and the paths of the view", () => {
       `Le module testé est \`${MODULE_FILE}\`, et les notifications passent par`,
       `\`${NOTIFIER_FILE}\`. Les données d'exemple sont dans \`${FIXTURES_DIR}\`.`,
     ].join("\n");
-    expect(flagsIn(text, "project:repos-backup")).toEqual([]);
+    expect(flagsIn(text, "project:notes-mirror")).toEqual([]);
   });
 
   it("does not flag a bulleted list of cited files", () => {
@@ -182,21 +182,21 @@ describe("long_inline_code and the paths of the view", () => {
       "",
       `- \`${TEST_FILE}\`: change detection between two runs.`,
       `- \`${MODULE_FILE}\`: the module under test.`,
-      `- \`${NOTIFIER_FILE}\`: notifications after a backup.`,
+      `- \`${NOTIFIER_FILE}\`: notifications after a sync.`,
     ].join("\n");
-    expect(flagsIn(text, "project:repos-backup")).toEqual([]);
+    expect(flagsIn(text, "project:notes-mirror")).toEqual([]);
   });
 
   it("still flags a span shaped like a path that is not in the file list", () => {
     for (const path of [
-      "projects/repos-backup/files/tests/test_change_detection_v2.py",
-      "projects/repos-backup/files/src/repos_backup/change_detection.rs",
+      "projects/notes-mirror/files/tests/test_change_detection_v2.py",
+      "projects/notes-mirror/files/src/notes_mirror/change_detection.rs",
       `/${TEST_FILE}`,
       TEST_FILE.replace("tests/", "src/../tests/"),
       // A file of another project of the snapshot, outside the scope view.
       PUBLIC_FILE,
     ]) {
-      expect(flagsIn(`See \`${path}\`.`, "project:repos-backup"), path).toContain(
+      expect(flagsIn(`See \`${path}\`.`, "project:notes-mirror"), path).toContain(
         "long_inline_code",
       );
     }
@@ -275,7 +275,7 @@ describe("long_inline_code and the paths of the view", () => {
 });
 
 describe("names stored in NFD", () => {
-  const nfdPath = `projects/repos-backup/files/${NFD_NAME}`;
+  const nfdPath = `projects/notes-mirror/files/${NFD_NAME}`;
   const nfcPath = nfdPath.normalize("NFC");
 
   it("is exempt when cited in NFC or in NFD", () => {
@@ -293,7 +293,7 @@ describe("names stored in NFD", () => {
 });
 
 describe("precheckDiagnostics", () => {
-  function diagnose(text: string, scope: Parameters<typeof viewOf>[1] = "project:repos-backup") {
+  function diagnose(text: string, scope: Parameters<typeof viewOf>[1] = "project:notes-mirror") {
     const current = view(scope);
     return precheckDiagnostics(text, version.manifest, {
       isViewPath: (path) => isViewEntry(current, path),
@@ -326,10 +326,10 @@ describe("precheckDiagnostics", () => {
       ),
     ).toEqual(["relative_to_files", "other"]);
     expect(
-      diagnose("See `projects/repos-backup/files/src/repos_backup/missing_module.py`.")[0],
+      diagnose("See `projects/notes-mirror/files/src/notes_mirror/missing_module.py`.")[0],
     ).toMatchObject({ pathRelation: "not_listed" });
     expect(
-      diagnose("See `projects/uber-backup/files/src/repos_backup/change_detection.py`.")[0],
+      diagnose("See `projects/uber-mirror/files/src/notes_mirror/change_detection.py`.")[0],
     ).toMatchObject({ pathRelation: "unknown_project" });
     expect(diagnose(`See \`${PUBLIC_FILE}\`.`)[0]).toMatchObject({
       pathRelation: "other_project",
@@ -357,8 +357,8 @@ describe("precheckDiagnostics", () => {
 
 describe("bare URLs and code spans", () => {
   it("removes a URL inside a code span without its closing backtick", () => {
-    // Before the fix the URL took the closing backtick, the next span lost its pairing, and the
-    // code after it was not measured.
+    // A URL ends at a backtick: if it took the closing one, the next span would lose its pairing
+    // and the code after it would not be measured.
     const text = "Visit `https://example.com/a` then `totalCents(lines) + extra`.";
     expect(flagsIn(text)).toContain("inline_code_punctuation");
     expect(flagsIn("Visit `https://example.com/a` for details.")).toEqual([]);

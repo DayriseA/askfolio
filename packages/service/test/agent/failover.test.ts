@@ -400,9 +400,10 @@ describe("the call each provider receives", () => {
   });
 
   it("anthropic: no thinking of an earlier turn, which a replay under a new note would make invalid", () => {
-    // Job-offer phase C and the rewrite replay the loop's messages after a new user note: the
-    // live check of 2026-12-09 met `Invalid signature in thinking block … bound to a different
-    // conversation` there. Thinking before the last user message is dropped for Anthropic only.
+    // Job-offer phase C and the rewrite replay the loop's messages after a new user note, where
+    // Anthropic refuses a thinking block of the earlier exchange (`Invalid signature in thinking
+    // block … bound to a different conversation`). Thinking before the last user message is
+    // dropped for Anthropic only.
     const replayed: LanguageModelV4CallOptions = {
       ...base,
       prompt: [

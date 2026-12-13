@@ -69,7 +69,8 @@ export type Scope = "profile" | "all" | `project:${string}`;
 
 /**
  * What every operation resolves to. The client never throws and none of its promises
- * rejects, so a failure cannot break the page (rule 1). Branch on `ok`, then on `error.kind`.
+ * rejects, so a failure cannot break the page (rule 1 of the Askfolio repository's `AGENTS.md`:
+ * the portfolio never depends on the service). Branch on `ok`, then on `error.kind`.
  */
 export type Result<T> = { ok: true; value: T } | { ok: false; error: AskfolioError };
 
@@ -139,8 +140,9 @@ export type InputError = { kind: "input"; code: InputCode; limit: number | null 
  *   allowed origins first.
  * - `dropped`: the stream ended before its last event: silent for 45 seconds (keepalives
  *   included), closed early, or carrying an event the client cannot read (for example a
- *   job-offer report without `disclaimer`, which the client refuses, rule 13). Its quota is
- *   spent. A chat turn dropped before its final text arrived (no `onText` call with
+ *   job-offer report without `disclaimer`, which the client refuses: rule 13 of the Askfolio
+ *   repository's `AGENTS.md`, which keeps the AI disclosure and the report's disclaimer). Its
+ *   quota is spent. A chat turn dropped before its final text arrived (no `onText` call with
  *   `final: true`) was not saved. One dropped after the final text may have been saved: the
  *   service saves the turn once the final text is sent, just before the stream's last event,
  *   so the conversation may already contain the exchange, and the page should keep the final
@@ -150,7 +152,8 @@ export type InputError = { kind: "input"; code: InputCode; limit: number | null 
  *   (`container`), or the service refused the token (`rejected`, a `403 turnstile_failed`).
  *   The next `connect()` (or send) resets the challenge and tries again.
  * - `unavailable`: a session was needed, and health says the service cannot serve. Nothing
- *   else was sent. Hide or disable the chat (rule 1).
+ *   else was sent. Hide or disable the chat (rule 1 of the Askfolio repository's `AGENTS.md`:
+ *   the portfolio never depends on the service).
  * - `input`: a client-side check refused the input; nothing was sent.
  * - `busy`: another turn (message or job offer) is in flight on this client; nothing was sent.
  * - `aborted`: `stop()` or `destroy()` ended the operation.
@@ -729,7 +732,8 @@ export class AskfolioClient {
   /**
    * Calls the service's health endpoint (5 s timeout) and says whether to show the chat.
    * Call it when the page loads and when the visitor opens the chat. The client never calls it
-   * on its own, except inside `connect()` when it has not seen the Turnstile site key yet.
+   * on its own, except when it creates a session (in `connect()`, or in a send or a job offer that
+   * needs one) and has not seen the Turnstile site key yet.
    */
   async health(): Promise<Health> {
     try {
@@ -1386,7 +1390,8 @@ export function offerTextLength(text: string): number {
 
 /**
  * The official AI disclosure (docs/06 §10, item 1). Show it permanently wherever the chat is
- * visible, in the page's language: this is your duty (rule 13, D13). You may say more next to it.
+ * visible, in the page's language: this is your duty (rule 13 of the Askfolio repository's
+ * `AGENTS.md`: the AI disclosure is never hidden; D13). You may say more next to it.
  */
 export const AI_DISCLOSURE: Readonly<{
   readonly en: "AI assistant. Answers may contain mistakes.";

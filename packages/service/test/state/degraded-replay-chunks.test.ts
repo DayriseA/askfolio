@@ -411,15 +411,15 @@ describe("a chunk too large to commit within the deadline", {
   timeout: LARGE_REPLAY,
 }, () => {
   it(
-    "commits then times out at every size above a quarter chunk: the replay completes through smaller chunks",
+    "commits then times out at every size above an eighth of a chunk: the replay completes through smaller chunks",
     async () => {
       const { setup, memory } = await degradedWith({
         spend: rows(2 * ROWS_PER_CHUNK),
         counters: ipCounters(100),
       });
-      const quarter = ROWS_PER_CHUNK / 8;
+      const eighth = ROWS_PER_CHUNK / 8;
       setup.net.faultWhen("replayDegraded", (args) =>
-        (args.spend as unknown[]).length > quarter ? "commit-then-timeout" : null,
+        (args.spend as unknown[]).length > eighth ? "commit-then-timeout" : null,
       );
       for (let probe = 0; probe < 3; probe += 1) {
         expect(await setup.state.holder.probe()).toBe("replay_failed");
@@ -431,7 +431,7 @@ describe("a chunk too large to commit within the deadline", {
       expect(await setup.state.holder.probe()).toBe("recovered");
       for (const call of replayCalls(setup, from)) {
         expect(withinCeilings({ ...sizesOf(call) })).toBe(true);
-        expect(call.spend.length).toBeLessThanOrEqual(quarter);
+        expect(call.spend.length).toBeLessThanOrEqual(eighth);
       }
       // The first chunk of each failed probe committed: 2000, then 1000, then 500 rows twice. Only
       // ever above the memory spend, and less than two full chunks above it.

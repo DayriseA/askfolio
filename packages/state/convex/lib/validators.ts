@@ -1,6 +1,6 @@
 // `v` validators of the state store (docs/05 §8.1, §8.2): the table fields, the arguments of the
 // functions and their results. They mirror the Zod schemas of `@askfolio/shared` field for field
-// (checked by test/convex/validators.test.ts); the schemas' refinements (patterns, ranges, the
+// (checked by test/convex/schema.test.ts); the schemas' refinements (patterns, ranges, the
 // consistency rules of `FinishTurnInput`) are checked by the functions themselves, with the same
 // schemas (lib/parse.ts). Every enumeration is a union of literals, built from the constants of
 // `@askfolio/shared`, so Convex rejects any other value.

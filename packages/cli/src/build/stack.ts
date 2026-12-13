@@ -1,4 +1,5 @@
-// `meta.stack` and `meta.stats` (docs/04-snapshot-and-manifest.md §3.1, §4.2 stage 7).
+// `meta.stack` (docs/04-snapshot-and-manifest.md §3.1, §4.2 stage 7); `meta.stats` is computed
+// by the files stage (`filter.ts`).
 //
 // Languages: the kept files whose extension or name is in the language table of
 // `filter-rules.ts`, with their files and lines, sorted by lines (descending), then by name.

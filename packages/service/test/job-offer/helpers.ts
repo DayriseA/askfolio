@@ -61,10 +61,10 @@ export async function pdfFixture(name: string): Promise<Uint8Array> {
 }
 
 /**
- * The Vitest options of a test (or describe) of at most `count` real extractions in a row (tasks
- * 28d and 28e). Each child starts Node and compiles about 3.5 MB of pdf.js: about 0.25 s alone, up
- * to 2.5 s or more each when whole suites run in parallel under CPU load, past Vitest's 5 s default
- * for a test of two or three children. Every extraction ends by its own `SIGKILL` at `timeoutMs`
+ * The Vitest options of a test (or describe) of at most `count` real extractions in a row. Each
+ * child starts Node and compiles about 3.5 MB of pdf.js: about 0.25 s alone, up to 2.5 s or more
+ * each when whole suites run in parallel under CPU load, past Vitest's 5 s default for a test of
+ * two or three children. Every extraction ends by its own `SIGKILL` at `timeoutMs`
  * (`ASKFOLIO_PDF_TIMEOUT_MS`), so this timeout never fires before the code under test decides: a
  * fork slower than `timeoutMs` fails on its `timeout` outcome instead. The 5 s on top cover the
  * rest of the test (scripted models, the in-memory store).

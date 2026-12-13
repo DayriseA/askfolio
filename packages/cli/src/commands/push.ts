@@ -14,8 +14,9 @@
 // (`docker image inspect`, read-only), so it prints the image's revision and creation time and
 // fails as the push would, then packages into the outgoing directory (kept for inspection); for
 // `local:` it writes nothing.
-// Neither target nor `--dry-run` sends any request unless a `fly:` push reached step 4 with
-// `ASKFOLIO_PUBLIC_URL` set. The rules: docs/07 §2.6.
+// The CLI sends no HTTP request of its own, for either target and with or without `--dry-run`,
+// except the health check of a `fly:` push at step 4 when `ASKFOLIO_PUBLIC_URL` is set. The rules:
+// docs/07 §2.6.
 import { existsSync, statSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { join, resolve } from "node:path";

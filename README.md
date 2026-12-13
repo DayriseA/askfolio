@@ -78,6 +78,7 @@ Add the script and the element to any page of the portfolio:
 Open the chat from a project page with a scope and a pre-filled draft; the draft is never sent without the visitor's action:
 
 ```js
+await customElements.whenDefined("askfolio-chat");
 document.querySelector("askfolio-chat").open({
   scope: "project:my-project",
   draft: "What was the hardest technical problem in this project?",

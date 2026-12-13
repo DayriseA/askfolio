@@ -147,7 +147,7 @@ describe("the visitor's ceiling on the job-offer route", () => {
     const response = await postText(h);
     expect(response.status).toBe(200);
     const counter = h.tables().rate_counters.find((doc) => doc.key.endsWith(":spend"));
-    // Decision 7: the analysis counts in the same share, by the cost of its own ledger rows.
+    // A job-offer analysis counts in the visitor's same share, by the cost of its own ledger rows (D9).
     const analysisRows = h.tables().spend_ledger.slice(ledgerBefore);
     expect(analysisRows.length).toBeGreaterThan(0);
     const analysisCost = analysisRows.reduce((sum, row) => sum + row.cost_usd, 0);
@@ -233,7 +233,7 @@ describe("the visitor's ceiling on the sessions route, Convex then degraded mode
 });
 
 describe("budget in three states (docs/03 §2.2, §9)", () => {
-  it("near_limit from 75 % of the daily budget; health's budget keeps its two values", async () => {
+  it("near_limit from 75 % of the daily budget, in health and in done; exhausted once the day closes", async () => {
     const h = await chatHarness(snapshot(), {
       steps: [{ text: "Fine." }],
       env: { ASKFOLIO_DAILY_BUDGET_USD: "4", ASKFOLIO_VISITOR_DAILY_BUDGET_USD: "4" },

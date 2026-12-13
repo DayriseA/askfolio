@@ -92,17 +92,17 @@ describe("tool contracts (docs/05 §3)", () => {
     expect(SEARCH_GLOB_PATTERN.test("A-Za-z0-9_.*?{},/!-[]")).toBe(true);
   });
 
-  test("the glob pattern is spelled for strict dialects and accepts exactly what the old spelling did", () => {
-    // The spelling a provider's schema validator refused: the `[` inside the class is unescaped.
-    const OLD_SPELLING = /^[A-Za-z0-9_.*?{},/!\-[\]]+$/;
-    expect(() => new RegExp(OLD_SPELLING.source, "v")).toThrow(SyntaxError);
+  test("the glob pattern is spelled for strict dialects and accepts exactly what the loose spelling accepts", () => {
+    // A spelling a strict schema validator refuses: the `[` inside the class is unescaped.
+    const LOOSE_SPELLING = /^[A-Za-z0-9_.*?{},/!\-[\]]+$/;
+    expect(() => new RegExp(LOOSE_SPELLING.source, "v")).toThrow(SyntaxError);
     expect(() => new RegExp(SEARCH_GLOB_PATTERN.source, "u")).not.toThrow();
     expect(() => new RegExp(SEARCH_GLOB_PATTERN.source, "v")).not.toThrow();
     expect(SEARCH_GLOB_PATTERN.flags).toBe("");
     const differing: string[] = [];
     for (let unit = 0; unit <= 0xffff; unit += 1) {
       const char = String.fromCharCode(unit);
-      if (SEARCH_GLOB_PATTERN.test(char) !== OLD_SPELLING.test(char)) differing.push(char);
+      if (SEARCH_GLOB_PATTERN.test(char) !== LOOSE_SPELLING.test(char)) differing.push(char);
     }
     expect(differing).toEqual([]);
     // Every glob of the schema's own cases, accepted or refused (the pattern alone accepts some the
@@ -115,7 +115,7 @@ describe("tool contracts (docs/05 §3)", () => {
       "é.md",
       "\u{1F600}",
     ]) {
-      expect(SEARCH_GLOB_PATTERN.test(glob), glob).toBe(OLD_SPELLING.test(glob));
+      expect(SEARCH_GLOB_PATTERN.test(glob), glob).toBe(LOOSE_SPELLING.test(glob));
     }
     // docs/05 §3.3 quotes the spelling the JSON Schema carries.
     expect(tools).toContain(SEARCH_GLOB_PATTERN.source);

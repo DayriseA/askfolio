@@ -240,8 +240,7 @@ describe("computeCardKey", () => {
     // SHA-256 of the canonical JSON array ["askfolio-card-key", filesHash, tier, title,
     // [[languages], [stack]], [role, context, [facts], [[label, url]]], notes SHA-256 (null),
     // owner name, prompt version], computed outside the code: a project without the owner's limit adds
-    // nothing to it. Any extra
-    // input (a writer, as "local" once was) fails this test.
+    // nothing to it. Any extra input (a writer, such as "local") fails this test.
     expect(computeCardKey(base)).toBe(
       "d9ec3b359ddc02a673dcd4c92e05d4419ccbb93a16162c6c65b1fabade8a076f",
     );
@@ -258,12 +257,12 @@ describe("computeCardKey", () => {
           links: [{ label: "Live demo", url: "https://demo.example.dev" }],
           restrictions: ["No names"],
           forbiddenTerms: ["Zorblax"],
-          forbiddenPatterns: ["\\bsmic\\w*"],
+          forbiddenPatterns: ["\\bnova\\w*"],
         },
       }),
     );
     expect(computeCardKey({ ...base, project: limited })).toBe(
-      "bc967e6e662c87c2c6dda578ccd9b4732e07a508d7a8732b6c92b5df25d1b369",
+      "7d03f11fc18209a699c628963d5a6ceb8b0869b98e9aac9e83ce87f4f7f0b6c3",
     );
     const empty = fixtureProject(
       fixtureConfig("public", {

@@ -198,7 +198,10 @@ export type SearchMatch = z.infer<typeof SearchMatchSchema>;
 
 export const SearchFilesOutputSchema = z.object({
   matches: z.array(SearchMatchSchema),
-  /** The match cap, the output cap, the timeout or an abort stopped the search. */
+  /**
+   * The results are partial: the match cap, the output cap, the timeout or an abort stopped the
+   * search, or a file reached the per-file cap (`SEARCH_MAX_COUNT_PER_FILE`).
+   */
   truncated: z.boolean(),
   note: z.string().optional(),
 });

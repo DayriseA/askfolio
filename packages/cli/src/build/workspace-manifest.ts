@@ -8,8 +8,8 @@
 // Both rules apply whatever `askfolio.yaml` declares: making them depend on a declared list would
 // make a project's `filesKey` flip when the first list is added or the last removed, and a
 // sequence of edits and targeted builds could then leave the manifest in a snapshot `push`
-// accepts. They are the one exception to "a workspace without lists behaves as if limits did not exist": a
-// project whose source holds the workspace has its files filtered again, once.
+// accepts. So a workspace that declares no such list is still affected in one case: a project
+// whose source holds the workspace has its files filtered again, once.
 //
 // docs/04 §4.2: the path is computed from the local source's directory and
 // the workspace root, both after resolving symbolic links when they exist (as written otherwise),

@@ -57,20 +57,20 @@ describe("forbiddenTermRegExp: whole words on the folded text (docs/04 §6.3, D6
   };
 
   test.each([
-    ["hg", "HG"],
-    ["hg", "the HG project"],
-    ["haoge", "haoge.co"],
-    ["smic", "SMIC AI"],
-    ["smic", "smic-coin"],
-    ["smic", "smic_coin"],
-    ["smic", "smic"],
-    ["smic", "smic opens the text"],
-    ["smic", "the text ends with smic"],
-    ["smic", "café smic, naïve"],
-    ["smic", "東京 smic"],
+    ["wy", "WY"],
+    ["wy", "the WY project"],
+    ["zorblax", "zorblax.co"],
+    ["nova", "NOVA AI"],
+    ["nova", "nova-coin"],
+    ["nova", "nova_coin"],
+    ["nova", "nova"],
+    ["nova", "nova opens the text"],
+    ["nova", "the text ends with nova"],
+    ["nova", "café nova, naïve"],
+    ["nova", "東京 nova"],
     ["quuxwerk labs", "Quuxwerk\nLabs"],
-    [".co", "haoge.co"],
-    [".co", "at haoge.co."],
+    [".co", "zorblax.co"],
+    [".co", "at zorblax.co."],
     ["c++", "written in C++"],
     ["c++", "c++20"],
   ])("%s is found in %s", (term, text) => {
@@ -78,19 +78,19 @@ describe("forbiddenTermRegExp: whole words on the folded text (docs/04 §6.3, D6
   });
 
   test.each([
-    ["hg", "highlight"],
-    ["hg", "pushgate"],
-    ["smic", "cosmic"],
-    ["smic", "SmicCoin"],
-    ["smic", "smicai"],
-    ["smic", "smicé"],
-    ["smic", "ésmic"],
-    ["smic", "Αsmic"],
-    ["smic", "東京smic"],
+    ["wy", "lawyer"],
+    ["wy", "showy"],
+    ["nova", "innovate"],
+    ["nova", "NovaCoin"],
+    ["nova", "novaai"],
+    ["nova", "novaé"],
+    ["nova", "énova"],
+    ["nova", "Αnova"],
+    ["nova", "東京nova"],
     // A combining mark belongs to the word of the letter it follows.
-    ["smic", "smic\u0308"],
+    ["nova", "nova\u0338"],
     ["quuxwerk labs", "quuxwerk labsx"],
-    [".co", "haoge.com"],
+    [".co", "zorblax.com"],
     ["c++", "abc++"],
   ])("%s is not found in %s", (term, text) => {
     expect(finds(term, text)).toBe(false);
@@ -109,21 +109,21 @@ describe("forbiddenPatternRegExp: flags i and u (docs/04 §6.3, D6)", () => {
   };
 
   test("a family of words, in any case", () => {
-    expect(matches("\\bsmic\\w*", "SmicCoin")).toBe(true);
-    expect(matches("\\bsmic\\w*", "the SMIC token")).toBe(true);
-    expect(matches("\\bsmic\\w*", "cosmic")).toBe(false);
-    expect(matches("SMIC", "smic")).toBe(true);
+    expect(matches("\\bnova\\w*", "NovaCoin")).toBe(true);
+    expect(matches("\\bnova\\w*", "the NOVA token")).toBe(true);
+    expect(matches("\\bnova\\w*", "innovate")).toBe(false);
+    expect(matches("NOVA", "nova")).toBe(true);
   });
 
   test("a lookbehind and a Unicode class", () => {
-    expect(matches("(?<=haoge\\.)co\\b", "haoge.co")).toBe(true);
-    expect(matches("(?<=haoge\\.)co\\b", "the co-op")).toBe(false);
+    expect(matches("(?<=zorblax\\.)co\\b", "zorblax.co")).toBe(true);
+    expect(matches("(?<=zorblax\\.)co\\b", "the co-op")).toBe(false);
     expect(matches("\\p{Script=Greek}{4,}", "Αθήνα")).toBe(true);
     expect(matches("\\p{Script=Greek}{4,}", "Athens")).toBe(false);
   });
 
   test("an invalid pattern has no expression; one that matches the empty text is recognisable", () => {
-    expect(forbiddenPatternRegExp("smic(")).toBeNull();
+    expect(forbiddenPatternRegExp("nova(")).toBeNull();
     expect(forbiddenPatternRegExp("x*")?.test("")).toBe(true);
   });
 });

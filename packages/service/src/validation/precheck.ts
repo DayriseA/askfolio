@@ -45,10 +45,10 @@
 // the scope view (`isViewPath`, `isViewEntry` over the snapshot's walked file list: no shape
 // rule, nothing resolved, a directory with at most one trailing `/`) is a name, not code: neither
 // `long_inline_code` nor `inline_code_punctuation` measures it, and `base64_run` does not see its
-// characters. Since `system-v6` (D8) the prompt asks for a private file's name, not its path, but
-// an answer may still hold a path of the view, and such a path is often longer than 40 characters.
-// Every other span, shaped like a path or not, keeps both length rules, and every other flag
-// measures the text as before.
+// characters. The system prompt asks for a private file's name, not its path (D8), but an answer
+// may still hold a path of the view, and such a path is often longer than 40 characters. Every
+// other span, shaped like a path or not, keeps both length rules, and every other flag measures
+// the whole text.
 import type { ResolvedManifest } from "@askfolio/shared";
 import { countSymbols } from "./symbols.js";
 
@@ -578,7 +578,8 @@ const NO_VIEW_PATH: ViewPathTest = () => false;
 
 /**
  * A content-free account of one hard flag of a candidate, or of the soft flag
- * `inline_code_punctuation` (formerly a hard flag, so that a run still shows which spans it saw), logged with `validation_finished`: the flag and, for
+ * `inline_code_punctuation` (so that a run shows which spans raised it, though it does not reject
+ * an answer on its own), logged with `validation_finished`: the flag and, for
  * `long_inline_code`, `inline_code_punctuation` and `base64_run`, the first span or run that raised
  * it, described by its length in code points, whether it holds code punctuation, whether it is
  * shaped like a path (no whitespace, a `/`) and, when it is, how it relates to the scope view.

@@ -2,7 +2,7 @@
 // What the service says of the day's limits is dated by the moment its request was sent. A response whose request left before a 00:00 UTC and that
 // is read at or after it says nothing of the new day: the headless client keeps neither its
 // `visitorShare` nor its `budget`, keeps what it already held, and uses the rest of the response
-// as before; `Health.retryAt` is the 00:00 UTC that follows the send. The fake service's route
+// as it uses any response; `Health.retryAt` is the 00:00 UTC that follows the send. The fake service's route
 // handler builds the response as the service wrote it, 200 ms before 00:00 UTC, then moves the
 // fake clock 100 ms past it before the client reads it. Nothing reaches the network.
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
@@ -193,7 +193,7 @@ describe("a response read after the 00:00 UTC that followed its send", () => {
     expect(client.usage).toMatchObject({ visitorShare: 60, budget: "near_limit" });
   });
 
-  test("a response sent and read on the same day is kept until 00:00 UTC, as before", async () => {
+  test("a response sent and read on the same day is kept until 00:00 UTC", async () => {
     vi.setSystemTime(SENT - 60_000);
     const { client } = makeClient({
       chat: () => answered({ visitorShare: 100, budget: "near_limit" }),
