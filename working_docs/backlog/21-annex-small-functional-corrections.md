@@ -1,6 +1,6 @@
 # 21 — Annex: small functional corrections
 
-**Status:** todo
+**Status:** done
 **Depends on:** 16 (item A touches the element's job-offer code)
 **Human required:** no
 **Size:** M
@@ -114,3 +114,19 @@ docker compose -f deploy/docker-compose.yml config | grep -A2 ports     # on the
   of section 6 they compare before editing it.
 
 ## Execution notes
+
+- One commit per item, each with a test that failed before its change.
+- A: the element records the text and the file the form held when the offer was sent, and `reset(sent)`
+  clears each only if the form still holds it; the inline HTTP refusal of a PDF (`#offerFailure`) drops
+  the file under the same condition (found by the review). An unchanged text is cleared after a PDF was
+  sent, as the reference example does. A file sits in the form while its signature is checked; one sent
+  in that instant is refused by the service. The chat bundle is 281 bytes over the validated threshold,
+  inside the margin.
+- B: `deploy/dev/compose.yml` (the development container) is left as it is.
+- C: the mark is the empty file `.askfolio-push-in-progress` (`PUSH_MARK`). A directory holding it is
+  treated as one holding `manifest.json`: the next push replaces its entries. Left as it is, by decision:
+  the mark is not checked to be an empty regular file.
+- D: no test of the "no extraction slot" case was added; it writes the row through the same code.
+- E: `clearWork` runs right after `restoreInterrupted`, which restores or deletes the backup of every
+  declared project, so it no longer skips `*.previous`.
+- F: the line lists every reason that applies, joined by `; `.
