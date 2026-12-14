@@ -228,7 +228,7 @@ services:
   askfolio:
     build: { context: .., dockerfile: deploy/Dockerfile }
     env_file: ../.env
-    ports: ["8787:8787"]
+    ports: ["127.0.0.1:8787:8787"]
     volumes: ["../snapshot:/snapshot:ro"]
     user: "1000:1000"
     read_only: true
@@ -240,10 +240,10 @@ services:
   demo:
     image: nginx:1.27-alpine
     volumes: ["../examples/portfolio-demo:/usr/share/nginx/html:ro"]
-    ports: ["5173:80"]
+    ports: ["127.0.0.1:5173:80"]
 ```
 
-`../snapshot` is the directory written by `askfolio push --target local:<askfolio checkout>/snapshot`; restart the `askfolio` service after each push.
+`../snapshot` is the directory written by `askfolio push --target local:<askfolio checkout>/snapshot`; restart the `askfolio` service after each push. Both ports are published on `127.0.0.1` only: the stack runs with the Turnstile test keys, so it is reachable from this machine and no other.
 
 Fly production. Secrets go through `fly secrets`; non-secret values go in the `[env]` section of `fly.toml`, which has no `[[mounts]]` section (D15):
 
