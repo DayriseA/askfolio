@@ -956,6 +956,19 @@ describe("askfolio build: reuse paths and recovery", () => {
     await expectValid(fx);
   });
 
+  test("the backup of a project no longer in askfolio.yaml is deleted; a declared one's is restored", async () => {
+    const fx = await builtWorkspace();
+    const work = join(fx.ws, ".askfolio", "work");
+    await rename(projectPath(fx, "demo-public"), join(work, "demo-public.previous"));
+    await writeTree(join(work, "removed.previous"), { "CARD.md": "# Removed\n" });
+    const result = await run(fx, ["build"], { now: T2 });
+    expect(result.code, result.stderr).toBe(0);
+    expect(result.stderr).toContain("restoring projects/demo-public/ after an interrupted build");
+    expect(existsSync(projectPath(fx, "demo-public", "CARD.md"))).toBe(true);
+    expect(await readdir(work)).toEqual([]);
+    await expectValid(fx);
+  });
+
   test("a project directory not declared in askfolio.yaml is announced, then deleted", async () => {
     const fx = await builtWorkspace();
     await writeTree(projectPath(fx, "stray"), { "CARD.md": "# Stray\n" });

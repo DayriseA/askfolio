@@ -1036,12 +1036,12 @@ async function restoreInterrupted(
 }
 
 /**
- * Deletes what a crashed build left in `work/` (a summary-only project's files among them), keeping
- * the `<id>.previous` backups, which `restoreInterrupted` handles first.
+ * Deletes what a crashed build left in `work/` (a summary-only project's files among them). Runs
+ * after `restoreInterrupted`, which leaves no backup of a declared project: an `<id>.previous` still
+ * there is the backup of a project no longer in `askfolio.yaml`, and goes too.
  */
 async function clearWork(paths: WorkspacePaths, output: Output): Promise<void> {
   for (const name of await readdir(paths.workDir)) {
-    if (name.endsWith(".previous")) continue;
     output.debug(`deleting ${STATE_DIR}/work/${name}, left by an interrupted build`);
     await rm(join(paths.workDir, name), { recursive: true, force: true, maxRetries: 3 });
   }
