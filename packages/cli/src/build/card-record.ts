@@ -69,6 +69,18 @@ export async function readCardRecord(
   return { ...shape.data, card: card.data };
 }
 
+/**
+ * The card of `record` when the record carries `cardKey`, the key `lock.json` records for its
+ * project; `null` otherwise. Only such a card describes the project's directory: `index.md` and
+ * the reuse of a card read it, never an older one.
+ */
+export function currentCard(
+  record: CardRecord | null,
+  cardKey: string | undefined,
+): CardJson | null {
+  return record !== null && record.cardKey === cardKey ? record.card : null;
+}
+
 export async function writeCardRecord(
   paths: WorkspacePaths,
   record: CardRecord,

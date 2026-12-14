@@ -32,9 +32,10 @@
 // with `invalid_config` (exit 3) and leave it not fresh. A project that is not selected and stays
 // in the snapshot is checked too (`Builder.retained`): its card against `limits.maxCardChars` and
 // `card.forbiddenTerms` and its notes through the scan, so `configSha256` never records a
-// configuration under which a retained project was not checked. Every card the snapshot keeps from
-// the previous build is checked the same way (`#keptCardFits`), and a card the build takes is
-// checked by `takeCard` before it is written (D6: no file of the build holds a term). The
+// configuration under which a retained project was not checked. A directory kept as it is, reused
+// or not selected, goes through one sequence of checks (`#keptChecks`). Every card the snapshot
+// keeps from the previous build is checked the same way (`#keptCardFits`), and a card the build
+// takes is checked by `takeCard` before it is written (D6: no file of the build holds a term). The
 // card of a project not selected is checked against its current `card.forbiddenTerms` even when
 // its lock entry is no longer current (`keptCardTerms`); `push` is the gate for every other
 // sequence (docs/07 §2.6). No diff line printed holds a term of the project's current list.
@@ -55,8 +56,10 @@ import {
   CARD_PROMPT_VERSIONS,
   type CardSource,
   cardProvenanceLine,
+  holdsProvenanceLine,
   INDEX_PATH,
   isoSeconds,
+  isPlaceholderCard,
   type LockFile,
   type LockProject,
   type LockScans,
@@ -100,11 +103,12 @@ import { localSourcePath } from "../source.js";
 import { cliVersion } from "../version.js";
 import { STATE_DIR, type WorkspacePaths } from "../workspace.js";
 import { cardDiff } from "./card-diff.js";
-import { readCardRecord, writeCardRecord } from "./card-record.js";
+import { currentCard, readCardRecord, writeCardRecord } from "./card-record.js";
 import { filesKeyOf, printFilterCounts, runFilesStage } from "./filter.js";
 import { oneLine } from "./index-md.js";
 import {
   indexText,
+  isIntact,
   projectDir,
   removeUndeclaredProjects,
   snapshotProjects,
@@ -169,11 +173,6 @@ export type BuildResult = {
   readonly notes: readonly string[];
   readonly snapshot: string;
 };
-
-/** `true` for the placeholder `CARD.md` of `build --no-cards` (docs/04 §6.4). */
-function isPlaceholder(markdown: string): boolean {
-  return markdown.split("\n", 3)[2]?.startsWith("> Card pending:") === true;
-}
 
 /**
  * Refuses a card the snapshot keeps when it, or the line `index.md` gives the project, holds a
@@ -250,7 +249,7 @@ async function provenanceCurrent(dir: string): Promise<boolean> {
   const meta = await readProjectMeta(dir);
   if (meta === null) return false;
   const card = await readOptional(join(dir, CARD_FILE), "utf8");
-  return card !== null && card.split("\n", 3)[2] === cardProvenanceLine(meta);
+  return card !== null && holdsProvenanceLine(card, meta);
 }
 
 /**
@@ -296,20 +295,6 @@ function metaUnreadable(id: string): CliError {
 }
 
 /**
- * Whether the tree hash of `dir` is `dirHash`, the one `lock.json` records. A directory that
- * cannot be hashed (a file of it cannot be read, `EACCES`) is not the one the build wrote: it is
- * not intact, so it gets the message of a directory modified by hand (docs/07 §2.5). Only for
- * callers that refuse the directory on `false`; one that would replace it hashes it itself.
- */
-async function sameTree(dir: string, dirHash: string): Promise<boolean> {
-  try {
-    return (await treeHash(dir)) === dirHash;
-  } catch {
-    return false;
-  }
-}
-
-/**
  * The message of a directory intact for `lock.json` whose `CARD.md` line 3 is not the provenance
  * line of its `meta.json` (docs/04 §6.4), which the project's prepared card replaces.
  */
@@ -326,6 +311,15 @@ type ProjectOutcome = {
   readonly entry: LockProject | undefined;
   readonly line: string;
   readonly diff: readonly string[];
+};
+
+/** The card of a directory the build keeps as it is (`Builder.#keptChecks`). */
+type KeptCard = {
+  readonly markdown: string;
+  /** The project as the directory was built: its id, title and tier, which `index.md` shows. */
+  readonly shown: Pick<ProjectConfig, "id" | "title" | "tier">;
+  /** What the line of `index.md` is computed from, read only when terms are checked. */
+  readonly indexInputs: () => Promise<{ languages: readonly string[]; card: CardJson | null }>;
 };
 
 /** Files of the project as the card and `meta.json` see them. */
@@ -428,7 +422,7 @@ class Builder {
     markdown: string,
     indexInputs: () => Promise<{ languages: readonly string[]; card: CardJson | null }>,
   ): Promise<CliError | null> {
-    if (isPlaceholder(markdown)) return null;
+    if (isPlaceholderCard(markdown)) return null;
     const max = this.#input.config.defaults.limits.maxCardChars;
     const size = cardSize(markdown);
     if (size.chars > max) {
@@ -482,11 +476,11 @@ class Builder {
     if (entry === undefined || entry.dirHash === null || !existsSync(dir)) return;
     const dirHash = entry.dirHash;
     // Unusable notes leave the project not fresh; said here rather than by a later push.
-    const notes = this.#notesOf(project);
+    this.#notesOf(project);
     // A directory whose meta.json this CLI cannot use is left out of manifest.json, which the
     // validation then reports without its cause: the cause and its command are named here, as the
     // project's own build names them.
-    const intact = () => sameTree(dir, dirHash);
+    const intact = () => isIntact(dir, dirHash, "not intact");
     const meta = await readProjectMetaState(dir);
     if (meta.kind !== "meta" || meta.meta.id !== project.id) {
       throw meta.kind !== "missing" && (await intact())
@@ -502,35 +496,70 @@ class Builder {
     const card = isFile ? await readOptional(cardPath, "utf8") : null;
     // A card or placeholder of another version of the CLI: the validation's rule 5 would name the
     // line only; the command that replaces it is named here.
-    if (card !== null && card.split("\n", 3)[2] !== cardProvenanceLine(meta.meta)) {
+    if (card !== null && !holdsProvenanceLine(card, meta.meta)) {
       if (!(await intact())) throw modifiedByHand(project.id);
       throw outdatedProvenance(project.id);
     }
-    const fresh = this.isFresh(project, entry);
+    await this.#keptChecks(
+      project,
+      entry,
+      this.isFresh(project, entry),
+      card === null
+        ? null
+        : {
+            markdown: card,
+            shown: meta.meta,
+            indexInputs: async () => {
+              const record = await readCardRecord(this.#input.paths, project.id, meta.meta.tier);
+              return {
+                languages: languagesOf(meta.meta),
+                card: currentCard(record, entry.cardKey),
+              };
+            },
+          },
+    );
+  }
+
+  /**
+   * The checks of a directory the snapshot keeps as it is, for a reused project and for a project
+   * this build did not select (docs/04 §5.1, §5.4, §6.3, D6), in this order: its card (`kept`,
+   * `null` when there is none to check), the recorded scan of its files under the current
+   * `scan.allow`, its owner notes, then the recorded scan of its card. With `fresh` (always for
+   * a reused project; for a project not selected, when its lock entry describes it as
+   * `askfolio.yaml` declares it now), the card is measured against the guardrail and its terms
+   * (`#keptCardFits`) and the notes are scanned.
+   * Otherwise only the terms of the card are checked, against the project as the directory was
+   * built (`kept.shown`), and the notes are not scanned, being an input of a key that is no longer
+   * current. A term never hides the re-checks: both are reported (`alongTermError`). Returns the
+   * scans; throws what the project's own build would report. The checks of the directory itself
+   * (its tree hash, `meta.json`, the provenance line) are the caller's.
+   */
+  async #keptChecks(
+    project: ProjectConfig,
+    entry: LockProject,
+    fresh: boolean,
+    kept: KeptCard | null,
+  ): Promise<LockScans> {
+    const notes = this.#notesOf(project);
     let termError: CliError | null = null;
-    if (card !== null) {
-      const indexInputs = async () => {
-        const record = await readCardRecord(this.#input.paths, project.id, meta.meta.tier);
-        const built = record !== null && record.cardKey === entry.cardKey ? record.card : null;
-        return { languages: languagesOf(meta.meta), card: built };
-      };
-      if (fresh) termError = await this.#keptCardFits(project, card, indexInputs);
+    if (kept !== null) {
+      if (fresh) termError = await this.#keptCardFits(project, kept.markdown, kept.indexInputs);
       // The owner's limit as it is now, whether or not the card's key is current (D6): a term
       // added after the card was built leaves the project stale, and its card and line of
       // index.md, as the snapshot keeps them, are refused (the title and tier of its meta.json).
-      else if (declaresLimit(project) && !isPlaceholder(card)) {
-        const { languages, card: built } = await indexInputs();
-        termError = keptCardTerms(project, meta.meta, card, languages, built);
+      else if (declaresLimit(project) && !isPlaceholderCard(kept.markdown)) {
+        const { languages, card } = await kept.indexInputs();
+        termError = keptCardTerms(project, kept.shown, kept.markdown, languages, card);
       }
     }
-    // A term never hides the re-checks below: both are reported (`alongTermError`).
     return alongTermError(termError, async () => {
       // The recorded scans describe the directory the snapshot keeps, whatever the configuration
-      // would rebuild: they are re-checked for every retained directory, current or not.
-      await this.#keptFiles(project, entry);
-      if (fresh && notes !== null)
+      // would rebuild: they are re-checked for every kept directory, current or not.
+      const files = await this.#keptFiles(project, entry);
+      if (fresh && notes !== null) {
         await scanOwnerNotes(this.#input.paths, project.id, notes, this.#scan, null);
-      await this.#keptCard(project, entry);
+      }
+      return { files, card: await this.#keptCard(project, entry) };
     });
   }
 
@@ -583,10 +612,8 @@ class Builder {
     const entry: LockProject = { ...pinned, tier };
     const filesKey = filesKeyOf(config, project, entry.commit, paths.root);
     const record = await readCardRecord(paths, id, tier);
-    const recordCurrent = (key: string) => record !== null && record.cardKey === key;
     /** The card `index.md` describes the project with when its lock entry keeps `cardKey`. */
-    const indexCard = (): CardJson | null =>
-      record !== null && recordCurrent(entry.cardKey) ? record.card : null;
+    const indexCard = currentCard(record, entry.cardKey);
     const noCards = options.cards === "none";
 
     // For a project whose card is current: its prepared card is taken when it is current and
@@ -614,9 +641,7 @@ class Builder {
     let intact = false;
     const checkIntact = async (): Promise<void> => {
       if (intact) return;
-      const same =
-        existsSync(dir) && entry.dirHash !== null && (await sameTree(dir, entry.dirHash));
-      if (!same) throw modifiedByHand(id);
+      if (!(await isIntact(dir, entry.dirHash, "not intact"))) throw modifiedByHand(id);
       intact = true;
     };
 
@@ -629,7 +654,7 @@ class Builder {
     if (!needFiles && entry.filesHash !== null) {
       const cardKey = this.#cardKeyOf(project, entry.filesHash, notes);
       let needCard =
-        options.force || cardOutdated || cardKey !== entry.cardKey || !recordCurrent(entry.cardKey);
+        options.force || cardOutdated || cardKey !== entry.cardKey || indexCard === null;
       if (!needCard) {
         await probe({ filesKey, filesHash: entry.filesHash });
         needCard = takePrepared;
@@ -639,18 +664,13 @@ class Builder {
         // against the guardrail, the recorded scans of its files and card re-checked under the
         // current scan.allow and its notes scanned, as every build does (docs/04 §5.1, §5.4, §6.3).
         await checkIntact();
-        const termError = await this.#keptCardFits(
-          project,
-          await readFile(join(dir, CARD_FILE), "utf8"),
-          async () => {
+        const scans = await this.#keptChecks(project, entry, true, {
+          markdown: await readFile(join(dir, CARD_FILE), "utf8"),
+          shown: project,
+          indexInputs: async () => {
             const kept = await readProjectMeta(dir);
-            return { languages: kept === null ? [] : languagesOf(kept), card: indexCard() };
+            return { languages: kept === null ? [] : languagesOf(kept), card: indexCard };
           },
-        );
-        const scans: LockScans = await alongTermError(termError, async () => {
-          const filesScan = await this.#keptFiles(project, entry);
-          if (notes !== null) await scanOwnerNotes(this.#input.paths, id, notes, this.#scan, null);
-          return { files: filesScan, card: await this.#keptCard(project, entry) };
         });
         const pending = needCard;
         return {
@@ -672,11 +692,7 @@ class Builder {
     await rm(work, { recursive: true, force: true, maxRetries: 3 });
     await realDirectory(work);
     const cardDue = (key: string) =>
-      options.force ||
-      cardOutdated ||
-      takePrepared ||
-      key !== entry.cardKey ||
-      !recordCurrent(entry.cardKey);
+      options.force || cardOutdated || takePrepared || key !== entry.cardKey || indexCard === null;
     let files: FilesState;
     let filesUsed: ReadonlySet<number> | null = null;
     let filesScan: ScanRecord;
@@ -820,7 +836,7 @@ class Builder {
         const kept = await readFile(join(dir, CARD_FILE), "utf8");
         const termError = await this.#keptCardFits(project, kept, async () => ({
           languages: languagesOf(files),
-          card: indexCard(),
+          card: indexCard,
         }));
         const scan = await alongTermError(termError, () => this.#keptCard(project, entry));
         return { kept, scan };
@@ -844,7 +860,7 @@ class Builder {
             ? null
             : await this.#keptCardFits(project, previous, async () => ({
                 languages: languagesOf(files),
-                card: indexCard(),
+                card: indexCard,
               }));
         const scan =
           previous === null
@@ -945,15 +961,15 @@ class Builder {
    */
   async #previousCard(dir: string, entry: LockProject, tier: string): Promise<string | null> {
     if (!existsSync(dir) || entry.dirHash === null) return null;
-    // Not `sameTree`: a directory that cannot be hashed fails the project here, before anything
-    // is replaced. Read as "not intact", it would be swapped for a new one that the lock does not
-    // describe when the old one cannot be deleted either.
-    if ((await treeHash(dir)) !== entry.dirHash) return null;
+    // A directory that cannot be hashed fails the project here, before anything is replaced. Read
+    // as "not intact", it would be swapped for a new one that the lock does not describe when the
+    // old one cannot be deleted either.
+    if (!(await isIntact(dir, entry.dirHash, "throw"))) return null;
     const meta = await readProjectMeta(dir);
     if (meta === null || !meta.cardPromptVersion.startsWith(`card-${tier}@`)) return null;
     if (meta.cardPromptVersion !== entry.cardPromptVersion) return null;
     const card = await readOptional(join(dir, CARD_FILE), "utf8");
-    if (card === null || card.split("\n", 3)[2] !== cardProvenanceLine(meta)) return null;
+    if (card === null || !holdsProvenanceLine(card, meta)) return null;
     return card;
   }
 

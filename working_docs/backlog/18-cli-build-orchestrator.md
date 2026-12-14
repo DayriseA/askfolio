@@ -1,6 +1,6 @@
 # 18 — CLI build: helpers out of the orchestrator, one check of a kept directory
 
-**Status:** todo
+**Status:** done
 **Depends on:** 17 (and 08, which removed the reconstruction of scan records)
 **Human required:** no
 **Size:** M-L
@@ -138,3 +138,64 @@ Follow-ups noticed, not done:
   defines `CARD_PATH` with the same value `"CARD.md"`, and `scannedLabel` writes `CARD.md` literally: one
   constant would do.
 - `priority`, now exported from `src/errors.ts`, would read better as `exitPriority`.
+
+### Stage 2: the logic
+
+Checked against the code first: the reuse branch of `#project` and `retained` ran the same tail (the
+kept card's size and terms, then `alongTermError` over `#keptFiles`, the notes scan, `#keptCard`), but
+`retained` runs no unconditional intact check: its tree hash is computed only to choose between
+`metaUnreadable`/`outdatedProvenance` and `modifiedByHand`. That stays so: an intact check added to
+`retained` would be a new refusal. The provenance test was written three times, the placeholder test twice,
+"the card record is current" three times (once in `manifest.ts`, twice in `orchestrate.ts`), the line format
+of `index.md` twice, and "intact" four ways, as the task says.
+
+- **One check of a kept directory:** `Builder.#keptChecks(project, entry, fresh, kept): Promise<LockScans>`,
+  with `kept: KeptCard | null` (`markdown`, `shown`, `indexInputs`). It runs, in the order of both former
+  copies: the card (fresh: `#keptCardFits`, size then terms; not fresh: the terms only, against `shown`, for
+  a non-placeholder card of a project that declares terms), then `alongTermError` over `#keptFiles`, the
+  notes scan (fresh only), `#keptCard`.
+  - The reuse branch passes `fresh = true` whatever its keys (under `--no-cards` a project is reused with a
+    card key that is no longer current): the former copy measured the card and scanned the notes
+    unconditionally. It passes its `CARD.md` read with `readFile`, `shown = project`,
+    and the languages of `readProjectMeta(dir)`; `checkIntact()` stays before the call.
+  - `retained` passes `isFresh(...)`, its card (regular file only, else `null`), `shown = meta.meta` and the
+    languages of that `meta.json`; around the call stay the early return, the notes' usability (`#notesOf`,
+    first, as before), the `meta.json` check and the provenance check with their intact checks.
+  - Left as they were: the kept card over new files and the previous card under `--no-cards` run
+    `#keptCardFits` and `#keptCard` only (their files are scanned or re-checked elsewhere in `#project`); they
+    are not the same sequence.
+- **One definition of each restated rule:**
+  - `holdsProvenanceLine(card, provenance)` and `isPlaceholderCard(card)` in
+    `packages/shared/src/card-provenance.ts`, beside `cardProvenanceLine`, which renders the line they read.
+    Callers: `provenanceCurrent`, `retained`, `#previousCard` (provenance); `#keptCardFits`, `#keptChecks` and
+    push's check 7 (placeholder).
+  - `currentCard(record, cardKey)` in `src/build/card-record.ts`: `indexEntries` in `manifest.ts`, `#project`
+    (`indexCard`, which now also answers "the record is current" for `needCard` and `cardDue`) and
+    `retained`.
+  - `indexLineStart(entry)` and `indexLineEnd(id)` in `src/build/index-md.ts`: `indexLine` writes the line
+    with them (byte for byte the same text), and push's `projectLine` searches with them.
+- **Intact:** one function, `isIntact(dir, dirHash, unreadable)` in `src/build/manifest.ts`, beside
+  `projectDir`. A missing directory is not intact; `dirHash` `null` matches no directory; a directory that
+  cannot be hashed is `"not intact"` or `"throw"`, as the caller says. `sameTree`, the body of the
+  `checkIntact` closure, the bare `treeHash` of `#previousCard` and `directoryHash` of push are gone.
+  - `"not intact"` (any error is `false`, refused as modified by hand): `checkIntact` and `retained`, as
+    `sameTree` did.
+  - `"throw"` (only absence is `false`): `#previousCard`, which keeps its `existsSync` and `dirHash === null`
+    early returns before the call, and push check 5, as `directoryHash` did (it hashes even when `dirHash`
+    is `null`, as before, so an unreadable directory still throws there).
+  - The `checkIntact` closure stays as the memo of the check within one project build.
+  - Not one of the four, left: `#project` compares the copied `files/` with `filesHash` (a bare `treeHash`,
+    an error propagates), and hashes `work/` to record `dirHash`.
+- **Differences of behaviour, none observable:**
+  - `checkIntact` no longer tests `existsSync(dir)` and `dirHash !== null` before hashing: a missing
+    directory makes `treeHash` throw, and any error is `false` there; `null` equals no hash. Same outcome,
+    one more hash attempt in those cases.
+  - `#previousCard`: a directory that vanishes between `existsSync` and the hash is now "not intact" (the
+    placeholder) instead of an error; reachable only by a concurrent deletion.
+  - `#keptChecks` calls `#notesOf` again; both callers already called it, so it cannot throw there.
+- No test file was edited in this stage; the build, recorded-scans, card and push tests pass unchanged.
+- No obvious seam to cut along was left by the moves in `#project`; none was cut.
+
+Left as it is: `provenanceProblem` of `packages/shared/src/node/validate-snapshot.ts` compares line 3 of a
+card with the expected line on its own. It reports which of the three opening lines is wrong and quotes
+what it found, from one split of the card: `holdsProvenanceLine` answers yes or no and would not shorten it.

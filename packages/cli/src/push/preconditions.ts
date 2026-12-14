@@ -24,14 +24,16 @@ import { join, relative, sep } from "node:path";
 import {
   type AskfolioConfig,
   INDEX_PATH,
+  isPlaceholderCard,
   type LockFile,
   MANIFEST_PATH,
   PROFILE_PATH,
   type ResolvedManifest,
   ResolvedManifestSchema,
 } from "@askfolio/shared";
-import { treeHash, validateSnapshot } from "@askfolio/shared/node";
-import { oneLine } from "../build/index-md.js";
+import { validateSnapshot } from "@askfolio/shared/node";
+import { type IndexEntry, indexLineEnd, indexLineStart } from "../build/index-md.js";
+import { isIntact } from "../build/manifest.js";
 import { CARD_FILE, readProjectMeta } from "../build/meta.js";
 import { describeTermFinding, forbiddenTermFindings } from "../cards/limits.js";
 import { declaresLimit } from "../cards/terms.js";
@@ -54,15 +56,6 @@ const short = (commit: string): string => commit.slice(0, 12);
 
 function invalidSnapshot(message: string): CliError {
   return new CliError("snapshot_invalid", `${STATE_DIR}/snapshot is invalid:\n${message}`);
-}
-
-async function directoryHash(dir: string): Promise<string | null> {
-  try {
-    return await treeHash(dir);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
-    throw error;
-  }
 }
 
 const findingsCount = (n: number): string => `${n} ${n === 1 ? "finding" : "findings"}`;
@@ -136,10 +129,10 @@ function allowlistLines(
  */
 function projectLine(
   lines: readonly string[],
-  project: { readonly id: string; readonly title: string; readonly tier: string },
+  project: Pick<IndexEntry, "id" | "title" | "tier">,
 ): string | null {
-  const start = `- **${oneLine(project.title)}** (\`project:${project.id}\`, ${project.tier}). `;
-  const end = ` Card: \`projects/${project.id}/CARD.md\``;
+  const start = indexLineStart(project);
+  const end = indexLineEnd(project.id);
   const found = lines.filter((line) => line.startsWith(start) && line.endsWith(end));
   return found.length === 1 ? (found[0] ?? null) : null;
 }
@@ -165,7 +158,7 @@ async function forbiddenTermLines(paths: WorkspacePaths, lock: LockFile, config:
     if (!declaresLimit(project)) continue;
     const dir = join(paths.snapshotDir, "projects", project.id);
     const card = await readRegularFile(join(dir, CARD_FILE));
-    if (card === null || card.split("\n", 3)[2]?.startsWith("> Card pending:")) continue;
+    if (card === null || isPlaceholderCard(card)) continue;
     const meta = await readProjectMeta(dir);
     const shown = {
       id: project.id,
@@ -259,8 +252,8 @@ export async function checkSnapshot(paths: WorkspacePaths): Promise<CheckedSnaps
         `${project.id}: card pending (last build used --no-cards); ${writeCard(project.id)}`,
       );
     }
-    const hash = await directoryHash(join(paths.snapshotDir, "projects", project.id));
-    if (entry.dirHash === null || hash !== entry.dirHash) {
+    const dir = join(paths.snapshotDir, "projects", project.id);
+    if (!(await isIntact(dir, entry.dirHash, "throw"))) {
       stale.push(
         `projects/${project.id} differs from the last build (modified by hand?); run askfolio build --project ${project.id} --force`,
       );
