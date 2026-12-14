@@ -8,18 +8,18 @@ import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promis
 import { tmpdir } from "node:os";
 import { join, relative, sep } from "node:path";
 import { describe, expect, test } from "vitest";
-import type { CardJson } from "../../../src/cards/schema.js";
-import { TERM_PLACEHOLDER } from "../../../src/cards/terms.js";
-import { commitFiles, git } from "../../helpers.js";
+import type { CardJson } from "../../src/cards/schema.js";
+import { TERM_PLACEHOLDER } from "../../src/cards/terms.js";
+import { commitFiles, git } from "../helpers.js";
 import {
   COMMIT_DATES,
   type ConfigOptions,
-  localWorkspace,
+  cardWorkspace,
   passingCard,
   readJson,
   type Workspace,
   writeCard,
-} from "./fixture.js";
+} from "./workspace-fixture.js";
 
 const PROJECT = "demo-public" as const;
 /** Invented terms and sentences: nothing of a real workspace. */
@@ -68,7 +68,7 @@ async function builtWorkspace(
   options: ConfigOptions,
   card: CardJson = passingCard(PROJECT),
 ): Promise<Workspace> {
-  const fx = await localWorkspace(options);
+  const fx = await cardWorkspace(options);
   for (const id of ["demo-public", "demo-private", "demo-summary"] as const) await prepare(fx, id);
   await writeCard(fx, PROJECT, card);
   await writeCard(fx, "demo-private", passingCard("demo-private"));
@@ -100,7 +100,7 @@ const holds = (text: string, needle: string) => text.toLowerCase().includes(need
 
 describe("card prepare and the card's key (D6)", () => {
   test("input.json holds both lists in project.card; prepare.json holds a hash only", async () => {
-    const fx = await localWorkspace(LIMITS);
+    const fx = await cardWorkspace(LIMITS);
     await prepare(fx);
     const input = await readJson<{
       project: { card: { restrictions: string[]; forbiddenTerms: string[] } };
@@ -123,7 +123,7 @@ describe("card prepare and the card's key (D6)", () => {
   ] as const)(
     "changing %s makes the prepared card stale, as a change of the owner's inputs",
     async (_, changed) => {
-      const fx = await localWorkspace(LIMITS);
+      const fx = await cardWorkspace(LIMITS);
       await prepare(fx);
       await writeCard(fx, PROJECT, passingCard(PROJECT));
       expect((await check(fx)).result.code).toBe(0);
@@ -138,7 +138,7 @@ describe("card prepare and the card's key (D6)", () => {
 
 describe("card check (D6)", () => {
   test("a term in a writer's field, in any case, fails exit 6 with its key and place, never the term", async () => {
-    const fx = await localWorkspace(LIMITS);
+    const fx = await cardWorkspace(LIMITS);
     await prepare(fx);
     await writeCard(fx, PROJECT, {
       ...cardNaming("zORBLAX"),
@@ -166,7 +166,7 @@ describe("card check (D6)", () => {
   });
 
   test("a term split by white space and in full-width letters is found", async () => {
-    const fx = await localWorkspace(LIMITS);
+    const fx = await cardWorkspace(LIMITS);
     await prepare(fx);
     const card = passingCard(PROJECT);
     await writeCard(fx, PROJECT, {
@@ -185,7 +185,7 @@ describe("card check (D6)", () => {
   });
 
   test("the owner's own field holding a term fails too, and says that only the owner changes it", async () => {
-    const fx = await localWorkspace({ ...LIMITS, publicFacts: [`Deployed for ${TERM} in 2026`] });
+    const fx = await cardWorkspace({ ...LIMITS, publicFacts: [`Deployed for ${TERM} in 2026`] });
     await prepare(fx);
     await writeCard(fx, PROJECT, passingCard(PROJECT));
     const { result, entry } = await check(fx);
@@ -201,7 +201,7 @@ describe("card check (D6)", () => {
   });
 
   test("a term in the title is in the title of CARD.md and in the line of index.md", async () => {
-    const fx = await localWorkspace({ ...LIMITS, publicTitle: `${TERM} demo` });
+    const fx = await cardWorkspace({ ...LIMITS, publicTitle: `${TERM} demo` });
     await prepare(fx);
     await writeCard(fx, PROJECT, passingCard(PROJECT));
     const { entry } = await check(fx);
@@ -211,7 +211,7 @@ describe("card check (D6)", () => {
   });
 
   test("a term in a field CARD.md does not show (evidence) fails too: the build's record keeps it", async () => {
-    const fx = await localWorkspace(LIMITS);
+    const fx = await cardWorkspace(LIMITS);
     await prepare(fx);
     const card = passingCard(PROJECT);
     await writeCard(fx, PROJECT, {
@@ -230,7 +230,7 @@ describe("card check (D6)", () => {
   });
 
   test("another check's message never quotes a text that holds a term", async () => {
-    const fx = await localWorkspace({ ...LIMITS, publicForbiddenTerms: ["zorblax.example"] });
+    const fx = await cardWorkspace({ ...LIMITS, publicForbiddenTerms: ["zorblax.example"] });
     await prepare(fx);
     const card = passingCard(PROJECT);
     await writeCard(fx, PROJECT, {
@@ -247,7 +247,7 @@ describe("card check (D6)", () => {
   });
 
   test("a card without a term passes, and so does one whose notes name a term (they are not published)", async () => {
-    const fx = await localWorkspace({ ...LIMITS, publicNotes: "notes/demo-public.md" });
+    const fx = await cardWorkspace({ ...LIMITS, publicNotes: "notes/demo-public.md" });
     await mkdir(join(fx.ws, "notes"), { recursive: true });
     await writeFile(
       join(fx.ws, "notes", "demo-public.md"),
@@ -263,7 +263,7 @@ describe("card check (D6)", () => {
 
 describe("build (D6)", () => {
   test("the card stage refuses a card holding a term: card_invalid, exit 6, nothing written", async () => {
-    const fx = await localWorkspace(LIMITS);
+    const fx = await cardWorkspace(LIMITS);
     await prepare(fx);
     await writeCard(fx, PROJECT, cardNaming(TERM));
     const build = await fx.run(["build", "--project", PROJECT]);
@@ -283,7 +283,7 @@ describe("build (D6)", () => {
   });
 
   test("a term in the project's line of index.md only (the oneLiner) fails the build too", async () => {
-    const fx = await localWorkspace(LIMITS);
+    const fx = await cardWorkspace(LIMITS);
     await prepare(fx);
     await writeCard(fx, PROJECT, { ...passingCard(PROJECT), oneLiner: `A tool for ${TERM}.` });
     const build = await fx.run(["build", "--project", PROJECT]);
@@ -346,7 +346,7 @@ describe("build (D6)", () => {
   });
 
   test("the placeholder of --no-cards is exempt, even when the owner's title holds a term", async () => {
-    const fx = await localWorkspace({ ...LIMITS, publicTitle: `${TERM} demo` });
+    const fx = await cardWorkspace({ ...LIMITS, publicTitle: `${TERM} demo` });
     const build = await fx.run(["build", "--no-cards"]);
     expect(build.code, build.stderr).toBe(0);
   });
@@ -354,7 +354,7 @@ describe("build (D6)", () => {
 
 describe("the terms and sentences are private (D6)", () => {
   test("no file card check and build write, and no output, holds a term or a restriction", async () => {
-    const fx = await localWorkspace(LIMITS);
+    const fx = await cardWorkspace(LIMITS);
     for (const id of ["demo-public", "demo-private", "demo-summary"]) await prepare(fx, id);
     await writeCard(fx, PROJECT, passingCard(PROJECT));
     await writeCard(fx, "demo-private", passingCard("demo-private"));
@@ -399,7 +399,7 @@ describe("the terms and sentences are private (D6)", () => {
 
 describe("the date of the last commit in the owner's section", () => {
   test("a period that ends on the day of committedAt in roleAndContext passes card check and build", async () => {
-    const fx = await localWorkspace();
+    const fx = await cardWorkspace();
     await prepare(fx);
     // The fixture's commit is dated 2026-10-20 (`committedAt`).
     await writeCard(fx, PROJECT, {
@@ -459,7 +459,7 @@ describe("push is the gate (D6)", () => {
 
 describe("masking every quoted card text", () => {
   test("a scan finding's preview: the field holds a term, or the preview is part of one", async () => {
-    const fx = await localWorkspace(LIMITS);
+    const fx = await cardWorkspace(LIMITS);
     await prepare(fx);
     const card = passingCard(PROJECT);
     await writeCard(fx, PROJECT, {
@@ -493,7 +493,7 @@ describe("masking every quoted card text", () => {
   });
 
   test("an injection warning's preview, when its field holds a term", async () => {
-    const fx = await localWorkspace(LIMITS);
+    const fx = await cardWorkspace(LIMITS);
     await prepare(fx);
     const card = passingCard(PROJECT);
     await writeCard(fx, PROJECT, {
@@ -513,7 +513,7 @@ describe("masking every quoted card text", () => {
   });
 
   test("a schema error that names an unknown key holding a term", async () => {
-    const fx = await localWorkspace(LIMITS);
+    const fx = await cardWorkspace(LIMITS);
     await prepare(fx);
     await writeCard(fx, PROJECT, { ...passingCard(PROJECT), zorblax_notes: "x" } as CardJson);
     const { result, entry } = await check(fx);
@@ -527,7 +527,7 @@ describe("masking every quoted card text", () => {
 
 describe("text the writer cannot change", () => {
   test("a term in the project's id: generated text, the owner's to resolve, no rewrite asked", async () => {
-    const fx = await localWorkspace({ publicForbiddenTerms: ["demo-public"] });
+    const fx = await cardWorkspace({ publicForbiddenTerms: ["demo-public"] });
     await prepare(fx);
     await writeCard(fx, PROJECT, passingCard(PROJECT));
     const { result, entry } = await check(fx);
@@ -543,7 +543,7 @@ describe("text the writer cannot change", () => {
   });
 
   test("a term in a heading: the section is named by its position, never by its heading", async () => {
-    const fx = await localWorkspace({ publicForbiddenTerms: ["Highlights"] });
+    const fx = await cardWorkspace({ publicForbiddenTerms: ["Highlights"] });
     await prepare(fx);
     await writeCard(fx, PROJECT, passingCard(PROJECT));
     const { result, entry } = await check(fx);
@@ -555,7 +555,7 @@ describe("text the writer cannot change", () => {
   });
 
   test("a term in a computed language name is named as generated too", async () => {
-    const fx = await localWorkspace({ publicForbiddenTerms: ["TypeScript"] });
+    const fx = await cardWorkspace({ publicForbiddenTerms: ["TypeScript"] });
     await prepare(fx);
     await writeCard(fx, PROJECT, passingCard(PROJECT));
     const { entry } = await check(fx);
@@ -565,7 +565,7 @@ describe("text the writer cannot change", () => {
   });
 
   test("a link's label and URL are compared apart: a term spanning both never matches", async () => {
-    const fx = await localWorkspace({
+    const fx = await cardWorkspace({
       publicForbiddenTerms: ["Live demo https://demo.example.dev"],
     });
     await prepare(fx);
@@ -578,7 +578,7 @@ describe("text the writer cannot change", () => {
 
 describe("the upgrade from version 4", () => {
   test("without the owner's limit, the owner-inputs digest is the previous CLI's: stale for the prompt alone", async () => {
-    const fx = await localWorkspace();
+    const fx = await cardWorkspace();
     await prepare(fx);
     const path = fx.prepared(PROJECT, "prepare.json");
     const prepared = await readJson<Record<string, unknown>>(path);
@@ -604,7 +604,7 @@ describe("the upgrade from version 4", () => {
 describe("the workspace's own askfolio.yaml never enters a snapshot", () => {
   test("a project whose source is the workspace drops askfolio.yaml, which the filter report shows, without the owner's limit too; it is refused as profile", async () => {
     // The one exception to "a workspace without lists behaves as if limits did not exist".
-    const fx = await localWorkspace({ publicSource: "." });
+    const fx = await cardWorkspace({ publicSource: "." });
     await git({ cwd: fx.ws, env: COMMIT_DATES }, "init", "-q", "-b", "main");
     await writeFile(join(fx.ws, ".gitignore"), ".askfolio/\n");
     await writeFile(join(fx.ws, "README.md"), "# Workspace\n\nThe owner's workspace.\n");
@@ -671,7 +671,7 @@ describe("the owner's limit at the edges: index.md, retained projects, absent te
 
   test("a revoked allowance and a forbidden term of a retained project: both reported, exit 5", async () => {
     const allow = `    - { target: demo-public, path: docs/contact.md, rule: "builtin:email", fingerprint: "*", reason: Published on purpose }`;
-    const fx = await localWorkspace({ allow: [allow] });
+    const fx = await cardWorkspace({ allow: [allow] });
     await commitFiles(
       fx.repos["demo-public"],
       {
@@ -706,7 +706,7 @@ describe("the owner's limit at the edges: index.md, retained projects, absent te
   test("build --force --no-cards: a revoked notes allowance and a term of the kept card are both reported", async () => {
     const notesPath = "notes/demo-public.md";
     const allow = `    - { target: demo-public, path: ${notesPath}, rule: "builtin:email", fingerprint: "*", reason: Published on purpose }`;
-    const fx = await localWorkspace({ allow: [allow], publicNotes: notesPath });
+    const fx = await cardWorkspace({ allow: [allow], publicNotes: notesPath });
     await mkdir(join(fx.ws, "notes"), { recursive: true });
     await writeFile(
       join(fx.ws, "notes", "demo-public.md"),
@@ -738,7 +738,7 @@ describe("the owner's limit at the edges: index.md, retained projects, absent te
 
   test("a term equal to a text the card does not hold (the pending fallback, a heading it does not render) refuses nothing", async () => {
     const options = { publicForbiddenTerms: ["Card pending.", "Modules"] };
-    const fx = await localWorkspace(options);
+    const fx = await cardWorkspace(options);
     await prepare(fx);
     await writeCard(fx, PROJECT, passingCard(PROJECT));
     const { result } = await check(fx);
@@ -782,7 +782,7 @@ describe("whole words and patterns (D6)", () => {
 
   test("a term never refuses a card for a word that only contains it", async () => {
     // "demo" is in "Demo" (the title) as a word, so take terms the clean card holds only inside words.
-    const fx = await localWorkspace({ publicForbiddenTerms: ["pars", "TML", "ependen"] });
+    const fx = await cardWorkspace({ publicForbiddenTerms: ["pars", "TML", "ependen"] });
     await prepare(fx);
     await writeCard(fx, PROJECT, passingCard(PROJECT));
     const { result } = await check(fx);
@@ -790,7 +790,7 @@ describe("whole words and patterns (D6)", () => {
   });
 
   test("card check: a pattern finds a compound, named by its key; the word stays unshown", async () => {
-    const fx = await localWorkspace(LIMITS);
+    const fx = await cardWorkspace(LIMITS);
     await prepare(fx);
     const card = passingCard(PROJECT);
     await writeCard(fx, PROJECT, {
@@ -810,7 +810,7 @@ describe("whole words and patterns (D6)", () => {
   });
 
   test("build refuses a card a pattern matches, and a pattern added after the build refuses a kept card and the push", async () => {
-    const fx = await localWorkspace({ publicForbiddenPatterns: [PATTERN] });
+    const fx = await cardWorkspace({ publicForbiddenPatterns: [PATTERN] });
     await prepare(fx);
     await writeCard(fx, PROJECT, { ...passingCard(PROJECT), oneLiner: `A ${PATTERN_WORD} tool.` });
     const refused = await fx.run(["build", "--project", PROJECT]);
@@ -840,7 +840,7 @@ describe("whole words and patterns (D6)", () => {
   });
 
   test("the masking covers a pattern: a quoted URL and a line of the card diff", async () => {
-    const fx = await localWorkspace({ publicForbiddenPatterns: ["vexil\\w*\\.example"] });
+    const fx = await cardWorkspace({ publicForbiddenPatterns: ["vexil\\w*\\.example"] });
     await prepare(fx);
     const card = passingCard(PROJECT);
     await writeCard(fx, PROJECT, {
@@ -874,7 +874,7 @@ describe("whole words and patterns (D6)", () => {
       ["vexil(", "invalid pattern"],
       ["(?:vexil)*", "empty-matching pattern"],
     ] as const) {
-      const fx = await localWorkspace({ publicForbiddenPatterns: [pattern] });
+      const fx = await cardWorkspace({ publicForbiddenPatterns: [pattern] });
       const result = await fx.run(["card", "prepare", PROJECT]);
       expect(result.code).toBe(3);
       expect(result.stderr).toContain(`projects[0].card.forbiddenPatterns[0]: ${message}`);
@@ -885,7 +885,7 @@ describe("whole words and patterns (D6)", () => {
 
 describe("patterns with anchors (D6)", () => {
   test("an anchored pattern that matches an owner's fact is a finding by itself, in card check and build", async () => {
-    const fx = await localWorkspace({
+    const fx = await cardWorkspace({
       publicFacts: ["Northwind"],
       publicForbiddenPatterns: ["^northwind$"],
     });

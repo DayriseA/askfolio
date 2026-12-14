@@ -29,8 +29,8 @@ import {
   type ProjectConfig,
   type Tier,
 } from "@askfolio/shared";
-import { renameWithRetry, replaceDirectory, writeFileAtomic } from "../../atomic-write.js";
-import { printFilterCounts, runFilesStage } from "../../build/filter.js";
+import { renameWithRetry, replaceDirectory, writeFileAtomic } from "../atomic-write.js";
+import { printFilterCounts, runFilesStage } from "../build/filter.js";
 import {
   asCliError,
   type BuildServices,
@@ -40,19 +40,17 @@ import {
   scanOrFail,
   scanOwnerNotes,
   usedEntries,
-} from "../../build/orchestrate.js";
-import type { CliContext } from "../../environment.js";
-import { CliError, type CliErrorCode } from "../../errors.js";
-import { realDirectory } from "../../file-system.js";
-import { writeLockFile } from "../../lock-file.js";
-import { formatBytes, idColumnWidth, type Output } from "../../output.js";
-import { type ScanContext, scanContext } from "../../scan/index.js";
-import { cliVersion } from "../../version.js";
-import { STATE_DIR, type WorkspacePaths } from "../../workspace.js";
-import { computeCardKey, ownerInputsSha256 } from "../card-key.js";
-import { readOwnerNotes } from "../notes.js";
-import { CARD_PROMPT_FILES, PROMPTS_DIR, parseCardPrompt } from "../prompts.js";
-import { cardJsonSchemaDocument } from "../schema.js";
+} from "../build/orchestrate.js";
+import type { CliContext } from "../environment.js";
+import { CliError, type CliErrorCode } from "../errors.js";
+import { realDirectory } from "../file-system.js";
+import { writeLockFile } from "../lock-file.js";
+import { formatBytes, idColumnWidth, type Output } from "../output.js";
+import { type ScanContext, scanContext } from "../scan/index.js";
+import { cliVersion } from "../version.js";
+import { STATE_DIR, type WorkspacePaths } from "../workspace.js";
+import { computeCardKey, ownerInputsSha256 } from "./card-key.js";
+import { readOwnerNotes } from "./notes.js";
 import {
   inputJsonText,
   PREPARED_FILES,
@@ -61,7 +59,9 @@ import {
   preparedBackup,
   preparedDir,
   preparedLabel,
-} from "./prepared.js";
+} from "./prepared-dir.js";
+import { CARD_PROMPT_FILES, PROMPTS_DIR, parseCardPrompt } from "./prompts.js";
+import { cardJsonSchemaDocument } from "./schema.js";
 
 export type PrepareInput = {
   readonly paths: WorkspacePaths;

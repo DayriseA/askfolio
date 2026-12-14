@@ -9,25 +9,25 @@ import { mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { AskfolioConfigSchema } from "@askfolio/shared";
 import { describe, expect, test } from "vitest";
-import { scanOwnerNotes } from "../../../src/build/orchestrate.js";
-import type { OwnerNotes } from "../../../src/cards/notes.js";
-import type { CardJson } from "../../../src/cards/schema.js";
-import { CliError } from "../../../src/errors.js";
-import { Output } from "../../../src/output.js";
-import { fingerprintOf } from "../../../src/scan/index.js";
-import { workspacePaths } from "../../../src/workspace.js";
-import { commitFiles, git, tempDir } from "../../helpers.js";
+import { scanOwnerNotes } from "../../src/build/orchestrate.js";
+import type { OwnerNotes } from "../../src/cards/notes.js";
+import type { CardJson } from "../../src/cards/schema.js";
+import { CliError } from "../../src/errors.js";
+import { Output } from "../../src/output.js";
+import { fingerprintOf } from "../../src/scan/index.js";
+import { workspacePaths } from "../../src/workspace.js";
+import { commitFiles, git, tempDir } from "../helpers.js";
 import {
   COMMIT_DATES,
   type ConfigOptions,
+  cardWorkspace,
   IDS,
   type Id,
-  localWorkspace,
   passingCard,
   readJson,
   type Workspace,
   writeCard,
-} from "./fixture.js";
+} from "./workspace-fixture.js";
 
 const PROJECT = "demo-public" as const;
 const NOTES_PATH = "notes/demo-public.md";
@@ -39,7 +39,7 @@ async function notesWorkspace(
   options: ConfigOptions = {},
   path: string = NOTES_PATH,
 ): Promise<Workspace> {
-  const fx = await localWorkspace({ publicNotes: path, ...options });
+  const fx = await cardWorkspace({ publicNotes: path, ...options });
   const file = join(fx.ws, ...path.split("/"));
   await mkdir(join(file, ".."), { recursive: true });
   await writeFile(file, notes);
@@ -75,13 +75,13 @@ describe("notes that cannot be used fail with exit 3", () => {
   const fix = "fix card.notes of demo-public in askfolio.yaml";
 
   test("a directory", async () => {
-    const fx = await localWorkspace({ publicNotes: NOTES_PATH });
+    const fx = await cardWorkspace({ publicNotes: NOTES_PATH });
     await mkdir(join(fx.ws, ...NOTES_PATH.split("/")), { recursive: true });
     await expectRefused(fx, NOTES_PATH, "is not a regular file (a directory or a link)", fix);
   });
 
   test("a symbolic link as the file", async () => {
-    const fx = await localWorkspace({ publicNotes: NOTES_PATH });
+    const fx = await cardWorkspace({ publicNotes: NOTES_PATH });
     await mkdir(join(fx.ws, "notes"));
     await writeFile(join(fx.ws, "real.md"), NOTES);
     await symlink(join(fx.ws, "real.md"), join(fx.ws, ...NOTES_PATH.split("/")));
@@ -89,7 +89,7 @@ describe("notes that cannot be used fail with exit 3", () => {
   });
 
   test("a linked parent that leaves the workspace", async () => {
-    const fx = await localWorkspace({ publicNotes: NOTES_PATH });
+    const fx = await cardWorkspace({ publicNotes: NOTES_PATH });
     const outside = await tempDir("askfolio-notes-outside-");
     await writeFile(join(outside, "demo-public.md"), NOTES);
     await symlink(outside, join(fx.ws, "notes"));
@@ -97,14 +97,14 @@ describe("notes that cannot be used fail with exit 3", () => {
   });
 
   test("invalid UTF-8", async () => {
-    const fx = await localWorkspace({ publicNotes: NOTES_PATH });
+    const fx = await cardWorkspace({ publicNotes: NOTES_PATH });
     await mkdir(join(fx.ws, "notes"));
     await writeFile(join(fx.ws, ...NOTES_PATH.split("/")), Buffer.from([0x41, 0xff, 0xfe, 0x42]));
     await expectRefused(fx, NOTES_PATH, "are not UTF-8 text", "save them as UTF-8");
   });
 
   test("a parent that is a file (ENOTDIR)", async () => {
-    const fx = await localWorkspace({ publicNotes: NOTES_PATH });
+    const fx = await cardWorkspace({ publicNotes: NOTES_PATH });
     await writeFile(join(fx.ws, "notes"), "not a directory\n");
     await expectRefused(fx, NOTES_PATH, "cannot be read (ENOTDIR)", fix);
   });
@@ -121,7 +121,7 @@ describe("notes that cannot be used fail with exit 3", () => {
   });
 
   test("inside the local source repository of a project: never in files/ nor the snapshot", async () => {
-    const fx = await localWorkspace();
+    const fx = await cardWorkspace();
     // The repository of demo-public, cloned into the workspace, with the notes committed in it.
     const repo = join(fx.ws, "repos", "demo");
     await mkdir(join(fx.ws, "repos"));
@@ -180,14 +180,14 @@ describe("notes that a file of the snapshot would publish are a fault of the wor
   }
 
   test("notes of one project inside the repository of another: card prepare and build of that other project are refused", async () => {
-    const fx = await localWorkspace();
+    const fx = await cardWorkspace();
     await otherRepository(fx);
     await fx.config({ privateSource: "repos/b", publicNotes: "repos/b/context.md" });
     await expectWorkspaceRefused(fx, inside("repos/b/context.md"));
   });
 
   test("the same through a linked directory, and for a file that does not exist yet", async () => {
-    const fx = await localWorkspace();
+    const fx = await cardWorkspace();
     await otherRepository(fx);
     await symlink(join(fx.ws, "repos", "b"), join(fx.ws, "notes"));
     await fx.config({ privateSource: "repos/b", publicNotes: "notes/context.md" });
@@ -200,7 +200,7 @@ describe("notes that a file of the snapshot would publish are a fault of the wor
   });
 
   test("notes that are the profile file are refused, written the same or through a link", async () => {
-    const fx = await localWorkspace({ publicNotes: "profile/PROFILE.md" });
+    const fx = await cardWorkspace({ publicNotes: "profile/PROFILE.md" });
     const profile = (path: string) =>
       `owner notes "${path}" of demo-public are the profile file (profile: "profile/PROFILE.md"), which is published whole; no command runs until askfolio.yaml is edited by hand, askfolio project remove included: keep the notes in a file of their own, for example notes/demo-public.md, and update card.notes of demo-public, or remove card.notes of demo-public, or remove the entry of project demo-public`;
     await expectWorkspaceRefused(fx, profile("profile/PROFILE.md"));
@@ -210,7 +210,7 @@ describe("notes that a file of the snapshot would publish are a fault of the wor
   });
 
   test("the edit the message names repairs the workspace: removing the entry of the other project", async () => {
-    const fx = await localWorkspace();
+    const fx = await cardWorkspace();
     await otherRepository(fx);
     await fx.config({ privateSource: "repos/b", publicNotes: "repos/b/context.md" });
     const refused = await fx.run(["project", "remove", OTHER]);
@@ -396,7 +396,7 @@ describe("the notes scan", () => {
 describe("allow entries of the notes", () => {
   test("an entry at a path the notes share with a repository file still serves the files scan, and is not reported unused", async () => {
     const shared = "docs/contact.md";
-    const fx = await localWorkspace();
+    const fx = await cardWorkspace();
     await commitFiles(fx.repos[PROJECT], { [shared]: `Contact: ${ADDRESS}\n` }, COMMIT_DATES);
     const allow = `    - { target: demo-public, path: ${shared}, rule: "builtin:email", fingerprint: ${fingerprintOf(ADDRESS)}, reason: Published on purpose }`;
     // Without notes, the entry accepts the repository file.
@@ -433,7 +433,7 @@ describe("allow entries of the notes", () => {
 
 describe("a build that reuses the card", () => {
   test("the guardrail holds when the limit is lowered after the build", async () => {
-    const fx = await localWorkspace();
+    const fx = await cardWorkspace();
     await prepare(fx);
     await writeCard(fx, PROJECT, passingCard(PROJECT));
     expect((await fx.run(["build", "--project", PROJECT])).code).toBe(0);
@@ -489,7 +489,7 @@ describe("a targeted build checks the projects it leaves in the snapshot", () =>
     Array.from(await readFile(fx.state("snapshot", "projects", id, "CARD.md"), "utf8")).length;
 
   test("a card of a project not selected, over a lowered limit, fails the build and leaves the snapshot not pushable", async () => {
-    const fx = await localWorkspace();
+    const fx = await cardWorkspace();
     const base = passingCard(OTHER);
     const longer = { ...base, whatItIs: Array(12).fill(base.whatItIs).join(" ") } as CardJson;
     await buildAll(fx, { [OTHER]: longer });
@@ -522,7 +522,7 @@ describe("a targeted build checks the projects it leaves in the snapshot", () =>
   test("a removed allow entry that the notes of a project not selected need does the same", async () => {
     const path = "notes/demo-private.md";
     const allow = `    - { target: demo-private, path: ${path}, rule: "builtin:email", fingerprint: ${fingerprintOf(ADDRESS)}, reason: Approved by the owner }`;
-    const fx = await localWorkspace({ privateNotes: path, allow: [allow] });
+    const fx = await cardWorkspace({ privateNotes: path, allow: [allow] });
     await mkdir(join(fx.ws, "notes"));
     await writeFile(join(fx.ws, ...path.split("/")), `${NOTES}Contact: ${ADDRESS}\n`);
     await buildAll(fx);
@@ -544,7 +544,7 @@ describe("a targeted build checks the projects it leaves in the snapshot", () =>
 
   test("notes of a project not selected that can no longer be used are named by the build", async () => {
     const path = "notes/demo-private.md";
-    const fx = await localWorkspace({ privateNotes: path });
+    const fx = await cardWorkspace({ privateNotes: path });
     await mkdir(join(fx.ws, "notes"));
     await writeFile(join(fx.ws, ...path.split("/")), NOTES);
     await buildAll(fx);
@@ -557,7 +557,7 @@ describe("a targeted build checks the projects it leaves in the snapshot", () =>
   });
 
   test("build --force --no-cards does not keep a real card over the limit; the placeholder stays exempt", async () => {
-    const fx = await localWorkspace();
+    const fx = await cardWorkspace();
     await prepare(fx);
     await writeCard(fx, PROJECT, passingCard(PROJECT));
     expect((await fx.run(["build", "--project", PROJECT])).code).toBe(0);
@@ -572,7 +572,7 @@ describe("a targeted build checks the projects it leaves in the snapshot", () =>
     );
     expect(await readFile(fx.state("snapshot", "projects", PROJECT, "CARD.md"), "utf8")).toBe(card);
     // A project never built gets the placeholder, which no limit refuses.
-    const fresh = await localWorkspace({ maxCardChars: 10 });
+    const fresh = await cardWorkspace({ maxCardChars: 10 });
     const placeholder = await fresh.run(["build", "--project", OTHER, "--no-cards"]);
     expect(placeholder.code, placeholder.stderr).toBe(0);
     expect(placeholder.stdout).toMatch(/^demo-private {3}.*card · pending \(--no-cards\)$/m);
@@ -619,7 +619,7 @@ describe("a prepare.json this CLI cannot read: another version, or damaged", () 
   async function unreadable(
     damage: (prepare: Record<string, unknown>) => string,
   ): Promise<{ fx: Workspace; card: string }> {
-    const fx = await localWorkspace();
+    const fx = await cardWorkspace();
     await prepare(fx);
     await writeCard(fx, PROJECT, passingCard(PROJECT));
     const path = fx.prepared(PROJECT, "prepare.json");

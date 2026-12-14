@@ -9,28 +9,28 @@ import { join } from "node:path";
 import { CARD_PROMPT_VERSIONS, cardProvenanceLine } from "@askfolio/shared";
 import { describe, expect, test } from "vitest";
 import { z } from "zod";
-import type { CardFacts } from "../../../src/cards/inputs.js";
-import { renderCard } from "../../../src/cards/render.js";
-import type { CardJson } from "../../../src/cards/schema.js";
-import { loadConfig } from "../../../src/config-file.js";
-import { Output } from "../../../src/output.js";
-import { fingerprintOf } from "../../../src/scan/index.js";
-import { workspacePaths } from "../../../src/workspace.js";
-import { commitFiles, git } from "../../helpers.js";
-import { FAKE } from "../../scan/fixture.js";
+import type { CardFacts } from "../../src/cards/inputs.js";
+import { renderCard } from "../../src/cards/render.js";
+import type { CardJson } from "../../src/cards/schema.js";
+import { loadConfig } from "../../src/config-file.js";
+import { Output } from "../../src/output.js";
+import { fingerprintOf } from "../../src/scan/index.js";
+import { workspacePaths } from "../../src/workspace.js";
+import { commitFiles, git } from "../helpers.js";
+import { FAKE } from "../scan/fixture.js";
 import {
   COMMIT_DATES,
+  cardWorkspace,
   DEEP_NUMBER,
   IDS,
   type Id,
-  localWorkspace,
   passingCard,
   readJson,
   TIERS,
   type Workspace,
   whileBusy,
   writeCard,
-} from "./fixture.js";
+} from "./workspace-fixture.js";
 
 const ErrorShape = z.strictObject({ code: z.string(), message: z.string() });
 
@@ -99,7 +99,7 @@ async function check(
 }
 
 async function prepared(...ids: Id[]): Promise<Workspace> {
-  const fx = await localWorkspace();
+  const fx = await cardWorkspace();
   const result = await fx.run(["card", "prepare", ...ids]);
   if (result.code !== 0) throw new Error(`prepare failed: ${result.stderr}`);
   return fx;
@@ -116,7 +116,7 @@ const PROJECT = "demo-public" as const;
 
 describe("card check: missing and stale cards (docs/04 §6.7)", () => {
   test("a project never prepared is card_missing, and gets no directory", async () => {
-    const fx = await localWorkspace();
+    const fx = await cardWorkspace();
     const { code, document } = await check(fx, [PROJECT]);
     expect(code).toBe(6);
     expect(document.error?.code).toBe("card_missing");
@@ -259,7 +259,7 @@ describe("card check: missing and stale cards (docs/04 §6.7)", () => {
   }
 
   test("a project built at an older commit and prepared after project update is current", async () => {
-    const fx = await localWorkspace();
+    const fx = await cardWorkspace();
     expect((await fx.run(["build", "--no-cards"])).code).toBe(0);
     await commitFiles(
       fx.repos[PROJECT],
@@ -273,7 +273,7 @@ describe("card check: missing and stale cards (docs/04 §6.7)", () => {
   });
 
   test("the lock's filesHash is never compared: built at the same commit, or by a CLI whose filters gave other files", async () => {
-    const fx = await localWorkspace();
+    const fx = await cardWorkspace();
     expect((await fx.run(["build", "--no-cards"])).code).toBe(0);
     expect((await fx.run(["card", "prepare", PROJECT])).code).toBe(0);
     await writeCard(fx, PROJECT, passingCard(PROJECT));
@@ -415,7 +415,7 @@ describe("card check: the build's checks, every error reported (docs/04 §6.3)",
   });
 
   test("a finding in the rendered card fails with exit 5 (secrets_found)", async () => {
-    const fx = await localWorkspace({
+    const fx = await cardWorkspace({
       publicFacts: [`Contact: ${["someone", "@", "askfolio-fixture.dev"].join("")}`],
     });
     expect((await fx.run(["card", "prepare", PROJECT])).code).toBe(0);

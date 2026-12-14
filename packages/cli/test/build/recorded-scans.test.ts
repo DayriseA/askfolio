@@ -14,15 +14,15 @@ import type { ScannerRunner } from "../../src/scan/index.js";
 import { fingerprintOf } from "../../src/scan/index.js";
 import {
   COMMIT_DATES,
+  cardWorkspace,
   IDS,
   type Id,
-  localWorkspace,
   passingCard,
   readJson,
   T1,
   type Workspace,
   writeCard,
-} from "../cards/local/fixture.js";
+} from "../cards/workspace-fixture.js";
 import { cli, commitFiles, tempDir } from "../helpers.js";
 import { trufflehogLine } from "../scan/fixture.js";
 
@@ -62,7 +62,7 @@ async function dropCache(fx: Workspace, id: Id): Promise<void> {
 
 /** A workspace whose `id` repository holds `FILE` with an address, accepted by an entry. */
 async function withAcceptedFile(id: Id): Promise<Workspace> {
-  const fx = await localWorkspace({ allow: [allowLine(id, FILE)] });
+  const fx = await cardWorkspace({ allow: [allowLine(id, FILE)] });
   await commitFiles(fx.repos[id], { [FILE]: CONTACT }, COMMIT_DATES);
   return fx;
 }
@@ -85,7 +85,7 @@ async function trufflehogWorkspace(raw: string) {
     };
   };
   const entry = allowLine("demo-public", TOKEN_FILE, fingerprintOf(raw), "trufflehog:Slack");
-  const fx = await localWorkspace({ allow: [entry] });
+  const fx = await cardWorkspace({ allow: [entry] });
   await commitFiles(
     fx.repos["demo-public"],
     { [TOKEN_FILE]: "token: see the vault\n" },
@@ -216,7 +216,7 @@ describe("an entry removed for a file of a project", () => {
   });
 
   test("a fingerprint * entry removed takes effect the same way", async () => {
-    const fx = await localWorkspace({ allow: [allowLine("demo-public", FILE, "*")] });
+    const fx = await cardWorkspace({ allow: [allowLine("demo-public", FILE, "*")] });
     await commitFiles(fx.repos["demo-public"], { [FILE]: CONTACT }, COMMIT_DATES);
     await buildAll(fx);
     // The specific entry still accepts it; no entry does not.
@@ -230,7 +230,7 @@ describe("an entry removed for a file of a project", () => {
 
   test("an entry at a path the notes share with a repository file serves the files scan: removed, it fails the next build", async () => {
     // The notes do not hold the address: only the repository file needs the entry.
-    const fx = await localWorkspace({ allow: [allowLine("demo-public", FILE)], publicNotes: FILE });
+    const fx = await cardWorkspace({ allow: [allowLine("demo-public", FILE)], publicNotes: FILE });
     await mkdir(join(fx.ws, "docs"));
     await writeFile(join(fx.ws, "docs", "contact.md"), "# Demo\n\nBuilt during a course.\n");
     await commitFiles(fx.repos["demo-public"], { [FILE]: CONTACT }, COMMIT_DATES);
@@ -299,7 +299,7 @@ describe("an entry removed for CARD.md", () => {
   const cardEntry = allowLine("demo-public", "CARD.md");
 
   test("fails the next build of that project, reused, and of a build that did not select it", async () => {
-    const fx = await localWorkspace({ allow: [cardEntry] });
+    const fx = await cardWorkspace({ allow: [cardEntry] });
     await buildAll(fx, { "demo-public": cardWithAddress() });
     expect((await readLock(fx)).projects["demo-public"]?.scans?.card?.allowed).toHaveLength(1);
     await fx.config({});
@@ -329,7 +329,7 @@ describe("an entry removed for CARD.md", () => {
   });
 
   test("a project not selected whose lock entry is no longer current is re-checked too", async () => {
-    const fx = await localWorkspace({ allow: [cardEntry] });
+    const fx = await cardWorkspace({ allow: [cardEntry] });
     await buildAll(fx, { "demo-public": cardWithAddress() });
     // A new title makes the card key stale: the directory kept is still the one recorded.
     await fx.config({ publicTitle: "Renamed demo" });
@@ -342,7 +342,7 @@ describe("an entry removed for CARD.md", () => {
   });
 
   test("holds when a new commit keeps the card: the files are scanned, the card's record re-checked", async () => {
-    const fx = await localWorkspace({ allow: [cardEntry], publicExclude: ["private-notes/**"] });
+    const fx = await cardWorkspace({ allow: [cardEntry], publicExclude: ["private-notes/**"] });
     await buildAll(fx, { "demo-public": cardWithAddress() });
     // A changed exclude list that drops no file: the files stage runs, the card stays.
     await fx.config({ publicExclude: ["private-notes/**", "nothing/**"] });
@@ -354,7 +354,7 @@ describe("an entry removed for CARD.md", () => {
 
 describe("adding an entry keeps working", () => {
   test("a project whose build failed for a finding passes the next build once the entry is there", async () => {
-    const fx = await localWorkspace();
+    const fx = await cardWorkspace();
     await buildAll(fx);
     // A new commit with an address, prepared and written while the entry is there.
     await commitFiles(fx.repos["demo-public"], { [FILE]: CONTACT }, COMMIT_DATES);
@@ -420,7 +420,7 @@ describe("push refuses what the current allowlist refuses", () => {
     // but demo-private's directory needs B.
     const entryA = allowLine("demo-public", FILE);
     const entryB = allowLine("demo-private", "docs/private-contact.md");
-    const fx = await localWorkspace({ allow: [entryA] });
+    const fx = await cardWorkspace({ allow: [entryA] });
     await commitFiles(fx.repos["demo-public"], { [FILE]: CONTACT }, COMMIT_DATES);
     await buildAll(fx);
     await commitFiles(
@@ -517,7 +517,7 @@ describe("lock.json does not depend on the order of the scanners' findings", () 
       if (reversed) lines.reverse();
       return { code: 183, stdout: `${lines.join("\n")}\n` };
     };
-    const fx = await localWorkspace({
+    const fx = await cardWorkspace({
       allow: FILES.map((file, i) =>
         allowLine("demo-public", file, fingerprintOf(RAWS[i] ?? ""), "trufflehog:Slack"),
       ),
@@ -598,7 +598,7 @@ describe("the profile: push needs the record of the profile the snapshot holds",
   });
 
   test("a lock whose profile hash is not the snapshot's is refused", async () => {
-    const fx = await localWorkspace();
+    const fx = await cardWorkspace();
     await buildAll(fx);
     const lock = await readLock(fx);
     await writeFile(
@@ -615,7 +615,7 @@ describe("the profile: push needs the record of the profile the snapshot holds",
 
 describe("an askfolio.yaml this CLI cannot read", () => {
   test("an alias to an undefined anchor: push refuses with build_stale, build with exit 3", async () => {
-    const fx = await localWorkspace();
+    const fx = await cardWorkspace();
     await buildAll(fx);
     const path = join(fx.ws, "askfolio.yaml");
     const text = await readFile(path, "utf8");

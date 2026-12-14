@@ -1,6 +1,6 @@
 # 17 — CLI cards: one evaluation circuit, one validator, plain names
 
-**Status:** todo
+**Status:** done
 **Depends on:** 12
 **Human required:** no
 **Size:** M-L
@@ -160,3 +160,51 @@ Differences of behaviour (none visible):
   instead of twice.
 
 Follow-ups noticed: none.
+
+### Stage 2: the names
+
+Done (moves with `git mv`, so git records each as a rename; no logic in this diff):
+
+| Old path | New path |
+|---|---|
+| `packages/cli/src/cards/local/check.ts` | `packages/cli/src/cards/card-check.ts` |
+| `packages/cli/src/cards/local/prepare.ts` | `packages/cli/src/cards/card-prepare.ts` |
+| `packages/cli/src/cards/local/prepared.ts` | `packages/cli/src/cards/prepared-dir.ts` |
+| `packages/cli/src/cards/local/take.ts` | `packages/cli/src/cards/take.ts` |
+| `packages/cli/test/cards/local/check.test.ts` | `packages/cli/test/cards/card-check.test.ts` |
+| `packages/cli/test/cards/local/prepare.test.ts` | `packages/cli/test/cards/card-prepare.test.ts` |
+| `packages/cli/test/cards/local/fixture.ts` | `packages/cli/test/cards/workspace-fixture.ts` |
+| `packages/cli/test/cards/local/{limits,manifests,notes-review,notes}.test.ts` | `packages/cli/test/cards/` (same names) |
+| `parseJsonText` of `prepared.ts` | `packages/cli/src/json-text.ts` (new file, the function and its doc comment) |
+
+- Names: the two commands are named after the command they run (`card-check.ts`, `card-prepare.ts`,
+  like `askfolio card check`), the model of the prepared directory `prepared-dir.ts`, so no two
+  files differ by one letter; the validator keeps `validate.ts`, and the build's take of a card
+  keeps `take.ts`. The workspace fixture of the card and build tests is `workspace-fixture.ts`, next
+  to the card fixture `fixture.ts`. `parseJsonText` is in `src/json-text.ts` beside the other
+  workspace-wide modules, imported by `prepared-dir.ts` and `eval/grading.ts`.
+- Identifiers: `takeLocalCard` → `takeCard`, `probeLocalCard` → `probeCard`, `LocalCardInput` →
+  `BuildCardInput` (the project as the build sees it; `CardInput` would read as the inputs of
+  `input.json`), `LocalProbe` → `CardProbe`, `localValidationContext` → `validationContext`, the
+  orchestrator's variable `takeLocal` → `takePrepared`, and the test fixture's `localWorkspace` →
+  `cardWorkspace`.
+- Comments: the header of `commands/card.ts` (`cards/local/` → the two command files), the header of
+  `build/orchestrate.ts` (`cards/local/take.ts` → `cards/take.ts`, `takeLocalCard` → `takeCard`).
+  The header of `test/build/build.test.ts` (`localWorkspace` → `cardWorkspace`). No document of
+  `docs/`, `AGENTS.md` or `scripts/` named a moved file or a renamed identifier.
+- Test edits: import paths, the renamed identifiers, and the golden file's URL in
+  `card-prepare.test.ts` (`../golden/` → `./golden/`, the file moved up one directory).
+
+Left as they are, with the reason:
+
+- "local agent" in comments (`prepared-dir.ts`, `card-prepare.ts`, `render.ts`, `schema.ts`,
+  `prompts.ts`, `commands/card.ts`): it describes the writer of the card (D6), not a file.
+- `CardsMode`, `"local"` of the `cards` field and of `cardSource`, and the orchestrator's card state
+  `"local"` (printed as `card ✔ local`): the task's "Out".
+- The temporary directory prefix `askfolio-local-card-ws-` of the workspace fixture: a value, not an
+  identifier; it appears in no output a test compares.
+- `local` in `push`, `eval` and `git` identifiers (`checkLocalTarget`, `pushLocal`, `LocalResult`,
+  `resolveLocal`): a `local:` push target, a local grading, a local repository; outside
+  `src/cards`.
+
+`rg -n "Local" packages/cli/src/cards` finds nothing.

@@ -1,7 +1,7 @@
 // The texts card URLs may come from (docs/04 §6.3): the README and every manifest of the filtered
 // set, that is the build and package manifests (`isBuildManifest`) and those of §4.2 stage 7.
 import { describe, expect, it } from "vitest";
-import { isBuildManifest, urlSourcesOf } from "../../../src/cards/validate.js";
+import { isBuildManifest, urlSourcesOf } from "../../src/cards/validate.js";
 
 describe("isBuildManifest (docs/04 §6.3)", () => {
   it.each([

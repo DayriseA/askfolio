@@ -1,5 +1,5 @@
 // `askfolio build` end to end (docs/07 §2.5, docs/04 §6.6, §6.7, D6) on the workspace of the card
-// tests (`localWorkspace`): one project per tier, each a local git repository, run in-process
+// tests (`cardWorkspace`): one project per tier, each a local git repository, run in-process
 // through `run` with the external scanners off. Each card the build writes is taken from the
 // `card.json` a local agent wrote after `card prepare`, checked against the build's own filtered
 // set and rendered with its provenance line; refused when missing or stale. The build makes no
@@ -19,9 +19,9 @@ import type { CardJson } from "../../src/cards/schema.js";
 import { validCard, validSummaryOnlyCard } from "../cards/fixture.js";
 import {
   COMMIT_DATES,
+  cardWorkspace,
   IDS,
   type Id,
-  localWorkspace,
   PROFILE,
   passingCard,
   REPO_FILES,
@@ -30,7 +30,7 @@ import {
   T1,
   type Workspace,
   writeCard,
-} from "../cards/local/fixture.js";
+} from "../cards/workspace-fixture.js";
 import { type CliRun, cli, commitFiles, fileUrl, git, writeTree } from "../helpers.js";
 import { FAKE } from "../scan/fixture.js";
 
@@ -122,7 +122,7 @@ async function writeCards(
 
 /** A workspace whose three cards were written by a local agent and built at T1. */
 async function builtWorkspace(): Promise<Workspace> {
-  const fx = await localWorkspace();
+  const fx = await cardWorkspace();
   await writeCards(fx);
   const result = await run(fx, ["build"]);
   expect(result.code, result.stderr).toBe(0);
@@ -202,7 +202,7 @@ async function expectNoSummaryContent(fx: Workspace): Promise<void> {
 
 describe("askfolio build (docs/07 §2.5)", () => {
   test("a first build of each tier: a valid snapshot, each card taken from its card.json with its provenance line, no ASKFOLIO_* variable; summary-only files never enter it", async () => {
-    const fx = await localWorkspace({ publicSource: PUBLIC_URL });
+    const fx = await cardWorkspace({ publicSource: PUBLIC_URL });
     const env = publicUrlEnv(fx);
     expect(
       Object.keys({ ...fx.env, ...env }).filter((name) => name.startsWith("ASKFOLIO_")),
@@ -423,7 +423,7 @@ describe("askfolio build (docs/07 §2.5)", () => {
   });
 
   test("--no-cards takes no card and marks the projects needing a card", async () => {
-    const fx = await localWorkspace();
+    const fx = await cardWorkspace();
     const pending = await run(fx, ["build", "--no-cards"]);
     expect(pending.code, pending.stderr).toBe(0);
     expect(taken(pending.stdout)).toEqual([]);
@@ -552,7 +552,7 @@ describe("askfolio build (docs/07 §2.5)", () => {
   });
 
   test("a failed summary-only card leaves no file of the project anywhere", async () => {
-    const fx = await localWorkspace();
+    const fx = await cardWorkspace();
     await writeCards(fx, IDS, { "demo-summary": "{}" });
     const result = await run(fx, ["build"]);
     expect(result.code).toBe(6);
@@ -569,7 +569,7 @@ describe("askfolio build (docs/07 §2.5)", () => {
   });
 
   test("index.md lines match docs/04 §7 (golden)", async () => {
-    const fx = await localWorkspace();
+    const fx = await cardWorkspace();
     // More languages than a line of index.md shows, so that its stack is truncated to 3 + 3.
     await commitFiles(fx.repos["demo-public"], MORE_LANGUAGES, COMMIT_DATES);
     await writeCards(fx, IDS, indexCards());
@@ -605,7 +605,7 @@ describe("askfolio build (docs/07 §2.5)", () => {
   });
 
   test("--json writes the document of §2.5", async () => {
-    const fx = await localWorkspace();
+    const fx = await cardWorkspace();
     await writeCards(fx);
     const result = await run(fx, ["--json", "build"]);
     expect(result.code, result.stderr).toBe(0);
@@ -871,7 +871,7 @@ describe("askfolio build (docs/07 §2.5)", () => {
   });
 
   test("an unknown --project id exits 3", async () => {
-    const fx = await localWorkspace();
+    const fx = await cardWorkspace();
     const result = await run(fx, ["build", "--project", "nope"]);
     expect(result.code).toBe(3);
     expect(result.stderr).toContain('unknown project id "nope"');
@@ -981,7 +981,7 @@ describe("askfolio build: reuse paths and recovery", () => {
 
 describe("build: missing, stale and invalid cards (docs/04 §6.7)", () => {
   test("a project never prepared and a prepared one without card.json fail with card_missing; the others build", async () => {
-    const fx = await localWorkspace();
+    const fx = await cardWorkspace();
     await writeCards(fx, ["demo-summary"]);
     expect((await fx.run(["card", "prepare", "demo-private"])).code).toBe(0);
     const { code, document } = await buildJson(fx, []);
@@ -1078,7 +1078,7 @@ describe("build: missing, stale and invalid cards (docs/04 §6.7)", () => {
 
   for (const { name, change, detail } of STALE) {
     test(`card_stale names ${name}, with the commands to run`, async () => {
-      const fx = await localWorkspace();
+      const fx = await cardWorkspace();
       await writeCards(fx, [PROJECT]);
       await change(fx);
       const lock = await readFile(fx.state("lock.json"), "utf8");
@@ -1100,7 +1100,7 @@ describe("build: missing, stale and invalid cards (docs/04 §6.7)", () => {
   }
 
   test("the build re-pins first: a ref moved to another commit is stale, a ref moved to a tag of the same commit is not", async () => {
-    const fx = await localWorkspace();
+    const fx = await cardWorkspace();
     await writeCards(fx, [PROJECT]);
     await git({ cwd: fx.repos[PROJECT], env: COMMIT_DATES }, "tag", "v1");
     await commitFiles(
@@ -1187,7 +1187,7 @@ describe("build: missing, stale and invalid cards (docs/04 §6.7)", () => {
   });
 
   test("a number added to input.json by the agent fails card check and the build alike", async () => {
-    const fx = await localWorkspace();
+    const fx = await cardWorkspace();
     await writeCards(fx, [PROJECT]);
     const inputPath = fx.prepared(PROJECT, "input.json");
     const input = await readJson<Record<string, unknown>>(inputPath);
@@ -1212,7 +1212,7 @@ describe("build: missing, stale and invalid cards (docs/04 §6.7)", () => {
   });
 
   test("a card.json that fails a check is card_invalid, naming steps and fields, never the text", async () => {
-    const fx = await localWorkspace();
+    const fx = await cardWorkspace();
     await writeCards(fx, [PROJECT]);
     await writeCard(fx, PROJECT, {
       ...passingCard(PROJECT),

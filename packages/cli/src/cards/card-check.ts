@@ -34,27 +34,27 @@ import {
   type ProjectConfig,
   type Tier,
 } from "@askfolio/shared";
-import { writeFileAtomic } from "../../atomic-write.js";
-import { filesKeyOf } from "../../build/filter.js";
-import { type BuildServices, mostSevere } from "../../build/orchestrate.js";
-import type { CliContext } from "../../environment.js";
-import { CliError, type CliErrorCode } from "../../errors.js";
-import { idColumnWidth, type Output } from "../../output.js";
-import { CARD_PATH, type ScanContext, scanContext, scanTarget } from "../../scan/index.js";
-import { suggestedAllowEntry } from "../../scan/report.js";
-import { refuseWhileBusy, type WorkspacePaths } from "../../workspace.js";
-import { termErrors } from "../limits.js";
-import { type OwnerNotes, readOwnerNotes } from "../notes.js";
-import { type CardSize, cardSizeLine } from "../render.js";
-import { limitMatchers, shownPreview } from "../terms.js";
-import { allowFor, type CheckError, type CheckWarning } from "../validate.js";
+import { writeFileAtomic } from "../atomic-write.js";
+import { filesKeyOf } from "../build/filter.js";
+import { type BuildServices, mostSevere } from "../build/orchestrate.js";
+import type { CliContext } from "../environment.js";
+import { CliError, type CliErrorCode } from "../errors.js";
+import { idColumnWidth, type Output } from "../output.js";
+import { CARD_PATH, type ScanContext, scanContext, scanTarget } from "../scan/index.js";
+import { suggestedAllowEntry } from "../scan/report.js";
+import { refuseWhileBusy, type WorkspacePaths } from "../workspace.js";
+import { termErrors } from "./limits.js";
+import { type OwnerNotes, readOwnerNotes } from "./notes.js";
 import {
   evaluatePreparedCard,
   PREPARED_FILES,
   preparedDir,
   preparedLabel,
   readPreparedDir,
-} from "./prepared.js";
+} from "./prepared-dir.js";
+import { type CardSize, cardSizeLine } from "./render.js";
+import { limitMatchers, shownPreview } from "./terms.js";
+import { allowFor, type CheckError, type CheckWarning } from "./validate.js";
 
 /** One card of the `--json` document, and the content of its `check.json` (docs/07 §2.10). */
 export type CardCheckEntry = {

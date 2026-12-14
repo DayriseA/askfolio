@@ -15,20 +15,20 @@ import {
 import { treeHash, walk } from "@askfolio/shared/node";
 import { describe, expect, test } from "vitest";
 import { z } from "zod";
-import { computeCardKey, ownerInputsSha256 } from "../../../src/cards/card-key.js";
-import { CARD_PROMPT_FILES, PROMPTS_DIR } from "../../../src/cards/prompts.js";
-import { cardJsonSchemaDocument } from "../../../src/cards/schema.js";
-import { loadConfig } from "../../../src/config-file.js";
-import { Output } from "../../../src/output.js";
-import { cliVersion } from "../../../src/version.js";
-import { workspacePaths } from "../../../src/workspace.js";
-import { commitFiles, git } from "../../helpers.js";
-import { FAKE } from "../../scan/fixture.js";
+import { computeCardKey, ownerInputsSha256 } from "../../src/cards/card-key.js";
+import { CARD_PROMPT_FILES, PROMPTS_DIR } from "../../src/cards/prompts.js";
+import { cardJsonSchemaDocument } from "../../src/cards/schema.js";
+import { loadConfig } from "../../src/config-file.js";
+import { Output } from "../../src/output.js";
+import { cliVersion } from "../../src/version.js";
+import { workspacePaths } from "../../src/workspace.js";
+import { commitFiles, git } from "../helpers.js";
+import { FAKE } from "../scan/fixture.js";
 import {
   COMMIT_DATES,
+  cardWorkspace,
   FORBIDDEN,
   IDS,
-  localWorkspace,
   passingCard,
   readJson,
   SUMMARY_MARKER,
@@ -36,9 +36,9 @@ import {
   type Workspace,
   whileBusy,
   writeCard,
-} from "./fixture.js";
+} from "./workspace-fixture.js";
 
-const GOLDEN = new URL("../golden/prepared-input.json.golden", import.meta.url);
+const GOLDEN = new URL("./golden/prepared-input.json.golden", import.meta.url);
 
 /** The `--json` document of docs/07 §2.9. */
 const PrepareDocument = z.strictObject({
@@ -68,7 +68,7 @@ async function filesUnder(dir: string): Promise<string[]> {
 
 describe("card prepare: the prepared directory (docs/04 §6.7)", () => {
   test("each tier gets instructions, schema, input, files and prepare.json, byte for byte", async () => {
-    const fx = await localWorkspace();
+    const fx = await cardWorkspace();
     const result = await fx.run(["--json", "card", "prepare", "--all"]);
     expect(result.code, result.stderr).toBe(0);
     const document = PrepareDocument.parse(JSON.parse(result.stdout));
@@ -168,7 +168,7 @@ describe("card prepare: the prepared directory (docs/04 §6.7)", () => {
   });
 
   test("input.json is the golden file: project and facts as in the message, the whole tree", async () => {
-    const fx = await localWorkspace();
+    const fx = await cardWorkspace();
     expect((await fx.run(["card", "prepare", "demo-public"])).code).toBe(0);
     const text = await readFile(fx.prepared("demo-public", "input.json"), "utf8");
     expect(text).toBe((await readFile(GOLDEN, "utf8")).replace(/\r\n/g, "\n"));
@@ -183,7 +183,7 @@ describe("card prepare: the prepared directory (docs/04 §6.7)", () => {
   });
 
   test("files/ is what the snapshot holds in projects/<id>/files/ (public, private) and what the build filtered (summary-only)", async () => {
-    const fx = await localWorkspace();
+    const fx = await cardWorkspace();
     expect((await fx.run(["card", "prepare", "--all"])).code).toBe(0);
     const build = await fx.run(["build", "--no-cards"]);
     expect(build.code, build.stderr).toBe(0);
@@ -199,7 +199,7 @@ describe("card prepare: the prepared directory (docs/04 §6.7)", () => {
   });
 
   test("the agent's inputs hold no excluded file, no .env, no private key (docs/04 §6.7)", async () => {
-    const fx = await localWorkspace();
+    const fx = await cardWorkspace();
     expect((await fx.run(["card", "prepare", "--all"])).code).toBe(0);
     for (const id of IDS) {
       const paths = await filesUnder(fx.prepared(id));
@@ -212,7 +212,7 @@ describe("card prepare: the prepared directory (docs/04 §6.7)", () => {
   });
 
   test("rule 8: a summary-only project's files stay under .askfolio/cards/, never in the snapshot", async () => {
-    const fx = await localWorkspace();
+    const fx = await cardWorkspace();
     expect((await fx.run(["card", "prepare", "demo-summary"])).code).toBe(0);
     expect(
       await readFile(fx.prepared("demo-summary", "files", "src", "secret-sauce.ts"), "utf8"),
@@ -233,7 +233,7 @@ describe("card prepare: the prepared directory (docs/04 §6.7)", () => {
   });
 
   test("prepare never touches .askfolio/snapshot/ (tree hash before and after)", async () => {
-    const fx = await localWorkspace();
+    const fx = await cardWorkspace();
     const build = await fx.run(["build", "--no-cards"]);
     expect(build.code, build.stderr).toBe(0);
     const before = await treeHash(fx.state("snapshot"));
@@ -247,7 +247,7 @@ describe("card prepare: the prepared directory (docs/04 §6.7)", () => {
 
 describe("card prepare: output, failures and reruns (docs/07 §2.9)", () => {
   test("the human output names each directory, then what to do next", async () => {
-    const fx = await localWorkspace();
+    const fx = await cardWorkspace();
     const result = await fx.run(["card", "prepare", "--all"]);
     expect(result.code, result.stderr).toBe(0);
     const lines = result.stdout.trimEnd().split("\n");
@@ -263,7 +263,7 @@ describe("card prepare: output, failures and reruns (docs/07 §2.9)", () => {
   });
 
   test("a rerun moves card.json to previous-card.json", async () => {
-    const fx = await localWorkspace();
+    const fx = await cardWorkspace();
     expect((await fx.run(["card", "prepare", "demo-private"])).code).toBe(0);
     await writeCard(fx, "demo-private", passingCard("demo-private"));
     const written = await readFile(fx.prepared("demo-private", "card.json"));
@@ -278,7 +278,7 @@ describe("card prepare: output, failures and reruns (docs/07 §2.9)", () => {
   });
 
   test("two prepares in a row, no card.json written between them, keep the previous-card.json of the first", async () => {
-    const fx = await localWorkspace();
+    const fx = await cardWorkspace();
     expect((await fx.run(["card", "prepare", "demo-private"])).code).toBe(0);
     await writeCard(fx, "demo-private", passingCard("demo-private"));
     const written = await readFile(fx.prepared("demo-private", "card.json"));
@@ -299,7 +299,7 @@ describe("card prepare: output, failures and reruns (docs/07 §2.9)", () => {
   });
 
   test("a prepare that finds both card.json and previous-card.json keeps the card.json as previous-card.json", async () => {
-    const fx = await localWorkspace();
+    const fx = await cardWorkspace();
     expect((await fx.run(["card", "prepare", "demo-private"])).code).toBe(0);
     await writeCard(fx, "demo-private", passingCard("demo-private"));
     expect((await fx.run(["card", "prepare", "demo-private"])).code).toBe(0);
@@ -318,7 +318,7 @@ describe("card prepare: output, failures and reruns (docs/07 §2.9)", () => {
   test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
     "a prepared directory that cannot be searched fails the project and stays as it was",
     async () => {
-      const fx = await localWorkspace();
+      const fx = await cardWorkspace();
       expect((await fx.run(["card", "prepare", "demo-private"])).code).toBe(0);
       await writeCard(fx, "demo-private", passingCard("demo-private"));
       const written = await readFile(fx.prepared("demo-private", "card.json"));
@@ -347,7 +347,7 @@ describe("card prepare: output, failures and reruns (docs/07 §2.9)", () => {
   test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
     "a previous card that cannot be copied fails the project, naming both paths and the code",
     async () => {
-      const fx = await localWorkspace();
+      const fx = await cardWorkspace();
       expect((await fx.run(["card", "prepare", "demo-private"])).code).toBe(0);
       await writeCard(fx, "demo-private", passingCard("demo-private"));
       await chmod(fx.prepared("demo-private", "card.json"), 0o000);
@@ -369,7 +369,7 @@ describe("card prepare: output, failures and reruns (docs/07 §2.9)", () => {
   test.skipIf(process.platform === "win32")(
     "the backup of an interrupted prepare is kept beside a dangling link at the live path",
     async () => {
-      const fx = await localWorkspace();
+      const fx = await cardWorkspace();
       expect((await fx.run(["card", "prepare", "demo-private"])).code).toBe(0);
       await writeCard(fx, "demo-private", passingCard("demo-private"));
       expect((await fx.run(["card", "prepare", "demo-private"])).code).toBe(0);
@@ -397,7 +397,7 @@ describe("card prepare: output, failures and reruns (docs/07 §2.9)", () => {
   );
 
   test("a prepare that finds neither file leaves no previous-card.json", async () => {
-    const fx = await localWorkspace();
+    const fx = await cardWorkspace();
     expect((await fx.run(["card", "prepare", "demo-private"])).code).toBe(0);
     const again = await fx.run(["card", "prepare", "demo-private"]);
     expect(again.code, again.stderr).toBe(0);
@@ -406,7 +406,7 @@ describe("card prepare: output, failures and reruns (docs/07 §2.9)", () => {
   });
 
   test("a scan finding fails with exit 5, keeps the previous directory, and the others still prepare", async () => {
-    const fx = await localWorkspace();
+    const fx = await cardWorkspace();
     expect((await fx.run(["card", "prepare", "--all"])).code).toBe(0);
     await writeCard(fx, "demo-private", passingCard("demo-private"));
     const before = await treeHash(fx.prepared("demo-private"));
@@ -449,7 +449,7 @@ describe("card prepare: output, failures and reruns (docs/07 §2.9)", () => {
   });
 
   test("a pin whose ref differs from askfolio.yaml is resolved again and recorded, no other lock field changes", async () => {
-    const fx = await localWorkspace();
+    const fx = await cardWorkspace();
     const build = await fx.run(["build", "--no-cards"]);
     expect(build.code, build.stderr).toBe(0);
     const before = await readJson<LockFile>(fx.state("lock.json"));
@@ -470,7 +470,7 @@ describe("card prepare: output, failures and reruns (docs/07 §2.9)", () => {
   });
 
   test("a re-pin of a project that fails later is printed as not recorded, and lock.json keeps its entry", async () => {
-    const fx = await localWorkspace();
+    const fx = await cardWorkspace();
     expect((await fx.run(["card", "prepare", "demo-public"])).code).toBe(0);
     const before = await readFile(fx.state("lock.json"), "utf8");
     await commitFiles(
@@ -492,7 +492,7 @@ describe("card prepare: output, failures and reruns (docs/07 §2.9)", () => {
   });
 
   test("usage: <id>... or --all (exit 2); an unknown id fails with exit 3 before anything runs", async () => {
-    const fx = await localWorkspace();
+    const fx = await cardWorkspace();
     expect((await fx.run(["card", "prepare"])).code).toBe(2);
     expect((await fx.run(["card", "prepare", "demo-public", "--all"])).code).toBe(2);
     expect((await fx.run(["card"])).code).toBe(2);
@@ -507,14 +507,14 @@ describe("card prepare: output, failures and reruns (docs/07 §2.9)", () => {
   });
 
   test("needs no ASKFOLIO_LLM_* variable: invalid ones are not even read", async () => {
-    const fx = await localWorkspace();
+    const fx = await cardWorkspace();
     const env = { ...fx.env, ASKFOLIO_LLM_BASE_URL: "not a url", ASKFOLIO_LLM_TIMEOUT_MS: "soon" };
     const result = await fx.run(["card", "prepare", "demo-public"], { env });
     expect(result.code, result.stderr).toBe(0);
   });
 
   test("holds the workspace lock: exit 12 while another process holds it", async () => {
-    const fx = await localWorkspace();
+    const fx = await cardWorkspace();
     const result = await whileBusy(fx, () => fx.run(["--json", "card", "prepare", "--all"]));
     expect(result.code).toBe(12);
     expect(JSON.parse(result.stdout).error.code).toBe("workspace_busy");
@@ -522,7 +522,7 @@ describe("card prepare: output, failures and reruns (docs/07 §2.9)", () => {
   });
 
   test("an interrupted replacement is restored from its backup before the next one", async () => {
-    const fx = await localWorkspace();
+    const fx = await cardWorkspace();
     expect((await fx.run(["card", "prepare", "demo-public"])).code).toBe(0);
     await writeCard(fx, "demo-public", passingCard("demo-public"));
     await rename(fx.prepared("demo-public"), fx.state("cards", "demo-public.previous"));
@@ -534,7 +534,7 @@ describe("card prepare: output, failures and reruns (docs/07 §2.9)", () => {
   });
 
   test("project remove deletes .askfolio/cards/<id>/", async () => {
-    const fx = await localWorkspace();
+    const fx = await cardWorkspace();
     expect((await fx.run(["card", "prepare", "--all"])).code).toBe(0);
     const result = await fx.run(["project", "remove", "demo-summary"]);
     expect(result.code, result.stderr).toBe(0);

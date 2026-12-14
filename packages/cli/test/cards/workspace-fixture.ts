@@ -5,10 +5,10 @@
 import { spawn } from "node:child_process";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { CardJson } from "../../../src/cards/schema.js";
-import { type CliRun, cli, repoWith, tempDir, testEnv, writeTree } from "../../helpers.js";
-import { FAKE } from "../../scan/fixture.js";
-import { FIXTURE_FILES, validCard, validSummaryOnlyCard } from "../fixture.js";
+import type { CardJson } from "../../src/cards/schema.js";
+import { type CliRun, cli, repoWith, tempDir, testEnv, writeTree } from "../helpers.js";
+import { FAKE } from "../scan/fixture.js";
+import { FIXTURE_FILES, validCard, validSummaryOnlyCard } from "./fixture.js";
 
 const j = (...parts: string[]): string => parts.join("");
 
@@ -126,7 +126,7 @@ function limitLines(o: ConfigOptions): string[] {
   return limits.length === 0 ? [] : ["defaults:", "  limits:", ...limits];
 }
 
-export async function localWorkspace(options: ConfigOptions = {}): Promise<Workspace> {
+export async function cardWorkspace(options: ConfigOptions = {}): Promise<Workspace> {
   const ws = await tempDir("askfolio-local-card-ws-");
   const repos = {
     "demo-public": await repoWith(REPO_FILES["demo-public"], COMMIT_DATES),

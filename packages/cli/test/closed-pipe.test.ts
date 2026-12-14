@@ -10,7 +10,7 @@ import { describe, expect, test } from "vitest";
 import type { CliContext } from "../src/environment.js";
 import { run } from "../src/main.js";
 import { guardStream, ownStreamErrors } from "../src/output.js";
-import { localWorkspace, T1, type Workspace } from "./cards/local/fixture.js";
+import { cardWorkspace, T1, type Workspace } from "./cards/workspace-fixture.js";
 
 /**
  * A pipe whose reader takes the first `accepted` chunks, then closes it: every later write fails,
@@ -55,7 +55,7 @@ async function runWith(
 
 describe("a reader that closes the pipe (askfolio build | head -1)", () => {
   test("a build that succeeds exits 0, runs to its end and writes its snapshot", async () => {
-    const fx = await localWorkspace();
+    const fx = await cardWorkspace();
     const stdout = new ClosingReader();
     const result = await runWith(fx, ["build", "--no-cards"], stdout);
     expect(result.code, result.stderr).toBe(0);
@@ -67,7 +67,7 @@ describe("a reader that closes the pipe (askfolio build | head -1)", () => {
   });
 
   test("a build that fails keeps its exit code", async () => {
-    const fx = await localWorkspace();
+    const fx = await cardWorkspace();
     const stdout = new ClosingReader();
     // No card is prepared: every project fails with card_missing (exit 6).
     const result = await runWith(fx, ["build"], stdout);
@@ -76,7 +76,7 @@ describe("a reader that closes the pipe (askfolio build | head -1)", () => {
   });
 
   test("card prepare --all ends the same way", async () => {
-    const fx = await localWorkspace();
+    const fx = await cardWorkspace();
     const stdout = new ClosingReader();
     const prepared = await runWith(fx, ["card", "prepare", "--all"], stdout);
     expect(prepared.code, prepared.stderr).toBe(0);
@@ -85,7 +85,7 @@ describe("a reader that closes the pipe (askfolio build | head -1)", () => {
   });
 
   test("--json: a reader that closes the pipe before the document (head -c 0)", async () => {
-    const fx = await localWorkspace();
+    const fx = await cardWorkspace();
     const stdout = new ClosingReader(0);
     const result = await runWith(fx, ["--json", "build", "--no-cards"], stdout);
     expect(result.code, result.stderr).toBe(0);
@@ -94,7 +94,7 @@ describe("a reader that closes the pipe (askfolio build | head -1)", () => {
   });
 
   test("2>&1: a standard error whose reader left; a failing build keeps its code", async () => {
-    const fx = await localWorkspace();
+    const fx = await cardWorkspace();
     // Standard output is healthy; standard error is another stream, closed from its first write.
     const stdout = new ClosingReader(Number.POSITIVE_INFINITY);
     const stderr = new ClosingReader(0);

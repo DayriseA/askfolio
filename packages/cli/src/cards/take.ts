@@ -21,13 +21,12 @@ import {
   type LockProject,
   type ProjectConfig,
 } from "@askfolio/shared";
-import { CliError } from "../../errors.js";
-import type { WorkspacePaths } from "../../workspace.js";
-import { computeCardKey } from "../card-key.js";
-import type { CardFacts } from "../inputs.js";
-import { termFailure } from "../limits.js";
-import type { OwnerNotes } from "../notes.js";
-import { type CardJson, cardJsonSchemaFor } from "../schema.js";
+import { CliError } from "../errors.js";
+import type { WorkspacePaths } from "../workspace.js";
+import { computeCardKey } from "./card-key.js";
+import type { CardFacts } from "./inputs.js";
+import { termFailure } from "./limits.js";
+import type { OwnerNotes } from "./notes.js";
 import {
   evaluatePreparedCard,
   PREPARED_FILES,
@@ -36,10 +35,11 @@ import {
   readCardText,
   readPreparedDir,
   stalenessOf,
-} from "./prepared.js";
+} from "./prepared-dir.js";
+import { type CardJson, cardJsonSchemaFor } from "./schema.js";
 
 /** The project as the build sees it when it looks at the prepared card. */
-export type LocalCardInput = {
+export type BuildCardInput = {
   readonly paths: WorkspacePaths;
   readonly config: AskfolioConfig;
   readonly project: ProjectConfig;
@@ -69,7 +69,7 @@ export function canonicalJson(value: unknown): string {
 }
 
 /** What the build does with the prepared card of a project whose card is current. */
-export type LocalProbe =
+export type CardProbe =
   /** The prepared card is current and differs from the recorded card: the card stage runs. */
   | { readonly kind: "take" }
   /** The prepared card is stale: the current card is kept, with this note (docs/07 §2.5). */
@@ -81,9 +81,9 @@ export type LocalProbe =
  * and differs from `recorded`, the card of its record, so the build takes it without `--force`;
  * or a note when the prepared card is stale.
  */
-export async function probeLocalCard(
-  input: LocalCardInput & { readonly recorded: CardJson },
-): Promise<LocalProbe> {
+export async function probeCard(
+  input: BuildCardInput & { readonly recorded: CardJson },
+): Promise<CardProbe> {
   // card.json first: a directory without one is neither taken nor noted, and its files/ are not
   // hashed, so a build does not hash every prepared directory.
   const read = await readPreparedDir(input.paths, input.project.id);
@@ -128,8 +128,8 @@ export type TakenCard = {
  * against the build's own filtered set (`filesDir`, `kept`) and renders it. Throws `card_missing`,
  * `card_stale` or `card_invalid` with the messages of docs/07 §2.5.
  */
-export async function takeLocalCard(
-  input: LocalCardInput & {
+export async function takeCard(
+  input: BuildCardInput & {
     readonly filesDir: string;
     readonly kept: readonly string[];
     readonly facts: CardFacts;

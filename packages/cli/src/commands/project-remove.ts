@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { isoSeconds } from "@askfolio/shared";
 import { writeFileAtomic } from "../atomic-write.js";
 import { regenerateIndexAndManifest } from "../build/manifest.js";
-import { preparedBackup, preparedDir } from "../cards/local/prepared.js";
+import { preparedBackup, preparedDir } from "../cards/prepared-dir.js";
 import {
   checkEdit,
   configError,

@@ -36,22 +36,23 @@ import {
 } from "@askfolio/shared";
 import { treeHash, walk } from "@askfolio/shared/node";
 import { z } from "zod";
-import { readRegularFile } from "../../file-system.js";
-import { sameSource, shortCommit } from "../../pin.js";
-import { STATE_DIR, type WorkspacePaths } from "../../workspace.js";
-import { computeCardKey, ownerInputsSha256 } from "../card-key.js";
-import { type CardFacts, inputFacts, inputProject, readmePathOf } from "../inputs.js";
-import { cardTermFindings, type TermFinding } from "../limits.js";
-import { OWNER_NOTES_FILE, type OwnerNotes } from "../notes.js";
-import { type CardSize, cardSize, cardTooLarge, renderCard } from "../render.js";
-import type { CardJson } from "../schema.js";
+import { readRegularFile } from "../file-system.js";
+import { parseJsonText } from "../json-text.js";
+import { sameSource, shortCommit } from "../pin.js";
+import { STATE_DIR, type WorkspacePaths } from "../workspace.js";
+import { computeCardKey, ownerInputsSha256 } from "./card-key.js";
+import { type CardFacts, inputFacts, inputProject, readmePathOf } from "./inputs.js";
+import { cardTermFindings, type TermFinding } from "./limits.js";
+import { OWNER_NOTES_FILE, type OwnerNotes } from "./notes.js";
+import { type CardSize, cardSize, cardTooLarge, renderCard } from "./render.js";
+import type { CardJson } from "./schema.js";
 import {
   type CheckError,
   type CheckWarning,
   checkCard,
   filteredPaths,
-  localValidationContext,
-} from "../validate.js";
+  validationContext,
+} from "./validate.js";
 
 /** The files of a prepared directory (docs/04 §6.7). */
 export const PREPARED_FILES = Object.freeze({
@@ -406,7 +407,7 @@ export async function evaluatePreparedCard(input: {
   const facts = build?.facts ?? prepared.facts;
   const checked = checkCard(
     parsed.value,
-    await localValidationContext({
+    await validationContext({
       project,
       config,
       filesDir,
@@ -458,30 +459,6 @@ export function incompatibleMessage(id: string): string {
 /** The message of a stale prepared card (docs/07 §2.5). */
 export function staleMessage(id: string, detail: string): string {
   return `the project changed since askfolio card prepare (${detail}); run: askfolio card prepare ${id}, update card.json (the previous one is ${PREPARED_FILES.previousCard}), then askfolio card check ${id}`;
-}
-
-/**
- * The text of a JSON file the agent wrote (`card.json`, the `verdicts.json` of an evaluation) as a
- * value, a UTF-8 byte order mark ignored; an error naming the position when it is not JSON. The
- * message never quotes the text, which may hold a secret.
- */
-export function parseJsonText(text: string, name: string): { value: unknown } | { error: string } {
-  try {
-    return { value: JSON.parse(text.startsWith("\uFEFF") ? text.slice(1) : text) };
-  } catch (error) {
-    const message = (error as Error).message;
-    const lineColumn = /\(line (\d+) column (\d+)\)/.exec(message);
-    const position = /at position (\d+)/.exec(message);
-    const where =
-      lineColumn !== null
-        ? ` (line ${lineColumn[1]}, column ${lineColumn[2]})`
-        : position !== null
-          ? ` (at character ${position[1]})`
-          : /end of JSON input/.test(message)
-            ? " (it ends too early)"
-            : "";
-    return { error: `${name} is not valid JSON${where}` };
-  }
 }
 
 /** `parseJsonText` of `card.json`. */

@@ -546,7 +546,7 @@ export async function filteredPaths(filesDir: string): Promise<string[]> {
  * under `filesDir`; the number check reads `inputText` (`input.json`), the owner notes and every
  * file of the set, since the agent may read any of them.
  */
-export async function localValidationContext(input: {
+export async function validationContext(input: {
   readonly project: ProjectConfig;
   readonly config: AskfolioConfig;
   readonly filesDir: string;

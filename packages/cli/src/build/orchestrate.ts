@@ -8,7 +8,7 @@
 // 2. the files stage runs when `filesKey` differs from `lock.json` (or with `--force`), and its
 //    filtered set is scanned, every tier, before any card is taken;
 // 3. the card stage runs when `cardKey` differs (or with `--force`): the owner notes, when the
-//    project declares them, are scanned, then the prepared card is taken (`cards/local/take.ts`),
+//    project declares them, are scanned, then the prepared card is taken (`cards/take.ts`),
 //    written and scanned;
 // 4. otherwise the directory is reused, after its tree hash is checked against `lock.json`.
 //
@@ -34,7 +34,7 @@
 // `card.forbiddenTerms` and its notes through the scan, so `configSha256` never records a
 // configuration under which a retained project was not checked. Every card the snapshot keeps from
 // the previous build is checked the same way (`#keptCardFits`), and a card the build takes is
-// checked by `takeLocalCard` before it is written (D6: no file of the build holds a term). The
+// checked by `takeCard` before it is written (D6: no file of the build holds a term). The
 // card of a project not selected is checked against its current `card.forbiddenTerms` even when
 // its lock entry is no longer current (`keptCardTerms`); `push` is the gate for every other
 // sequence (docs/07 §2.6). No diff line printed holds a term of the project's current list.
@@ -70,10 +70,10 @@ import { treeHash, validateSnapshot, walk } from "@askfolio/shared/node";
 import { renameWithRetry, replaceDirectory, writeFileAtomic } from "../atomic-write.js";
 import { computeCardKey } from "../cards/card-key.js";
 import { forbiddenTermFindings, projectIndexLine, termFailure } from "../cards/limits.js";
-import { probeLocalCard, takeLocalCard } from "../cards/local/take.js";
 import { type OwnerNotes, readOwnerNotes } from "../cards/notes.js";
 import { cardSize } from "../cards/render.js";
 import type { CardJson } from "../cards/schema.js";
+import { probeCard, takeCard } from "../cards/take.js";
 import { declaresLimit, limitMatchers, maskedDiffLine } from "../cards/terms.js";
 import { selectProjects } from "../config-file.js";
 import type { CliContext } from "../environment.js";
@@ -778,11 +778,11 @@ class Builder {
     // differs from the record, and a stale one is a note (docs/04 §6.6, §6.7). Looked at once, with
     // the build's files; never under --no-cards.
     let probed = false;
-    let takeLocal = false;
+    let takePrepared = false;
     const probe = async (files: { filesKey: string; filesHash: string }): Promise<void> => {
       if (noCards || probed || record === null) return;
       probed = true;
-      const result = await probeLocalCard({
+      const result = await probeCard({
         paths,
         config,
         project,
@@ -792,7 +792,7 @@ class Builder {
         notes,
         recorded: record.card,
       });
-      if (result.kind === "take") takeLocal = true;
+      if (result.kind === "take") takePrepared = true;
       if (result.kind === "note") this.#notes.set(id, [result.note]);
     };
 
@@ -817,7 +817,7 @@ class Builder {
         options.force || cardOutdated || cardKey !== entry.cardKey || !recordCurrent(entry.cardKey);
       if (!needCard) {
         await probe({ filesKey, filesHash: entry.filesHash });
-        needCard = takeLocal;
+        needCard = takePrepared;
       }
       if (!needCard || (noCards && !cardOutdated)) {
         // Nothing in the directory changes: it is reused as it is, once its card is measured
@@ -859,7 +859,7 @@ class Builder {
     const cardDue = (key: string) =>
       options.force ||
       cardOutdated ||
-      takeLocal ||
+      takePrepared ||
       key !== entry.cardKey ||
       !recordCurrent(entry.cardKey);
     let files: FilesState;
@@ -958,7 +958,7 @@ class Builder {
     }
     if (cardDue(cardKey) && !noCards) {
       // The prepared card, checked against this build's own filtered set.
-      const taken = await takeLocalCard({
+      const taken = await takeCard({
         paths,
         config,
         project,

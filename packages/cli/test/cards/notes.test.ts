@@ -6,16 +6,16 @@ import { existsSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
-import { OWNER_SECTION_TITLE } from "../../../src/cards/render.js";
-import type { CardJson } from "../../../src/cards/schema.js";
+import { OWNER_SECTION_TITLE } from "../../src/cards/render.js";
+import type { CardJson } from "../../src/cards/schema.js";
 import {
   type ConfigOptions,
-  localWorkspace,
+  cardWorkspace,
   passingCard,
   readJson,
   type Workspace,
   writeCard,
-} from "./fixture.js";
+} from "./workspace-fixture.js";
 
 const PROJECT = "demo-public" as const;
 const NOTES_PATH = "notes/demo-public.md";
@@ -37,7 +37,7 @@ async function notesWorkspace(
   notes: string = NOTES,
   options: ConfigOptions = {},
 ): Promise<Workspace> {
-  const fx = await localWorkspace({ publicNotes: NOTES_PATH, ...options });
+  const fx = await cardWorkspace({ publicNotes: NOTES_PATH, ...options });
   await mkdir(join(fx.ws, "notes"), { recursive: true });
   await writeFile(join(fx.ws, ...NOTES_PATH.split("/")), notes);
   return fx;
@@ -90,7 +90,7 @@ describe("card prepare with owner notes", () => {
   });
 
   test("a project without notes is prepared without them: no owner-notes.md, ownerNotes null", async () => {
-    const fx = await localWorkspace();
+    const fx = await cardWorkspace();
     await prepare(fx);
     expect(existsSync(fx.prepared(PROJECT, "owner-notes.md"))).toBe(false);
     const input = await readJson<{ ownerNotes: string | null }>(fx.prepared(PROJECT, "input.json"));
@@ -98,7 +98,7 @@ describe("card prepare with owner notes", () => {
   });
 
   test("a declared file that is missing fails the project with exit 3, naming the path", async () => {
-    const fx = await localWorkspace({ publicNotes: NOTES_PATH });
+    const fx = await cardWorkspace({ publicNotes: NOTES_PATH });
     const result = await fx.run(["card", "prepare", "--all"]);
     expect(result.code).toBe(3);
     expect(result.stderr).toContain(
@@ -141,7 +141,7 @@ describe("the notes in the checks and the key", () => {
     await prepare(withNotes);
     await writeCard(withNotes, PROJECT, card);
     expect((await check(withNotes)).code).toBe(0);
-    const without = await localWorkspace();
+    const without = await cardWorkspace();
     await prepare(without);
     await writeCard(without, PROJECT, card);
     const { code, entry } = await check(without);
@@ -195,7 +195,7 @@ describe("the notes in the checks and the key", () => {
   }
 
   test("card_stale names notes added to a project prepared without them", async () => {
-    const fx = await localWorkspace();
+    const fx = await cardWorkspace();
     await prepare(fx);
     await writeCard(fx, PROJECT, passingCard(PROJECT));
     expect((await check(fx)).code).toBe(0);
@@ -268,7 +268,7 @@ describe("the notes are scanned", () => {
 
 describe("the size guardrail and the size line", () => {
   test("a card over limits.maxCardChars is refused, naming the limit and the key, and passes once it is raised", async () => {
-    const fx = await localWorkspace({ maxCardChars: 500 });
+    const fx = await cardWorkspace({ maxCardChars: 500 });
     await prepare(fx);
     await writeCard(fx, PROJECT, passingCard(PROJECT));
     const { code, entry } = await check(fx);
