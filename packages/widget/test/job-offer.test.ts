@@ -224,8 +224,8 @@ describe("client checks", () => {
     await vi.waitFor(() => expect(inlineError(el)).toBe("The file is too large (1 MB max)."));
     expect(query(el, ".file").hidden).toBe(true);
     choose(el, pdf("fits.pdf", 1_048_576));
-    await vi.waitFor(() => expect(query(el, ".file").hidden).toBe(false));
-    expect(inlineError(el)).toBeNull();
+    await vi.waitFor(() => expect(inlineError(el)).toBeNull());
+    expect(query(el, ".file").hidden).toBe(false);
     expect(query(el, ".file .path").textContent).toBe("fits.pdf");
     expect(fetch.to("/v1/job-offer")).toHaveLength(0);
   });
@@ -282,6 +282,24 @@ describe("client checks", () => {
     await vi.waitFor(() => expect(query(el, ".file").hidden).toBe(true));
     expect(query<HTMLTextAreaElement>(el, "#askfolio-offer-text").disabled).toBe(false);
     expect(query<HTMLTextAreaElement>(el, "#askfolio-offer-text").value).toBe(OFFER);
+  });
+
+  test("a newly chosen file replaces the previous one at once, before its check ends", async () => {
+    installTurnstile();
+    stubFetch();
+    const { el } = mount();
+    await openOffer(el);
+    choose(el, pdf("first.pdf"));
+    await vi.waitFor(() => expect(query(el, ".file .path").textContent).toBe("first.pdf"));
+    // `choose` dispatches `change` synchronously; the signature check reads the file later.
+    choose(el, pdf("second.pdf"));
+    expect(query(el, ".file .path").textContent).toBe("second.pdf");
+    await vi.waitFor(() => expect(inlineError(el)).toBeNull());
+    expect(query(el, ".file .path").textContent).toBe("second.pdf");
+    // A refused file is still not kept once its check ends.
+    choose(el, new File(["not a pdf"], "third.pdf", { type: "application/pdf" }));
+    await vi.waitFor(() => expect(inlineError(el)).not.toBeNull());
+    expect(query(el, ".file").hidden).toBe(true);
   });
 });
 
@@ -407,6 +425,87 @@ describe("submission", () => {
     // No event carries the offer.
     expect(JSON.stringify(events)).not.toContain("Senior Backend");
     expect(JSON.stringify(events)).not.toContain("Node.js");
+  });
+
+  test("an offer typed or a file chosen during the analysis is kept; what was sent is cleared", async () => {
+    installTurnstile();
+    const streams: ReturnType<typeof controlledSse>[] = [];
+    stubFetch({
+      jobOffer: () => {
+        const stream = controlledSse();
+        streams.push(stream);
+        return stream.response;
+      },
+    });
+    const { el } = mount();
+    await openOffer(el);
+    const area = query<HTMLTextAreaElement>(el, "#askfolio-offer-text");
+    let analyses = 0;
+    /** Sends what the form holds, lets `meanwhile` act during the analysis, delivers the report. */
+    async function analyse(meanwhile: () => Promise<void>): Promise<void> {
+      await submit(el);
+      await vi.waitFor(() => expect(streams).toHaveLength(analyses + 1));
+      await meanwhile();
+      const stream = streams[analyses] as ReturnType<typeof controlledSse>;
+      for (const chunk of reportStream()) stream.push(chunk);
+      stream.close();
+      analyses += 1;
+      await waitForState(el, "idle");
+    }
+
+    // A text sent, another typed meanwhile: the one typed stays.
+    setText(el, OFFER);
+    await analyse(async () => setText(el, `Second offer. ${OFFER}`));
+    expect(area.value).toBe(`Second offer. ${OFFER}`);
+
+    // That text sent, a file chosen meanwhile: the file stays, the text sent goes.
+    await analyse(async () => {
+      choose(el, pdf("next.pdf"));
+      await vi.waitFor(() => expect(query(el, ".file").hidden).toBe(false));
+    });
+    expect(area.value).toBe("");
+    expect(query(el, ".file .path").textContent).toBe("next.pdf");
+
+    // That file sent, another chosen meanwhile: the new one stays.
+    await analyse(async () => {
+      choose(el, pdf("third.pdf"));
+      await vi.waitFor(() => expect(query(el, ".file .path").textContent).toBe("third.pdf"));
+    });
+    expect(query(el, ".file").hidden).toBe(false);
+    expect(query(el, ".file .path").textContent).toBe("third.pdf");
+
+    // Nothing changed meanwhile: the form is emptied.
+    await analyse(async () => undefined);
+    expect(query(el, ".file").hidden).toBe(true);
+    expect(area.value).toBe("");
+  });
+
+  test("a file chosen while a sent PDF is refused inline stays in the form", async () => {
+    installTurnstile();
+    let release: (response: Response) => void = () => undefined;
+    stubFetch({
+      jobOffer: () =>
+        new Promise<Response>((resolve) => {
+          release = resolve;
+        }),
+    });
+    const { el } = mount();
+    await openOffer(el);
+    choose(el, pdf("scanned.pdf"));
+    await vi.waitFor(() => expect(query(el, ".file").hidden).toBe(false));
+    await submit(el);
+    await waitForState(el, "waiting");
+    choose(el, pdf("next.pdf"));
+    await vi.waitFor(() => expect(query(el, ".file .path").textContent).toBe("next.pdf"));
+    release(errorResponse(422, "document_unreadable"));
+    await vi.waitFor(() =>
+      expect(inlineError(el)).toBe(
+        "The text of this PDF could not be read. Please paste the offer instead.",
+      ),
+    );
+    expect(el.state).toBe("idle");
+    expect(query(el, ".file").hidden).toBe(false);
+    expect(query(el, ".file .path").textContent).toBe("next.pdf");
   });
 
   test("the report is not added to the conversation and Back returns to the chat", async () => {

@@ -38,7 +38,7 @@ import {
 } from "./chat-view.js";
 import { emit, type WidgetErrorCode } from "./events.js";
 import { checkHealth, type HealthResult } from "./health.js";
-import { offerLabel } from "./job-offer-view.js";
+import { type OfferForm, offerLabel } from "./job-offer-view.js";
 import { sendWithSession } from "./resend.js";
 import { Session } from "./session.js";
 import {
@@ -787,13 +787,18 @@ export class Controller {
     this.#render();
   }
 
-  /** A chosen file is checked at once; a refused one is not kept (docs/08 §7). */
+  /**
+   * A chosen file replaces the previous one at once and is checked; a refused one is not kept
+   * (docs/08 §7).
+   */
   async #chooseFile(file: File | null): Promise<void> {
     const offer = this.#panel?.offer;
     if (offer === undefined) return;
+    offer.setFile(file);
     const problem = file === null ? null : await checkPdf(file, this.#session.limits);
-    if (this.#destroyed) return;
-    offer.setFile(problem === null ? file : null);
+    // A file chosen or removed since is settled by its own call.
+    if (this.#destroyed || offer.file !== file) return;
+    if (problem !== null) offer.setFile(null);
     this.#setOfferError(problem === null ? null : offerLabel(problem), "file");
     this.#render();
   }
@@ -818,6 +823,8 @@ export class Controller {
       }
       input = { kind: "text", text };
     }
+    // The fields stay editable during the analysis: only what is sent is cleared after it.
+    const form: OfferForm = { text: offer.text, file: offer.file };
     this.#setOfferError(null);
     offer.clearResult();
     this.#kind = "job-offer";
@@ -832,10 +839,10 @@ export class Controller {
     if (input.kind === "pdf") this.#progress({ key: "status.uploading" }, "uploading");
     else this.#progress({ key: "status.readingOffer" }, "readingOffer");
     this.#setState("waiting");
-    void this.#runOffer(input).catch(() => this.#endTurn("error.generic"));
+    void this.#runOffer(input, form).catch(() => this.#endTurn("error.generic"));
   }
 
-  async #runOffer(input: OfferInput): Promise<void> {
+  async #runOffer(input: OfferInput, form: OfferForm): Promise<void> {
     const sent = await sendWithSession(this.#session, undefined, this.#abort.signal, {
       ensure: () => this.#ensureSession(),
       send: (bearer) =>
@@ -866,7 +873,7 @@ export class Controller {
           this.#progress({ key: "status.readingOffer" }, "readingOffer");
           this.#render();
         }
-        await this.#readOffer(sent.response, sent.sentAt);
+        await this.#readOffer(sent.response, sent.sentAt, form);
     }
   }
 
@@ -891,9 +898,11 @@ export class Controller {
                 );
     if (inline !== null && failure.kind === "http") {
       // An offer the service refused shows inline, without leaving `idle` (docs/08 §7); a
-      // refused file is dropped, so that the visitor can paste the text instead.
+      // refused file is dropped, so that the visitor can paste the text instead; a file chosen
+      // since stays.
       this.#error(failure.code, failure.status);
-      if (pdf) this.#panel?.createdOffer?.setFile(null);
+      const offer = this.#panel?.createdOffer;
+      if (pdf && offer?.file === input.file) offer.setFile(null);
       this.#setOfferError(inline, pdf ? "file" : "text");
       this.#setState("idle");
       return;
@@ -902,7 +911,7 @@ export class Controller {
     this.#render();
   }
 
-  async #readOffer(response: Response, sentAt: number): Promise<void> {
+  async #readOffer(response: Response, sentAt: number, form: OfferForm): Promise<void> {
     const panel = this.#ensurePanel();
     const offer = panel.offer;
     let toolSeen = false;
@@ -950,7 +959,7 @@ export class Controller {
       panel.live.announce(offer.showReport(shown));
       length = codePointLength(renderReportText(shown));
     }
-    offer.reset();
+    offer.reset(form);
     if (focus) offer.result.focus();
     emit(this.#element, "askfolio:message", {
       role: "assistant",
