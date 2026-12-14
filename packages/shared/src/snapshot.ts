@@ -432,6 +432,11 @@ export type LockProject = z.infer<typeof LockProjectSchema>;
 export const LockFileSchema = z.strictObject({
   lockVersion: z.literal(1),
   cliVersion: NonEmptySchema,
+  /**
+   * The SHA-256 of the `askfolio.yaml` the snapshot was last completely built for; 64 zeros, which
+   * no file has, before the first complete build and after an incomplete build that changed the
+   * snapshot.
+   */
   configSha256: Sha256Schema,
   profileSha256: Sha256Schema.nullable(),
   /** The scan of the profile the snapshot holds (`profileSha256`); absent while `profileSha256` is null. */

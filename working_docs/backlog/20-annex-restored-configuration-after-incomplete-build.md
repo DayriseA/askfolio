@@ -1,6 +1,6 @@
 # 20 — Annex: a restored configuration after an incomplete build
 
-**Status:** todo
+**Status:** done
 **Depends on:** 18 (it touches the same code; can be taken earlier if the owner wants it sooner)
 **Human required:** no
 **Size:** M
@@ -94,3 +94,20 @@ node scripts/container.mjs -c 'pnpm lint && pnpm typecheck && pnpm test && pnpm 
   observed; the build already knows which projects it rebuilt.
 
 ## Execution notes
+
+- After an incomplete build that changed the snapshot, `configSha256` is `UNBUILT_HASH` (64 zeros), the
+  value a new lock already holds; the type and `LockFileSchema` do not change. "The snapshot changed" is
+  observed by `snapshotState` in `packages/cli/src/build/orchestrate.ts`, taken before and after the build:
+  the `dirHash` of each built entry, the profile's hash, the hash of `index.md`, and whether the directory
+  of an undeclared project was deleted.
+- A targeted build (`--project`) that exits 0 while another project is not fresh for the current file is
+  such a build too: it records the zeros once it has rebuilt something.
+- Push's check 8 (`declaredLines` in `packages/cli/src/push/preconditions.ts`) refuses a project of the
+  snapshot the file declares under another tier, and one the file does not declare at all. The second
+  case came from the review: the fixture of the push tests now declares the projects of its snapshot, so
+  the push suites run the check for real.
+- The regression tests are in `packages/cli/test/build/incomplete-build.test.ts`; the tier case and the
+  filter case failed on the code before the change (push exited 0).
+- Left as they are, by decision: the lines of check 8 are not repeated in the early refusal on a digest
+  mismatch (same refusal, same remedy); an unreadable `index.md` read before the build is a damaged
+  workspace and is not handled.

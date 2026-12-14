@@ -161,13 +161,15 @@ The other conditions on the owner notes of `card.notes` are checked by the comma
 
 ## 2. `lock.json`
 
-`.askfolio/lock.json` pins what was built. It is written atomically at the end of every `build` (a project that failed keeps its previous entry, and `configSha256` changes only when the snapshot is complete for the configuration, `docs/07-maintainer-cli.md` section 2.5) and by `project add|update|remove`. `build` never moves a pin, except to create a missing one or when the `ref` or the source in `askfolio.yaml` differs from the lock (it then re-resolves and says so).
+`.askfolio/lock.json` pins what was built. It is written atomically at the end of every `build` (a project that failed keeps its previous entry, and `configSha256` records the configuration only when the snapshot is complete for it, `docs/07-maintainer-cli.md` section 2.5) and by `project add|update|remove`. `build` never moves a pin, except to create a missing one or when the `ref` or the source in `askfolio.yaml` differs from the lock (it then re-resolves and says so).
 
 ```ts
 interface LockFile {
   lockVersion: 1;
   cliVersion: string;
-  configSha256: string;            // hash of askfolio.yaml at the last build; push refuses if it changed
+  configSha256: string;            // hash of askfolio.yaml at the last complete build; 64 zeros, which no
+                                   // file has, before the first one and after an incomplete build that
+                                   // changed the snapshot; push refuses unless it is the file's hash
   profileSha256: string | null;
   profileScan?: ScanRecord;        // the scan of the profile whose hash profileSha256 is (section 5.4)
   projects: Record<string, LockProject>;

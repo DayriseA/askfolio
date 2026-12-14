@@ -797,7 +797,12 @@ describe("askfolio build (docs/07 §2.5)", () => {
       expect(lines).toContain(
         "demo-summary (not selected, kept from the previous build): projects/demo-summary was modified by hand; run askfolio build --project demo-summary --force",
       );
-      expect((await lockOf(fx)).configSha256).toBe(lock.configSha256);
+      // The index it rewrote leaves out demo-summary, whose meta.json is gone: an incomplete build
+      // that changed the snapshot records the digest no file has.
+      expect(await readFile(join(snapshotDir(fx), "index.md"), "utf8")).not.toContain(
+        "projects/demo-summary/",
+      );
+      expect((await lockOf(fx)).configSha256).toBe("0".repeat(64));
 
       const fixed = await run(
         fx,

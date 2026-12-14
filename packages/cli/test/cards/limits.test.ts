@@ -439,13 +439,14 @@ describe("push is the gate (D6)", () => {
     const fx = await builtWorkspace(LIMITS);
     const original = await readFile(join(fx.ws, "askfolio.yaml"));
     // The owner drops the limit and renames another project, then builds only demo-public with a
-    // card that names the term: its directory and lock entry advance, configSha256 does not.
+    // card that names the term: its directory and lock entry advance, the build is not complete
+    // and configSha256 records no configuration.
     await fx.config({ privateTitle: "Private demo, renamed" });
     await prepare(fx);
     await writeCard(fx, PROJECT, cardNaming(TERM));
     const build = await fx.run(["build", "--project", PROJECT]);
     expect(build.code, build.stderr).toBe(0);
-    // askfolio.yaml back to the bytes of the last complete build: its hash and every dirHash match.
+    // askfolio.yaml back to the bytes of the last complete build: every dirHash matches.
     await writeFile(join(fx.ws, "askfolio.yaml"), original);
     const push = await dryRun(fx);
     expect(push.code).toBe(10);

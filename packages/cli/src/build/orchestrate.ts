@@ -1048,6 +1048,24 @@ async function clearWork(paths: WorkspacePaths, output: Output): Promise<void> {
 }
 
 /**
+ * What the snapshot holds, as `lock` and the snapshot's `index.md` describe it: the tree hash of
+ * each built project directory, the digest of the profile and of the index.
+ */
+async function snapshotState(
+  paths: WorkspacePaths,
+  lock: Pick<LockFile, "projects" | "profileSha256">,
+): Promise<string> {
+  const index = await readOptional(join(paths.snapshotDir, INDEX_PATH));
+  return JSON.stringify({
+    projects: Object.entries(lock.projects)
+      .flatMap(([id, entry]) => (entry.dirHash === null ? [] : [`${id} ${entry.dirHash}`]))
+      .sort(),
+    profile: lock.profileSha256,
+    index: index === null ? null : createHash("sha256").update(index).digest("hex"),
+  });
+}
+
+/**
  * Runs the build. Returns the result document; throws a `CliError` carrying it (`result`) when
  * a project, the profile, the index or the snapshot validation failed.
  */
@@ -1072,6 +1090,7 @@ export async function runBuild(input: BuildInput): Promise<BuildResult> {
   }
   const builder = new Builder(input, ownerNotes);
   const previous = input.lock;
+  const before = await snapshotState(paths, previous);
   const lock: LockFile = { ...previous, projects: { ...previous.projects } };
   const failures: { label: string; error: CliError }[] = [];
   const results: ProjectResult[] = [];
@@ -1132,7 +1151,8 @@ export async function runBuild(input: BuildInput): Promise<BuildResult> {
 
   const warnRemoval = (id: string) =>
     output.warn(`deleting projects/${id}/ of the snapshot: ${id} is not in askfolio.yaml`);
-  for (const id of await removeUndeclaredProjects(paths, config, warnRemoval)) {
+  const removed = await removeUndeclaredProjects(paths, config, warnRemoval);
+  for (const id of removed) {
     output.line(`removed projects/${id}/ (not in askfolio.yaml)`);
   }
   const declared = new Set(config.projects.map((project) => project.id));
@@ -1189,15 +1209,24 @@ export async function runBuild(input: BuildInput): Promise<BuildResult> {
 
   // configSha256 records the configuration only when the snapshot is complete for it: every
   // project of askfolio.yaml built (or pending) from its current inputs, profile, index and
-  // validation passed. Otherwise the previous value stays, so push reports build_stale.
+  // validation passed. An incomplete build keeps the previous value while the snapshot is what
+  // that value describes, so push reports build_stale; once it has changed a project directory,
+  // the profile or the index, it records UNBUILT_HASH, which no file has: the file of the last
+  // complete build put back must not vouch for directories built under another.
   const complete =
     failures.length === 0 &&
     config.projects.every((project) => builder.isFresh(project, lock.projects[project.id]));
+  const unchanged =
+    removed.length === 0 && (await snapshotState(paths, { ...lock, profileSha256 })) === before;
   await writeLockFile(
     paths,
     {
       ...lock,
-      configSha256: complete ? input.configSha256 : previous.configSha256,
+      configSha256: complete
+        ? input.configSha256
+        : unchanged
+          ? previous.configSha256
+          : UNBUILT_HASH,
       profileSha256,
       ...(profileScan === undefined ? {} : { profileScan }),
     },

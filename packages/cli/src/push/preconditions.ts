@@ -4,7 +4,9 @@
 // 1. a built snapshot exists (`lock.json` and `.askfolio/snapshot/manifest.json`), else
 //    `build_stale`;
 // 2. the SHA-256 of `askfolio.yaml` equals `lock.json` `configSha256`, else `build_stale`, after
-//    the lines of checks 6 and 7 when the file still parses, so they name the projects;
+//    the lines of checks 6 and 7 when the file still parses, so they name the projects; a
+//    `configSha256` of `UNBUILT_HASH` (no complete build since an incomplete one changed the
+//    snapshot) is said as such;
 // 3. every manifest project has a lock entry pinning the commit it was built from (a pin
 //    moved by `project update` after the build), and every lock entry a manifest project, else
 //    `build_stale`;
@@ -16,6 +18,9 @@
 // 7. no built project's `CARD.md`, nor its line of `index.md`, as the snapshot holds them, holds a
 //    term of its current `card.forbiddenTerms` (D6, docs/04 §6.3), else `build_stale`,
 //    one line per project naming the term's key, never the term;
+// 8. every project of `manifest.json` is declared by `askfolio.yaml` as it is now, with the tier
+//    it was built under, else `build_stale` (AGENTS.md rule 8: never ship the files of a project
+//    the file declares `summary-only`, nor a project it does not declare);
 //
 // all exit 10. Then the snapshot is validated against docs/04 §3.3 (exit 8, `snapshot_invalid`).
 // Every failed check of a kind is listed, one line each.
@@ -40,7 +45,7 @@ import { declaresLimit } from "../cards/terms.js";
 import { parseConfigText } from "../config-file.js";
 import { CliError } from "../errors.js";
 import { readOptional, readRegularFile } from "../file-system.js";
-import { readLockFile } from "../lock-file.js";
+import { readLockFile, UNBUILT_HASH } from "../lock-file.js";
 import { recheckScan, scanReportPath } from "../scan/index.js";
 import { CONFIG_FILE, STATE_DIR, type WorkspacePaths } from "../workspace.js";
 
@@ -190,6 +195,26 @@ async function forbiddenTermLines(paths: WorkspacePaths, lock: LockFile, config:
   return lines;
 }
 
+/**
+ * Check 8: one line per project of `manifest.json` that `config` (the file as it is now) does not
+ * declare, or declares under another tier. The validation ties each `meta.json` to its manifest
+ * entry.
+ */
+function declaredLines(manifest: ResolvedManifest, config: AskfolioConfig): string[] {
+  const declared = new Map(config.projects.map((project) => [project.id, project.tier]));
+  return manifest.projects.flatMap((project) => {
+    const tier = declared.get(project.id);
+    if (tier === undefined) {
+      return [`${project.id}: built, but ${CONFIG_FILE} does not declare it; run: askfolio build`];
+    }
+    return tier === project.tier
+      ? []
+      : [
+          `${project.id}: built as ${project.tier}, but ${CONFIG_FILE} declares it ${tier}; run: askfolio build`,
+        ];
+  });
+}
+
 /** Checks the preconditions, then validates the snapshot; returns what the push ships. */
 export async function checkSnapshot(paths: WorkspacePaths): Promise<CheckedSnapshot> {
   const lock = await readLockFile(paths);
@@ -216,7 +241,9 @@ export async function checkSnapshot(paths: WorkspacePaths): Promise<CheckedSnaps
       [
         ...(current === null ? [] : allowlistLines(paths, lock, current, false)),
         ...(current === null ? [] : await forbiddenTermLines(paths, lock, current)),
-        `${CONFIG_FILE} changed after the last complete build: run askfolio build`,
+        lock.configSha256 === UNBUILT_HASH
+          ? `${STATE_DIR}/lock.json records no complete build of the snapshot (the last build was incomplete): run askfolio build`
+          : `${CONFIG_FILE} changed after the last complete build: run askfolio build`,
       ].join("\n"),
     );
   }
@@ -277,6 +304,7 @@ export async function checkSnapshot(paths: WorkspacePaths): Promise<CheckedSnaps
   } else {
     stale.push(...allowlistLines(paths, lock, current, true));
     stale.push(...(await forbiddenTermLines(paths, lock, current)));
+    stale.push(...declaredLines(manifest, current));
   }
   if (stale.length > 0) throw new CliError("build_stale", stale.join("\n"));
   if (pending.length > 0) throw new CliError("card_pending", pending.join("\n"));

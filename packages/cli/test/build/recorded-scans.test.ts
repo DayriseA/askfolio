@@ -413,11 +413,11 @@ describe("push refuses what the current allowlist refuses", () => {
     );
   });
 
-  test("a project accepted only by an entry the file no longer holds is refused, though askfolio.yaml is the one last built completely", async () => {
+  test("a project accepted only by an entry the file no longer holds is named, askfolio.yaml put back to the one last built completely", async () => {
     // Build 1 is complete with entry A (demo-public). A new commit of demo-private needs entry B;
-    // build 2 has B but not A: demo-private builds, demo-public fails, so the configuration of
-    // build 1 stays recorded. Going back to that configuration (A, no B) matches the recorded hash,
-    // but demo-private's directory needs B.
+    // build 2 has B but not A: demo-private builds, demo-public fails, so no configuration is
+    // recorded as built. Going back to the configuration of build 1 (A, no B), demo-private's
+    // directory needs B.
     const entryA = allowLine("demo-public", FILE);
     const entryB = allowLine("demo-private", "docs/private-contact.md");
     const fx = await cardWorkspace({ allow: [entryA] });
@@ -440,6 +440,9 @@ describe("push refuses what the current allowlist refuses", () => {
     expect(push.code).toBe(10);
     expect(push.stderr).toContain(
       "demo-private: scan.allow no longer accepts 1 finding of its files that its last build accepted; run: askfolio build",
+    );
+    expect(push.stderr).toContain(
+      "lock.json records no complete build of the snapshot (the last build was incomplete): run askfolio build",
     );
     expect(push.stderr).not.toContain("askfolio.yaml changed");
   });
@@ -571,7 +574,7 @@ describe("the profile: push needs the record of the profile the snapshot holds",
     await buildAll(fx);
     expect((await readLock(fx)).profileScan?.allowed).toEqual([]);
     // The profile gains an address; entry B accepts it, A is gone: demo-public fails, the profile
-    // passes and is copied, and the configuration of build 1 stays recorded.
+    // passes and is copied, and no configuration is recorded as built.
     const profile = join(fx.ws, "profile", "PROFILE.md");
     await writeFile(profile, `${await readFile(profile, "utf8")}Contact: ${ADDRESS}\n`);
     await fx.config({ allow: [profileEntry] });
@@ -582,8 +585,8 @@ describe("the profile: push needs the record of the profile the snapshot holds",
     );
     expect((await readLock(fx)).profileScan?.allowed).toHaveLength(1);
     expect(JSON.stringify((await readLock(fx)).profileScan)).not.toContain(ADDRESS);
-    // Back to the configuration of build 1: its hash matches, every project passes under A, but
-    // the profile the snapshot holds needs B.
+    // Back to the configuration of build 1: every project passes under A, but the profile the
+    // snapshot holds needs B.
     await fx.config({ allow: [entryA] });
     const push = await pushDryRun(fx);
     expect(push.code).toBe(10);

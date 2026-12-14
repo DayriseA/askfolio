@@ -1,6 +1,7 @@
-// Fixtures of the push tests: an initialised workspace whose `.askfolio/snapshot/` is a fixture
-// snapshot (`writeFixtureSnapshot`) with a `lock.json` that matches it, as a complete build would
-// leave them; a fake `CommandRunner` that records every call. Everything lives under os.tmpdir().
+// Fixtures of the push tests: an initialised workspace whose `askfolio.yaml` declares the projects
+// of its `.askfolio/snapshot/`, a fixture snapshot (`writeFixtureSnapshot`), with a `lock.json`
+// that matches them, as a complete build would leave them; a fake `CommandRunner` that records
+// every call. Everything lives under os.tmpdir().
 import { createHash } from "node:crypto";
 import { readdirSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
@@ -71,6 +72,21 @@ export async function pushWorkspace(
       // Scans that found nothing, as a build of this version records them.
       scans: { files: NO_FINDINGS, card: NO_FINDINGS },
     };
+  }
+  // The projects of the snapshot, declared with their tiers, before the digest is taken.
+  const config = await readFile(paths.config, "utf8");
+  const declared = manifest.projects.map((project) =>
+    [
+      `  - id: ${project.id}`,
+      `    title: ${JSON.stringify(project.title)}`,
+      `    source: https://example.com/${project.id}.git`,
+      `    tier: ${project.tier}`,
+    ].join("\n"),
+  );
+  if (declared.length > 0) {
+    const text = config.replace(/^projects: \[\]\n/m, `projects:\n${declared.join("\n")}\n`);
+    if (text === config) throw new Error("askfolio.yaml of init holds no empty projects list");
+    await writeFile(paths.config, text);
   }
   const lock: LockFile = LockFileSchema.parse({
     lockVersion: 1,
