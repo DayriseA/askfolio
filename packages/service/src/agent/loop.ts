@@ -94,6 +94,7 @@ import type { AgentLanguageModel } from "./provider.js";
 import { isProviderExhausted } from "./provider-exhaustion.js";
 import { buildProviderOptions } from "./provider-options.js";
 import { buildScopeBlock } from "./scope-block.js";
+import type { ModelCallConfig } from "./single-call.js";
 
 /** Separates the text of a later step from text an earlier step produced. */
 export const STEP_TEXT_SEPARATOR = "\n\n";
@@ -101,35 +102,11 @@ export const STEP_TEXT_SEPARATOR = "\n\n";
 /** Stream failures retried before any output, at most (the AI SDK's `onError` retry). */
 const STREAM_RETRIES = 1;
 
-export type AgentRuntimeConfig = Pick<
-  ServiceConfig,
-  | "llmProviders"
-  | "anthropicModel"
-  | "anthropicEffort"
-  | "anthropicPriceInputPerMtok"
-  | "anthropicPriceCacheReadPerMtok"
-  | "anthropicPriceCacheWritePerMtok"
-  | "anthropicPriceOutputPerMtok"
-  | "anthropicLongPromptPriceFactor"
-  | "anthropicBudgetWeight"
-  | "llmBaseUrl"
-  | "llmModel"
-  | "llmProviderOptions"
-  | "llmCacheControl"
-  | "llmReasoningEffort"
-  | "llmTimeoutMs"
-  | "llmMaxRetries"
-  | "turnTimeoutMs"
-  | "maxToolSteps"
-  | "maxOutputTokens"
-  | "maxTurnCostUsd"
-  | "conversationContextChars"
-  | "llmPriceInputPerMtok"
-  | "llmPriceCacheReadPerMtok"
-  | "llmPriceCacheWritePerMtok"
-  | "llmPriceOutputPerMtok"
-> &
-  ToolBudgets;
+export type AgentRuntimeConfig = ModelCallConfig &
+  Pick<
+    ServiceConfig,
+    "turnTimeoutMs" | "maxToolSteps" | "maxTurnCostUsd" | "conversationContextChars"
+  >;
 
 /** The request of a turn before the tool loop appends to it (docs/05 §1.3). */
 export type AgentRequest = {

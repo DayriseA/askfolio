@@ -1,6 +1,6 @@
 # 14 — Service: one single-call core and composed configuration types
 
-**Status:** todo
+**Status:** done
 **Depends on:** 11
 **Human required:** no
 **Size:** M
@@ -94,3 +94,38 @@ node scripts/container.mjs -c 'pnpm lint && pnpm typecheck && pnpm test && pnpm 
   request identical to the agent's.
 
 ## Execution notes
+
+Done:
+
+- `packages/service/src/agent/single-call.ts`: `runSingleCall(deps: SingleCallDeps, input: SingleCallInput): Promise<SingleCallResult>`.
+  It builds the exhausted trace and the tool context, calls `generateText` (the three tools, `toolChoice: "none"`,
+  `isStepCount(1)`, `buildProviderOptions`), builds the call record, and on a throw reports exhaustion, estimates
+  the request size and builds the failed-call record. The caller passes the output cap, the `timeout` object and
+  the conversation id as values. A success returns `text`, `finishReason`, `usage` and `call`; a failure returns
+  `errorClass` and `call`.
+- `runRewrite` keeps its cap and timeout (`config.maxOutputTokens`, `{ totalMs: config.llmTimeoutMs }`), its
+  conversation id, the empty-answer rule and the length suffix. `runPhaseCall` keeps its cap, its timeout
+  (`{ stepMs, totalMs: max(1, totalMs) }`), the `null` conversation id, the duration, the reasoning tokens, the
+  `length` flag and the abort flag. Both functions stay: each still has logic of its own, and the tests call both.
+- `ModelCallConfig` (in `single-call.ts`) = `CallPricingConfig & ProviderOptionsConfig & ToolBudgets &
+  Pick<ServiceConfig, "llmTimeoutMs" | "llmMaxRetries" | "maxOutputTokens">`. That is the same set of 27 keys as
+  before. `RewriteConfig`, `PhaseConfig` and `PhaseDeps` are removed, not kept as aliases. `ValidationConfig`
+  and `JobOfferRunConfig` now build on `ModelCallConfig`, and `AgentRuntimeConfig` = `ModelCallConfig` plus the four
+  keys of the loop. `SingleCallDeps` replaces the deps type of the rewrite (it was written inline) and `PhaseDeps`.
+
+Differences from the task text:
+
+- Acceptance criterion 1: `rg "generateText\(" packages/service/src` now shows only `single-call.ts`. The loop
+  calls `streamText`, so it never showed in that search.
+- The configuration type is named `ModelCallConfig`, not "the configuration of the single call", because
+  `AgentRuntimeConfig` builds on it too.
+- The rewrite used to declare `input.request.tools`; the shared function declares `AGENT_TOOLS`. The type of
+  `AgentRequest.tools` is `typeof AGENT_TOOLS` and `buildRequest` sets it to `AGENT_TOOLS`, so it is the same object.
+- A phase's `durationMs` now also counts building the trace, the tool context and the pricing, which takes well
+  under a millisecond. The abort flag of a failed phase call is read one microtask after the shared function
+  returns, instead of inside its `catch`.
+
+Follow-ups:
+
+- `RewriteInput.request` is used now only for its `instructions`, so it could be narrowed to
+  `Pick<AgentRequest, "instructions">`. Not done: it is outside the scope.

@@ -49,6 +49,7 @@ import type { z } from "zod";
 import { callPricingOf, type ModelCallRecord } from "../agent/cost.js";
 import type { TurnResult } from "../agent/events.js";
 import type { AgentTurn } from "../agent/loop.js";
+import type { ModelCallConfig, SingleCallDeps } from "../agent/single-call.js";
 import { spendTotal, turnSpendRows } from "../chat/persist.js";
 import { buildSources } from "../chat/sources.js";
 import { type ChatEngine, ERROR_TEXT, progressOf, TurnDeadlineError } from "../chat/turn.js";
@@ -77,7 +78,6 @@ import {
   PHASE_C_NOTE,
   PhaseASchema,
   type PhaseAttempt,
-  type PhaseDeps,
   reportRewriteNote,
   runStructuredPhase,
   type StructuredFailure,
@@ -96,7 +96,7 @@ export type JobOfferEngine = {
   readonly onProviderExhausted?: () => void;
 };
 
-export type JobOfferRunConfig = PhaseDeps["config"] &
+export type JobOfferRunConfig = ModelCallConfig &
   Pick<ServiceConfig, "jobOfferMaxSteps" | "jobOfferMaxRequirements" | "maxOffTopicPerSession">;
 
 export type JobOfferRunDeps = {
@@ -238,7 +238,7 @@ export async function runJobOffer(
   const deadlineTimer = setTimeout(() => deadline.abort(new TurnDeadlineError()), deps.deadlineMs);
   deadlineTimer.unref?.();
 
-  const phaseDeps: PhaseDeps = {
+  const phaseDeps: SingleCallDeps = {
     config,
     model: engine.agent.model,
     ...(deps.jobOffer.onProviderExhausted === undefined

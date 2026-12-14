@@ -35,38 +35,21 @@ import {
   JOB_OFFER_PHASE_MAX_CALLS,
   JobOfferReportDraftSchema,
   RequirementSchema,
-  type ServiceConfig,
 } from "@askfolio/shared";
-import { errorClassOf } from "@askfolio/state";
-import { generateText, isStepCount, type ModelMessage } from "ai";
+import type { ModelMessage } from "ai";
 import { z } from "zod";
-import {
-  callPricingOf,
-  callRecordFromUsage,
-  failedCallRecord,
-  type ModelCallRecord,
-} from "../agent/cost.js";
+import type { ModelCallRecord } from "../agent/cost.js";
 import {
   buildInstructions,
   type Instructions,
-  instructionsText,
   PROMPTS_DIR,
   parsePromptFile,
   type SystemPrompt,
 } from "../agent/prompts.js";
-import type { AgentLanguageModel } from "../agent/provider.js";
-import { isProviderExhausted } from "../agent/provider-exhaustion.js";
-import { buildProviderOptions } from "../agent/provider-options.js";
 import { buildScopeBlock } from "../agent/scope-block.js";
+import { runSingleCall, type SingleCallDeps } from "../agent/single-call.js";
 import type { SnapshotVersion } from "../snapshot/version.js";
-import {
-  AGENT_TOOLS,
-  agentToolsContext,
-  createToolContext,
-  type ScopeView,
-  TurnTrace,
-  toolBudgetsFromConfig,
-} from "../tools/index.js";
+import type { ScopeView } from "../tools/index.js";
 
 export const JOB_OFFER_PROMPT_FILE = "job-offer.md";
 
@@ -568,44 +551,6 @@ export function loggedIssues(issues: readonly string[]): string[] {
     );
 }
 
-export type PhaseConfig = Pick<
-  ServiceConfig,
-  | "llmProviders"
-  | "anthropicModel"
-  | "anthropicEffort"
-  | "anthropicPriceInputPerMtok"
-  | "anthropicPriceCacheReadPerMtok"
-  | "anthropicPriceCacheWritePerMtok"
-  | "anthropicPriceOutputPerMtok"
-  | "anthropicLongPromptPriceFactor"
-  | "anthropicBudgetWeight"
-  | "llmBaseUrl"
-  | "llmModel"
-  | "llmProviderOptions"
-  | "llmCacheControl"
-  | "llmReasoningEffort"
-  | "llmTimeoutMs"
-  | "llmMaxRetries"
-  | "maxOutputTokens"
-  | "maxToolCallsPerStep"
-  | "toolResultMaxBytesPerTurn"
-  | "toolReadMaxLines"
-  | "toolSearchMaxMatches"
-  | "toolSearchTimeoutMs"
-  | "toolListMaxEntries"
-  | "llmPriceInputPerMtok"
-  | "llmPriceCacheReadPerMtok"
-  | "llmPriceCacheWritePerMtok"
-  | "llmPriceOutputPerMtok"
->;
-
-export type PhaseDeps = {
-  readonly config: PhaseConfig;
-  readonly model: AgentLanguageModel;
-  /** Every listed provider exhausted: sets the budget flag. */
-  readonly onProviderExhausted?: () => void;
-};
-
 export type PhaseCallInput = {
   readonly view: ScopeView;
   readonly instructions: Instructions;
@@ -639,63 +584,38 @@ export type PhaseCallResult =
 
 /** One model call without tools (phases A and C); never throws. */
 export async function runPhaseCall(
-  deps: PhaseDeps,
+  deps: SingleCallDeps,
   input: PhaseCallInput,
 ): Promise<PhaseCallResult> {
-  const { config, model } = deps;
-  const pricing = callPricingOf(config);
-  const trace = new TurnTrace();
-  trace.markBudgetExhausted();
-  const context = createToolContext({
+  const started = Date.now();
+  const result = await runSingleCall(deps, {
     view: input.view,
-    budgets: toolBudgetsFromConfig(config),
-    trace,
+    instructions: input.instructions,
+    messages: input.messages,
+    maxOutputTokens: input.maxOutputTokens,
+    timeout: { stepMs: deps.config.llmTimeoutMs, totalMs: Math.max(1, input.totalMs) },
+    conversationId: null,
     ...(input.abortSignal === undefined ? {} : { abortSignal: input.abortSignal }),
   });
-  const started = Date.now();
-  try {
-    const result = await generateText({
-      model,
-      instructions: [...input.instructions],
-      messages: [...input.messages],
-      tools: AGENT_TOOLS,
-      toolsContext: agentToolsContext(context),
-      toolChoice: "none",
-      stopWhen: isStepCount(1),
-      maxOutputTokens: input.maxOutputTokens,
-      maxRetries: config.llmMaxRetries,
-      timeout: { stepMs: config.llmTimeoutMs, totalMs: Math.max(1, input.totalMs) },
-      providerOptions: buildProviderOptions(config, null),
-      ...(input.abortSignal === undefined ? {} : { abortSignal: input.abortSignal }),
-    });
-    const call = callRecordFromUsage({
-      step: 1,
-      usage: result.usage,
-      providerMetadata: result.providerMetadata,
-      pricing,
-    });
-    return {
-      ok: true,
-      text: result.text,
-      call,
-      finishReason: result.finishReason,
-      length: result.finishReason === "length",
-      reasoningTokens: result.usage.outputTokenDetails?.reasoningTokens ?? 0,
-      durationMs: Date.now() - started,
-    };
-  } catch (error) {
-    if (isProviderExhausted(error)) deps.onProviderExhausted?.();
-    const requestChars =
-      instructionsText(input.instructions).length + JSON.stringify(input.messages).length;
-    const call = failedCallRecord({ step: 1, requestChars, pricing });
+  const durationMs = Date.now() - started;
+  if (!result.ok) {
     return {
       ok: false,
-      call,
-      errorClass: errorClassOf(error),
+      call: result.call,
+      errorClass: result.errorClass,
       aborted: input.abortSignal?.aborted === true,
-      durationMs: Date.now() - started,
+      durationMs,
     };
   }
+  return {
+    ok: true,
+    text: result.text,
+    call: result.call,
+    finishReason: result.finishReason,
+    length: result.finishReason === "length",
+    reasoningTokens: result.usage.outputTokenDetails?.reasoningTokens ?? 0,
+    durationMs,
+  };
 }
 
 /** Off schema twice; a provider error; the abort signal; cut at the output cap twice. */
@@ -791,7 +711,7 @@ function attemptOf(
  * length retry, one `retry` and one repair, in any order.
  */
 export async function runStructuredPhase<T>(
-  deps: PhaseDeps,
+  deps: SingleCallDeps,
   input: Omit<PhaseCallInput, "totalMs"> & {
     readonly schema: z.ZodType<T>;
     readonly remainingMs: () => number;

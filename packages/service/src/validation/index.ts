@@ -52,6 +52,7 @@ import type { ModelCallRecord } from "../agent/cost.js";
 import type { FixedLanguage } from "../agent/language.js";
 import type { AgentRequest } from "../agent/loop.js";
 import type { AgentLanguageModel } from "../agent/provider.js";
+import type { ModelCallConfig } from "../agent/single-call.js";
 import type { Logger } from "../logger.js";
 import type { Clock } from "../state/clock.js";
 import { estimateJudgeCost, estimateTokens, type SpendRowInput } from "../state/cost.js";
@@ -73,13 +74,7 @@ import {
   precheckDiagnostics,
 } from "./precheck.js";
 import { REFUSAL_TEXTS, refusalFor } from "./refusal.js";
-import {
-  type RewriteConfig,
-  rewriteInstruction,
-  rewriteMessages,
-  rewriteReason,
-  runRewrite,
-} from "./rewrite.js";
+import { rewriteInstruction, rewriteMessages, rewriteReason, runRewrite } from "./rewrite.js";
 
 export {
   createJudgeClient,
@@ -162,7 +157,7 @@ export type Regenerate = (input: {
   { readonly ok: true; readonly text: string } | { readonly ok: false; readonly errorClass: string }
 >;
 
-export type ValidationConfig = RewriteConfig &
+export type ValidationConfig = ModelCallConfig &
   Pick<
     ServiceConfig,
     | "judgeThreshold"

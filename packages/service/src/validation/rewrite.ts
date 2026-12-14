@@ -1,40 +1,22 @@
-// The rewrite of a rejected candidate (docs/05-agent-runtime.md §5.5): one `generateText` call
-// with the turn's `instructions` and the same three tools declared (to keep the cached prefix),
-// `toolChoice: "none"`, `stopWhen: isStepCount(1)`, and as messages the turn's messages including
-// tool results, then the rejected candidate as an assistant message, then the `[Runtime]` rewrite
-// instruction as a user-role message. The rejected candidate is never sent to the visitor: past
-// the judge, it goes back to the model provider only. It is not stored, and it is logged only
+// The rewrite of a rejected candidate (docs/05-agent-runtime.md §5.5): one single call
+// (`agent/single-call.ts`) with the turn's `instructions`, and as messages the turn's messages
+// including tool results, then the rejected candidate as an assistant message, then the `[Runtime]`
+// rewrite instruction as a user-role message. The rejected candidate is never sent to the visitor:
+// past the judge, it goes back to the model provider only. It is not stored, and it is logged only
 // under the development option `ASKFOLIO_DEBUG_LOG_REJECTED_CANDIDATES`.
 //
 // The turn's messages are the request's messages (history and visitor
 // message) followed by the response messages of the tool loop with their assistant text removed
 // (tool calls and tool results kept), since the candidate, the text of every step, follows as one
-// assistant message. A tool call the model emits anyway executes nothing: the tools receive a
-// context whose byte budget is already exhausted, and nothing it returns reaches the model (one
-// step) or the turn trace. A rewrite that fails or produces no text ends the loop without a
+// assistant message. A rewrite that fails or produces no text ends the loop without a
 // verdict: the turn ends with an error, never the refusal (D8); one cut by the output cap gets the trailing ` …` (docs/05 §4). A rewrite refused for
 // provider exhaustion (a 402 or a key-limit 403) also sets the budget flag.
-import type { ServiceConfig } from "@askfolio/shared";
-import { errorClassOf } from "@askfolio/state";
-import { generateText, isStepCount, type ModelMessage } from "ai";
-import {
-  callPricingOf,
-  callRecordFromUsage,
-  failedCallRecord,
-  type ModelCallRecord,
-} from "../agent/cost.js";
+import type { ModelMessage } from "ai";
+import type { ModelCallRecord } from "../agent/cost.js";
 import type { AgentRequest } from "../agent/loop.js";
-import { instructionsText, LENGTH_SUFFIX } from "../agent/prompts.js";
-import type { AgentLanguageModel } from "../agent/provider.js";
-import { isProviderExhausted } from "../agent/provider-exhaustion.js";
-import { buildProviderOptions } from "../agent/provider-options.js";
-import {
-  agentToolsContext,
-  createToolContext,
-  type ScopeView,
-  TurnTrace,
-  toolBudgetsFromConfig,
-} from "../tools/index.js";
+import { LENGTH_SUFFIX } from "../agent/prompts.js";
+import { runSingleCall, type SingleCallDeps } from "../agent/single-call.js";
+import type { ScopeView } from "../tools/index.js";
 import type { PrecheckFlag } from "./precheck.js";
 
 /** The reason phrases of docs/05 §5.5, in the order they are joined. */
@@ -116,37 +98,6 @@ export function rewriteMessages(input: {
   ];
 }
 
-export type RewriteConfig = Pick<
-  ServiceConfig,
-  | "llmProviders"
-  | "anthropicModel"
-  | "anthropicEffort"
-  | "anthropicPriceInputPerMtok"
-  | "anthropicPriceCacheReadPerMtok"
-  | "anthropicPriceCacheWritePerMtok"
-  | "anthropicPriceOutputPerMtok"
-  | "anthropicLongPromptPriceFactor"
-  | "anthropicBudgetWeight"
-  | "llmBaseUrl"
-  | "llmModel"
-  | "llmProviderOptions"
-  | "llmCacheControl"
-  | "llmReasoningEffort"
-  | "llmTimeoutMs"
-  | "llmMaxRetries"
-  | "maxOutputTokens"
-  | "maxToolCallsPerStep"
-  | "toolResultMaxBytesPerTurn"
-  | "toolReadMaxLines"
-  | "toolSearchMaxMatches"
-  | "toolSearchTimeoutMs"
-  | "toolListMaxEntries"
-  | "llmPriceInputPerMtok"
-  | "llmPriceCacheReadPerMtok"
-  | "llmPriceCacheWritePerMtok"
-  | "llmPriceOutputPerMtok"
->;
-
 export type RewriteInput = {
   readonly request: AgentRequest;
   readonly view: ScopeView;
@@ -161,60 +112,24 @@ export type RewriteResult =
 
 /** Runs one rewrite call; never throws. */
 export async function runRewrite(
-  deps: {
-    readonly config: RewriteConfig;
-    readonly model: AgentLanguageModel;
-    /** Every listed provider exhausted: sets the budget flag. */
-    readonly onProviderExhausted?: () => void;
-  },
+  deps: SingleCallDeps,
   input: RewriteInput,
 ): Promise<RewriteResult> {
-  const { config, model } = deps;
-  const pricing = callPricingOf(config);
-  // A stray tool call gets `budget_exhausted`: nothing executes, nothing touches the turn trace.
-  const trace = new TurnTrace();
-  trace.markBudgetExhausted();
-  const context = createToolContext({
+  const result = await runSingleCall(deps, {
     view: input.view,
-    budgets: toolBudgetsFromConfig(config),
-    trace,
+    instructions: input.request.instructions,
+    messages: input.messages,
+    maxOutputTokens: deps.config.maxOutputTokens,
+    timeout: { totalMs: deps.config.llmTimeoutMs },
+    conversationId: input.conversationId,
     ...(input.abortSignal === undefined ? {} : { abortSignal: input.abortSignal }),
   });
-  try {
-    const result = await generateText({
-      model,
-      instructions: [...input.request.instructions],
-      messages: [...input.messages],
-      tools: input.request.tools,
-      toolsContext: agentToolsContext(context),
-      toolChoice: "none",
-      stopWhen: isStepCount(1),
-      maxOutputTokens: config.maxOutputTokens,
-      maxRetries: config.llmMaxRetries,
-      timeout: { totalMs: config.llmTimeoutMs },
-      providerOptions: buildProviderOptions(config, input.conversationId),
-      ...(input.abortSignal === undefined ? {} : { abortSignal: input.abortSignal }),
-    });
-    const call = callRecordFromUsage({
-      step: 1,
-      usage: result.usage,
-      providerMetadata: result.providerMetadata,
-      pricing,
-    });
-    const text = result.text;
-    if (text.trim() === "") return { ok: false, errorClass: "EmptyRewrite", call };
-    return {
-      ok: true,
-      text: result.finishReason === "length" ? `${text}${LENGTH_SUFFIX}` : text,
-      call,
-    };
-  } catch (error) {
-    if (isProviderExhausted(error)) deps.onProviderExhausted?.();
-    // No usage came back: the input is estimated from the request's characters, pessimistically,
-    // since the provider may have processed it.
-    const requestChars =
-      instructionsText(input.request.instructions).length + JSON.stringify(input.messages).length;
-    const call = failedCallRecord({ step: 1, requestChars, pricing });
-    return { ok: false, errorClass: errorClassOf(error), call };
-  }
+  if (!result.ok) return result;
+  const { text, call } = result;
+  if (text.trim() === "") return { ok: false, errorClass: "EmptyRewrite", call };
+  return {
+    ok: true,
+    text: result.finishReason === "length" ? `${text}${LENGTH_SUFFIX}` : text,
+    call,
+  };
 }
