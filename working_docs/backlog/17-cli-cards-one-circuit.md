@@ -96,3 +96,67 @@ node scripts/container.mjs -c 'pnpm lint && pnpm typecheck && pnpm test && pnpm 
   prepared directory: the shared function takes these as inputs.
 
 ## Execution notes
+
+### Stage 1: the logic
+
+Done:
+
+- One evaluation of a prepared card: `evaluatePreparedCard(input)` in `src/cards/local/prepared.ts`,
+  `({ paths, config, project, notes, entry, filesKey, build: BuildFiles | null }) =>
+  Promise<PreparedEvaluation>`. It runs the sequence once, in the former order: read the prepared
+  directory, staleness, read `card.json`, parse it, the "JSON object" test, the checks
+  (`checkCard` on `localValidationContext`), then, for a card that passes the schema, render, size
+  (`cardTooLarge`) and the owner's limit (`cardTermFindings`). It returns `missing` / `stale` / `json`
+  with the message, or `checked` with the errors, the warnings and `card: { json, markdown, size,
+  tooLarge, terms } | null`, and always the prepared directory (`null` for a project never prepared).
+  `build` is the build's own files (`filesHash`, `filesDir`, `kept`, `facts`); `null` means the
+  prepared `files/` and the facts of `input.json`, as `card check` used them.
+- `card check` (`Checker.card`) maps `missing`/`stale`/`json` to its single error entry (kind = step),
+  and for `checked` keeps what is its own: the rendered-card scan (`#scanRendered`) and the size
+  only when the card's own scan passed, then one `terms` error per finding (`termErrors`). The
+  build's take (`takeLocalCard`) maps the same outcome to `card_missing`, `card_stale`,
+  `card_invalid` with the fix hint, the count of errors, then the size, then `termFailure`, and
+  stops at the first. `staleness` and `currentPrepared` of `take.ts` are gone.
+- `stalenessOf(prepared, now)` in `prepared.ts` hashes the prepared `files/` and `owner-notes.md`
+  and calls `preparedStaleness`; `evaluatePreparedCard` and `probeLocalCard` both use it (the probe
+  keeps its own order: `card.json` before any hashing).
+
+- One validator: `src/cards/local/checks.ts` is merged into `src/cards/validate.ts` (file deleted;
+  no file renamed). `checkCard(value, context)` now returns the errors `card check` reports
+  (`CheckError`, `CheckWarning`), with the step names of `docs/07` §2.10 (`schema`, `code`, `url`,
+  `evidence`, `number`, `scan`), and the scan message `<rule> <fingerprint> <preview>` built once,
+  with its `allow` suggestion. `STEP_OF`, `ValidationStep`, `CardCheckError`, `CardCheckWarning`,
+  `CardScanMatch`, the lazy `stepsOf` with its memoised scan, and `checkLocalCard` are gone; the
+  steps are a plain list (`codeErrors`, `urlErrors`, `evidenceErrors`, `numberErrors`, then the
+  scan's errors). The allow suggestion's target is `context.projectId`, which is the `id`
+  `checkLocalCard` took (both callers set it from `project.id`). The validation context
+  (`localValidationContext`, `urlSourcesOf`, `isBuildManifest`, `filteredPaths`) moved with it,
+  unchanged.
+- Masking: in the merged module, under "Masking". `shownKey` masks an unknown key of the schema step;
+  `shown` masks the text a `url`, `evidence` or `number` message quotes (the former `reported`,
+  unchanged: the scan-match rule, `number` excepted, then the forbidden-term rule, by the same
+  split/join on the quoted text); the scan preview is masked where it is taken, by `shownPreview` of
+  `terms.ts`, as before. The primitives stay in `terms.ts`.
+- `test/cards/validate.test.ts`, the three expectations authorised for the documented names and
+  message: `step: "urls"` → `"url"`; `["no-code", "urls", "evidence", "numbers"]` →
+  `["code", "url", "evidence", "number"]`; `/^roleAndContext: matches the scan rule builtin:email
+  \(some…, fingerprint [0-9a-f]{16}\)$/` → `/^roleAndContext: builtin:email [0-9a-f]{16} some…$/`;
+  and the type it imports, `CardCheckError` → `CheckError`. `test/cards/local/manifests.test.ts`:
+  import path only.
+
+Differences of behaviour (none visible):
+
+- The build's take now renders the card and computes its size and term findings whenever it passes
+  the schema, even when a later check failed; before, it stopped before rendering. All three are pure
+  computations; the throw is the same, in the same order (checks, then size, then terms).
+- `card check` computes the size of a rendered card whose own scan failed, and does not use it
+  (`chars`/`estimatedTokens` stay `null`, no `size` error), as before.
+- `card check` reads the prepared directory inside the evaluation; in the owner-notes failure branch
+  it reads it itself, only to find the directory to rewrite `check.json` in, as before.
+- The staleness hashes `owner-notes.md` before `files/` in `card check` (the build already did);
+  reading order does not change the result.
+- The validator scans the card's strings before the other steps run (it ran them lazily, last);
+  all are pure, and the errors keep their step order. The preview of a scan match is computed once
+  instead of twice.
+
+Follow-ups noticed: none.

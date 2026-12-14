@@ -4,10 +4,10 @@
 // (`card_stale`) or fails a check (`card_invalid`), the guardrail `limits.maxCardChars` on the
 // rendered card included (D6), and the owner's limit of `card.forbiddenTerms` on the rendered card
 // and the project's line of `index.md` (D6). No model writes a card (D6).
-// The rules are those of `card check`, reused, not re-implemented: `readPreparedDir`,
-// `preparedStaleness` with the build's own `filesKey` and `filesHash`, `parseCardJson`, and
-// `checkLocalCard` (`input.json` and every filtered file for the number check), but on the build's own filtered set in `work/`, never the
-// prepared copy (the matching `filesHash` shows they are equal). Nothing here writes a file.
+// The card is evaluated as `card check` evaluates it (`evaluatePreparedCard`), with the build's own
+// `filesKey` and `filesHash`, on the build's own filtered set in `work/`, never the prepared copy
+// (the matching `filesHash` shows they are equal); the build stops at the first failing stage.
+// Nothing here writes a file.
 //
 // docs/07 §2.5: the message of a card that fails its checks names the
 // count, the steps and the fields, never a message text (a URL or a scanned field could be quoted
@@ -25,26 +25,17 @@ import { CliError } from "../../errors.js";
 import type { WorkspacePaths } from "../../workspace.js";
 import { computeCardKey } from "../card-key.js";
 import type { CardFacts } from "../inputs.js";
-import { cardTermFindings, termFailure } from "../limits.js";
+import { termFailure } from "../limits.js";
 import type { OwnerNotes } from "../notes.js";
-import { cardSize, cardTooLarge, renderCard } from "../render.js";
 import { type CardJson, cardJsonSchemaFor } from "../schema.js";
-import { checkLocalCard, localValidationContext } from "./checks.js";
 import {
-  incompatibleMessage,
-  inputJsonText,
-  noCardMessage,
-  notPreparedMessage,
+  evaluatePreparedCard,
   PREPARED_FILES,
-  type Prepared,
   parseCardJson,
-  preparedFilesHash,
   preparedLabel,
-  preparedNotesHash,
-  preparedStaleness,
   readCardText,
   readPreparedDir,
-  staleMessage,
+  stalenessOf,
 } from "./prepared.js";
 
 /** The project as the build sees it when it looks at the prepared card. */
@@ -60,36 +51,6 @@ export type LocalCardInput = {
   /** The owner notes of the project, read by the build (`readOwnerNotes`). */
   readonly notes: OwnerNotes | null;
 };
-
-type Current =
-  | { readonly kind: "current"; readonly prepared: Prepared }
-  | { readonly kind: "unprepared" }
-  | { readonly kind: "incompatible" }
-  | { readonly kind: "stale"; readonly prepared: Prepared; readonly detail: string };
-
-/** Whether `prepared` is current for the build (docs/04 §6.7); hashes its `files/`. */
-async function staleness(input: LocalCardInput, prepared: Prepared): Promise<Current> {
-  const detail = preparedStaleness({
-    prepare: prepared.prepare,
-    project: input.project,
-    config: input.config,
-    notes: input.notes,
-    preparedNotesSha256: await preparedNotesHash(prepared.dir),
-    entry: input.entry,
-    filesKey: input.filesKey,
-    filesTreeHash: await preparedFilesHash(prepared.dir),
-    filesHash: input.filesHash,
-  });
-  return detail === null ? { kind: "current", prepared } : { kind: "stale", prepared, detail };
-}
-
-/** The prepared directory of the project when it is current for the build (docs/04 §6.7). */
-async function currentPrepared(input: LocalCardInput): Promise<Current> {
-  const read = await readPreparedDir(input.paths, input.project.id);
-  if (read.kind === "missing") return { kind: "unprepared" };
-  if (read.kind === "incompatible") return { kind: "incompatible" };
-  return staleness(input, read.prepared);
-}
 
 /** JSON with every object's keys sorted: two equal cards give the same text. */
 export function canonicalJson(value: unknown): string {
@@ -136,12 +97,11 @@ export async function probeLocalCard(
       note: `· ${input.project.id}: ${preparedLabel(input.project.id, PREPARED_FILES.prepare)} cannot be read by this version of the CLI (prepared by another version, or damaged); the current card is kept`,
     };
   }
-  const { prepared } = read;
-  const current = await staleness(input, prepared);
-  if (current.kind === "stale") {
+  const detail = await stalenessOf(read.prepared, input);
+  if (detail !== null) {
     return {
       kind: "note",
-      note: `· ${input.project.id}: prepared card is stale (${current.detail}); the current card is kept`,
+      note: `· ${input.project.id}: prepared card is stale (${detail}); the current card is kept`,
     };
   }
   const parsed = parseCardJson(text);
@@ -177,43 +137,30 @@ export async function takeLocalCard(
 ): Promise<TakenCard> {
   const { project, config } = input;
   const { id, tier } = project;
-  const current = await currentPrepared(input);
-  if (current.kind === "unprepared") throw new CliError("card_missing", notPreparedMessage(id));
-  if (current.kind === "incompatible") throw new CliError("card_stale", incompatibleMessage(id));
-  if (current.kind === "stale") {
-    throw new CliError("card_stale", staleMessage(id, current.detail));
-  }
-  const text = await readCardText(current.prepared.dir);
-  if (text === null) throw new CliError("card_missing", noCardMessage(id));
-  const parsed = parseCardJson(text);
-  const fixHint = `fix .askfolio/cards/${id}/card.json, then run: askfolio card check ${id}`;
-  if ("error" in parsed) throw new CliError("card_invalid", `${parsed.error}; ${fixHint}`);
-  if (typeof parsed.value !== "object" || parsed.value === null || Array.isArray(parsed.value)) {
-    throw new CliError("card_invalid", `card.json is not a JSON object; ${fixHint}`);
-  }
-
-  const checked = checkLocalCard(
-    id,
-    parsed.value,
-    await localValidationContext({
-      project,
-      config,
+  const evaluation = await evaluatePreparedCard({
+    paths: input.paths,
+    config,
+    project,
+    notes: input.notes,
+    entry: input.entry,
+    filesKey: input.filesKey,
+    build: {
+      filesHash: input.filesHash,
       filesDir: input.filesDir,
-      paths: input.kept,
-      inputText: inputJsonText(
-        project,
-        config.owner.name,
-        input.facts,
-        input.kept,
-        input.notes !== null,
-      ),
-      notesText: input.notes?.text ?? null,
+      kept: input.kept,
       facts: input.facts,
-    }),
-  );
-  if (checked.errors.length > 0 || checked.card === null) {
-    const count = checked.errors.length;
-    const where = checked.errors
+    },
+  });
+  if (evaluation.kind === "missing") throw new CliError("card_missing", evaluation.message);
+  if (evaluation.kind === "stale") throw new CliError("card_stale", evaluation.message);
+  const fixHint = `fix .askfolio/cards/${id}/card.json, then run: askfolio card check ${id}`;
+  if (evaluation.kind === "json") {
+    throw new CliError("card_invalid", `${evaluation.message}; ${fixHint}`);
+  }
+  const { errors, card } = evaluation;
+  if (errors.length > 0 || card === null) {
+    const count = errors.length;
+    const where = errors
       .slice(0, 5)
       .map((error) => `${error.step} ${error.field ?? ""}`.trim())
       .join(", ");
@@ -223,24 +170,16 @@ export async function takeLocalCard(
       `card.json failed ${count} ${count === 1 ? "check" : "checks"} (${where}${more}); ${fixHint}`,
     );
   }
-  const cardPromptVersion = CARD_PROMPT_VERSIONS[tier];
-  const markdown = renderCard({
-    card: checked.card,
-    project,
-    facts: input.facts,
-    cardPromptVersion,
-  });
-  const tooLarge = cardTooLarge(cardSize(markdown), config.defaults.limits.maxCardChars);
-  if (tooLarge !== null) {
-    throw new CliError("card_invalid", `${tooLarge}, then run: askfolio card check ${id}`);
+  if (card.tooLarge !== null) {
+    throw new CliError("card_invalid", `${card.tooLarge}, then run: askfolio card check ${id}`);
   }
   // The owner's limit (D6): checked before anything is written, so no file of the build holds a
   // term; the message names the term's key and where it is, never the term.
-  const terms = cardTermFindings(project, markdown, input.facts, checked.card);
-  if (terms.length > 0) throw new CliError("card_invalid", termFailure(id, terms));
+  if (card.terms.length > 0) throw new CliError("card_invalid", termFailure(id, card.terms));
+  const cardPromptVersion = CARD_PROMPT_VERSIONS[tier];
   return {
-    card: checked.card,
-    markdown,
+    card: card.json,
+    markdown: card.markdown,
     cardKey: computeCardKey({
       filesHash: input.filesHash,
       project,

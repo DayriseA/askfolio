@@ -1,8 +1,9 @@
 // The prepared directory of a card written by a local agent (docs/04-snapshot-and-manifest.md
 // §6.7): its layout under `.askfolio/cards/<id>/`, `prepare.json` and `input.json`, the
-// staleness of a prepared card against the project now, and the messages of `card_missing` and
-// `card_stale` (docs/07-maintainer-cli.md §2.5, §2.10). `card prepare` writes the directory,
-// `card check` reads it, and `build` applies the same staleness rule.
+// staleness of a prepared card against the project now, the messages of `card_missing` and
+// `card_stale` (docs/07-maintainer-cli.md §2.5, §2.10), and the evaluation of a prepared card.
+// `card prepare` writes the directory; `card check` and `build` evaluate its card
+// (`evaluatePreparedCard`), each reporting the outcome its own way.
 //
 // docs/04 §6.7 and docs/07 §2.9, §2.10:
 // - a prepared directory whose `prepare.json` or `input.json` is missing, or whose `input.json` does
@@ -40,7 +41,17 @@ import { sameSource, shortCommit } from "../../pin.js";
 import { STATE_DIR, type WorkspacePaths } from "../../workspace.js";
 import { computeCardKey, ownerInputsSha256 } from "../card-key.js";
 import { type CardFacts, inputFacts, inputProject, readmePathOf } from "../inputs.js";
+import { cardTermFindings, type TermFinding } from "../limits.js";
 import { OWNER_NOTES_FILE, type OwnerNotes } from "../notes.js";
+import { type CardSize, cardSize, cardTooLarge, renderCard } from "../render.js";
+import type { CardJson } from "../schema.js";
+import {
+  type CheckError,
+  type CheckWarning,
+  checkCard,
+  filteredPaths,
+  localValidationContext,
+} from "../validate.js";
 
 /** The files of a prepared directory (docs/04 §6.7). */
 export const PREPARED_FILES = Object.freeze({
@@ -288,6 +299,141 @@ export function preparedStaleness(input: StalenessInput): string | null {
   });
   if (cardKey !== prepare.cardKey) return "the filtered files changed";
   return null;
+}
+
+/**
+ * Why `prepared` is not current for the project now (`preparedStaleness`), its `files/` and
+ * `owner-notes.md` hashed; `null` when it is current.
+ */
+export async function stalenessOf(
+  prepared: Prepared,
+  now: Omit<StalenessInput, "prepare" | "preparedNotesSha256" | "filesTreeHash">,
+): Promise<string | null> {
+  return preparedStaleness({
+    ...now,
+    prepare: prepared.prepare,
+    preparedNotesSha256: await preparedNotesHash(prepared.dir),
+    filesTreeHash: await preparedFilesHash(prepared.dir),
+  });
+}
+
+/** The files of a build the prepared card is checked against (docs/04 §6.7). */
+export type BuildFiles = {
+  /** The `filesHash` of the build's files stage, which the card's key is computed with. */
+  readonly filesHash: string;
+  /** The build's own filtered set in `work/`: `kept`, its POSIX paths, under `filesDir`. */
+  readonly filesDir: string;
+  readonly kept: readonly string[];
+  readonly facts: CardFacts;
+};
+
+/** What the evaluation of a prepared card found (`evaluatePreparedCard`). */
+export type PreparedEvaluation =
+  /** Never prepared (`dir` is `null`), or prepared without `card.json`: `card_missing`. */
+  | { readonly kind: "missing"; readonly message: string; readonly dir: string | null }
+  /** A `prepare.json` this CLI cannot read, or an input that changed: `card_stale`. */
+  | { readonly kind: "stale"; readonly message: string; readonly dir: string }
+  /** A `card.json` that is not JSON, or not a JSON object. */
+  | { readonly kind: "json"; readonly message: string; readonly dir: string }
+  | {
+      readonly kind: "checked";
+      readonly dir: string;
+      /** Every error of the checks (`checkCard`), in step order. */
+      readonly errors: readonly CheckError[];
+      readonly warnings: readonly CheckWarning[];
+      /** The card once it passes the schema, rendered as the build renders it; else `null`. */
+      readonly card: {
+        readonly json: CardJson;
+        readonly markdown: string;
+        readonly size: CardSize;
+        /** The message of a rendered card over `limits.maxCardChars`, `null` when within it. */
+        readonly tooLarge: string | null;
+        /** What `cardTermFindings` finds in the card: the owner's forbidden terms and patterns. */
+        readonly terms: readonly TermFinding[];
+      } | null;
+    };
+
+/**
+ * Evaluates the prepared card of a project (docs/04 §6.3, §6.7), in this order: the prepared
+ * directory, its staleness, `card.json` read and parsed as a JSON object, the checks
+ * (`checkCard`), and, for a card that passes the schema, its rendering, its size and the
+ * owner's limit. The checks run on `build`, the build's own files, or, when `null`, on the
+ * prepared `files/` with the facts of `input.json`; the number check reads `input.json` as
+ * `card prepare` writes it, computed from that set, so an edit of the file on disk cannot add
+ * numbers the build would not accept. Nothing here writes a file.
+ */
+export async function evaluatePreparedCard(input: {
+  readonly paths: WorkspacePaths;
+  readonly config: AskfolioConfig;
+  readonly project: ProjectConfig;
+  readonly notes: OwnerNotes | null;
+  /** The project's entry of `lock.json`, if any. */
+  readonly entry: LockProject | undefined;
+  /** The `filesKey` of the project now, `null` when it is not pinned. */
+  readonly filesKey: string | null;
+  readonly build: BuildFiles | null;
+}): Promise<PreparedEvaluation> {
+  const { paths, config, project, notes, build } = input;
+  const { id } = project;
+  const read = await readPreparedDir(paths, id);
+  if (read.kind === "missing")
+    return { kind: "missing", message: notPreparedMessage(id), dir: null };
+  if (read.kind === "incompatible") {
+    return { kind: "stale", message: incompatibleMessage(id), dir: read.dir };
+  }
+  const { prepared } = read;
+  const { dir } = prepared;
+  const detail = await stalenessOf(prepared, {
+    project,
+    config,
+    notes,
+    entry: input.entry,
+    filesKey: input.filesKey,
+    ...(build === null ? {} : { filesHash: build.filesHash }),
+  });
+  if (detail !== null) return { kind: "stale", message: staleMessage(id, detail), dir };
+
+  const text = await readCardText(dir);
+  if (text === null) return { kind: "missing", message: noCardMessage(id), dir };
+  const parsed = parseCardJson(text);
+  if ("error" in parsed) return { kind: "json", message: parsed.error, dir };
+  if (typeof parsed.value !== "object" || parsed.value === null || Array.isArray(parsed.value)) {
+    return { kind: "json", message: "card.json is not a JSON object", dir };
+  }
+
+  const filesDir = build?.filesDir ?? join(dir, PREPARED_FILES.files);
+  const kept = build?.kept ?? (await filteredPaths(filesDir));
+  const facts = build?.facts ?? prepared.facts;
+  const checked = checkCard(
+    parsed.value,
+    await localValidationContext({
+      project,
+      config,
+      filesDir,
+      paths: kept,
+      inputText: inputJsonText(project, config.owner.name, facts, kept, notes !== null),
+      notesText: notes?.text ?? null,
+      facts,
+    }),
+  );
+  const { errors, warnings } = checked;
+  if (checked.card === null) return { kind: "checked", dir, errors, warnings, card: null };
+  const cardPromptVersion = CARD_PROMPT_VERSIONS[project.tier];
+  const markdown = renderCard({ card: checked.card, project, facts, cardPromptVersion });
+  const size = cardSize(markdown);
+  return {
+    kind: "checked",
+    dir,
+    errors,
+    warnings,
+    card: {
+      json: checked.card,
+      markdown,
+      size,
+      tooLarge: cardTooLarge(size, config.defaults.limits.maxCardChars),
+      terms: cardTermFindings(project, markdown, facts, checked.card),
+    },
+  };
 }
 
 /** The message of a project that was never prepared (docs/07 §2.5). */

@@ -43,33 +43,17 @@ import { idColumnWidth, type Output } from "../../output.js";
 import { CARD_PATH, type ScanContext, scanContext, scanTarget } from "../../scan/index.js";
 import { suggestedAllowEntry } from "../../scan/report.js";
 import { refuseWhileBusy, type WorkspacePaths } from "../../workspace.js";
-import { cardTermFindings, termErrors } from "../limits.js";
+import { termErrors } from "../limits.js";
 import { type OwnerNotes, readOwnerNotes } from "../notes.js";
-import { cardSize, cardSizeLine, cardTooLarge, renderCard } from "../render.js";
+import { type CardSize, cardSizeLine } from "../render.js";
 import { limitMatchers, shownPreview } from "../terms.js";
+import { allowFor, type CheckError, type CheckWarning } from "../validate.js";
 import {
-  allowFor,
-  type CheckError,
-  type CheckWarning,
-  checkLocalCard,
-  filteredPaths,
-  localValidationContext,
-} from "./checks.js";
-import {
-  incompatibleMessage,
-  inputJsonText,
-  noCardMessage,
-  notPreparedMessage,
+  evaluatePreparedCard,
   PREPARED_FILES,
-  parseCardJson,
   preparedDir,
-  preparedFilesHash,
   preparedLabel,
-  preparedNotesHash,
-  preparedStaleness,
-  readCardText,
   readPreparedDir,
-  staleMessage,
 } from "./prepared.js";
 
 /** One card of the `--json` document, and the content of its `check.json` (docs/07 §2.10). */
@@ -150,9 +134,9 @@ class Checker {
       estimatedTokens: size?.estimatedTokens ?? null,
     });
 
-    const read = await readPreparedDir(paths, id);
     if (notesRead instanceof CliError) {
       // Notes that cannot be used: the card's earlier result and preview must not survive.
+      const read = await readPreparedDir(paths, id);
       const errors: CheckError[] = [
         { step: "notes", field: "card.notes", message: notesRead.message },
       ];
@@ -164,109 +148,54 @@ class Checker {
             : read.prepared.dir;
       return { entry: entryOf("failed", errors), errors, markdown: null, dir };
     }
-    const notes = notesRead;
-    if (read.kind === "missing") {
-      const errors: CheckError[] = [
-        { step: "missing", field: null, message: notPreparedMessage(id) },
-      ];
-      return { entry: entryOf("missing", errors), errors, markdown: null, dir: null };
-    }
-    if (read.kind === "incompatible") {
-      const errors: CheckError[] = [
-        { step: "stale", field: null, message: incompatibleMessage(id) },
-      ];
-      return { entry: entryOf("stale", errors), errors, markdown: null, dir: read.dir };
-    }
-    const { prepared } = read;
     const lockEntry = lock?.projects[id];
-    const filesTreeHash = await preparedFilesHash(prepared.dir);
-    const detail = preparedStaleness({
-      prepare: prepared.prepare,
-      project,
+    const evaluation = await evaluatePreparedCard({
+      paths,
       config,
-      notes,
-      preparedNotesSha256: await preparedNotesHash(prepared.dir),
+      project,
+      notes: notesRead,
       entry: lockEntry,
       filesKey:
         lockEntry === undefined ? null : filesKeyOf(config, project, lockEntry.commit, paths.root),
-      filesTreeHash,
+      build: null,
     });
-    if (detail !== null) {
+    const { dir } = evaluation;
+    if (evaluation.kind !== "checked") {
+      // The kinds that stop the evaluation are the steps `missing`, `stale` and `json`.
+      const step = evaluation.kind;
       const errors: CheckError[] = [
-        { step: "stale", field: null, message: staleMessage(id, detail) },
+        { step, field: step === "json" ? "card" : null, message: evaluation.message },
       ];
-      return { entry: entryOf("stale", errors), errors, markdown: null, dir: prepared.dir };
+      const status = step === "json" ? "failed" : step;
+      return { entry: entryOf(status, errors), errors, markdown: null, dir };
     }
 
-    const text = await readCardText(prepared.dir);
-    if (text === null) {
-      const errors: CheckError[] = [{ step: "missing", field: null, message: noCardMessage(id) }];
-      return { entry: entryOf("missing", errors), errors, markdown: null, dir: prepared.dir };
-    }
-    const parsed = parseCardJson(text);
-    if ("error" in parsed) {
-      const errors: CheckError[] = [{ step: "json", field: "card", message: parsed.error }];
-      return { entry: entryOf("failed", errors), errors, markdown: null, dir: prepared.dir };
-    }
-    if (typeof parsed.value !== "object" || parsed.value === null || Array.isArray(parsed.value)) {
-      const errors: CheckError[] = [
-        { step: "json", field: "card", message: "card.json is not a JSON object" },
-      ];
-      return { entry: entryOf("failed", errors), errors, markdown: null, dir: prepared.dir };
-    }
-
-    const filesDir = join(prepared.dir, PREPARED_FILES.files);
-    const kept = await filteredPaths(filesDir);
-    const checked = checkLocalCard(
-      id,
-      parsed.value,
-      await localValidationContext({
-        project,
-        config,
-        filesDir,
-        paths: kept,
-        // input.json as card prepare writes it, computed as the build computes it: an edit of
-        // the file on disk cannot add numbers the build would not accept.
-        inputText: inputJsonText(project, config.owner.name, prepared.facts, kept, notes !== null),
-        notesText: notes?.text ?? null,
-        facts: prepared.facts,
-      }),
-    );
-    const { errors, warnings } = checked;
+    const errors = [...evaluation.errors];
+    const { card, warnings } = evaluation;
     let markdown: string | null = null;
-    let size: { chars: number; estimatedTokens: number } | null = null;
-    if (checked.card !== null) {
-      const rendered = renderCard({
-        card: checked.card,
-        project,
-        facts: prepared.facts,
-        cardPromptVersion,
-      });
+    let size: CardSize | null = null;
+    if (card !== null) {
       if (!errors.some((error) => error.step === "scan")) {
         // The card's own text passed the scan: scan the rendered card as the build would and
         // measure it against the guardrail.
-        errors.push(...(await this.#scanRendered(project, rendered)));
-        size = cardSize(rendered);
-        const tooLarge = cardTooLarge(size, config.defaults.limits.maxCardChars);
-        if (tooLarge !== null) errors.push({ step: "size", field: CARD_PATH, message: tooLarge });
+        errors.push(...(await this.#scanRendered(project, card.markdown)));
+        size = card.size;
+        if (card.tooLarge !== null) {
+          errors.push({ step: "size", field: CARD_PATH, message: card.tooLarge });
+        }
       }
       // The owner's limit (D6): the rendered card and the project's line of index.md hold no
       // term of card.forbiddenTerms; the message names the term's key, never the term.
       errors.push(
-        ...termErrors(id, cardTermFindings(project, rendered, prepared.facts, checked.card)).map(
+        ...termErrors(id, card.terms).map(
           (error): CheckError => ({ step: "terms", field: error.key, message: error.message }),
         ),
       );
-      if (errors.length === 0) markdown = rendered;
+      if (errors.length === 0) markdown = card.markdown;
     }
     const status = errors.length === 0 ? "passed" : "failed";
     const preview = status === "passed" ? preparedLabel(id, PREPARED_FILES.preview) : null;
-    return {
-      entry: entryOf(status, errors, warnings, preview, size),
-      errors,
-      markdown,
-      dir: prepared.dir,
-    };
+    return { entry: entryOf(status, errors, warnings, preview, size), errors, markdown, dir };
   }
 
   /** Scans the rendered card as the build scans `CARD.md`, without writing a report. */
