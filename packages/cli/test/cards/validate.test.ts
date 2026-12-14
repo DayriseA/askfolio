@@ -6,8 +6,8 @@ import { parseCardPrompt } from "../../src/cards/prompts.js";
 import { renderCard } from "../../src/cards/render.js";
 import { cardJsonSchemaDocument, wordCount } from "../../src/cards/schema.js";
 import {
-  type CardCheckError,
   type CardValidationContext,
+  type CheckError,
   checkCard,
   codeProblems,
   extractUrls,
@@ -35,7 +35,7 @@ const CONTEXT: CardValidationContext = {
   facts: FIXTURE_FACTS,
 };
 
-const errorText = (error: CardCheckError) => `${error.field}: ${error.message}`;
+const errorText = (error: CheckError) => `${error.field}: ${error.message}`;
 
 /** The first step that fails and its errors as `<field>: <message>`; `null` when the card passes. */
 function errorsOf(card: unknown, context: CardValidationContext = CONTEXT) {
@@ -136,7 +136,7 @@ describe("urls", () => {
   it("refuses a URL in prose that no source holds", () => {
     const card = { ...validCard(), highlights: ["See https://elsewhere.example.dev.", "b", "c"] };
     expect(errorsOf(card)).toEqual({
-      step: "urls",
+      step: "url",
       errors: [
         'highlights[0]: URL "https://elsewhere.example.dev" appears in neither the README, a manifest nor card.links',
       ],
@@ -251,9 +251,7 @@ describe("scan", () => {
     const card = { ...validCard(), roleAndContext: `Contact ${address}.` };
     const result = errorsOf(card);
     expect(result?.step).toBe("scan");
-    expect(result?.errors[0]).toMatch(
-      /^roleAndContext: matches the scan rule builtin:email \(some…, fingerprint [0-9a-f]{16}\)$/,
-    );
+    expect(result?.errors[0]).toMatch(/^roleAndContext: builtin:email [0-9a-f]{16} some…$/);
     expect(result?.errors.join("\n")).not.toContain(address);
   });
 
@@ -380,10 +378,10 @@ describe("every error of every step (checkCard, docs/04 §6.3)", () => {
   it("reports every error of every step, in step order", () => {
     const checked = checkCard(several, CONTEXT);
     expect([...new Set(checked.errors.map((error) => error.step))]).toEqual([
-      "no-code",
-      "urls",
+      "code",
+      "url",
       "evidence",
-      "numbers",
+      "number",
     ]);
     expect(checked.card).not.toBeNull();
   });

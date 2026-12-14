@@ -4,7 +4,7 @@
 import { AdmitTurnInputSchema, FinishTurnInputSchema, utcDayOf } from "@askfolio/shared";
 import {
   admissionRefusal,
-  budgetStateOf,
+  admissionSuccess,
   conversationMismatch,
   decideTurnAdmission,
   messageSeqs,
@@ -13,7 +13,6 @@ import {
   sessionExpiryOf,
   turnQuotas,
   visitorSpendIncrements,
-  visitorSpendOf,
   visitorSpendRef,
 } from "../src/rules/index.js";
 import {
@@ -43,7 +42,7 @@ import {
 
 /**
  * Session record (created on first use, a placeholder completed), conversation, session quotas,
- * IP quotas, closed day, the visitor's spend ceiling (when given), reservations; on success every counter is incremented and the conversation's
+ * IP quotas, closed day, the visitor's spend ceiling, reservations; on success every counter is incremented and the conversation's
  * history returned in `seq` order. A refusal writes nothing but `exhausted_at`.
  */
 export const admit = serviceMutation({
@@ -64,13 +63,8 @@ export const admit = serviceMutation({
     ]);
 
     const decision = decideTurnAdmission(input, { session, conversation, spend }, countOf);
-    const visitorSpend = visitorSpendOf(input, countOf);
     if (!decision.ok) {
-      return admissionRefusal(
-        decision,
-        await tripKillSwitch(ctx.db, decision, today, input.now),
-        visitorSpend,
-      );
+      return admissionRefusal(decision, await tripKillSwitch(ctx.db, decision, today, input.now));
     }
     if (decision.writeSession !== null) {
       if (storedSession === null) await ctx.db.insert("sessions", decision.writeSession);
@@ -89,23 +83,17 @@ export const admit = serviceMutation({
               )
               .collect()
           ).map(({ seq, role, content }) => ({ seq, role, content }));
-    return {
-      ok: true as const,
-      value: {
-        conversation:
-          conversation === null
-            ? null
-            : {
-                conversationId: conversation.conversation_id,
-                scope: conversation.scope,
-                turns: conversation.turns,
-              },
-        history,
-      },
-      budget: budgetStateOf(today, spend),
-      counters: decision.counters,
-      ...(visitorSpend === undefined ? {} : { visitorSpend }),
-    };
+    return admissionSuccess(decision, {
+      conversation:
+        conversation === null
+          ? null
+          : {
+              conversationId: conversation.conversation_id,
+              scope: conversation.scope,
+              turns: conversation.turns,
+            },
+      history,
+    });
   },
 });
 
@@ -130,8 +118,7 @@ export const finish = serviceMutation({
     }
 
     await insertSpend(ctx.db, input.spend);
-    // The visitor's spend of the day (D9), in the same transaction as the ledger rows. An image
-    // of 0.1.0 calls this function too: its turns count as well.
+    // The visitor's spend of the day (D9), in the same transaction as the ledger rows.
     const ipHash = input.questionLog.ip_hash;
     for (const { ref, microUsd } of visitorSpendIncrements(ipHash, input.spend)) {
       const stored = await counterDoc(ctx.db, ref.key, ref.window, ref.windowStart);

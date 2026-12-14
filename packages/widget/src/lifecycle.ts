@@ -13,10 +13,9 @@
 // neither ever reaches an event or the console (rule 9).
 import {
   codePointLength,
-  type DoneEvent,
   isScope,
   type JobOfferReport,
-  type MessageEvent,
+  nextUtcMidnight,
   normaliseOfferText,
   normaliseVisitorText,
   type ProgressEvent,
@@ -35,11 +34,12 @@ import {
   LauncherView,
   type Notice,
   PanelView,
+  scopeName,
 } from "./chat-view.js";
 import { emit, type WidgetErrorCode } from "./events.js";
 import { checkHealth, type HealthResult } from "./health.js";
-import { megabytes, offerLabel } from "./job-offer-view.js";
-import { resendPlan } from "./resend.js";
+import { offerLabel } from "./job-offer-view.js";
+import { sendWithSession } from "./resend.js";
 import { Session } from "./session.js";
 import {
   type AskfolioState,
@@ -48,11 +48,19 @@ import {
   isBusy,
   type OpenOptions,
 } from "./state.js";
-import { type Failure, isDropped, post, postJson, readStream, readUsage } from "./stream.js";
+import {
+  collectTurn,
+  type Failure,
+  isDropped,
+  type Outcome,
+  post,
+  postJson,
+  readUsage,
+} from "./stream.js";
 import { STYLES } from "./styles.js";
 import { TurnstileChallenge } from "./turnstile.js";
 import { checkOfferText, checkPdf, type OfferInput, offerBody, offerLength } from "./upload.js";
-import { DayUsage, nextUtcMidnight } from "./usage.js";
+import { DayUsage } from "./usage.js";
 
 /** Longest delay `setTimeout` accepts. */
 const MAX_TIMEOUT_MS = 2_147_483_647;
@@ -70,7 +78,7 @@ function truncateCodePoints(text: string, max: number): string {
 }
 
 /** The `waiting` or `verifying` label of a `progress` event (docs/08 §7). */
-export function progressLabel(progress: ProgressEvent): Label {
+function progressLabel(progress: ProgressEvent): Label {
   switch (progress.stage) {
     case "exploring":
       return progress.tool === "read_file" && progress.path !== undefined
@@ -267,7 +275,7 @@ export class Controller {
 
   #applyHealth(result: HealthResult): void {
     this.#health = result;
-    this.#usage.receive({ share: null, level: result.level ?? null }, result.sentAt);
+    this.#usage.receive({ share: null, level: result.level }, result.sentAt);
     // The 00:00 UTC after the request: already past for an answer read after that hour, so the
     // next `open()` asks again.
     this.#budgetResetAt =
@@ -503,17 +511,12 @@ export class Controller {
     this.#conversationLimit = false;
     panel.setScope(scope);
     if (hadMessages) {
+      const name = scopeName(scope);
       panel.appendDivider({
         key: "conversation.scopeChanged",
-        params: { scope: this.#scopeName(scope) },
+        params: { scope: this.#copy.get(name.key, name.params) },
       });
     }
-  }
-
-  #scopeName(scope: Scope): string {
-    if (scope === "profile") return this.#copy.get("scope.profile");
-    if (scope === "all") return this.#copy.get("scope.all");
-    return this.#copy.get("scope.project", { id: scope.slice("project:".length) });
   }
 
   #newConversation(): void {
@@ -620,62 +623,60 @@ export class Controller {
     this.#busy = true;
     this.#label = null;
     this.#setState("waiting");
-    void this.#runTurn(request, false).catch(() => this.#endTurn("error.generic"));
+    void this.#runTurn(request).catch(() => this.#endTurn("error.generic"));
   }
 
-  async #runTurn(request: TurnRequest, retried: boolean): Promise<void> {
-    if (!this.#session.ready && !(await this.#createSession())) {
-      // The session failure is shown; the message goes back to the input.
-      if (this.#destroyed) return;
-      this.#busy = false;
-      this.#panel?.setDraft(request.message);
-      if (isBusy(this.#state)) this.#setState("idle");
-      else this.#render();
-      return;
-    }
-    const body = {
-      scope: request.scope,
-      message: request.message,
-      ...(request.conversationId === undefined ? {} : { conversationId: request.conversationId }),
-    };
-    // What the response says of the day's limits is of the UTC day of this moment.
-    const sentAt = Date.now();
-    const pending = postJson(
-      `${this.#serviceUrl}/v1/chat`,
-      body,
-      this.#session.bearer(),
-      200,
-      this.#abort.signal,
-    );
-    this.#watchWaking("turn", pending);
-    const result = await pending;
-    if (result === "aborted" || this.#destroyed) return;
-    if (!result.ok) {
-      this.#turnFailure(request, retried, result.failure, sentAt);
-      return;
-    }
-    await this.#readTurn(result.value, request, sentAt);
-  }
-
-  #turnFailure(request: TurnRequest, retried: boolean, failure: Failure, sentAt: number): void {
-    const plan = resendPlan(failure, {
-      hasConversation: request.conversationId !== undefined,
-      alreadyResent: retried,
+  async #runTurn(request: TurnRequest): Promise<void> {
+    const sent = await sendWithSession(this.#session, request.conversationId, this.#abort.signal, {
+      ensure: () => this.#ensureSession(),
+      send: (bearer, conversationId) =>
+        this.#watchTurn(
+          postJson(
+            `${this.#serviceUrl}/v1/chat`,
+            {
+              scope: request.scope,
+              message: request.message,
+              ...(conversationId === undefined ? {} : { conversationId }),
+            },
+            bearer,
+            200,
+            this.#abort.signal,
+          ),
+        ),
+      dropSession: () => this.#session.discard(),
+      // docs/08 §5: the resend goes without the conversation (it belongs to the old session or
+      // is gone).
+      expireConversation: () => this.#expireConversation(request),
     });
-    if (plan !== null) {
-      // docs/08 §5: one resend, without the conversation (it belongs to the old session or is
-      // gone); a 401 also needs a new session.
-      if (plan === "new_session") this.#session.discard();
-      if (request.conversationId !== undefined) this.#expireConversation(request);
-      void this.#runTurn({ ...request, conversationId: undefined }, true).catch(() =>
-        this.#endTurn("error.generic"),
-      );
-      return;
+    if (sent === "aborted" || this.#destroyed) return;
+    switch (sent.kind) {
+      case "no_session":
+        // The session failure is shown; the message goes back to the input.
+        this.#busy = false;
+        this.#panel?.setDraft(request.message);
+        if (isBusy(this.#state)) this.#setState("idle");
+        else this.#render();
+        return;
+      case "refused":
+        this.#busy = false;
+        this.#applyFailure(sent.failure, sent.sentAt);
+        if (this.#state !== "error") this.#panel?.setDraft(request.message);
+        this.#render();
+        return;
+      case "response":
+        await this.#readTurn(sent.response, request, sent.sentAt);
     }
-    this.#busy = false;
-    this.#applyFailure(failure, sentAt);
-    if (this.#state !== "error") this.#panel?.setDraft(request.message);
-    this.#render();
+  }
+
+  /** For `sendWithSession`: null once a session exists; a failure to create one is shown. */
+  async #ensureSession(): Promise<"failed" | null> {
+    return (await this.#createSession()) ? null : "failed";
+  }
+
+  /** A turn's request, watched for the waking label when it is the page's first. */
+  #watchTurn(request: Promise<Outcome<Response>>): Promise<Outcome<Response>> {
+    this.#watchWaking("turn", request);
+    return request;
   }
 
   #expireConversation(request: TurnRequest): void {
@@ -691,13 +692,9 @@ export class Controller {
       assistant ??= panel.appendAssistant();
       return assistant;
     };
-    let text = "";
-    let message: MessageEvent | null = null;
-    let done: DoneEvent | null = null;
-    let errorCode: WidgetErrorCode | null = null;
-    const end = await readStream(
+    const turn = await collectTurn(
       response,
-      (event) => {
+      (event, content) => {
         switch (event.event) {
           case "progress": {
             const label = progressLabel(event.data);
@@ -711,13 +708,11 @@ export class Controller {
             break;
           }
           case "delta":
-            text += event.data.text;
             bubble().setLine(null);
-            bubble().stream(text);
+            bubble().stream(content.text);
             this.#setState("streaming");
             break;
           case "message":
-            message = event.data;
             bubble().setLine(null);
             bubble().finish(event.data.text, event.data.validation === "not_required");
             // The final text, announced once (docs/08 §11).
@@ -726,25 +721,19 @@ export class Controller {
           case "sources":
             bubble().setSources(event.data.files);
             break;
-          case "error":
-            errorCode = event.data.code;
-            break;
-          case "done":
-            done = event.data;
-            break;
-          case "result":
-            // Job-offer reports are rendered by the job-offer view, never in the chat.
+          default:
+            // `error` and `done` need nothing while the stream runs; job-offer reports
+            // (`result`) are rendered by the job-offer view, never in the chat.
             break;
         }
       },
       this.#abort.signal,
     );
-    if (end === "aborted" || this.#destroyed) return;
+    if (turn.end === "aborted" || this.#destroyed) return;
     this.#busy = false;
     this.#label = null;
-    const final = message as MessageEvent | null;
-    const last = done as DoneEvent | null;
-    if (isDropped(end)) {
+    const { message: final, done: last } = turn;
+    if (isDropped(turn.end)) {
       bubble().interrupted();
       this.#errorKey = "error.network";
       this.#error("stream_dropped");
@@ -753,11 +742,12 @@ export class Controller {
     }
     // The usage of every `done`, whatever its status, before the state is chosen.
     if (last !== null) this.#usage.receive(readUsage(last), sentAt);
-    if (errorCode !== null || final === null || last === null) {
+    // A chat turn delivers its answer as a message, never as a report.
+    if (turn.failure !== null || final === null || last === null) {
       if (final === null && (assistant as AssistantView | null)?.hasText === true) {
         bubble().interrupted();
       }
-      this.#endTurn("error.generic", errorCode ?? "internal_error");
+      this.#endTurn("error.generic", turn.failure ?? "internal_error");
       return;
     }
     if (last.conversationId !== undefined && request.generation === this.#conversation.generation) {
@@ -842,47 +832,45 @@ export class Controller {
     if (input.kind === "pdf") this.#progress({ key: "status.uploading" }, "uploading");
     else this.#progress({ key: "status.readingOffer" }, "readingOffer");
     this.#setState("waiting");
-    void this.#runOffer(input, false).catch(() => this.#endTurn("error.generic"));
+    void this.#runOffer(input).catch(() => this.#endTurn("error.generic"));
   }
 
-  async #runOffer(input: OfferInput, retried: boolean): Promise<void> {
-    if (!this.#session.ready && !(await this.#createSession())) {
-      if (this.#destroyed) return;
-      this.#busy = false;
-      this.#label = null;
-      if (isBusy(this.#state)) this.#setState("idle");
-      else this.#render();
-      return;
+  async #runOffer(input: OfferInput): Promise<void> {
+    const sent = await sendWithSession(this.#session, undefined, this.#abort.signal, {
+      ensure: () => this.#ensureSession(),
+      send: (bearer) =>
+        this.#watchTurn(
+          post(
+            `${this.#serviceUrl}/v1/job-offer`,
+            offerBody(input),
+            bearer,
+            200,
+            this.#abort.signal,
+          ),
+        ),
+      dropSession: () => this.#session.discard(),
+    });
+    if (sent === "aborted" || this.#destroyed) return;
+    switch (sent.kind) {
+      case "no_session":
+        this.#busy = false;
+        this.#label = null;
+        if (isBusy(this.#state)) this.#setState("idle");
+        else this.#render();
+        return;
+      case "refused":
+        this.#offerFailure(input, sent.failure, sent.sentAt);
+        return;
+      case "response":
+        if (input.kind === "pdf") {
+          this.#progress({ key: "status.readingOffer" }, "readingOffer");
+          this.#render();
+        }
+        await this.#readOffer(sent.response, sent.sentAt);
     }
-    const sentAt = Date.now();
-    const pending = post(
-      `${this.#serviceUrl}/v1/job-offer`,
-      offerBody(input),
-      this.#session.bearer(),
-      200,
-      this.#abort.signal,
-    );
-    this.#watchWaking("turn", pending);
-    const result = await pending;
-    if (result === "aborted" || this.#destroyed) return;
-    if (!result.ok) {
-      this.#offerFailure(input, retried, result.failure, sentAt);
-      return;
-    }
-    if (input.kind === "pdf") {
-      this.#progress({ key: "status.readingOffer" }, "readingOffer");
-      this.#render();
-    }
-    await this.#readOffer(result.value, sentAt);
   }
 
-  #offerFailure(input: OfferInput, retried: boolean, failure: Failure, sentAt: number): void {
-    if (resendPlan(failure, { hasConversation: false, alreadyResent: retried }) === "new_session") {
-      // docs/08 §5: a new session, then the same request once.
-      this.#session.discard();
-      void this.#runOffer(input, true).catch(() => this.#endTurn("error.generic"));
-      return;
-    }
+  #offerFailure(input: OfferInput, failure: Failure, sentAt: number): void {
     this.#busy = false;
     this.#label = null;
     const limits = this.#session.limits;
@@ -896,12 +884,11 @@ export class Controller {
             ? { key: "jobOffer.errorType" }
             : failure.code !== "payload_too_large"
               ? null
-              : pdf
-                ? {
-                    key: "jobOffer.errorSize",
-                    params: { size: megabytes(limits.jobOfferMaxPdfBytes) },
-                  }
-                : { key: "jobOffer.errorTooLong", params: { max: limits.jobOfferMaxTextChars } };
+              : offerLabel(
+                  pdf
+                    ? { code: "offer_pdf_too_large", limit: limits.jobOfferMaxPdfBytes }
+                    : { code: "offer_text_too_long", limit: limits.jobOfferMaxTextChars },
+                );
     if (inline !== null && failure.kind === "http") {
       // An offer the service refused shows inline, without leaving `idle` (docs/08 §7); a
       // refused file is dropped, so that the visitor can paste the text instead.
@@ -918,60 +905,37 @@ export class Controller {
   async #readOffer(response: Response, sentAt: number): Promise<void> {
     const panel = this.#ensurePanel();
     const offer = panel.offer;
-    let report: JobOfferReport | null = null;
-    let refusal: MessageEvent | null = null;
-    let done: DoneEvent | null = null;
-    let errorCode: WidgetErrorCode | null = null;
     let toolSeen = false;
-    const end = await readStream(
+    const turn = await collectTurn(
       response,
       (event) => {
-        switch (event.event) {
-          case "progress": {
-            const progress = event.data;
-            // `status.readingOffer` until the first `exploring` with a tool (docs/08 §7).
-            const reading = progress.stage === "exploring" && progress.tool === undefined;
-            if (!reading) toolSeen = true;
-            const label: Label =
-              reading && !toolSeen ? { key: "status.readingOffer" } : progressLabel(progress);
-            this.#progress(label, reading && !toolSeen ? "readingOffer" : progress.stage);
-            this.#setState(progress.stage === "verifying" ? "verifying" : "waiting");
-            break;
-          }
-          case "result":
-            report = event.data.report;
-            break;
-          case "message":
-            refusal = event.data;
-            break;
-          case "error":
-            errorCode = event.data.code;
-            break;
-          case "done":
-            done = event.data;
-            break;
-          default:
-            // `delta` is not part of a job-offer stream; `sources` are not shown with a report.
-            break;
-        }
+        // The report and a refusal are shown once the turn ends; `delta` is not part of a
+        // job-offer stream; `sources` are not shown with a report.
+        if (event.event !== "progress") return;
+        const progress = event.data;
+        // `status.readingOffer` until the first `exploring` with a tool (docs/08 §7).
+        const reading = progress.stage === "exploring" && progress.tool === undefined;
+        if (!reading) toolSeen = true;
+        const label: Label =
+          reading && !toolSeen ? { key: "status.readingOffer" } : progressLabel(progress);
+        this.#progress(label, reading && !toolSeen ? "readingOffer" : progress.stage);
+        this.#setState(progress.stage === "verifying" ? "verifying" : "waiting");
       },
       this.#abort.signal,
     );
-    if (end === "aborted" || this.#destroyed) return;
+    if (turn.end === "aborted" || this.#destroyed) return;
     this.#busy = false;
     this.#label = null;
-    if (isDropped(end)) {
+    if (isDropped(turn.end)) {
       this.#errorKey = "error.network";
       this.#error("stream_dropped");
       this.#setState("error");
       return;
     }
-    const withheld = refusal as MessageEvent | null;
-    const delivered = report as JobOfferReport | null;
-    const last = done as DoneEvent | null;
+    const { message: withheld, report: delivered, done: last } = turn;
     if (last !== null) this.#usage.receive(readUsage(last), sentAt);
-    if (errorCode !== null || last === null || (withheld === null && delivered === null)) {
-      this.#endTurn("error.generic", errorCode ?? "internal_error");
+    if (turn.failure !== null || last === null) {
+      this.#endTurn("error.generic", turn.failure ?? "internal_error");
       return;
     }
     const focus = panel.focused;
@@ -1044,6 +1008,7 @@ export class Controller {
           at: now,
           sentAt,
           reason: null,
+          level: null,
         };
         // The service's own word when it gave one; else the 00:00 UTC after the request.
         this.#budgetResetAt =
@@ -1058,6 +1023,7 @@ export class Controller {
           at: Date.now(),
           sentAt,
           reason: "http_status",
+          level: null,
         };
         this.#setState("unavailable");
         return;

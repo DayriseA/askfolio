@@ -216,6 +216,7 @@ export function finishScenarios(make: MakeHarness): void {
         { ...valid, saved: true },
         { ...valid, offTopic: true },
         { ...valid, spend: [{ ...spendRow(T0, 1), day: utcDayOf(T0 + DAY) }] },
+        { ...valid, spend: [spendRow(T0, 1, { budget_weight: 1.5 })] },
         { ...valid, questionLog: { ...valid.questionLog, question: null } },
         { ...finishInput({ now: T0, kind: "job_offer" }), conversationId: conversationId(1) },
         { ...valid, extra: true },

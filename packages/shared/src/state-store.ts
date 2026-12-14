@@ -11,22 +11,16 @@
 // the Convex `v` validators that check them at the function boundary.
 import { z } from "zod";
 import { ConversationIdSchema, SessionIdSchema } from "./api.js";
+import { ErrorLimitSchema } from "./errors.js";
 import { ScopeSchema } from "./scope.js";
 import { SnapshotVersionNameSchema } from "./snapshot.js";
-
-const HOUR_MS = 3_600_000;
-const DAY_MS = 24 * HOUR_MS;
+import { DAY_MS, HOUR_MS, utcDayOf } from "./time.js";
 
 /** Length of a daily IP salt, in bytes (docs/05 §8.1, docs/06 §9). */
 export const DAILY_SALT_BYTES = 32;
 
 /** UTC epoch milliseconds, a safe non-negative integer. */
 export const EpochMsSchema = z.number().int().nonnegative();
-
-/** The UTC day of an epoch-millisecond time, as `YYYY-MM-DD`. */
-export function utcDayOf(at: number): string {
-  return new Date(at).toISOString().slice(0, 10);
-}
 
 /** A real calendar day, `YYYY-MM-DD` (UTC). */
 export const UtcDaySchema = z
@@ -129,18 +123,13 @@ export const RETRY_AFTER_CODES: readonly AdmissionRefusalCode[] = Object.freeze(
 
 /**
  * The visitor's spend counter (`ip:<hash>:spend`, window `day`, `count` in micro-dollars) as the
- * operation left it. An admission returns it exactly when its input carried `visitorBudgetUsd`, so
- * an image of 0.1.0, which passes no visitor ceiling and reads results with strict schemas, never
- * receives it (docs/05 §8.3); `finishTurn` returns it always, in a result read without strictness.
+ * operation left it. Every admission, accepted or refused, and every `finishTurn` returns it.
  */
 export const VisitorSpendSchema = CounterValueSchema.refine(
   (counter) => counter.window === "day" && counter.key.endsWith(":spend"),
   { message: "the visitor spend counter is ip:<hash>:spend, window day", path: ["key"] },
 );
 export type VisitorSpend = z.infer<typeof VisitorSpendSchema>;
-
-/** The limit a refusal names: the visitor's spend ceiling of the day (D9). */
-export const AdmissionLimitSchema = z.literal("visitor_daily_budget");
 
 export const AdmissionRefusalSchema = z
   .strictObject({
@@ -149,8 +138,8 @@ export const AdmissionRefusalSchema = z
     retryAfterSeconds: z.number().int().positive().optional(),
     code: AdmissionRefusalCodeSchema,
     /** Set when the visitor's spend ceiling refused (`rate_limited` until 00:00 UTC). */
-    limit: AdmissionLimitSchema.optional(),
-    visitorSpend: VisitorSpendSchema.optional(),
+    limit: ErrorLimitSchema.optional(),
+    visitorSpend: VisitorSpendSchema,
   })
   .refine(
     (refusal) =>
@@ -175,7 +164,7 @@ export function admissionSchema<T extends z.ZodType>(value: T) {
       budget: BudgetStateSchema,
       /** Every counter the admission incremented, with its value after the increment. */
       counters: z.array(CounterValueSchema),
-      visitorSpend: VisitorSpendSchema.optional(),
+      visitorSpend: VisitorSpendSchema,
     }),
     AdmissionRefusalSchema,
   ]);
@@ -187,7 +176,7 @@ export type Admission<T> =
       value: T;
       budget: BudgetState;
       counters: CounterValue[];
-      visitorSpend?: VisitorSpend;
+      visitorSpend: VisitorSpend;
     }
   | AdmissionRefusal;
 
@@ -233,12 +222,8 @@ export const CreateSessionInputSchema = z
     limits: SessionLimitsInputSchema,
     budgetUsd: UsdSchema,
     reservedUsd: UsdSchema,
-    /**
-     * `ASKFOLIO_VISITOR_DAILY_BUDGET_USD` (D9). Optional, so that an image of 0.1.0,
-     * which does not pass it, keeps working against these functions (docs/05 §8.3); the service
-     * always passes it.
-     */
-    visitorBudgetUsd: UsdSchema.optional(),
+    /** `ASKFOLIO_VISITOR_DAILY_BUDGET_USD` (D9). */
+    visitorBudgetUsd: UsdSchema,
   })
   .refine((input) => input.expiresAt > input.now, {
     message: "expiresAt must be after now",
@@ -249,7 +234,6 @@ export type CreateSessionInput = z.infer<typeof CreateSessionInputSchema>;
 export const TURN_KINDS = ["chat", "job_offer"] as const;
 /** A chat turn, or a job-offer analysis (its quotas use their own counter keys). */
 export const TurnKindSchema = z.enum(TURN_KINDS);
-export type TurnKind = z.infer<typeof TurnKindSchema>;
 
 /**
  * The session named by a verified token: `createdAt` and `expiresAt` are its `iat` and `exp` in
@@ -282,8 +266,8 @@ export const AdmitTurnInputSchema = z
     limits: TurnLimitsInputSchema,
     budgetUsd: UsdSchema,
     reservedUsd: UsdSchema,
-    /** As for `CreateSessionInput`: optional for an image of 0.1.0. */
-    visitorBudgetUsd: UsdSchema.optional(),
+    /** `ASKFOLIO_VISITOR_DAILY_BUDGET_USD` (D9). */
+    visitorBudgetUsd: UsdSchema,
   })
   .refine((input) => input.kind === "chat" || input.conversationId === null, {
     message: "a job offer has no conversation",
@@ -352,7 +336,7 @@ export const SpendRowSchema = z
     /**
      * What the row counts against the daily budget and the visitor's ceiling, as a fraction of
      * `cost_usd` (D3, `ASKFOLIO_ANTHROPIC_BUDGET_WEIGHT`). Absent counts the whole cost: the
-     * service leaves it out at weight 1, and an image of 0.2.1 or earlier never sends it.
+     * service leaves it out at weight 1.
      */
     budget_weight: z.number().min(0).max(1).optional(),
   })
@@ -438,6 +422,9 @@ export const QuestionLogRowSchema = z
   });
 export type QuestionLogRow = z.infer<typeof QuestionLogRowSchema>;
 
+/** The argument of `question_log.exportPage`: `null` for the first page, then the cursor of the last one. */
+export const QuestionLogCursorSchema = z.strictObject({ cursor: z.string().nullable() });
+
 /**
  * The end of an admitted turn (docs/05 §8.2 `turns.finish`), sent once for every admitted turn,
  * including turns that end in `error` or with a disconnect. `saved` is `true` only when the turn's
@@ -487,14 +474,14 @@ export const FinishTurnInputSchema = z
 export type FinishTurnInput = z.infer<typeof FinishTurnInputSchema>;
 
 /**
- * `questionLogId` identifies the row for `recordObservation`; `null` if no row was kept.
+ * `questionLogId` identifies the turn's question-log row for `recordObservation`.
  * `visitorSpend` is the spend counter of the visitor of `questionLog.ip_hash` for the UTC day of
  * `now`, after the turn's cost was added (D9).
  */
 export const FinishTurnResultSchema = z.object({
   budget: BudgetStateSchema,
-  questionLogId: z.string().min(1).nullable(),
-  visitorSpend: VisitorSpendSchema.optional(),
+  questionLogId: z.string().min(1),
+  visitorSpend: VisitorSpendSchema,
 });
 export type FinishTurnResult = z.infer<typeof FinishTurnResultSchema>;
 

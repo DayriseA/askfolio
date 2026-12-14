@@ -1,9 +1,9 @@
 // Entry of `dist/askfolio-client.js`, the headless client (D13): a client of one Askfolio
 // service with no interface, for an integrator who builds their own. It rests on the client
-// modules the widget uses (health, session, Turnstile, the SSE stream, the upload checks, the
-// resend rule), so the contract of docs/03-api-contract.md has one implementation; only the
-// class's own bookkeeping is here: the stored session (storage.ts), the conversation id, one turn
-// at a time, and failures as results.
+// modules the widget uses (health, session, Turnstile, the SSE stream and the reading of a turn's
+// stream, the upload checks, sending a turn with a session and its one resend), so the contract of
+// docs/03-api-contract.md has one implementation; only the class's own bookkeeping is here: the
+// stored session (storage.ts), the conversation id, one turn at a time, and failures as results.
 //
 // Rule 1: loading this module and constructing the client make no request and read no storage;
 // no method throws and no promise rejects, whatever the service, the storage or the page's own
@@ -22,11 +22,10 @@
 import {
   CLIENT_HEALTH_TIMEOUT_MS,
   codePointLength,
-  type DoneEvent,
   isScope,
   JOB_OFFER_DISCLAIMERS,
   JOB_OFFER_NOTICES,
-  type MessageEvent,
+  nextUtcMidnight,
   normaliseOfferText,
   normaliseVisitorText,
   type ProgressEvent,
@@ -35,17 +34,17 @@ import {
 } from "@askfolio/shared";
 import { AI_DISCLOSURE as DISCLOSURE } from "./disclosure.js";
 import { checkHealth, type HealthResult } from "./health.js";
-import { resendPlan } from "./resend.js";
+import { sendWithSession } from "./resend.js";
 import { readServiceUrl } from "./service-url.js";
 import { DEFAULT_LIMITS, Session, type SessionFailure } from "./session.js";
 import { SessionPersistence, type StorageChoice } from "./storage.js";
 import {
+  collectTurn,
   isDropped,
   isObject,
   type Outcome,
   post,
   postJson,
-  readStream,
   readUsage,
 } from "./stream.js";
 import { type ChallengeAppearance, type TokenSource, TurnstileChallenge } from "./turnstile.js";
@@ -56,7 +55,7 @@ import {
   offerLength,
   type OfferInput as Upload,
 } from "./upload.js";
-import { DayUsage, nextUtcMidnight } from "./usage.js";
+import { DayUsage } from "./usage.js";
 
 // ─── Basics ──────────────────────────────────────────────────────────────────
 
@@ -481,7 +480,7 @@ function healthOf(result: HealthResult): Health {
     case "idle":
       return {
         status: "available",
-        budget: result.level ?? null,
+        budget: result.level,
         retryAt: null,
         reason: null,
         checkedAt: result.at,
@@ -489,7 +488,7 @@ function healthOf(result: HealthResult): Health {
     case "budget-exhausted":
       return {
         status: "budget_exhausted",
-        budget: result.level ?? null,
+        budget: result.level,
         retryAt: nextUtcMidnight(result.sentAt),
         reason: null,
         checkedAt: result.at,
@@ -747,7 +746,7 @@ export class AskfolioClient {
       );
       if (result === null) return unavailableHealth(null);
       if (result.siteKey !== null) this.#siteKey = result.siteKey;
-      this.#usage.receive({ share: null, level: result.level ?? null }, result.sentAt);
+      this.#usage.receive({ share: null, level: result.level }, result.sentAt);
       return healthOf(result);
     } catch (error) {
       log("health failed unexpectedly", error);
@@ -1057,15 +1056,6 @@ export class AskfolioClient {
     if (outcome === "aborted" || signal.aborted) return { ok: false, error: ABORTED };
     if (!outcome.ok) return { ok: false, error: this.#errorOf(outcome.failure, session.sentAt) };
     this.#usage.receive(session.usage, session.sentAt);
-    if (session.expiresAt === null) {
-      // The response's expiry cannot be read: the session could be neither persisted nor
-      // shown, so it is treated as an unusable response, as the session guard treats others.
-      session.discard();
-      return {
-        ok: false,
-        error: { kind: "http", code: "internal_error", status: 201, retryAfter: null },
-      };
-    }
     return { ok: true };
   }
 
@@ -1117,9 +1107,9 @@ export class AskfolioClient {
   }
 
   /**
-   * Makes sure a session exists, then posts with it; on a failure `resendPlan` says to resend,
-   * resends once, without the conversation. Resolves to the response and when its request was
-   * sent (what its `done` says is of that moment's UTC day), or to the failure the page sees.
+   * `sendWithSession` with this client's session steps: resolves to the response and when its
+   * request was sent (what its `done` says is of that moment's UTC day), or to the failure the
+   * page sees.
    */
   async #postWithSession(
     session: Session,
@@ -1130,35 +1120,29 @@ export class AskfolioClient {
   ): Promise<
     { ok: true; response: Response; sentAt: number } | { ok: false; error: AskfolioError }
   > {
-    let conversation = conversationId;
-    for (let resent = false; ; resent = true) {
-      if (!session.ready) {
+    const sent = await sendWithSession(session, conversationId, signal, {
+      ensure: async () => {
         const step = await unlessAborted(this.#establish(), signal);
-        if (step === "aborted") return { ok: false, error: ABORTED };
-        if (!step.ok) return step;
-      }
-      const bearer = session.bearer();
-      if (bearer === null) return { ok: false, error: signal.aborted ? ABORTED : NETWORK };
-      // Taken just before the request: a moment later than it would keep a response of the day
-      // before for the new day.
-      const sentAt = Date.now();
-      const result = await send(bearer, conversation);
-      if (result === "aborted" || signal.aborted) return { ok: false, error: ABORTED };
-      if (result.ok) return { ok: true, response: result.value, sentAt };
-      const failure = result.failure;
-      const plan = resendPlan(failure, {
-        hasConversation: conversation !== undefined,
-        alreadyResent: resent,
-      });
-      // A refused session is dropped even when it is not resent: the next send renews it.
-      if (failure.kind === "http" && failure.code === "unauthorized") this.#dropSession();
-      if (plan === null) return { ok: false, error: this.#errorOf(failure, sentAt) };
-      if (plan === "drop_conversation" && this.#conversation?.id === conversation) {
-        this.#conversation = null;
-        this.#persist();
-      }
-      if (conversation !== undefined) this.#call(onConversationExpired);
-      conversation = undefined;
+        return step === "aborted" ? ABORTED : step.ok ? null : step.error;
+      },
+      send,
+      dropSession: () => this.#dropSession(),
+      expireConversation: () => {
+        if (this.#conversation?.id === conversationId) {
+          this.#conversation = null;
+          this.#persist();
+        }
+        this.#call(onConversationExpired);
+      },
+    });
+    if (sent === "aborted") return { ok: false, error: ABORTED };
+    switch (sent.kind) {
+      case "response":
+        return { ok: true, response: sent.response, sentAt: sent.sentAt };
+      case "refused":
+        return { ok: false, error: this.#errorOf(sent.failure, sent.sentAt) };
+      case "no_session":
+        return { ok: false, error: sent.reason };
     }
   }
 
@@ -1201,14 +1185,9 @@ export class AskfolioClient {
     );
     if (!posted.ok) return failed(posted.error);
 
-    let text = "";
-    let final: MessageEvent | null = null;
-    let sources: SourceFile[] = [];
-    let done: DoneEvent | null = null;
-    let errorCode: ErrorCode | null = null;
-    const end = await readStream(
+    const turn = await collectTurn(
       posted.response,
-      (event) => {
+      (event, content) => {
         if (signal.aborted) return;
         switch (event.event) {
           case "progress":
@@ -1216,41 +1195,28 @@ export class AskfolioClient {
             break;
           case "delta":
             // Deltas after the final message would be a service fault; the message stands.
-            if (final !== null) break;
-            text += event.data.text;
-            this.#call(request.onText, text, false);
+            if (content.message === null) this.#call(request.onText, content.text, false);
             break;
           case "message":
             // Authoritative: it replaces what streamed (docs/03 §8.3).
-            final = event.data;
             this.#call(request.onText, event.data.text, true);
-            break;
-          case "sources":
-            sources = event.data.files;
-            break;
-          case "error":
-            errorCode = event.data.code;
-            break;
-          case "done":
-            done = event.data;
-            break;
-          default:
-            // `result` belongs to a job-offer stream.
             break;
         }
       },
       signal,
     );
-    if (end === "aborted" || signal.aborted) return failed(ABORTED);
-    if (isDropped(end)) {
-      return failed({ kind: "dropped", reason: end === "invalid" ? "invalid_event" : end });
+    if (turn.end === "aborted" || signal.aborted) return failed(ABORTED);
+    if (isDropped(turn.end)) {
+      return failed({
+        kind: "dropped",
+        reason: turn.end === "invalid" ? "invalid_event" : turn.end,
+      });
     }
-    const answer = final as MessageEvent | null;
-    const last = done as DoneEvent | null;
-    const code = errorCode as ErrorCode | null;
+    const { message: answer, done: last } = turn;
     if (last !== null) this.#usage.receive(readUsage(last), posted.sentAt);
-    if (code !== null || last === null || last.status === "error" || answer === null) {
-      return failed({ kind: "stream", code: code ?? "internal_error" });
+    // A chat turn delivers its answer as a message, never as a report.
+    if (turn.failure !== null || last === null || answer === null) {
+      return failed({ kind: "stream", code: turn.failure ?? "internal_error" });
     }
     const savedIn = last.conversationId ?? null;
     if (savedIn !== null && generation === this.#generation && !this.#destroyed) {
@@ -1263,7 +1229,7 @@ export class AskfolioClient {
         text: answer.text,
         mode: answer.mode,
         validation: answer.validation,
-        sources,
+        sources: turn.sources,
         turnId: last.turnId,
         conversationId: savedIn,
       },
@@ -1309,62 +1275,37 @@ export class AskfolioClient {
 
     const progress =
       typeof onProgress === "function" ? (onProgress as (p: Progress) => void) : undefined;
-    let report: ReportPayload | null = null;
-    let refusal: MessageEvent | null = null;
-    let sources: SourceFile[] = [];
-    let done: DoneEvent | null = null;
-    let errorCode: ErrorCode | null = null;
-    const end = await readStream(
+    const turn = await collectTurn(
       posted.response,
       (event) => {
-        if (signal.aborted) return;
-        switch (event.event) {
-          case "progress":
-            this.#call(progress, progressOf(event.data));
-            break;
-          case "result":
-            report = event.data.report;
-            break;
-          case "message":
-            // A refused analysis is a message, never a report (docs/03 §8.3).
-            refusal = event.data;
-            break;
-          case "sources":
-            sources = event.data.files;
-            break;
-          case "error":
-            errorCode = event.data.code;
-            break;
-          case "done":
-            done = event.data;
-            break;
-          default:
-            // `delta` is not part of a job-offer stream.
-            break;
+        if (!signal.aborted && event.event === "progress") {
+          this.#call(progress, progressOf(event.data));
         }
       },
       signal,
     );
-    if (end === "aborted" || signal.aborted) return failed(ABORTED);
-    if (isDropped(end)) {
-      return failed({ kind: "dropped", reason: end === "invalid" ? "invalid_event" : end });
+    if (turn.end === "aborted" || signal.aborted) return failed(ABORTED);
+    if (isDropped(turn.end)) {
+      return failed({
+        kind: "dropped",
+        reason: turn.end === "invalid" ? "invalid_event" : turn.end,
+      });
     }
-    const delivered = report as ReportPayload | null;
-    const withheld = refusal as MessageEvent | null;
-    const last = done as DoneEvent | null;
-    const code = errorCode as ErrorCode | null;
+    const { message: refusal, sources, done: last } = turn;
     if (last !== null) this.#usage.receive(readUsage(last), posted.sentAt);
-    if (code !== null || last === null || last.status === "error") {
-      return failed({ kind: "stream", code: code ?? "internal_error" });
+    if (turn.failure !== null || last === null) {
+      return failed({ kind: "stream", code: turn.failure ?? "internal_error" });
     }
-    if (withheld !== null) {
+    if (refusal !== null) {
+      // A refused analysis is a message, never a report (docs/03 §8.3).
       return {
         ok: true,
-        value: { kind: "refused", text: withheld.text, sources, turnId: last.turnId },
+        value: { kind: "refused", text: refusal.text, sources, turnId: last.turnId },
       };
     }
-    if (delivered === null) return failed({ kind: "stream", code: "internal_error" });
-    return { ok: true, value: { kind: "report", report: delivered, sources, turnId: last.turnId } };
+    // A delivered turn without a message carried a report.
+    const report = turn.report as ReportPayload;
+    return { ok: true, value: { kind: "report", report, sources, turnId: last.turnId } };
   }
 }
 

@@ -1,6 +1,6 @@
-// `.askfolio/lock.json` (docs/04-snapshot-and-manifest.md §2), as `project add|update|remove`
-// write it: validated against `LockFileSchema` of @askfolio/shared before every write, and written
-// atomically.
+// `.askfolio/lock.json` (docs/04-snapshot-and-manifest.md §2), as `project add|update|remove`,
+// `build` and `card prepare` write it: validated against `LockFileSchema` of @askfolio/shared
+// before every write, and written atomically.
 //
 // A pin carries only what is known when it is made (ref, commit, committer date, source, tier,
 // time). The build fields keep their values from the last build when the entry already exists;
@@ -8,7 +8,6 @@
 // requires as hashes (`configSha256`, `filesKey`, `cardKey`), `UNBUILT_HASH`, which no computed
 // SHA-256 equals: the next build runs both stages and `push` refuses until then. Its card
 // has no writer yet: `cardSource` `none` (docs/04 §2).
-import { readFile } from "node:fs/promises";
 import {
   CARD_PROMPT_VERSIONS,
   type LockFile,
@@ -18,7 +17,8 @@ import {
   type Tier,
 } from "@askfolio/shared";
 import { writeFileAtomic } from "./atomic-write.js";
-import { CliError } from "./errors.js";
+import { CliError, invalidToWrite } from "./errors.js";
+import { readOptional } from "./file-system.js";
 import type { Output } from "./output.js";
 import { cliVersion } from "./version.js";
 import type { WorkspacePaths } from "./workspace.js";
@@ -30,13 +30,8 @@ const LOCK_LABEL = ".askfolio/lock.json";
 
 /** The lock file, or `null` when it does not exist. An invalid file fails with exit 3. */
 export async function readLockFile(paths: WorkspacePaths): Promise<LockFile | null> {
-  let text: string;
-  try {
-    text = await readFile(paths.lockFile, "utf8");
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
-    throw error;
-  }
+  const text = await readOptional(paths.lockFile, "utf8");
+  if (text === null) return null;
   let value: unknown;
   try {
     value = JSON.parse(text);
@@ -146,12 +141,7 @@ export async function writeLockFile(
   };
   const result = LockFileSchema.safeParse(value);
   if (!result.success) {
-    throw new CliError(
-      "internal_error",
-      `refusing to write an invalid ${LOCK_LABEL}: ${schemaIssues(result.error)
-        .map((issue) => `${issue.path.map(String).join(".")}: ${issue.message}`)
-        .join("; ")}`,
-    );
+    throw invalidToWrite(LOCK_LABEL, result.error);
   }
   await writeFileAtomic(paths.lockFile, `${JSON.stringify(value, null, 2)}\n`, output);
 }

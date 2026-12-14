@@ -20,25 +20,26 @@
 // all exit 10. Then the snapshot is validated against docs/04 §3.3 (exit 8, `snapshot_invalid`).
 // Every failed check of a kind is listed, one line each.
 import { createHash } from "node:crypto";
-import { lstat, readFile } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
 import {
   type AskfolioConfig,
   INDEX_PATH,
+  isPlaceholderCard,
   type LockFile,
   MANIFEST_PATH,
   PROFILE_PATH,
-  type ProjectMeta,
   type ResolvedManifest,
   ResolvedManifestSchema,
 } from "@askfolio/shared";
-import { treeHash, validateSnapshot } from "@askfolio/shared/node";
-import { oneLine } from "../build/index-md.js";
+import { validateSnapshot } from "@askfolio/shared/node";
+import { type IndexEntry, indexLineEnd, indexLineStart } from "../build/index-md.js";
+import { isIntact } from "../build/manifest.js";
 import { CARD_FILE, readProjectMeta } from "../build/meta.js";
 import { describeTermFinding, forbiddenTermFindings } from "../cards/limits.js";
 import { declaresLimit } from "../cards/terms.js";
 import { parseConfigText } from "../config-file.js";
 import { CliError } from "../errors.js";
+import { readOptional, readRegularFile } from "../file-system.js";
 import { readLockFile } from "../lock-file.js";
 import { recheckScan, scanReportPath } from "../scan/index.js";
 import { CONFIG_FILE, STATE_DIR, type WorkspacePaths } from "../workspace.js";
@@ -53,26 +54,8 @@ export type CheckedSnapshot = {
 const sha256 = (bytes: Uint8Array): string => createHash("sha256").update(bytes).digest("hex");
 const short = (commit: string): string => commit.slice(0, 12);
 
-async function readOptional(path: string): Promise<Buffer | null> {
-  try {
-    return await readFile(path);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
-    throw error;
-  }
-}
-
 function invalidSnapshot(message: string): CliError {
   return new CliError("snapshot_invalid", `${STATE_DIR}/snapshot is invalid:\n${message}`);
-}
-
-async function directoryHash(dir: string): Promise<string | null> {
-  try {
-    return await treeHash(dir);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
-    throw error;
-  }
 }
 
 const findingsCount = (n: number): string => `${n} ${n === 1 ? "finding" : "findings"}`;
@@ -97,7 +80,7 @@ function allowlistLines(
   if (lock.profileScan === undefined) {
     if (recorded && lock.profileSha256 !== null) {
       lines.push(
-        "profile: lock.json does not record the scan of the profile the snapshot holds (made by an earlier version of the CLI); run: askfolio build",
+        "profile: lock.json does not record the scan of the profile the snapshot holds; run: askfolio build",
       );
     }
   } else {
@@ -113,7 +96,7 @@ function allowlistLines(
     if (entry.scans === undefined) {
       if (recorded) {
         lines.push(
-          `${id}: lock.json does not record the scans of its last build (made by an earlier version of the CLI); run: askfolio build`,
+          `${id}: lock.json does not record the scans of its last build; run: askfolio build --project ${id} --force`,
         );
       }
       continue;
@@ -139,20 +122,6 @@ function allowlistLines(
 }
 
 /**
- * The text of `path` when it is a regular file this check can read, else `null`: a file that is
- * not one (a directory, a FIFO), or that cannot be read, is the snapshot validation's to report,
- * never this check's.
- */
-async function regularText(path: string): Promise<string | null> {
-  try {
-    if (!(await lstat(path)).isFile()) return null;
-    return await readFile(path, "utf8");
-  } catch {
-    return null;
-  }
-}
-
-/**
  * The line of `index.md` the build wrote for a project (docs/04 §7, `index-md.ts`): the one that
  * starts with its title, scope and tier and ends with the path of its card, as `indexLine` writes
  * them, so a title or a description that quotes another project's scope is never taken for that
@@ -160,10 +129,10 @@ async function regularText(path: string): Promise<string | null> {
  */
 function projectLine(
   lines: readonly string[],
-  project: { readonly id: string; readonly title: string; readonly tier: string },
+  project: Pick<IndexEntry, "id" | "title" | "tier">,
 ): string | null {
-  const start = `- **${oneLine(project.title)}** (\`project:${project.id}\`, ${project.tier}). `;
-  const end = ` Card: \`projects/${project.id}/CARD.md\``;
+  const start = indexLineStart(project);
+  const end = indexLineEnd(project.id);
   const found = lines.filter((line) => line.startsWith(start) && line.endsWith(end));
   return found.length === 1 ? (found[0] ?? null) : null;
 }
@@ -188,21 +157,17 @@ async function forbiddenTermLines(paths: WorkspacePaths, lock: LockFile, config:
     if (entry === undefined || entry.dirHash === null) continue;
     if (!declaresLimit(project)) continue;
     const dir = join(paths.snapshotDir, "projects", project.id);
-    const card = await regularText(join(dir, CARD_FILE));
-    if (card === null || card.split("\n", 3)[2]?.startsWith("> Card pending:")) continue;
-    let meta: ProjectMeta | null = null;
-    try {
-      meta = await readProjectMeta(dir);
-    } catch {
-      meta = null;
-    }
+    const card = await readRegularFile(join(dir, CARD_FILE));
+    if (card === null || isPlaceholderCard(card)) continue;
+    const meta = await readProjectMeta(dir);
     const shown = {
       id: project.id,
       title: meta?.title ?? project.title,
       tier: meta?.tier ?? project.tier,
     };
     if (indexLines === undefined) {
-      indexLines = (await regularText(join(paths.snapshotDir, INDEX_PATH)))?.split("\n") ?? null;
+      indexLines =
+        (await readRegularFile(join(paths.snapshotDir, INDEX_PATH)))?.split("\n") ?? null;
     }
     const line = indexLines === null ? null : projectLine(indexLines, shown);
     if (indexLines !== null && line === null) {
@@ -287,8 +252,8 @@ export async function checkSnapshot(paths: WorkspacePaths): Promise<CheckedSnaps
         `${project.id}: card pending (last build used --no-cards); ${writeCard(project.id)}`,
       );
     }
-    const hash = await directoryHash(join(paths.snapshotDir, "projects", project.id));
-    if (entry.dirHash === null || hash !== entry.dirHash) {
+    const dir = join(paths.snapshotDir, "projects", project.id);
+    if (!(await isIntact(dir, entry.dirHash, "throw"))) {
       stale.push(
         `projects/${project.id} differs from the last build (modified by hand?); run askfolio build --project ${project.id} --force`,
       );

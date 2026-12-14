@@ -6,11 +6,11 @@ import { existsSync } from "node:fs";
 import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { LockFileSchema } from "@askfolio/shared";
+import { fencedBlocks, readDoc } from "@askfolio/shared/testing";
 import { describe, expect, test } from "vitest";
 import { parse as parseYaml } from "yaml";
 import { UNBUILT_HASH } from "../src/lock-file.js";
 import { cliVersion } from "../src/version.js";
-import { fencedBlocks, readDoc } from "./docs.js";
 import { cli, commit, fileUrl, fixtureRepo, git, tempDir, testEnv, workspace } from "./helpers.js";
 
 async function read(path: string): Promise<string> {

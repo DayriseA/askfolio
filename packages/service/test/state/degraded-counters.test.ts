@@ -7,24 +7,12 @@ import { admitInput, finishInput, ipHash, sessionId, spendRow } from "@askfolio/
 import { describe, expect, it } from "vitest";
 import { CounterCache } from "../../src/state/counter-cache.js";
 import { T0 } from "../helpers.js";
-import { degradedSetup } from "./degraded-harness.js";
+import { degradedSetup, turn } from "./degraded-harness.js";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 const T0_HOUR = T0 - (T0 % HOUR);
 const T0_DAY = T0 - (T0 % DAY);
-
-/** Admits one turn and finishes it at once (not saved); the admission's code, or `ok`. */
-async function turn(
-  holder: ReturnType<typeof degradedSetup>["state"]["holder"],
-  options: Parameters<typeof admitInput>[0],
-  finish: Partial<Parameters<typeof finishInput>[0]> = {},
-): Promise<string> {
-  const { admission, turn: lease } = await holder.admitTurn(admitInput(options));
-  if (!admission.ok) return admission.code;
-  await lease?.finish(finishInput({ now: options.now, session: options.session, ...finish }));
-  return "ok";
-}
 
 describe("memory starts from the last counters seen", () => {
   it("a session one message under its quota before the switch is refused after one more", async () => {

@@ -37,7 +37,7 @@ export type JobOfferHandlers = {
   back(): void;
 };
 
-export type OfferComposer = { submitDisabled: boolean; pending: boolean };
+type OfferComposer = { submitDisabled: boolean; pending: boolean };
 
 export class JobOfferView {
   readonly #doc: Document;

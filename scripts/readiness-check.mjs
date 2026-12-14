@@ -91,12 +91,6 @@ function refusesFirstTurn(budgetUsd) {
   return reserved >= ceiling;
 }
 
-// docs/10 section 2.6.
-const JOB_OFFER_MIN_CHARS = 200;
-const JOB_OFFER_MAX_CHARS = 30_000;
-const PDF_MAX_BYTES = 5 * 1024 * 1024;
-const PDF_MAX_PAGES = 20;
-
 // D15: the primary region of fly.toml (OWNER_FLY_REGION), and the prioritized region expression of
 // the machine placement runbook (docs/07 section 3.10), which starts with it.
 const FLY_REGION_ALIASES = new Set(["apac", "eu", "na", "sa", "us"]);
@@ -1651,46 +1645,6 @@ function checkWorkspace() {
       }
       checkLocalSource(name, resolve(realWorkspace, source));
     });
-  }
-
-  // Optional sample job offers for manual tests of the job-offer view: checked when present.
-  const offerText = join(realWorkspace, "job-offers", "offer.txt");
-  if (!isFile(offerText)) skip("workspace/offer.txt", "job-offers/offer.txt absent (optional)");
-  else {
-    const length = readFileSync(offerText, "utf8").trim().length;
-    if (length >= JOB_OFFER_MIN_CHARS && length <= JOB_OFFER_MAX_CHARS)
-      pass("workspace/offer.txt", `${length} characters`);
-    else
-      fail(
-        "workspace/offer.txt",
-        `${length} characters; must be ${JOB_OFFER_MIN_CHARS} to ${JOB_OFFER_MAX_CHARS} (docs/10 section 2.6)`,
-      );
-  }
-
-  const offerPdf = join(realWorkspace, "job-offers", "offer.pdf");
-  if (!isFile(offerPdf)) skip("workspace/offer.pdf", "job-offers/offer.pdf absent (optional)");
-  else {
-    const size = statSync(offerPdf).size;
-    const buffer = readFileSync(offerPdf);
-    const header = buffer.subarray(0, 5).toString("latin1");
-    if (header !== "%PDF-") fail("workspace/offer.pdf", "does not start with %PDF-");
-    else if (size > PDF_MAX_BYTES)
-      fail("workspace/offer.pdf", `${size} bytes; must be at most 5 MiB`);
-    else {
-      const pages = (buffer.toString("latin1").match(/\/Type\s*\/Page(?![A-Za-z])/g) ?? []).length;
-      if (pages > PDF_MAX_PAGES)
-        fail("workspace/offer.pdf", `${pages} pages detected; must be at most ${PDF_MAX_PAGES}`);
-      else {
-        const pageNote =
-          pages > 0
-            ? `${pages} page(s) detected`
-            : "page count not visible (compressed), check it by hand";
-        pass(
-          "workspace/offer.pdf",
-          `starts with %PDF-, ${(size / 1024).toFixed(0)} KiB, ${pageNote}`,
-        );
-      }
-    }
   }
 }
 

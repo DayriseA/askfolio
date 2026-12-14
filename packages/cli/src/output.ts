@@ -61,6 +61,23 @@ export function redactCredentials(text: string): string {
   return text.replace(USERINFO_WITH_PASSWORD, "$1***@").replace(HTTP_USERINFO, "$1***@");
 }
 
+/** A value of a message in double quotes, escaped as a JSON string. */
+export function quoted(value: string): string {
+  return JSON.stringify(value);
+}
+
+/** The width of the id column of a per-project report: the longest id and three spaces. */
+export function idColumnWidth(rows: readonly { readonly id: string }[]): number {
+  return Math.max(0, ...rows.map((row) => row.id.length)) + 3;
+}
+
+/** `1.3 MiB`, `12.0 KiB`, `512 B`. */
+export function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1_048_576) return `${(bytes / 1024).toFixed(1)} KiB`;
+  return `${(bytes / 1_048_576).toFixed(1)} MiB`;
+}
+
 export class Output {
   #json: boolean;
   #verbose: boolean;
@@ -87,10 +104,6 @@ export class Output {
    */
   ignoreJson(): void {
     this.#json = false;
-  }
-
-  get verbose(): boolean {
-    return this.#verbose;
   }
 
   /** Turns debug lines on (`ASKFOLIO_LOG_LEVEL=debug`). */

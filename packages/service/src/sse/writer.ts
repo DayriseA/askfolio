@@ -206,8 +206,8 @@ export type SseStreamOptions = {
   readonly keepaliveMs?: number;
   /** Receives an error `run` let through; the stream still ends. */
   readonly onError?: (error: unknown) => void;
-  /** The hard bound of the stream. */
-  readonly bound?: SseStreamBound;
+  /** The hard bound of the stream (docs/06 §4.7). */
+  readonly bound: SseStreamBound;
   /** The response's socket, given an idle timeout of the whole bound. */
   readonly socket?: SseSocket | null;
   /** The Node response: the idle timeout stays until its last bytes left the process. */
@@ -252,39 +252,36 @@ function releaseIdleTimeout(
 export function openSseStream(
   c: Context,
   run: (writer: SseWriter) => Promise<void>,
-  options: SseStreamOptions = {},
+  options: SseStreamOptions,
 ): Response {
   const response = streamSSE(c, async (stream) => {
     const writer = new SseWriter(stream);
     const stopKeepalive = startKeepalive(writer, options.keepaliveMs ?? SSE_KEEPALIVE_INTERVAL_MS);
-    const bound = options.bound;
-    const flushMs = bound?.flushMs ?? SSE_ABORT_FLUSH_MS;
+    const { bound } = options;
+    const flushMs = bound.flushMs ?? SSE_ABORT_FLUSH_MS;
     const socket = options.socket ?? null;
     const outgoing = options.response ?? null;
-    let boundTimer: ReturnType<typeof setTimeout> | undefined;
     const onIdle = (): void => {
       socket?.destroy();
     };
-    if (bound !== undefined) {
-      boundTimer = setTimeout(() => {
-        if (!writer.finished) bound.onExpire(writer);
-        void writer.end(flushMs);
-      }, bound.ms);
-      boundTimer.unref?.();
-      // A client that stops reading leaves the socket idle: it is closed past the whole bound.
-      socket?.setTimeout(bound.ms + flushMs, onIdle);
-      // The service aborts the response only when its last events could not reach the client: the
-      // connection goes with it at once. Without this, the end of the stream below would remove
-      // the idle timeout before it could fire, and the socket of a client that stopped reading
-      // would stay open for as long as that client keeps it.
-      writer.signal.addEventListener(
-        "abort",
-        () => {
-          if (writer.abortedByService) socket?.destroy();
-        },
-        { once: true },
-      );
-    }
+    const boundTimer = setTimeout(() => {
+      if (!writer.finished) bound.onExpire(writer);
+      void writer.end(flushMs);
+    }, bound.ms);
+    boundTimer.unref?.();
+    // A client that stops reading leaves the socket idle: it is closed past the whole bound.
+    socket?.setTimeout(bound.ms + flushMs, onIdle);
+    // The service aborts the response only when its last events could not reach the client: the
+    // connection goes with it at once. Without this, the end of the stream below would remove the
+    // idle timeout before it could fire, and the socket of a client that stopped reading would
+    // stay open for as long as that client keeps it.
+    writer.signal.addEventListener(
+      "abort",
+      () => {
+        if (writer.abortedByService) socket?.destroy();
+      },
+      { once: true },
+    );
     try {
       await writer.comment(SSE_OPEN_COMMENT);
       await run(writer);
@@ -292,9 +289,9 @@ export function openSseStream(
       options.onError?.(error);
     } finally {
       stopKeepalive();
-      await writer.end(bound === undefined ? undefined : flushMs);
+      await writer.end(flushMs);
       clearTimeout(boundTimer);
-      if (bound !== undefined) releaseIdleTimeout(socket, outgoing, onIdle);
+      releaseIdleTimeout(socket, outgoing, onIdle);
     }
   });
   for (const [name, value] of Object.entries(SSE_RESPONSE_HEADERS)) {

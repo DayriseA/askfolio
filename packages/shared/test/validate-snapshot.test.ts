@@ -1,18 +1,6 @@
 import { createHash } from "node:crypto";
-import {
-  chmod,
-  cp,
-  lstat,
-  mkdir,
-  mkdtemp,
-  readdir,
-  readFile,
-  rm,
-  symlink,
-  writeFile,
-} from "node:fs/promises";
+import { cp, lstat, mkdir, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, test } from "vitest";
 import {
@@ -20,7 +8,6 @@ import {
   type CardProvenance,
   cardProvenanceLine,
   SNAPSHOT_LIMIT_DEFAULTS,
-  SUPPORTED_FORMAT_VERSIONS,
   snapshotVersionOf,
 } from "../src/index.js";
 import {
@@ -33,29 +20,9 @@ import {
   writeFixtureSnapshot,
 } from "../src/node/index.js";
 import { readDoc, section } from "./docs.js";
+import { makeReadOnly, temporaryDirectories } from "./temporary.js";
 
-const roots: string[] = [];
-afterAll(async () => {
-  for (const root of roots) {
-    await makeWritable(root).catch(() => undefined);
-    await rm(root, { recursive: true, force: true });
-  }
-});
-
-async function makeWritable(dir: string): Promise<void> {
-  await chmod(dir, 0o755);
-  for (const entry of await readdir(dir, { withFileTypes: true })) {
-    const path = join(dir, entry.name);
-    if (entry.isDirectory()) await makeWritable(path);
-    else if (entry.isFile()) await chmod(path, 0o644);
-  }
-}
-
-async function tempDir(): Promise<string> {
-  const root = await mkdtemp(join(tmpdir(), "askfolio-snapshot-"));
-  roots.push(root);
-  return root;
-}
+const tempDir = temporaryDirectories("askfolio-snapshot-", afterAll);
 
 async function fixture(projects: FixtureProject[] = fixtureProjects({ withPrivate: true })) {
   const dir = join(await tempDir(), "snapshot");
@@ -106,9 +73,7 @@ describe("writeFixtureSnapshot and validateSnapshot", () => {
     ["no project", []],
   ])("a fixture with %s validates", async (_, projects) => {
     const dir = await fixture(projects);
-    const result = await validateSnapshot(dir, {
-      supportedFormatVersions: SUPPORTED_FORMAT_VERSIONS,
-    });
+    const result = await validateSnapshot(dir);
     expect(result.ok ? [] : result.violations).toEqual([]);
     expect(result.ok && result.manifest.projects.map((p) => p.id)).toEqual(
       projects.map((p) => p.id),
@@ -184,12 +149,10 @@ describe("writeFixtureSnapshot and validateSnapshot", () => {
       expect(h2).toEqual(headings);
       const meta = JSON.parse(await readFile(join(dir, "projects", id, "meta.json"), "utf8"));
       expect(meta.cardSource).toBe("local");
-      expect(meta).not.toHaveProperty("cardModel");
       expect(card.split("\n")[2]).toBe(cardProvenanceLine(meta));
       expect(card.split("\n")[2]).toBe(
         `> Card written by a local agent following the public prompt \`${meta.cardPromptVersion}\`. Tier: ${meta.tier}.`,
       );
-      expect(card).not.toContain("reviewed");
       expect(card.includes("### Modules")).toBe(id === "demo-summary");
     }
   });
@@ -369,9 +332,10 @@ describe("each rule of docs/04 §3.3 rejects its mutation", () => {
 
   test("rule 1: a formatVersion outside the supported set", async () => {
     const dir = await fixture();
-    const result = await validateSnapshot(dir, { supportedFormatVersions: [2] });
+    await editJson(join(dir, "manifest.json"), (manifest) => (manifest.formatVersion = 2));
+    const result = await validateSnapshot(dir);
     expect(result.ok ? [] : result.violations).toEqual([
-      { rule: 1, path: "manifest.json", message: "unsupported formatVersion 1; supported: 2" },
+      { rule: 1, path: "manifest.json", message: "unsupported formatVersion 2; supported: 1" },
     ]);
   });
 
@@ -615,51 +579,6 @@ describe("the provenance line of CARD.md (docs/04 §6.4, §3.3 rule 5)", () => {
     );
   });
 
-  test("a pending card that holds the placeholder of an earlier CLI is refused, naming the line of this one", async () => {
-    const dir = await fixture();
-    const earlier = "> Card pending: run askfolio build to generate it. Tier: private.";
-    await rewriteProvenance(dir, "demo-private", { cardSource: "none" }, () => earlier);
-    const result = await validateSnapshot(dir);
-    const expected = cardProvenanceLine({
-      cardSource: "none",
-      cardPromptVersion: CARD_PROMPT_VERSIONS.private,
-      tier: "private",
-    });
-    expect(result.ok ? [] : result.violations).toEqual([
-      {
-        rule: 5,
-        path: "projects/demo-private/CARD.md",
-        message: `line 3 is not the provenance line of meta.json: expected ${JSON.stringify(expected)}, found ${JSON.stringify(earlier)}`,
-      },
-    ]);
-  });
-
-  test("a card recorded as written through an API (cardSource api) is refused (D6)", async () => {
-    const dir = await fixture();
-    const version = CARD_PROMPT_VERSIONS.public;
-    await editJson(join(dir, "projects/demo-public/meta.json"), (meta) => {
-      Object.assign(meta, { cardSource: "api", cardModel: "vendor/model" });
-    });
-    const path = join(dir, "projects/demo-public/CARD.md");
-    const lines = (await readFile(path, "utf8")).split("\n");
-    lines[2] = `> Card generated by the model \`vendor/model\` following the public prompt \`${version}\`. Tier: public.`;
-    await writeFile(path, lines.join("\n"));
-    await rehash(dir, "demo-public");
-    const result = await validateSnapshot(dir);
-    expect(result.ok).toBe(false);
-    const violations = result.ok ? [] : result.violations;
-    // Both fields of an API-written card fail: the writer `api`, and `cardModel`, which the schema
-    // does not know.
-    expect(violations.map((v) => [v.rule, v.path])).toEqual([
-      [5, "projects/demo-public/meta.json"],
-      [5, "projects/demo-public/meta.json"],
-    ]);
-    expect(violations.map((v) => v.message)).toEqual([
-      expect.stringMatching(/^cardSource: /),
-      expect.stringMatching(/cardModel/),
-    ]);
-  });
-
   test.each([
     [
       "another writer",
@@ -669,11 +588,6 @@ describe("the provenance line of CARD.md (docs/04 §6.4, §3.3 rule 5)", () => {
     [
       "another prompt version",
       (line: string) => line.replace(CARD_PROMPT_VERSIONS.public, "card-public@1"),
-    ],
-    [
-      "a claim of an owner review",
-      () =>
-        "> Card generated with the public prompt `card-public@2` and reviewed by the owner. Tier: public.",
     ],
     ["a trailing space", (line: string) => `${line} `],
     ["no line", () => ""],
@@ -701,10 +615,10 @@ describe("the provenance line of CARD.md (docs/04 §6.4, §3.3 rule 5)", () => {
     }
   });
 
-  test("a meta.json without cardSource is refused (rule 5)", async () => {
+  test("a meta.json with a key the schema does not know is refused (rule 5)", async () => {
     const dir = await fixture();
     await editJson(join(dir, "projects/demo-summary/meta.json"), (meta) => {
-      delete meta.cardSource;
+      meta.unknownKey = "x";
     });
     await rehash(dir, "demo-summary");
     const result = await validateSnapshot(dir);
@@ -712,22 +626,13 @@ describe("the provenance line of CARD.md (docs/04 §6.4, §3.3 rule 5)", () => {
       {
         rule: 5,
         path: "projects/demo-summary/meta.json",
-        message: expect.stringMatching(/^cardSource: /),
+        message: expect.stringMatching(/unknownKey/),
       },
     ]);
   });
 });
 
 describe("read-only snapshots (owner image: files 0444, directories 0555)", () => {
-  async function makeReadOnly(dir: string): Promise<void> {
-    for (const entry of await readdir(dir, { withFileTypes: true })) {
-      const path = join(dir, entry.name);
-      if (entry.isDirectory()) await makeReadOnly(path);
-      else await chmod(path, 0o444);
-    }
-    await chmod(dir, 0o555);
-  }
-
   async function state(dir: string): Promise<string[]> {
     const lines: string[] = [];
     const visit = async (path: string): Promise<void> => {

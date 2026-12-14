@@ -4,19 +4,21 @@
 // `isProviderExhausted` only when every listed provider is. The classifier alone, then a chat turn
 // through the real OpenAI-compatible provider against a fake endpoint that answers the recorded
 // refusal (no network call).
+
+import { fixtureProjects } from "@askfolio/shared/node";
 import { APICallError, RetryError } from "ai";
 import { describe, expect, it, vi } from "vitest";
 import { createAgentModel } from "../../src/agent/provider.js";
 import {
   classifyProviderFailure,
   failureFields,
-  isKeyLimitRefusal,
   isProviderExhausted,
   KEY_LIMIT_SOURCE,
   ProvidersExhaustedError,
 } from "../../src/agent/provider-exhaustion.js";
 import { BudgetMirror } from "../../src/state/budget-mirror.js";
 import { devConfig, T0 } from "../helpers.js";
+import { useFixtureSnapshot } from "../tools/helpers.js";
 import {
   drain,
   errorResponse,
@@ -26,10 +28,9 @@ import {
   providerRefusal,
   runtimeOf,
   turnInput,
-  useAgentSnapshot,
 } from "./helpers.js";
 
-const snapshot = useAgentSnapshot();
+const snapshot = useFixtureSnapshot(fixtureProjects({ withPrivate: true }));
 
 /** Exhaustion of the OpenAI-compatible provider. */
 function exhausted(error: unknown): boolean {
@@ -48,9 +49,7 @@ describe("the OpenAI-compatible provider's exhaustion", () => {
   });
 
   it("is true for the recorded key-limit 403", () => {
-    const error = providerRefusal(403, KEY_LIMIT_403_BODY);
-    expect(isKeyLimitRefusal(error)).toBe(true);
-    expect(exhausted(error)).toBe(true);
+    expect(exhausted(providerRefusal(403, KEY_LIMIT_403_BODY))).toBe(true);
   });
 
   it("accepts either marker on its own: the body's limit source, or the message", () => {

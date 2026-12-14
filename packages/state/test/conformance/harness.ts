@@ -17,6 +17,7 @@
 // and atomicity rests on the Convex transaction model (one mutation per operation).
 import {
   type AdmitTurnInput,
+  type CounterValue,
   type CreateSessionInput,
   type FinishTurnInput,
   type IpHash,
@@ -106,6 +107,9 @@ export const GENEROUS: StateLimits = {
 
 export const BUDGET = 2;
 
+/** A visitor's ceiling far above what a scenario spends, unless it passes its own. */
+export const GENEROUS_VISITOR_BUDGET_USD = 1000;
+
 export function createSessionInput(options: {
   now: number;
   session?: number;
@@ -114,7 +118,7 @@ export function createSessionInput(options: {
   limits?: Partial<StateLimits>;
   budgetUsd?: number;
   reservedUsd?: number;
-  /** The visitor's ceiling (D9); absent, as an image of 0.1.0 calls. */
+  /** The visitor's ceiling (D9); default `GENEROUS_VISITOR_BUDGET_USD`. */
   visitorBudgetUsd?: number;
 }): CreateSessionInput {
   const limits = { ...GENEROUS, ...options.limits };
@@ -126,9 +130,7 @@ export function createSessionInput(options: {
     limits: { rateSessionsPerIpPerHour: limits.rateSessionsPerIpPerHour },
     budgetUsd: options.budgetUsd ?? BUDGET,
     reservedUsd: options.reservedUsd ?? 0,
-    ...(options.visitorBudgetUsd === undefined
-      ? {}
-      : { visitorBudgetUsd: options.visitorBudgetUsd }),
+    visitorBudgetUsd: options.visitorBudgetUsd ?? GENEROUS_VISITOR_BUDGET_USD,
   };
 }
 
@@ -145,7 +147,7 @@ export function admitInput(options: {
   limits?: Partial<StateLimits>;
   budgetUsd?: number;
   reservedUsd?: number;
-  /** The visitor's ceiling (D9); absent, as an image of 0.1.0 calls. */
+  /** The visitor's ceiling (D9); default `GENEROUS_VISITOR_BUDGET_USD`. */
   visitorBudgetUsd?: number;
 }): AdmitTurnInput {
   const limits = { ...GENEROUS, ...options.limits };
@@ -172,10 +174,13 @@ export function admitInput(options: {
     },
     budgetUsd: options.budgetUsd ?? BUDGET,
     reservedUsd: options.reservedUsd ?? 0,
-    ...(options.visitorBudgetUsd === undefined
-      ? {}
-      : { visitorBudgetUsd: options.visitorBudgetUsd }),
+    visitorBudgetUsd: options.visitorBudgetUsd ?? GENEROUS_VISITOR_BUDGET_USD,
   };
+}
+
+/** The visitor's spend counter of `ip` (D9) for the day starting at `windowStart`. */
+export function spendCounter(ip: number, windowStart: number, count: number): CounterValue {
+  return { key: `ip:${ipHash(ip)}:spend`, window: "day", windowStart, count };
 }
 
 export function spendRow(at: number, costUsd: number, overrides: Partial<SpendRow> = {}): SpendRow {
@@ -312,4 +317,12 @@ export function sorted(tables: StateTables): StateTables {
 /** Reads the tables, sorted. */
 export async function read(harness: ConformanceHarness): Promise<StateTables> {
   return sorted(await harness.tables());
+}
+
+/** The error `promise` rejects with, or `"resolved"` when it resolves. */
+export async function rejection(promise: Promise<unknown>): Promise<unknown> {
+  return promise.then(
+    () => "resolved",
+    (error: unknown) => error,
+  );
 }

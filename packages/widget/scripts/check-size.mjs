@@ -16,7 +16,7 @@ import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 
 /** The margin above the validated threshold, 2 KB (docs/08-widget.md section 12). */
-export const MARGIN_BYTES = 2 * 1024;
+const MARGIN_BYTES = 2 * 1024;
 
 const DEFAULT_FILE = fileURLToPath(new URL("../dist/askfolio-chat.js", import.meta.url));
 const DEFAULT_BUDGET = fileURLToPath(new URL("../size-budget.json", import.meta.url));
@@ -24,7 +24,7 @@ const BUDGET_NAME = "packages/widget/size-budget.json";
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 /** Gzipped size of `file`, at the default level of the `gzip` command. */
-export function gzipSize(file) {
+function gzipSize(file) {
   return gzipSync(readFileSync(file), { level: 6 }).length;
 }
 
@@ -44,7 +44,7 @@ function kb(bytes) {
  * reason when the file is not valid JSON, an entry lacks `bytes`, `date` or `justification`, or a
  * date is earlier than the previous entry's.
  */
-export function readThreshold(path) {
+function readThreshold(path) {
   let budget;
   try {
     budget = JSON.parse(readFileSync(path, "utf8"));
@@ -83,7 +83,7 @@ export function readThreshold(path) {
  * Compares `size` with the validated `threshold`. Returns `ok`, the lines to print on stdout
  * (`ok`) or stderr (not `ok`).
  */
-export function checkSize(name, size, threshold) {
+function checkSize(name, size, threshold) {
   const limit = threshold.bytes + MARGIN_BYTES;
   const lines = [
     `${name}: ${size} bytes gzipped (${kb(size)}); validated threshold ${threshold.bytes} bytes (${threshold.date}), the build fails above ${limit} bytes`,
@@ -124,7 +124,7 @@ function parseArgs(argv) {
 }
 
 /** The `--report` lines: each file's gzipped size, checked against no threshold. */
-export function reportSizes(files) {
+function reportSizes(files) {
   return files.map((file) => {
     if (!existsSync(file)) throw new Error(`${file} is missing`);
     const size = gzipSize(file);
@@ -132,7 +132,7 @@ export function reportSizes(files) {
   });
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url) && process.argv[2] === "--report") {
+if (process.argv[2] === "--report") {
   try {
     const files = process.argv.slice(3);
     if (files.length === 0) throw new Error("--report takes at least one file");
@@ -141,7 +141,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url) && process.argv[2] === "-
     console.error(`check-size: ${error instanceof Error ? error.message : error}`);
     process.exit(1);
   }
-} else if (process.argv[1] === fileURLToPath(import.meta.url)) {
+} else {
   try {
     const { file, budget } = parseArgs(process.argv.slice(2));
     const threshold = readThreshold(budget);

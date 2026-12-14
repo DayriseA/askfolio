@@ -4,9 +4,16 @@ import { LIMIT_DEFAULTS, TOOL_ERROR_MESSAGES } from "@askfolio/shared";
 import { beforeAll, describe, expect, it } from "vitest";
 import { serialisedBytes } from "../../src/tools/budgets.js";
 import { TurnTrace } from "../../src/tools/index.js";
-import { call, contextOf, errorOf, requireRipgrep, useToolSnapshot } from "./helpers.js";
+import {
+  call,
+  contextOf,
+  errorOf,
+  requireRipgrep,
+  TOOL_FIXTURE_PROJECTS,
+  useFixtureSnapshot,
+} from "./helpers.js";
 
-const snapshot = useToolSnapshot();
+const snapshot = useFixtureSnapshot(TOOL_FIXTURE_PROJECTS);
 
 beforeAll(() => requireRipgrep());
 
@@ -31,7 +38,7 @@ describe("calls per step", () => {
     expect(trace.reads).toEqual([]);
     trace.startStep();
     expect(errorOf(await call("read_file", { path: "index.md" }, context))).toBeNull();
-    expect(trace).toMatchObject({ toolCalls: 23, steps: 2, callsInStep: 1 });
+    expect(trace).toMatchObject({ toolCalls: 23, steps: 2 });
   });
 
   it("counts calls made before the first startStep in step 1", async () => {

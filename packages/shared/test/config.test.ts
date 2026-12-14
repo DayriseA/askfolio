@@ -7,7 +7,6 @@ import {
   DEVELOPMENT_DEFAULTS,
   defaultProviderOptions,
   formatConfigError,
-  KNOWN_VARIABLES,
   LIMIT_DEFAULTS,
   LLM_REASONING_EFFORT_VALUES,
   parseCliConfig,
@@ -94,7 +93,6 @@ describe("parseServiceConfig: development", () => {
     expect(config.turnstileSiteKey).toBe(DEVELOPMENT_DEFAULTS.ASKFOLIO_TURNSTILE_SITE_KEY);
     expect(config.turnstileSecret.reveal()).toBe(DEVELOPMENT_DEFAULTS.ASKFOLIO_TURNSTILE_SECRET);
     expect(config.turnstileTestSecret).toBe(true);
-    expect(config.sessionSecretGenerated).toBe(true);
     expect(config.sessionSecret.reveal().length).toBeGreaterThanOrEqual(32);
     expect(config.llmProviderOptions).toEqual(
       defaultProviderOptions(CONFIG_DEFAULTS.ASKFOLIO_LLM_BASE_URL),
@@ -434,7 +432,6 @@ describe("parseServiceConfig: production", () => {
     expect(result.warnings).toEqual([]);
     expect(config.env).toBe("production");
     expect(config.turnstileTestSecret).toBe(false);
-    expect(config.sessionSecretGenerated).toBe(false);
     expect(config.stateStore.kind).toBe("convex");
   });
 
@@ -454,13 +451,28 @@ describe("parseServiceConfig: production", () => {
   });
 
   test("Turnstile test keys fail in production", () => {
-    expect(
-      errorVariables({
+    // The always-passing secret and the always-failing one.
+    for (const secret of [
+      "1x0000000000000000000000000000000AA",
+      "2x0000000000000000000000000000000AA",
+    ]) {
+      const env = {
         ...PRODUCTION,
         ASKFOLIO_TURNSTILE_SITE_KEY: DEVELOPMENT_DEFAULTS.ASKFOLIO_TURNSTILE_SITE_KEY,
-        ASKFOLIO_TURNSTILE_SECRET: "2x0000000000000000000000000000000AA",
-      }),
-    ).toEqual(["ASKFOLIO_TURNSTILE_SECRET", "ASKFOLIO_TURNSTILE_SITE_KEY"]);
+        ASKFOLIO_TURNSTILE_SECRET: secret,
+      };
+      expect(errorVariables(env), secret).toEqual([
+        "ASKFOLIO_TURNSTILE_SECRET",
+        "ASKFOLIO_TURNSTILE_SITE_KEY",
+      ]);
+      const result = parseServiceConfig(env);
+      expect(result.ok, secret).toBe(false);
+      if (result.ok) return;
+      expect(result.errors.map(formatConfigError).sort(), secret).toEqual([
+        "ASKFOLIO_TURNSTILE_SECRET: must not be a Turnstile test key in production",
+        "ASKFOLIO_TURNSTILE_SITE_KEY: must not be a Turnstile test key in production",
+      ]);
+    }
   });
 
   test("ASKFOLIO_DEBUG_LOG_REJECTED_CANDIDATES=true fails in production, naming it", () => {
@@ -542,6 +554,9 @@ describe("value rules", () => {
     ["ASKFOLIO_DEBUG_LOG_REJECTED_CANDIDATES", "TRUE"],
     ["ASKFOLIO_DEBUG_LOG_REJECTED_CANDIDATES", "yes"],
     ["ASKFOLIO_ENV", "Production"],
+    ["ASKFOLIO_LLM_TIMEOUT_MS", "abc"],
+    ["ASKFOLIO_LLM_TIMEOUT_MS", "999"],
+    ["ASKFOLIO_LLM_MAX_RETRIES", "6"],
     ["ASKFOLIO_LOG_LEVEL", "INFO"],
     ["ASKFOLIO_LLM_CACHE_CONTROL", "on"],
     ["ASKFOLIO_LLM_REASONING_EFFORT", "max"],
@@ -705,7 +720,6 @@ describe("parseCliConfig", () => {
     const config = ok(parseCliConfig(state, "log export"));
     expect(config.stateUrl).toBe(state.ASKFOLIO_STATE_URL);
     expect(config.stateSecret.reveal()).toBe(state.ASKFOLIO_STATE_SECRET);
-    expect(config.env).toBe("production");
     expect(cliErrors({ ASKFOLIO_STATE_SECRET: state.ASKFOLIO_STATE_SECRET }, "log export")).toEqual(
       ["ASKFOLIO_STATE_URL"],
     );
@@ -731,7 +745,7 @@ describe("parseCliConfig", () => {
   test("card (prepare, check) reads no ASKFOLIO_LLM_* variable (docs/07 §1.3)", () => {
     const config = ok(parseCliConfig({}, "card"));
     expect(config.command).toBe("card");
-    expect(Object.keys(config).sort()).toEqual(["command", "env", "logLevel"]);
+    expect(Object.keys(config).sort()).toEqual(["command", "logLevel"]);
     // An invalid LLM variable is not read, so it fails nothing.
     expect(
       cliErrors({ ASKFOLIO_LLM_BASE_URL: "not a url", ASKFOLIO_LLM_TIMEOUT_MS: "soon" }, "card"),
@@ -744,7 +758,7 @@ describe("parseCliConfig", () => {
   test("guide reads no command variable (docs/07 §2.11)", () => {
     const config = ok(parseCliConfig({}, "guide"));
     expect(config.command).toBe("guide");
-    expect(Object.keys(config).sort()).toEqual(["command", "env", "logLevel"]);
+    expect(Object.keys(config).sort()).toEqual(["command", "logLevel"]);
     expect(
       cliErrors({ ASKFOLIO_LLM_BASE_URL: "not a url", ASKFOLIO_STATE_URL: "x" }, "guide"),
     ).toEqual([]);
@@ -753,14 +767,10 @@ describe("parseCliConfig", () => {
   test("build reads no LLM variable: it writes no card through a model (D6)", () => {
     expect(cliErrors({}, "build")).toEqual([]);
     const config = ok(parseCliConfig({}, "build"));
-    expect(Object.keys(config).sort()).toEqual(["command", "env", "logLevel"]);
+    expect(Object.keys(config).sort()).toEqual(["command", "logLevel"]);
     expect(
       cliErrors({ ASKFOLIO_LLM_BASE_URL: "not a url", ASKFOLIO_LLM_TIMEOUT_MS: "x" }, "build"),
     ).toEqual([]);
-  });
-
-  test("no variable configures cards: no command writes one through a model (D6)", () => {
-    expect(KNOWN_VARIABLES.filter((name) => name.includes("CARD"))).toEqual([]);
   });
 
   test("eval --grader api requires the LLM key and reads the allowed origins (D10)", () => {
@@ -783,7 +793,7 @@ describe("parseCliConfig", () => {
     const config = ok(
       parseCliConfig({ ASKFOLIO_ALLOWED_ORIGINS: "http://localhost:5173" }, "eval"),
     );
-    expect(Object.keys(config).sort()).toEqual(["allowedOrigins", "command", "env", "logLevel"]);
+    expect(Object.keys(config).sort()).toEqual(["allowedOrigins", "command", "logLevel"]);
     expect(config.allowedOrigins).toEqual(["http://localhost:5173"]);
     expect(
       cliErrors({ ASKFOLIO_LLM_BASE_URL: "not a url", ASKFOLIO_LLM_TIMEOUT_MS: "soon" }, "eval"),
@@ -792,7 +802,7 @@ describe("parseCliConfig", () => {
 
   test("eval score reads nothing with the local grader, the LLM variables with --grader api (D10)", () => {
     const local = ok(parseCliConfig({ ASKFOLIO_LLM_BASE_URL: "not a url" }, "eval score"));
-    expect(Object.keys(local).sort()).toEqual(["command", "env", "logLevel"]);
+    expect(Object.keys(local).sort()).toEqual(["command", "logLevel"]);
     expect(cliErrors({}, "eval score --grader api")).toEqual(["ASKFOLIO_LLM_API_KEY"]);
     const api = ok(parseCliConfig({ ASKFOLIO_LLM_API_KEY: "x" }, "eval score --grader api"));
     expect(Object.keys(api)).not.toContain("allowedOrigins");
@@ -816,12 +826,28 @@ describe("parseCliConfig", () => {
     );
     expect(result.ok).toBe(true);
     expect(result.warnings.map((w) => [w.code, ...w.variables])).toEqual([
+      ["other_component_variable", "ASKFOLIO_LLM_TIMEOUT_MS"],
       ["other_component_variable", "ASKFOLIO_PORT"],
       ["unknown_variable", "ASKFOLIO_UNKNOWN_TEST"],
     ]);
-    expect(
-      cliErrors({ ASKFOLIO_LLM_API_KEY: "x", ASKFOLIO_LLM_TIMEOUT_MS: "bad" }, "eval --grader api"),
-    ).toEqual(["ASKFOLIO_LLM_TIMEOUT_MS"]);
+  });
+
+  test("ASKFOLIO_ENV and the service's LLM timeout and retries are service variables: no command fails on them", () => {
+    const env = {
+      ASKFOLIO_LLM_API_KEY: "x",
+      ASKFOLIO_ENV: "Production",
+      ASKFOLIO_LLM_TIMEOUT_MS: "abc",
+      ASKFOLIO_LLM_MAX_RETRIES: "6",
+    };
+    for (const command of ["eval --grader api", "eval score --grader api", "push"] as const) {
+      const result = parseCliConfig(env, command);
+      expect(result.ok, command).toBe(true);
+      expect(result.warnings.map((w) => [w.code, ...w.variables])).toEqual([
+        ["other_component_variable", "ASKFOLIO_ENV"],
+        ["other_component_variable", "ASKFOLIO_LLM_MAX_RETRIES"],
+        ["other_component_variable", "ASKFOLIO_LLM_TIMEOUT_MS"],
+      ]);
+    }
   });
 
   test("service-only and Convex-only names get their own warning in the CLI", () => {

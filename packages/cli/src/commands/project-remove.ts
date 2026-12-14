@@ -9,13 +9,13 @@
 import { existsSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
+import { isoSeconds } from "@askfolio/shared";
 import { writeFileAtomic } from "../atomic-write.js";
 import { regenerateIndexAndManifest } from "../build/manifest.js";
-import { isoSeconds } from "../build/orchestrate.js";
-import { preparedBackup, preparedDir } from "../cards/local/prepared.js";
-import { checkEdit, configError, issueAt, loadConfig, removeProjectText } from "../config-file.js";
+import { preparedBackup, preparedDir } from "../cards/prepared-dir.js";
+import { checkEdit, removeProjectText } from "../config-edit.js";
+import { configError, issueAt, loadConfig, unknownProjectIds } from "../config-file.js";
 import type { CliContext } from "../environment.js";
-import { CliError } from "../errors.js";
 import { emptyLockFile, readLockFile, writeLockFile } from "../lock-file.js";
 import type { Output } from "../output.js";
 import { cliVersion } from "../version.js";
@@ -37,7 +37,7 @@ export async function projectRemove(
     const { config } = loaded;
     const { id } = options;
     if (!config.projects.some((project) => project.id === id)) {
-      throw new CliError("invalid_config", `unknown project id ${JSON.stringify(id)}`);
+      throw unknownProjectIds([id]);
     }
     const allowIssues = config.scan.allow.flatMap((entry, index) =>
       entry.target === id

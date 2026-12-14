@@ -40,11 +40,6 @@ export type SnapshotValidation =
     }
   | { readonly ok: false; readonly violations: readonly SnapshotViolation[] };
 
-export type ValidateSnapshotOptions = {
-  /** `formatVersion` values accepted (rule 1). Default: `SUPPORTED_FORMAT_VERSIONS`. */
-  readonly supportedFormatVersions?: readonly number[];
-};
-
 /** Largest `manifest.json`, `meta.json` or `CARD.md` read: the ceiling of `limits.maxFileBytes`. */
 export const MAX_METADATA_BYTES = MAX_FILE_BYTES_CEILING;
 /** Longest path segment, in bytes (rule 10). */
@@ -156,11 +151,7 @@ function provenanceProblem(card: string, expected: string): string | null {
  * rule (a `private` project needs `ASKFOLIO_JUDGE_API_KEY`) is not checked here. I/O errors other
  * than a missing root (for example an unreadable directory) are thrown.
  */
-export async function validateSnapshot(
-  dir: string,
-  options: ValidateSnapshotOptions = {},
-): Promise<SnapshotValidation> {
-  const supported = options.supportedFormatVersions ?? SUPPORTED_FORMAT_VERSIONS;
+export async function validateSnapshot(dir: string): Promise<SnapshotValidation> {
   const violations: SnapshotViolation[] = [];
   const add = (rule: SnapshotRule, path: string, message: string): void => {
     violations.push({ rule, path, message });
@@ -231,11 +222,11 @@ export async function validateSnapshot(
     add(1, MANIFEST_PATH, `manifest.json ${manifestJson.error}`);
   } else {
     const formatVersion = (manifestJson.value as { formatVersion?: unknown } | null)?.formatVersion;
-    if (typeof formatVersion !== "number" || !supported.includes(formatVersion)) {
+    if (typeof formatVersion !== "number" || !SUPPORTED_FORMAT_VERSIONS.includes(formatVersion)) {
       add(
         1,
         MANIFEST_PATH,
-        `unsupported formatVersion ${JSON.stringify(formatVersion) ?? "(missing)"}; supported: ${supported.join(", ")}`,
+        `unsupported formatVersion ${JSON.stringify(formatVersion) ?? "(missing)"}; supported: ${SUPPORTED_FORMAT_VERSIONS.join(", ")}`,
       );
     } else {
       const parsed = ResolvedManifestSchema.safeParse(manifestJson.value);

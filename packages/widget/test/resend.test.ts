@@ -1,13 +1,9 @@
 // The one automatic resend (docs/03-api-contract.md §11, docs/08-widget.md §5 items 5 and 6) as
-// one pure function the widget and the headless client share; the base URL reader and
-// the official AI disclosure, which they share too.
+// one pure function the widget and the headless client share.
+
 import { describe, expect, test } from "vitest";
-import { AI_DISCLOSURE } from "../src/disclosure.js";
-import { COPY } from "../src/i18n.js";
 import { resendPlan } from "../src/resend.js";
-import { readServiceUrl } from "../src/service-url.js";
 import type { Failure } from "../src/stream.js";
-import { readDoc } from "./transcripts.js";
 
 function http(status: number, code: string): Failure {
   return { kind: "http", status, code, retryAfter: null } as Failure;
@@ -47,37 +43,5 @@ describe("resendPlan", () => {
     ] as const) {
       expect(resendPlan(http(status, code), FIRST), code).toBeNull();
     }
-  });
-});
-
-describe("readServiceUrl", () => {
-  test("an http(s) URL without credentials, query or fragment, without trailing slashes", () => {
-    expect(readServiceUrl(" https://askfolio.test/ ")).toBe("https://askfolio.test");
-    expect(readServiceUrl("http://localhost:8787/base//")).toBe("http://localhost:8787/base");
-    for (const value of [
-      null,
-      "",
-      "askfolio.test",
-      "ftp://askfolio.test",
-      "https://user:pass@askfolio.test",
-      "https://askfolio.test/?q=1",
-      "https://askfolio.test/#top",
-    ]) {
-      expect(readServiceUrl(value), String(value)).toBeNull();
-    }
-  });
-});
-
-describe("AI_DISCLOSURE", () => {
-  test("is panel.disclosure in both languages, as docs/08 §8 and docs/06 §10 give it", () => {
-    expect(AI_DISCLOSURE.en).toBe(COPY.en["panel.disclosure"]);
-    expect(AI_DISCLOSURE.fr).toBe(COPY.fr["panel.disclosure"]);
-    expect(readDoc("08-widget.md")).toContain(
-      `| \`panel.disclosure\` | ${AI_DISCLOSURE.en} | ${AI_DISCLOSURE.fr} |`,
-    );
-    const item = readDoc("06-security-and-abuse.md");
-    expect(item).toContain(`en: "${AI_DISCLOSURE.en}"`);
-    expect(item).toContain(`fr: "${AI_DISCLOSURE.fr}"`);
-    expect(Object.isFrozen(AI_DISCLOSURE)).toBe(true);
   });
 });

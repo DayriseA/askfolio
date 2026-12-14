@@ -33,7 +33,6 @@ import {
 import { jsonSchema, type Tool, type ToolExecutionOptions, tool, zodSchema } from "ai";
 import { type ZodType, z } from "zod";
 import type { Logger } from "../logger.js";
-import type { SnapshotVersion } from "../snapshot/version.js";
 import { admitCall, chargeOutput, type ToolBudgets } from "./budgets.js";
 import { listFiles } from "./list-files.js";
 import { readFile } from "./read-file.js";
@@ -43,21 +42,11 @@ import { searchFiles } from "./search-files.js";
 import { type ToolOutcome, TurnTrace } from "./trace.js";
 
 export { type ToolBudgets, toolBudgetsFromConfig } from "./budgets.js";
-export { type Resolved, resolvePath } from "./resolve.js";
-export {
-  createScopeView,
-  isViewEntry,
-  type ScopeView,
-  type ViewProject,
-  viewPathRelation,
-} from "./scope-view.js";
-export { ripgrepArgs } from "./search-files.js";
+export { createScopeView, isViewEntry, type ScopeView, viewPathRelation } from "./scope-view.js";
 export { type ReadRecord, type TouchListener, TurnTrace } from "./trace.js";
 
 /** Everything a tool call of one turn works with. */
 export type ToolContext = {
-  /** The pinned snapshot version; equal to `view.version`. */
-  readonly version: SnapshotVersion;
   readonly view: ScopeView;
   readonly trace: TurnTrace;
   readonly budgets: ToolBudgets;
@@ -75,7 +64,6 @@ export function createToolContext(options: {
   readonly logger?: Pick<Logger, "warn">;
 }): ToolContext {
   return Object.freeze({
-    version: options.view.version,
     view: options.view,
     trace: options.trace ?? new TurnTrace(),
     budgets: options.budgets,

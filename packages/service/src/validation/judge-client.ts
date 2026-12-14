@@ -293,18 +293,16 @@ export function createJudgeClient(deps: JudgeClientDeps): JudgeClient {
       attempts,
       chars: charsPerAttempt * attempts,
     });
-    let last: Attempt | undefined;
-    for (let round = 0; round < 2; round += 1) {
+    if (isAborted(signal)) return { ok: false, failure: "aborted", call: call() };
+    attempts += 1;
+    let last: Attempt = await attempt(body, signal);
+    if (last.kind === "failed" && last.retryable) {
       if (isAborted(signal)) return { ok: false, failure: "aborted", call: call() };
-      if (round > 0) {
-        await sleep(retryDelayMs, signal);
-        if (isAborted(signal)) return { ok: false, failure: "aborted", call: call() };
-      }
+      await sleep(retryDelayMs, signal);
+      if (isAborted(signal)) return { ok: false, failure: "aborted", call: call() };
       attempts += 1;
       last = await attempt(body, signal);
-      if (last.kind === "verdict" || !last.retryable) break;
     }
-    if (last === undefined) return { ok: false, failure: "aborted", call: call() };
     if (last.kind === "verdict") {
       return last.result.ok
         ? { ok: true, probability: last.result.probability, call: call() }

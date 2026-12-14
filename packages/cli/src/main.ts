@@ -7,13 +7,7 @@ import type { CliCommand, CliConfig } from "@askfolio/shared";
 import type { BuildServices } from "./build/orchestrate.js";
 import { build } from "./commands/build.js";
 import { cardCheck, cardPrepare, checkCardSelection } from "./commands/card.js";
-import {
-  checkEvalFlags,
-  checkGraderFlags,
-  type EvalServices,
-  evalCommand,
-  evalGrader,
-} from "./commands/eval.js";
+import { checkEvalFlags, checkGraderFlags, evalCommand, evalGrader } from "./commands/eval.js";
 import { evalScoreCommand } from "./commands/eval-score.js";
 import {
   guide,
@@ -30,6 +24,7 @@ import { projectUpdate } from "./commands/project-update.js";
 import { type PushServices, push } from "./commands/push.js";
 import { type CliContext, loadCliConfig } from "./environment.js";
 import { CliError, type ExitCode, usageError } from "./errors.js";
+import type { EvalServices } from "./eval/grader.js";
 import { guardStream, Output } from "./output.js";
 import { cliVersion } from "./version.js";
 
@@ -115,7 +110,7 @@ const COMMANDS: readonly CommandSpec[] = [
     options: ["owner-name", "owner-email"],
     positionals: [],
     required: 0,
-    usage: "askfolio init [--owner-name <name>] [--owner-email <email>]",
+    usage: "askfolio init [--owner-name <name>] [--owner-email <email>]...",
     run: (context, values, _positionals, output) =>
       init(
         context,

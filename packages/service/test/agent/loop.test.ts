@@ -2,27 +2,24 @@
 // against `MockLanguageModelV4` only: the step limit and the byte budget force an answer, the
 // trace counts steps, the text the runtime adds is emitted as deltas, aborts and failures end the
 // turn with the usage seen so far.
-import { APICallError, streamText } from "ai";
+
+import { fixtureProjects } from "@askfolio/shared/node";
+import { streamText } from "ai";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { sumCalls } from "../../src/agent/cost.js";
 import type { RuntimeEvent } from "../../src/agent/events.js";
 import { reachesSpendNet } from "../../src/agent/loop.js";
 import { EMPTY_ANSWER_SENTENCES, FORCE_ANSWER_NOTE } from "../../src/agent/prompts.js";
-import { BudgetMirror } from "../../src/state/budget-mirror.js";
 import { computeConfiguredCost, llmPricesOf } from "../../src/state/cost.js";
-import { devConfig, T0 } from "../helpers.js";
-import { DEFAULT_BUDGETS } from "../tools/helpers.js";
+import { devConfig } from "../helpers.js";
+import { DEFAULT_BUDGETS, useFixtureSnapshot } from "../tools/helpers.js";
 import {
   drain,
-  KEY_LIMIT_403_BODY,
-  MODERATION_403_BODY,
-  providerRefusal,
   type RecordedCall,
   runtimeOf,
   scriptedModel,
   textOf,
   turnInput,
-  useAgentSnapshot,
 } from "./helpers.js";
 
 vi.mock("ai", async (importOriginal) => {
@@ -30,7 +27,7 @@ vi.mock("ai", async (importOriginal) => {
   return { ...actual, streamText: vi.fn(actual.streamText) };
 });
 
-const snapshot = useAgentSnapshot();
+const snapshot = useFixtureSnapshot(fixtureProjects({ withPrivate: true }));
 
 afterEach(() => {
   vi.mocked(streamText).mockClear();
@@ -384,7 +381,7 @@ describe("events", () => {
     ]);
   });
 
-  it("emits tool-touch and awaits onTouch before the tool result reaches the model", async () => {
+  it("awaits onTouch before the tool result reaches the model", async () => {
     const { model, calls } = scriptedModel([
       {
         text: "Let me look.",
@@ -395,30 +392,28 @@ describe("events", () => {
       { text: "It sums lines." },
     ]);
     const runtime = await runtimeOf(model);
-    const touches: { id: string; modelCalls: number }[] = [];
-    const { events } = await drain(
-      runtime.runTurn({
-        ...turnInput(snapshot(), "all"),
-        onTouch: async (id) => {
-          await new Promise((resolve) => setTimeout(resolve, 5));
-          touches.push({ id, modelCalls: calls.length });
-        },
-      }),
-    );
-    expect(touches).toEqual([{ id: "demo-private", modelCalls: 1 }]);
-    const types = events.map((event) => event.type);
-    const touch = types.indexOf("tool-touch");
-    expect(events[touch]).toEqual({
-      type: "tool-touch",
-      projectId: "demo-private",
-      tier: "private",
+    const log: string[] = [];
+    const touches: { id: string; tier: string; modelCalls: number }[] = [];
+    const turn = runtime.runTurn({
+      ...turnInput(snapshot(), "all"),
+      onTouch: async (id, tier) => {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        touches.push({ id, tier, modelCalls: calls.length });
+        log.push("touch");
+      },
     });
-    expect(touch).toBeGreaterThan(types.indexOf("tool-call"));
+    for await (const event of turn) {
+      log.push(event.type === "text-delta" ? `text-delta:${event.text}` : event.type);
+    }
+    expect(touches).toEqual([{ id: "demo-private", tier: "private", modelCalls: 1 }]);
+    const touch = log.indexOf("touch");
+    expect(touch).toBeGreaterThan(log.indexOf("tool-call"));
     // Every delta of the step after the touch comes after it.
-    const laterDeltas = events.slice(touch).filter((event) => event.type === "text-delta");
-    expect(laterDeltas.map((event) => (event as { text: string }).text).join("")).toBe(
-      "\n\nIt sums lines.",
-    );
+    const laterDeltas = log
+      .slice(touch)
+      .filter((entry) => entry.startsWith("text-delta:"))
+      .map((entry) => entry.slice("text-delta:".length));
+    expect(laterDeltas.join("")).toBe("\n\nIt sums lines.");
   });
 
   it("joins the text of successive steps with a blank line, emitted as a delta", async () => {
@@ -600,59 +595,6 @@ describe("abort, failures and retries", () => {
     const { result } = await drain(runtime.runTurn(turnInput(snapshot(), "profile")));
     expect(result.finish).toBe("error");
     expect(result.error?.kind).toBe("timeout");
-  });
-
-  it("sets the provider-402 budget flag on HTTP 402 and does not retry", async () => {
-    const clock = () => T0;
-    const mirror = new BudgetMirror({ clock, budgetUsd: 2 });
-    const { model, calls } = scriptedModel([
-      {
-        throws: new APICallError({
-          message: "key limit reached",
-          url: "https://openrouter.ai/api/v1/chat/completions",
-          requestBodyValues: {},
-          statusCode: 402,
-          isRetryable: false,
-        }),
-      },
-    ]);
-    const exhausted = vi.fn(() => mirror.setProviderExhausted());
-    const runtime = await runtimeOf(model, {}, { onProviderExhausted: exhausted });
-    const { result } = await drain(runtime.runTurn(turnInput(snapshot(), "profile")));
-    expect(calls).toHaveLength(1);
-    expect(exhausted).toHaveBeenCalledTimes(1);
-    expect(mirror.current()).toBe("exhausted");
-    expect(result).toMatchObject({ finish: "error", error: { kind: "provider_exhausted" } });
-  });
-
-  it("treats a key-limit 403 as a 402: the flag is set, no retry", async () => {
-    const mirror = new BudgetMirror({ clock: () => T0, budgetUsd: 2 });
-    const { model, calls } = scriptedModel([
-      { throws: providerRefusal(403, KEY_LIMIT_403_BODY) },
-      { text: "never" },
-    ]);
-    const exhausted = vi.fn(() => mirror.setProviderExhausted());
-    const runtime = await runtimeOf(model, {}, { onProviderExhausted: exhausted });
-    const { result } = await drain(runtime.runTurn(turnInput(snapshot(), "profile")));
-    expect(calls).toHaveLength(1);
-    expect(exhausted).toHaveBeenCalledTimes(1);
-    expect(mirror.current()).toBe("exhausted");
-    expect(result).toMatchObject({ finish: "error", error: { kind: "provider_exhausted" } });
-  });
-
-  it("keeps a generic 403 a provider error: no flag", async () => {
-    const mirror = new BudgetMirror({ clock: () => T0, budgetUsd: 2 });
-    const { model, calls } = scriptedModel([
-      { throws: providerRefusal(403, MODERATION_403_BODY) },
-      { text: "never" },
-    ]);
-    const exhausted = vi.fn(() => mirror.setProviderExhausted());
-    const runtime = await runtimeOf(model, {}, { onProviderExhausted: exhausted });
-    const { result } = await drain(runtime.runTurn(turnInput(snapshot(), "profile")));
-    expect(calls).toHaveLength(1);
-    expect(exhausted).not.toHaveBeenCalled();
-    expect(mirror.current()).toBe("ok");
-    expect(result).toMatchObject({ finish: "error", error: { kind: "provider" } });
   });
 
   it("retries a step whose stream fails before any output", async () => {

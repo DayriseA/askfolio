@@ -64,20 +64,6 @@ export function clientBudgetOf(state: BudgetState, budgetUsd: number): BudgetLev
     : "ok";
 }
 
-/** `budgetStateCloses` on the `daily_spend` row of a day (none yet: nothing spent). */
-export function budgetCloses(row: DailySpendDoc | null, budgetUsd: number): boolean {
-  return budgetStateCloses(budgetStateOf(row?.day ?? "", row), budgetUsd);
-}
-
-/** `budgetStateRefuses` on the `daily_spend` row of a day (none yet: nothing spent). */
-export function budgetRefuses(
-  row: DailySpendDoc | null,
-  budgetUsd: number,
-  reservedUsd: number,
-): boolean {
-  return budgetStateRefuses(budgetStateOf(row?.day ?? "", row), budgetUsd, reservedUsd);
-}
-
 /** `daily_spend` of `day` after adding `costUsd` (a row is created on the first spend). */
 export function addSpend(day: string, row: DailySpendDoc | null, costUsd: number): DailySpendDoc {
   return {

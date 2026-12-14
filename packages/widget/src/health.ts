@@ -9,7 +9,7 @@
 import { type BudgetLevel, CLIENT_HEALTH_TIMEOUT_MS, type HealthResponse } from "@askfolio/shared";
 import { isObject, readBudget } from "./stream.js";
 
-export type HealthState = "idle" | "unavailable" | "budget-exhausted";
+type HealthState = "idle" | "unavailable" | "budget-exhausted";
 
 /** Why health says `unavailable`, for diagnostics only; the widget ignores it. */
 export type HealthReason = "network" | "timeout" | "http_status" | "bad_response" | "no_snapshot";
@@ -27,8 +27,8 @@ export type HealthResult = {
   sentAt: number;
   /** With `unavailable`: why; otherwise `null`. */
   reason: HealthReason | null;
-  /** `budget` of the response (docs/03 §2.2, §9); absent with `unavailable`. */
-  level?: BudgetLevel;
+  /** `budget` of the response (docs/03 §2.2, §9); `null` when there is no usable response. */
+  level: BudgetLevel | null;
 };
 
 /** Whether `body` carries the fields of `HealthResponse` the widget reads. */
@@ -43,7 +43,7 @@ function isHealthResponse(body: unknown): body is HealthResponse {
   );
 }
 
-export function healthState(body: HealthResponse): HealthState {
+function healthState(body: HealthResponse): HealthState {
   if (body.snapshot === null) return "unavailable";
   return body.budget === "exhausted" ? "budget-exhausted" : "idle";
 }
@@ -77,6 +77,7 @@ export async function checkHealth(
           at: Date.now(),
           sentAt,
           reason: timedOut ? "timeout" : reason,
+          level: null,
         };
   const init: RequestInit = {
     method: "GET",
@@ -101,7 +102,7 @@ export async function checkHealth(
       at: Date.now(),
       sentAt,
       reason,
-      level: readBudget(body.budget) ?? "ok",
+      level: readBudget(body.budget),
     };
   } catch {
     return unavailable(response === undefined ? "network" : "bad_response");

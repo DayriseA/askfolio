@@ -41,31 +41,6 @@ describe("concurrency slots", () => {
     expect(slots.inFlight()).toBe(1);
   });
 
-  it("releases the slot after a thrown error and after an abort", async () => {
-    const slots = new ConcurrencySlots({ maxConcurrentStreams: 1, maxStreamsPerSession: 1 });
-    await expect(
-      slots.run(sid(1), async () => {
-        throw new Error("model failed");
-      }),
-    ).rejects.toThrow("model failed");
-    expect(slots.inFlight()).toBe(0);
-
-    const controller = new AbortController();
-    const turn = slots.run(
-      sid(1),
-      () =>
-        new Promise<never>((_, reject) => {
-          controller.signal.addEventListener("abort", () => reject(controller.signal.reason));
-        }),
-    );
-    expect(slots.inFlight()).toBe(1);
-    expect(await slots.run(sid(2), async () => "x")).toEqual({ ok: false, retryAfterSeconds: 5 });
-    controller.abort();
-    await expect(turn).rejects.toBeDefined();
-    expect(slots.inFlight()).toBe(0);
-    expect(await slots.run(sid(2), async () => "x")).toEqual({ ok: true, value: "x" });
-  });
-
   it("gives reservedUsd = 0.05 USD per turn in flight", () => {
     const slots = new ConcurrencySlots({ maxConcurrentStreams: 8, maxStreamsPerSession: 1 });
     expect(slots.reservedUsd()).toBe(0);

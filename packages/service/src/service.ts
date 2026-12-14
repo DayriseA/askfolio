@@ -29,11 +29,7 @@ import { createAgentModel } from "./agent/provider.js";
 import { createResilientFetch, type ResilientFetch } from "./agent/resilient-fetch.js";
 import { warmScopeBlocks } from "./agent/scope-block.js";
 import { type AppEnv, createApp } from "./app.js";
-import {
-  type BudgetStateProvider,
-  readServiceVersion,
-  type StateStatusProvider,
-} from "./health.js";
+import { readServiceVersion } from "./health.js";
 import { PdfQueue } from "./job-offer/pdf-queue.js";
 import { extractPdfText } from "./job-offer/pdf-worker.js";
 import { type JobOfferPrompt, loadJobOfferPrompt } from "./job-offer/phases.js";
@@ -66,8 +62,6 @@ export type StartDeps = {
   readonly stderr: { write(text: string): unknown };
   /** Port override for tests (`0`: any free port); default `ASKFOLIO_PORT`. */
   readonly port?: number;
-  readonly budget?: BudgetStateProvider;
-  readonly state?: StateStatusProvider;
   /** Overrides of the state wiring (tests: clock, store, stubbed Siteverify, caller factory). */
   readonly stateDeps?: ServiceStateDeps;
   /**
@@ -262,8 +256,6 @@ export async function startService(
     ...(deps.chatOptions === undefined ? {} : { chatOptions: deps.chatOptions }),
     jobOffer,
     ...(deps.jobOfferOptions === undefined ? {} : { jobOfferOptions: deps.jobOfferOptions }),
-    budget: deps.budget,
-    state: deps.state,
   });
   const server = createAdaptorServer({
     fetch: app.fetch,

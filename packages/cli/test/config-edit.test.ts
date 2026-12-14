@@ -1,17 +1,17 @@
 // Edits of `askfolio.yaml` by `project add|update|remove`: the rest of the file stays byte for
 // byte as written, comments and alignment included. The annotated example of docs/04 §1.1 mixes
 // block and flow entries and trailing comments.
+
+import { fencedBlocks, readDoc, section } from "@askfolio/shared/testing";
 import { describe, expect, test } from "vitest";
 import {
   appendProjectText,
   checkEdit,
   type NewProject,
-  type ParsedConfig,
-  parseConfigText,
   removeProjectText,
   setProjectRefText,
-} from "../src/config-file.js";
-import { fencedBlocks, readDoc, section } from "./docs.js";
+} from "../src/config-edit.js";
+import { type ParsedConfig, parseConfigText } from "../src/config-file.js";
 
 const example =
   fencedBlocks(section(readDoc("04-snapshot-and-manifest.md"), "### 1.1"), "yaml")[0] ?? "";

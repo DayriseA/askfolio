@@ -1,6 +1,6 @@
 # Build context of deploy/Dockerfile (the repository root), used by BuildKit because it sits next
 # to the Dockerfile under its name. Allowlist: only the workspace manifests and the package
-# sources enter the context, so `.env`, `.env.owner`, `snapshot/`, `data/`, `.git`, `docs/`,
+# sources enter the context, so `.env`, `.env.owner`, `snapshot/`, `.git`, `docs/`,
 # `working_docs/` and every `node_modules` (host binaries) stay out.
 *
 !package.json
@@ -16,4 +16,3 @@
 **/*.tsbuildinfo
 **/.env
 **/.env.*
-packages/state/.env.local

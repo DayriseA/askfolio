@@ -2,13 +2,13 @@
 // `update-index --cacheinfo`) rather than the file system: symbolic links, submodule gitlinks,
 // paths that differ only by case and names Windows refuses are committed the same way on every
 // platform, without creating them on disk. Everything lives under os.tmpdir().
-import { execFileSync } from "node:child_process";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import {
   type AskfolioConfig,
   type AskfolioConfigInput,
   AskfolioConfigSchema,
+  CARD_PROMPT_VERSIONS,
   type LockProject,
 } from "@askfolio/shared";
 import type { GitOptions } from "../../src/git.js";
@@ -17,30 +17,8 @@ import { Output } from "../../src/output.js";
 import { type WorkspacePaths, workspacePaths } from "../../src/workspace.js";
 import { git, tempDir, testEnv } from "../helpers.js";
 
-/** Git with a fixed identity and NTFS path protection off, so any tree can be committed. */
-async function plumbing(cwd: string, args: string[], input?: Buffer): Promise<string> {
-  return execFileSync(
-    "git",
-    [
-      "-c",
-      "user.name=Test",
-      "-c",
-      "user.email=test@example.com",
-      "-c",
-      "commit.gpgsign=false",
-      "-c",
-      "core.protectNTFS=false",
-      ...args,
-    ],
-    {
-      cwd,
-      env: await testEnv(),
-      encoding: "utf8",
-      input,
-      stdio: [input === undefined ? "ignore" : "pipe", "pipe", "pipe"],
-    },
-  ).trim();
-}
+/** NTFS path protection off, so that any tree can be committed. */
+const ANY_PATH = ["core.protectNTFS=false"];
 
 export class FixtureRepo {
   readonly path: string;
@@ -58,11 +36,23 @@ export class FixtureRepo {
   /** Stores `content` as a blob; returns its id. */
   async blob(content: string | Buffer): Promise<string> {
     const data = typeof content === "string" ? Buffer.from(content, "utf8") : content;
-    return plumbing(this.path, ["hash-object", "-w", "--no-filters", "--stdin"], data);
+    return git(
+      { cwd: this.path, config: ANY_PATH, input: data },
+      "hash-object",
+      "-w",
+      "--no-filters",
+      "--stdin",
+    );
   }
 
   async entry(mode: string, oid: string, path: string): Promise<void> {
-    await plumbing(this.path, ["update-index", "--add", "--cacheinfo", `${mode},${oid},${path}`]);
+    await git(
+      { cwd: this.path, config: ANY_PATH },
+      "update-index",
+      "--add",
+      "--cacheinfo",
+      `${mode},${oid},${path}`,
+    );
   }
 
   async file(path: string, content: string | Buffer): Promise<void> {
@@ -94,20 +84,29 @@ export class FixtureRepo {
       }
       for (const [name, children] of dirs)
         lines.push(`040000 tree ${await build(children)}\t${name}`);
-      return plumbing(this.path, ["mktree"], Buffer.from(`${lines.join("\n")}\n`));
+      return git(
+        { cwd: this.path, config: ANY_PATH, input: Buffer.from(`${lines.join("\n")}\n`) },
+        "mktree",
+      );
     };
     const tree = await build(
       Object.entries(files).map(([path, content]) => [path.split("/"), content]),
     );
-    const commit = await plumbing(this.path, ["commit-tree", tree, "-m", "tree"]);
-    await plumbing(this.path, ["update-ref", "refs/heads/main", commit]);
+    const commit = await git(
+      { cwd: this.path, config: ANY_PATH },
+      "commit-tree",
+      tree,
+      "-m",
+      "tree",
+    );
+    await git({ cwd: this.path, config: ANY_PATH }, "update-ref", "refs/heads/main", commit);
     return commit;
   }
 
   /** Commits the index; returns the commit hash. */
   async commit(message = "fixture"): Promise<string> {
-    await plumbing(this.path, ["commit", "-q", "--allow-empty", "-m", message]);
-    return plumbing(this.path, ["rev-parse", "HEAD"]);
+    await git({ cwd: this.path, config: ANY_PATH }, "commit", "-q", "--allow-empty", "-m", message);
+    return git({ cwd: this.path, config: ANY_PATH }, "rev-parse", "HEAD");
   }
 
   /** Writes a file in the work tree only (an uncommitted change). */
@@ -173,7 +172,7 @@ export function lockFor(
     filesKey: UNBUILT_HASH,
     filesHash: null,
     cardKey: UNBUILT_HASH,
-    cardPromptVersion: `card-${tier}@3`,
+    cardPromptVersion: CARD_PROMPT_VERSIONS[tier],
     cardSource: "none",
     cardPending: false,
     dirHash: null,

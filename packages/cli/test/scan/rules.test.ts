@@ -1,6 +1,7 @@
 // Built-in rules (docs/04 §5.3): one positive and one negative fixture
 // per rule, the documented exceptions, fingerprints and previews, and the rule table of §5.3.
 import { createHash } from "node:crypto";
+import { readDoc, section, tableRows } from "@askfolio/shared/testing";
 import { describe, expect, test } from "vitest";
 import { scanText } from "../../src/scan/builtin.js";
 import {
@@ -10,7 +11,6 @@ import {
   passesIbanCheck,
   previewOf,
 } from "../../src/scan/rules.js";
-import { readDoc, section, tableRows } from "../docs.js";
 import { FAKE, type FakeRule, OWNER_EMAIL } from "./fixture.js";
 
 const j = (...parts: string[]): string => parts.join("");

@@ -4,7 +4,10 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import "../src/index.js";
 import {
+  chatAnswer,
+  controlledSse,
   errorResponse,
+  frame,
   installTurnstile,
   jsonResponse,
   mount,
@@ -29,22 +32,8 @@ afterEach(() => {
 const CONVERSATION = "c_Q2k1bWdQbUZ0dTlXcmNKZg";
 const TURN = "t_b3JpZ2luYWxUdXJuSWQwMQ";
 
-function frame(event: string, data: unknown): string {
-  return `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
-}
-
 function answer(text: string, conversationId: string | null = CONVERSATION): string[] {
-  return [
-    ": open\n\n",
-    frame("delta", { text }),
-    frame("message", { text, mode: "streamed", validation: "not_required" }),
-    frame("sources", { files: [] }),
-    frame("done", {
-      turnId: TURN,
-      ...(conversationId === null ? {} : { conversationId }),
-      status: "ok",
-    }),
-  ];
+  return chatAnswer(text, { turnId: TURN, ...(conversationId === null ? {} : { conversationId }) });
 }
 
 function errors(events: readonly RecordedEvent[]): unknown[] {
@@ -84,7 +73,7 @@ describe("dropped streams", () => {
     expect(states(events)).toEqual(["idle", "waiting", "streaming", "error"]);
   });
 
-  test("a stream silent for 45 s, keepalives included, is dropped", async () => {
+  test("a stream silent for 45 s is dropped", async () => {
     installTurnstile();
     const fetch = stubFetch({
       chat: () => sseResponse([": open\n\n", frame("progress", { stage: "writing" })], true),
@@ -197,6 +186,33 @@ describe("expired sessions and conversations", () => {
     expect(fetch.to("/v1/chat")).toHaveLength(2);
     expect(fetch.to("/v1/sessions")).toHaveLength(2);
     expect(errors(events)).toEqual([{ code: "unauthorized", httpStatus: 401 }]);
+  });
+
+  test("after a second 401 the refused session is dropped: the next send starts with a new one", async () => {
+    installTurnstile();
+    let sessions = 0;
+    const fetch = stubFetch({
+      sessions: () => {
+        sessions += 1;
+        return jsonResponse(201, { ...SESSION_OK, token: `${SESSION_TOKEN}${sessions}` });
+      },
+      chat: (_call, index) =>
+        index < 2 ? errorResponse(401, "unauthorized") : sseResponse(answer("Answer.")),
+    });
+    const { el } = mount();
+    await openReady(el);
+    await send(el, "Hello?");
+    await waitForState(el, "error");
+    query<HTMLButtonElement>(el, ".notice button").click();
+    await send(el, "Hello?");
+    await vi.waitFor(() => expect(fetch.to("/v1/chat")).toHaveLength(3));
+    await waitForState(el, "idle");
+    expect(fetch.to("/v1/chat").map((call) => call.headers.get("Authorization"))).toEqual([
+      `Bearer ${SESSION_TOKEN}1`,
+      `Bearer ${SESSION_TOKEN}2`,
+      `Bearer ${SESSION_TOKEN}3`,
+    ]);
+    expect(fetch.to("/v1/sessions")).toHaveLength(3);
   });
 
   test("404 not_found on a conversation: one resend without conversationId, same session", async () => {
@@ -384,13 +400,9 @@ describe("states while a turn runs", () => {
     let push: ((chunk: string) => void) | undefined;
     stubFetch({
       chat: () => {
-        const encoder = new TextEncoder();
-        const stream = new ReadableStream<Uint8Array>({
-          start(controller) {
-            push = (chunk) => controller.enqueue(encoder.encode(chunk));
-          },
-        });
-        return new Response(stream, { status: 200 });
+        const stream = controlledSse();
+        push = stream.push;
+        return stream.response;
       },
     });
     const { el } = mount();
@@ -420,15 +432,9 @@ describe("states while a turn runs", () => {
     let push: ((chunk: string) => void) | undefined;
     stubFetch({
       chat: () => {
-        const encoder = new TextEncoder();
-        return new Response(
-          new ReadableStream<Uint8Array>({
-            start(controller) {
-              push = (chunk) => controller.enqueue(encoder.encode(chunk));
-            },
-          }),
-          { status: 200 },
-        );
+        const stream = controlledSse();
+        push = stream.push;
+        return stream.response;
       },
     });
     const { el } = mount();

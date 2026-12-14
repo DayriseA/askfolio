@@ -2,6 +2,7 @@
 // §5.4 (golden test with fixed input), suggested allow entries that read back as valid entries,
 // warnings on stderr, and nothing on stdout in `--json` mode.
 import { AllowEntrySchema } from "@askfolio/shared";
+import { readDoc, section } from "@askfolio/shared/testing";
 import { describe, expect, test } from "vitest";
 import { parse as parseYaml } from "yaml";
 import { Output } from "../../src/output.js";
@@ -12,7 +13,6 @@ import {
   type ScanResult,
 } from "../../src/scan/index.js";
 import { suggestedAllowEntry, yamlScalar } from "../../src/scan/report.js";
-import { readDoc, section } from "../docs.js";
 
 function result(findings: ScanFinding[], overrides: Partial<ScanResult> = {}): ScanResult {
   return {

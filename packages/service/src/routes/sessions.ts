@@ -18,11 +18,12 @@ import {
   type CreateSessionRequest,
   type CreateSessionResponse,
   CreateSessionResponseSchema,
+  isoSeconds,
   type ServiceConfig,
 } from "@askfolio/shared";
 import type { Context } from "hono";
 import type { AppEnv, PostHandler } from "../app.js";
-import { jsonResponse, type Rejection } from "../http-errors.js";
+import { jsonResponse, type Rejection, retryAfter } from "../http-errors.js";
 import type { Logger } from "../logger.js";
 import type { RequestState } from "../pipeline.js";
 import { issueSessionToken, newSessionId } from "../state/token.js";
@@ -31,10 +32,6 @@ import type { ServiceState } from "../state/wiring.js";
 
 /** Cloudflare error codes are logged only in this form (they come from a remote answer). */
 const ERROR_CODE = /^[a-z0-9-]{1,64}$/;
-
-function retryAfter(seconds: number): Readonly<Record<string, string>> {
-  return { "Retry-After": String(seconds) };
-}
 
 /** The session limits sent with the token (docs/03 §4.1), from the configuration. */
 export function sessionLimitsOf(config: ServiceConfig): CreateSessionResponse["limits"] {
@@ -48,11 +45,6 @@ export function sessionLimitsOf(config: ServiceConfig): CreateSessionResponse["l
     jobOfferMaxTextChars: config.jobOfferMaxChars,
     jobOfferMinTextChars: config.jobOfferMinChars,
   };
-}
-
-/** ISO 8601 UTC without fractional seconds (`2026-10-20T17:20:00Z`). */
-function isoSeconds(at: number): string {
-  return new Date(at).toISOString().replace(/\.\d{3}Z$/, "Z");
 }
 
 export type SessionsRouteDeps = {

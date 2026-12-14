@@ -106,12 +106,6 @@ function isKeyLimitView(view: FailureView): boolean {
   return someMessage(view, KEY_LIMIT_MESSAGE);
 }
 
-/** `true` for an HTTP 403 that carries OpenRouter's key-limit marker. */
-export function isKeyLimitRefusal(error: APICallError): boolean {
-  const view = viewOf(error);
-  return view !== null && isKeyLimitView(view);
-}
-
 function anthropicErrorCode(view: FailureView): string | undefined {
   const details = view.body?.details;
   const code = isObject(details) ? details.error_code : undefined;

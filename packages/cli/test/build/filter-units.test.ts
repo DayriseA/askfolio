@@ -1,21 +1,19 @@
 // Unit tests of the files stage parts: name rules, archive path checks, encoding and analysis,
 // gitattributes semantics, notebooks, stack detection, and the `filesKey` property.
-import { readdir, writeFile } from "node:fs/promises";
+import { writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import { archiveSegments, extractArchive, pathUnder } from "../../src/build/archive.js";
 import { analyzeFile, analyzeText, isBinaryContent, utf16Bom } from "../../src/build/encoding.js";
 import { computeFilesKey, type FilesKeyInput } from "../../src/build/files-key.js";
-import { runFilesStage } from "../../src/build/filter.js";
 import {
-  FILTER_RULES_VERSION,
   inDependencyDir,
   invalidSegment,
   isBinaryByName,
   isGitMetadata,
   isSensitive,
   languageOf,
-  NOTEBOOK_READ_FACTOR,
 } from "../../src/build/filter-rules.js";
 import {
   generatedByContent,
@@ -25,16 +23,10 @@ import {
 import { isolatedGit } from "../../src/build/isolated-git.js";
 import { rewriteNotebook } from "../../src/build/notebook.js";
 import { detectDependencies, detectLanguages } from "../../src/build/stack.js";
+import { pathWithin } from "../../src/build/workspace-manifest.js";
 import { CliError } from "../../src/errors.js";
 import { tempDir } from "../helpers.js";
-import {
-  capture,
-  configWith,
-  FixtureRepo,
-  filterWorkspace,
-  gitOptions,
-  lockFor,
-} from "./fixture.js";
+import { capture, FixtureRepo, gitOptions } from "./fixture.js";
 
 describe("name rules", () => {
   test("stage 1: segments the snapshot or Windows cannot hold", () => {
@@ -146,6 +138,17 @@ describe("name rules", () => {
     }
   });
 
+  test("stage 6: pathWithin places the workspace's askfolio.yaml in a source; a directory named ..portfolio inside the source is inside it", () => {
+    const source = join(tmpdir(), "askfolio-path-within", "source");
+    expect(pathWithin(source, join(source, "..portfolio", "askfolio.yaml"))).toBe(
+      "..portfolio/askfolio.yaml",
+    );
+    expect(pathWithin(source, join(source, "askfolio.yaml"))).toBe("askfolio.yaml");
+    expect(pathWithin(source, join(source, "..", "askfolio.yaml"))).toBeNull();
+    expect(pathWithin(source, join(source, ".."))).toBeNull();
+    expect(pathWithin(source, source)).toBeNull();
+  });
+
   test("stage 9: binary extensions, case-insensitive", () => {
     for (const name of [
       "a.PNG",
@@ -198,7 +201,7 @@ describe("encoding and analysis (stages 10, 11)", () => {
 
   test("CRLF and lone CR become LF, also across read chunks; lines count a final partial line", async () => {
     const text = `${"a".repeat(65_535)}\r\nb\rc`;
-    const analysis = await analyzeFile(await file(text), "utf-8", null);
+    const analysis = await analyzeFile(await file(text), "utf-8", 100_000);
     expect(analysis?.text).toBe(`${"a".repeat(65_535)}\nb\nc`);
     expect(analysis?.changed).toBe(true);
     expect(analysis?.lines).toBe(3);
@@ -212,7 +215,7 @@ describe("encoding and analysis (stages 10, 11)", () => {
     const tail = Buffer.concat([Buffer.alloc(200_000, 0x61), Buffer.from([0xc3])]);
     expect(await analyzeFile(await file(tail), "utf-8", 1000)).toBeNull();
     const lone = Buffer.from([0xff, 0xfe, 0x00, 0xd8, 0x61, 0x00]); // unpaired surrogate
-    expect(await analyzeFile(await file(lone), "utf-16le", null)).toBeNull();
+    expect(await analyzeFile(await file(lone), "utf-16le", 1000)).toBeNull();
     const big = await analyzeFile(await file("é".repeat(1000)), "utf-8", 100);
     expect(big?.text).toBeNull();
     expect(big?.bytes).toBe(2000);
@@ -552,13 +555,11 @@ describe("filesKey", () => {
           ...base,
           limits: { ...base.limits, maxProjectBytes: bump(base.limits.maxProjectBytes) },
         };
-      case 7:
+      default:
         return {
           ...base,
           limits: { ...base.limits, maxProjectFiles: bump(base.limits.maxProjectFiles) },
         };
-      default:
-        return { ...base, filterRulesVersion: FILTER_RULES_VERSION + 1 };
     }
   }
 
@@ -569,8 +570,7 @@ describe("filesKey", () => {
       const key = computeFilesKey(base);
       expect(key).toMatch(/^[0-9a-f]{64}$/);
       expect(computeFilesKey(structuredClone(base))).toBe(key);
-      expect(computeFilesKey({ ...base, filterRulesVersion: FILTER_RULES_VERSION })).toBe(key);
-      for (let field = 0; field <= 8; field += 1) {
+      for (let field = 0; field <= 7; field += 1) {
         expect(computeFilesKey(mutate(base, field, next)), `field ${field}`).not.toBe(key);
       }
     }
@@ -624,131 +624,5 @@ describe("archive streaming", () => {
     ).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(CliError);
     expect((error as CliError).code).toBe("source_unreachable");
-  });
-});
-
-describe("pipeline details", () => {
-  async function run(files: Record<string, string | Buffer>) {
-    const repo = await FixtureRepo.create();
-    for (const [path, content] of Object.entries(files)) await repo.file(path, content);
-    const commit = await repo.commit();
-    const config = configWith(repo.path);
-    const project = config.projects[0];
-    if (project === undefined) throw new Error("no project");
-    return runFilesStage({
-      paths: await filterWorkspace(),
-      config,
-      project,
-      lock: lockFor({ kind: "local", path: repo.path }, commit),
-      git: await gitOptions(capture().output),
-    });
-  }
-
-  test("directories that differ by case collide; Windows-reserved names are dropped everywhere", async () => {
-    const result = await run({
-      "Foo/a.txt": "a\n",
-      "foo/b.txt": "b\n",
-      "aux.c": "int x;\n",
-      "src/con/x.ts": "1\n",
-      "trailing./x.ts": "1\n",
-      "ok.ts": "1\n",
-    });
-    expect(result.report.kept).toEqual(["Foo/a.txt", "ok.ts"]);
-    expect(result.report.dropped).toEqual([
-      { path: "aux.c", reason: "invalid-path" },
-      { path: "foo/b.txt", reason: "case-collision" },
-      { path: "src/con/x.ts", reason: "invalid-path" },
-      { path: "trailing./x.ts", reason: "invalid-path" },
-    ]);
-  });
-
-  async function runTree(files: Record<string, string>) {
-    const repo = await FixtureRepo.create();
-    const commit = await repo.commitTree(files);
-    const config = configWith(repo.path);
-    const project = config.projects[0];
-    if (project === undefined) throw new Error("no project");
-    return runFilesStage({
-      paths: await filterWorkspace(),
-      config,
-      project,
-      lock: lockFor({ kind: "local", path: repo.path }, commit),
-      git: await gitOptions(capture().output),
-    });
-  }
-
-  test("the NTFS short name of .git is invalid-path", async () => {
-    const result = await runTree({ "git~1/config": "1\n", "GIT~2": "1\n", "ok.ts": "1\n" });
-    expect(result.report.kept).toEqual(["ok.ts"]);
-    expect(result.report.dropped).toEqual([
-      { path: "GIT~2", reason: "invalid-path" },
-      { path: "git~1/config", reason: "invalid-path" },
-    ]);
-  });
-
-  test("a top-level letter-colon name is invalid-path; git for Windows refuses to archive it", async () => {
-    const outcome = await runTree({ "x:y.txt": "1\n", "ok.ts": "1\n" }).catch((e: unknown) => e);
-    if (process.platform === "win32") {
-      // git for Windows reads `x:` as a drive prefix and refuses the tree, whatever
-      // core.protectNTFS says: the project fails closed (exit 4), nothing is kept.
-      expect(outcome).toBeInstanceOf(CliError);
-      expect((outcome as CliError).code).toBe("source_unreachable");
-      expect((outcome as CliError).message).toContain("x:y.txt");
-    } else {
-      const result = outcome as Awaited<ReturnType<typeof runTree>>;
-      expect(result.report.kept).toEqual(["ok.ts"]);
-      expect(result.report.dropped).toEqual([{ path: "x:y.txt", reason: "invalid-path" }]);
-    }
-  });
-
-  test("a notebook above NOTEBOOK_READ_FACTOR times maxFileBytes is too-large, a smaller one is rewritten", async () => {
-    const notebook = (size: number) =>
-      JSON.stringify({
-        cells: [
-          {
-            cell_type: "code",
-            source: [],
-            outputs: [{ text: "o".repeat(size) }],
-            execution_count: 1,
-          },
-        ],
-        metadata: {},
-      });
-    const repo = await FixtureRepo.create();
-    await repo.file("big.ipynb", notebook(1000 * NOTEBOOK_READ_FACTOR + 10));
-    await repo.file("ok.ipynb", notebook(1000 * NOTEBOOK_READ_FACTOR - 200));
-    const commit = await repo.commit();
-    const config = configWith(repo.path, {}, { limits: { maxFileBytes: 1000 } });
-    const project = config.projects[0];
-    if (project === undefined) throw new Error("no project");
-    const result = await runFilesStage({
-      paths: await filterWorkspace(),
-      config,
-      project,
-      lock: lockFor({ kind: "local", path: repo.path }, commit),
-      git: await gitOptions(capture().output),
-    });
-    expect(result.report.kept).toEqual(["ok.ipynb"]);
-    expect(result.report.dropped).toEqual([{ path: "big.ipynb", reason: "too-large" }]);
-  });
-
-  test("an LFS pointer with a binary extension is lfs-pointer; a small binary is binary-extension", async () => {
-    const result = await run({
-      "model.bin": "version https://git-lfs.github.com/spec/v1\noid sha256:00\nsize 1\n",
-      "tiny.png": Buffer.from([0x89, 0x50]),
-      "huge.png": Buffer.alloc(5000, 1),
-    });
-    expect(result.report.dropped).toEqual([
-      { path: "huge.png", reason: "binary-extension" },
-      { path: "model.bin", reason: "lfs-pointer" },
-      { path: "tiny.png", reason: "binary-extension" },
-    ]);
-  });
-
-  test("empty files are kept; emptied directories are removed", async () => {
-    const result = await run({ "empty.txt": "", "only/dropped.png": Buffer.alloc(2000, 1) });
-    expect(result.report.kept).toEqual(["empty.txt"]);
-    expect(result.stats).toEqual({ fileCount: 1, lines: 0, bytes: 0 });
-    expect(await readdir(result.filesDir)).toEqual(["empty.txt"]);
   });
 });

@@ -33,42 +33,23 @@ import {
   JOB_OFFER_LOGGED_ISSUE_MAX_CHARS,
   JOB_OFFER_LOGGED_ISSUES_MAX,
   JOB_OFFER_PHASE_MAX_CALLS,
-  JOB_OFFER_REPORT_MAX_OUTPUT_TOKENS,
-  JOB_OFFER_REQUIREMENTS_MAX_OUTPUT_TOKENS,
-  type JobOfferReportDraft,
   JobOfferReportDraftSchema,
   RequirementSchema,
-  type ServiceConfig,
 } from "@askfolio/shared";
-import { generateText, isStepCount, type ModelMessage } from "ai";
+import type { ModelMessage } from "ai";
 import { z } from "zod";
-import {
-  callPricingOf,
-  callRecordFromUsage,
-  failedCallRecord,
-  type ModelCallRecord,
-} from "../agent/cost.js";
+import type { ModelCallRecord } from "../agent/cost.js";
 import {
   buildInstructions,
   type Instructions,
-  instructionsText,
   PROMPTS_DIR,
   parsePromptFile,
   type SystemPrompt,
 } from "../agent/prompts.js";
-import type { AgentLanguageModel } from "../agent/provider.js";
-import { isProviderExhausted } from "../agent/provider-exhaustion.js";
-import { buildProviderOptions } from "../agent/provider-options.js";
 import { buildScopeBlock } from "../agent/scope-block.js";
+import { runSingleCall, type SingleCallDeps } from "../agent/single-call.js";
 import type { SnapshotVersion } from "../snapshot/version.js";
-import {
-  AGENT_TOOLS,
-  agentToolsContext,
-  createToolContext,
-  type ScopeView,
-  TurnTrace,
-  toolBudgetsFromConfig,
-} from "../tools/index.js";
+import type { ScopeView } from "../tools/index.js";
 
 export const JOB_OFFER_PROMPT_FILE = "job-offer.md";
 
@@ -121,8 +102,6 @@ export const PHASE_B_FORCE_NOTE =
   "[Runtime] Stop searching and write your notes now, using only what you found.";
 export const PHASE_C_NOTE =
   "[Runtime] Phase C: report. Answer with the JSON object of the report only, from the requirements and the evidence above.";
-/** The phase B text when its last step wrote nothing: the notes are optional. */
-export const PHASE_B_EMPTY_NOTES = "No notes.";
 
 /** The repair message of a phase output that failed its schema (docs/09 §4.3). */
 export function schemaRepairNote(issues: readonly string[]): string {
@@ -154,7 +133,6 @@ export const PhaseASchema = z.object({
     )
     .min(1),
 });
-export type PhaseA = z.infer<typeof PhaseASchema>;
 
 /** At most this many issues are listed in a repair message. */
 const MAX_LISTED_ISSUES = 10;
@@ -515,7 +493,6 @@ export function parseIssueText(diagnosis: ParseDiagnosis): string {
 }
 
 const POSITION = /\bposition (\d+)\b/;
-const LINE_COLUMN = /\bline (\d+) column (\d+)\b/;
 const END_OF_INPUT = /\bUnexpected end of JSON input\b/;
 
 /** `true` when `prefix` is the start of a JSON text: it parses, or fails only at its end. */
@@ -533,22 +510,14 @@ function isJsonPrefix(prefix: string): boolean {
 
 /**
  * Where `JSON.parse` stopped on `json`, as a 0-based character offset. The parser's message may
- * quote the input, so only the numbers it names are read: `position N`, else `line N column M`.
- * V8's `Unexpected token 'x', "…" is not valid JSON` names neither: the offset is then the length
+ * quote the input, so only the number it names is read: `position N`. V8's
+ * `Unexpected token 'x', "…" is not valid JSON` names none: the offset is then the length
  * of the longest prefix that is still the start of a JSON text, found by bisection (the property
  * holds for every shorter prefix too). The message itself is never returned.
  */
 export function parseErrorOffset(json: string, message: string): number {
   const position = POSITION.exec(message)?.[1];
   if (position !== undefined) return Math.min(Number(position), json.length);
-  const lineColumn = LINE_COLUMN.exec(message);
-  if (lineColumn !== null) {
-    const line = Number(lineColumn[1]);
-    const column = Number(lineColumn[2]);
-    const before = json.split("\n").slice(0, Math.max(0, line - 1));
-    const start = before.reduce((sum, text) => sum + text.length + 1, 0);
-    return Math.min(start + Math.max(0, column - 1), json.length);
-  }
   if (isJsonPrefix(json)) return json.length;
   let low = 0; // a JSON prefix
   let high = json.length; // not one
@@ -582,44 +551,6 @@ export function loggedIssues(issues: readonly string[]): string[] {
     );
 }
 
-export type PhaseConfig = Pick<
-  ServiceConfig,
-  | "llmProviders"
-  | "anthropicModel"
-  | "anthropicEffort"
-  | "anthropicPriceInputPerMtok"
-  | "anthropicPriceCacheReadPerMtok"
-  | "anthropicPriceCacheWritePerMtok"
-  | "anthropicPriceOutputPerMtok"
-  | "anthropicLongPromptPriceFactor"
-  | "anthropicBudgetWeight"
-  | "llmBaseUrl"
-  | "llmModel"
-  | "llmProviderOptions"
-  | "llmCacheControl"
-  | "llmReasoningEffort"
-  | "llmTimeoutMs"
-  | "llmMaxRetries"
-  | "maxOutputTokens"
-  | "maxToolCallsPerStep"
-  | "toolResultMaxBytesPerTurn"
-  | "toolReadMaxLines"
-  | "toolSearchMaxMatches"
-  | "toolSearchTimeoutMs"
-  | "toolListMaxEntries"
-  | "llmPriceInputPerMtok"
-  | "llmPriceCacheReadPerMtok"
-  | "llmPriceCacheWritePerMtok"
-  | "llmPriceOutputPerMtok"
->;
-
-export type PhaseDeps = {
-  readonly config: PhaseConfig;
-  readonly model: AgentLanguageModel;
-  /** Every listed provider exhausted: sets the budget flag. */
-  readonly onProviderExhausted?: () => void;
-};
-
 export type PhaseCallInput = {
   readonly view: ScopeView;
   readonly instructions: Instructions;
@@ -651,70 +582,40 @@ export type PhaseCallResult =
       readonly durationMs: number;
     };
 
-function errorClassOf(error: unknown): string {
-  if (error instanceof Error) return error.name || error.constructor.name;
-  return typeof error;
-}
-
 /** One model call without tools (phases A and C); never throws. */
 export async function runPhaseCall(
-  deps: PhaseDeps,
+  deps: SingleCallDeps,
   input: PhaseCallInput,
 ): Promise<PhaseCallResult> {
-  const { config, model } = deps;
-  const pricing = callPricingOf(config);
-  const trace = new TurnTrace();
-  trace.markBudgetExhausted();
-  const context = createToolContext({
+  const started = Date.now();
+  const result = await runSingleCall(deps, {
     view: input.view,
-    budgets: toolBudgetsFromConfig(config),
-    trace,
+    instructions: input.instructions,
+    messages: input.messages,
+    maxOutputTokens: input.maxOutputTokens,
+    timeout: { stepMs: deps.config.llmTimeoutMs, totalMs: Math.max(1, input.totalMs) },
+    conversationId: null,
     ...(input.abortSignal === undefined ? {} : { abortSignal: input.abortSignal }),
   });
-  const started = Date.now();
-  try {
-    const result = await generateText({
-      model,
-      instructions: [...input.instructions],
-      messages: [...input.messages],
-      tools: AGENT_TOOLS,
-      toolsContext: agentToolsContext(context),
-      toolChoice: "none",
-      stopWhen: isStepCount(1),
-      maxOutputTokens: input.maxOutputTokens,
-      maxRetries: config.llmMaxRetries,
-      timeout: { stepMs: config.llmTimeoutMs, totalMs: Math.max(1, input.totalMs) },
-      providerOptions: buildProviderOptions(config, null),
-      ...(input.abortSignal === undefined ? {} : { abortSignal: input.abortSignal }),
-    });
-    const call = callRecordFromUsage({
-      step: 1,
-      usage: result.usage,
-      providerMetadata: result.providerMetadata,
-      pricing,
-    });
-    return {
-      ok: true,
-      text: result.text,
-      call,
-      finishReason: result.finishReason,
-      length: result.finishReason === "length",
-      reasoningTokens: result.usage.outputTokenDetails?.reasoningTokens ?? 0,
-      durationMs: Date.now() - started,
-    };
-  } catch (error) {
-    if (isProviderExhausted(error)) deps.onProviderExhausted?.();
-    const requestChars =
-      instructionsText(input.instructions).length + JSON.stringify(input.messages).length;
-    const call = failedCallRecord({ step: 1, requestChars, pricing });
+  const durationMs = Date.now() - started;
+  if (!result.ok) {
     return {
       ok: false,
-      call,
-      errorClass: errorClassOf(error),
+      call: result.call,
+      errorClass: result.errorClass,
       aborted: input.abortSignal?.aborted === true,
-      durationMs: Date.now() - started,
+      durationMs,
     };
   }
+  return {
+    ok: true,
+    text: result.text,
+    call: result.call,
+    finishReason: result.finishReason,
+    length: result.finishReason === "length",
+    reasoningTokens: result.usage.outputTokenDetails?.reasoningTokens ?? 0,
+    durationMs,
+  };
 }
 
 /** Off schema twice; a provider error; the abort signal; cut at the output cap twice. */
@@ -810,7 +711,7 @@ function attemptOf(
  * length retry, one `retry` and one repair, in any order.
  */
 export async function runStructuredPhase<T>(
-  deps: PhaseDeps,
+  deps: SingleCallDeps,
   input: Omit<PhaseCallInput, "totalMs"> & {
     readonly schema: z.ZodType<T>;
     readonly remainingMs: () => number;
@@ -880,12 +781,3 @@ export async function runStructuredPhase<T>(
         ];
   }
 }
-
-/** Phase A's output cap. */
-export const REQUIREMENTS_MAX_OUTPUT_TOKENS = JOB_OFFER_REQUIREMENTS_MAX_OUTPUT_TOKENS;
-
-/** Phase C's output cap. */
-export const REPORT_MAX_OUTPUT_TOKENS = JOB_OFFER_REPORT_MAX_OUTPUT_TOKENS;
-
-/** The draft schema phase C must satisfy. */
-export const ReportDraftSchema: z.ZodType<JobOfferReportDraft> = JobOfferReportDraftSchema;

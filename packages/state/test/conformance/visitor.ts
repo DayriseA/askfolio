@@ -1,19 +1,21 @@
 // The visitor's spend ceiling (D9; docs/03 §2.1, §2.2; docs/05 §8.1, §8.2, §9.2): the counter
 // `turns.finish` keeps per IP hash and UTC day, and the admission check of `createSession` and
 // `admitTurn` that reads it.
-import { type CounterValue, TURN_RESERVATION_USD, utcDayOf } from "@askfolio/shared";
+import { TURN_RESERVATION_USD, utcDayOf } from "@askfolio/shared";
 import { describe, expect, test } from "vitest";
 import {
   admitInput,
   type ConformanceHarness,
   createSessionInput,
   DAY,
+  expectFunctionError,
   finishInput,
   HOUR,
   ipHash,
   type MakeHarness,
   read,
   SECOND,
+  spendCounter,
   spendRow,
   T0,
   T0_DAY,
@@ -37,10 +39,6 @@ async function spend(
       questionLog: { ip_hash: ipHash(options.ip ?? 1) },
     }),
   );
-}
-
-function spendCounter(ip: number, windowStart: number, count: number): CounterValue {
-  return { key: `ip:${ipHash(ip)}:spend`, window: "day", windowStart, count };
 }
 
 export function visitorScenarios(make: MakeHarness): void {
@@ -75,9 +73,9 @@ export function visitorScenarios(make: MakeHarness): void {
       expect(
         (await harness.store.finishTurn(finishInput({ now: T0, spend: [anthropic] }))).visitorSpend,
       ).toEqual(spendCounter(1, T0_DAY, 150_000));
-      expect((await spend(harness, 0.25, { at: T0 + 1 })).visitorSpend).toEqual(
-        spendCounter(1, T0_DAY, 400_000),
-      );
+      const second = await spend(harness, 0.25, { at: T0 + 1 });
+      expect(second.visitorSpend).toEqual(spendCounter(1, T0_DAY, 400_000));
+      expect(second.budget).toMatchObject({ day: utcDayOf(T0), totalUsd: 0.4, exhausted: false });
       const tables = await read(harness);
       expect(tables.spend_ledger).toContainEqual(anthropic);
       expect(tables.daily_spend).toEqual([
@@ -112,25 +110,68 @@ export function visitorScenarios(make: MakeHarness): void {
       ]);
     });
 
-    test("an admission with a ceiling returns the counter; without one it returns none", async () => {
+    test("every admission, accepted or refused, returns the counter", async () => {
       const harness = await make();
       await spend(harness, 0.4);
+      const counter = spendCounter(1, T0_DAY, 400_000);
       const admitted = await harness.store.admitTurn(
         admitInput({ now: T0 + 1, visitorBudgetUsd: CEILING }),
       );
-      expect(admitted).toMatchObject({ ok: true, visitorSpend: spendCounter(1, T0_DAY, 400_000) });
+      expect(admitted).toMatchObject({ ok: true, visitorSpend: counter });
       const created = await harness.store.createSession(
         createSessionInput({ now: T0 + 1, session: 2, visitorBudgetUsd: CEILING }),
       );
-      expect(created).toMatchObject({ ok: true, visitorSpend: spendCounter(1, T0_DAY, 400_000) });
-      // An image of 0.1.0 passes no ceiling and reads strict results: nothing new comes back.
-      const former = await harness.store.admitTurn(admitInput({ now: T0 + 2 }));
-      expect(former.ok).toBe(true);
-      expect(Object.keys(former).sort()).toEqual(["budget", "counters", "ok", "value"]);
-      const formerSession = await harness.store.createSession(
-        createSessionInput({ now: T0 + 2, session: 3 }),
-      );
-      expect(Object.keys(formerSession).sort()).toEqual(["budget", "counters", "ok", "value"]);
+      expect(created).toMatchObject({ ok: true, visitorSpend: counter });
+      const refusals = [
+        await harness.store.admitTurn(
+          admitInput({ now: T0 + 1, session: 3, limits: { rateIpPerDay: 0 } }),
+        ),
+        await harness.store.admitTurn(admitInput({ now: T0 + 1, session: 3, conversation: 9 })),
+        await harness.store.admitTurn(
+          admitInput({ now: T0 + 1, session: 3, createdAt: T0 - 2 * HOUR, expiresAt: T0 }),
+        ),
+        await harness.store.admitTurn(admitInput({ now: T0 + 1, session: 3, budgetUsd: 0.4 })),
+        await harness.store.createSession(
+          createSessionInput({ now: T0 + 1, session: 4, limits: { rateSessionsPerIpPerHour: 0 } }),
+        ),
+        await harness.store.createSession(
+          createSessionInput({ now: T0 + 1, session: 4, budgetUsd: 0.4 }),
+        ),
+      ];
+      expect(refusals.map((refusal) => refusal.ok || refusal.code)).toEqual([
+        "rate_limited",
+        "not_found",
+        "unauthorized",
+        "budget_exhausted",
+        "rate_limited",
+        "budget_exhausted",
+      ]);
+      for (const refusal of refusals) expect(refusal.visitorSpend).toEqual(counter);
+    });
+
+    test("an admission without a ceiling, or with one that is not an amount, is a function error", async () => {
+      const harness = await make();
+      const { visitorBudgetUsd: _turn, ...turnWithout } = admitInput({ now: T0 });
+      const { visitorBudgetUsd: _session, ...sessionWithout } = createSessionInput({ now: T0 });
+      for (const call of [
+        () => harness.store.admitTurn(turnWithout as never),
+        () =>
+          harness.store.admitTurn({
+            ...admitInput({ now: T0 }),
+            visitorBudgetUsd: "1.00" as never,
+          }),
+        () => harness.store.createSession(sessionWithout as never),
+        () =>
+          harness.store.createSession({
+            ...createSessionInput({ now: T0 }),
+            visitorBudgetUsd: -1,
+          }),
+      ]) {
+        await expectFunctionError(call(), "invalid_argument");
+      }
+      const tables = await read(harness);
+      expect(tables.sessions).toEqual([]);
+      expect(tables.rate_counters).toEqual([]);
     });
 
     test("replayDegraded raises the counter to the memory value, never lowers it", async () => {
@@ -244,17 +285,6 @@ export function visitorScenarios(make: MakeHarness): void {
       expect(
         await reached.store.admitTurn(admitInput({ now: T0 + 1, visitorBudgetUsd: CEILING })),
       ).toMatchObject({ ok: false, limit: "visitor_daily_budget" });
-    });
-
-    test("without a ceiling in the input, no visitor check runs (an image of 0.1.0)", async () => {
-      const harness = await make();
-      await spend(harness, 1.5);
-      expect(await harness.store.admitTurn(admitInput({ now: T0 + 1 }))).toMatchObject({
-        ok: true,
-      });
-      expect(
-        await harness.store.createSession(createSessionInput({ now: T0 + 1, session: 2 })),
-      ).toMatchObject({ ok: true });
     });
 
     test("order: quotas first, then a closed day, then the ceiling, then the reservations", async () => {

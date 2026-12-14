@@ -13,12 +13,13 @@ import {
   DEFAULT_BUDGETS,
   errorOf,
   requireRipgrep,
+  TOOL_FIXTURE_PROJECTS,
   toolSnapshot,
-  useToolSnapshot,
+  useFixtureSnapshot,
   viewOf,
 } from "./helpers.js";
 
-const snapshot = useToolSnapshot();
+const snapshot = useFixtureSnapshot(TOOL_FIXTURE_PROJECTS);
 
 /** Hostile paths, each refused whatever the scope (any `..` segment is refused). */
 const HOSTILE: readonly string[] = [

@@ -5,12 +5,9 @@ import {
   codePointLength,
   forbiddenPatternRegExp,
   forbiddenTermRegExp,
-  JOB_OFFER_PROMPT_VERSION,
   normaliseOfferText,
   normaliseVisitorText,
-  RUBRIC_VERSION,
   SUPPORTED_FORMAT_VERSIONS,
-  SYSTEM_PROMPT_VERSION,
   TIERS,
 } from "../src/index.js";
 
@@ -167,9 +164,6 @@ test("codePointLength counts code points", () => {
 
 test("versions", () => {
   expect(SUPPORTED_FORMAT_VERSIONS).toEqual([1]);
-  expect(SYSTEM_PROMPT_VERSION).toBe("system-v7");
-  expect(RUBRIC_VERSION).toBe("rubric-v4");
-  expect(JOB_OFFER_PROMPT_VERSION).toBe("job-offer-v3");
   expect(Object.keys(CARD_PROMPT_VERSIONS)).toEqual([...TIERS]);
   expect(CARD_PROMPT_VERSIONS).toEqual({
     public: "card-public@5",

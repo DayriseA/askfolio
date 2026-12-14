@@ -31,11 +31,7 @@ type ExtractReply =
 
 A `false` reply, a timeout, a crash, an out-of-memory exit, or text shorter than `ASKFOLIO_JOB_OFFER_MIN_CHARS` after normalisation (typically a scanned PDF with no text layer) all give `422 document_unreadable`. At most `ASKFOLIO_PDF_CONCURRENCY` children run at once; extra requests wait in a FIFO queue, and a request that waits longer than `ASKFOLIO_PDF_TIMEOUT_MS` gets `503 service_unavailable`.
 
-**Library:** `pdfjs-dist` 6.x, Node build `pdfjs-dist/legacy/build/pdf.mjs`, text API only (`getDocument`, `numPages`, `getPage`, `getTextContent`); no rendering, no canvas. The `getDocument` options include `data`, `disableFontFace: true`, `useSystemFonts: false`, `enableXfa: false`, `stopAtErrors: true` and `verbosity: 0`. Version rules:
-
-- At least `4.2.67`, the fix for CVE-2024-4367 (arbitrary JavaScript through font compilation when `isEvalSupported` is `true`, its default).
-- On 4.x and 5.x, `isEvalSupported: false` is mandatory.
-- From 6.0.227 the option is gone from the bundles, together with the `new Function` code path it guarded, so 6.x needs no option; the service pins a 6.x release.
+**Library:** `pdfjs-dist` 6.x, Node build `pdfjs-dist/legacy/build/pdf.mjs`, text API only (`getDocument`, `numPages`, `getPage`, `getTextContent`); no rendering, no canvas. The `getDocument` options include `data`, `disableFontFace: true`, `useSystemFonts: false`, `enableXfa: false`, `stopAtErrors: true` and `verbosity: 0`. The service pins a 6.x release exactly: pdf.js 6.x has neither the `new Function` code path of CVE-2024-4367 (arbitrary JavaScript through font compilation) nor the `isEvalSupported` option that guarded it, so no option is needed to close it.
 
 The child also runs under Node's permission model, checked against Node 26: `--permission` with `--allow-fs-read` for the extractor's own module directory and for the pdf.js build directory only, and `--disallow-code-generation-from-strings`. Without `--allow-fs-write`, `--allow-child-process`, `--allow-worker`, `--allow-net` or `--allow-addons`, the child can write no file, start no process or thread, open no socket and load no addon; pdf.js 6.x extracts text under these flags. The extractor loads pdf.js from the file URLs the parent resolved, with its worker module in the same process (no worker thread), and its standard streams are not connected. `pdfjs-dist` lists `@napi-rs/canvas` as an optional dependency for rendering: it is not installed (a pnpm override), and the permission model would deny loading it anyway.
 

@@ -18,7 +18,7 @@ import { fileURLToPath } from "node:url";
 const packageDir = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 /** Each emitted declaration (relative to the repository root) and the file it ships as. */
-export const DECLARATIONS = [
+const DECLARATIONS = [
   { emitted: "packages/widget/src/client.d.ts", file: "askfolio-client.d.ts" },
   { emitted: "packages/widget/src/markdown-entry.d.ts", file: "askfolio-markdown.d.ts" },
 ];

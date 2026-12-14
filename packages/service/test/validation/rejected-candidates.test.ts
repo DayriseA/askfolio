@@ -5,10 +5,11 @@
 // in production (config.test.ts and config-startup.test.ts); (4) the outcome of a turn is the same
 // on and off. The judge is the in-memory fake, the model the scripted mock: no network.
 import type { Scope } from "@askfolio/shared";
+import { fixtureProjects } from "@askfolio/shared/node";
 import { describe, expect, it } from "vitest";
 import { createLogger, REDACTED } from "../../src/logger.js";
 import { createValidationLayer, REFUSAL_TEXTS } from "../../src/validation/index.js";
-import { asAgentModel, useAgentSnapshot } from "../agent/helpers.js";
+import { asAgentModel } from "../agent/helpers.js";
 import { chatHarness, eventOf, postChat } from "../chat/helpers.js";
 import { devConfig, LogCapture } from "../helpers.js";
 import {
@@ -21,6 +22,7 @@ import {
   postText,
   TEXT_MARKER,
 } from "../job-offer/helpers.js";
+import { useFixtureSnapshot } from "../tools/helpers.js";
 import {
   fakeJudge,
   type JudgeAnswer,
@@ -32,7 +34,7 @@ import {
   validateInputOf,
 } from "./helpers.js";
 
-const snapshot = useAgentSnapshot();
+const snapshot = useFixtureSnapshot(fixtureProjects({ withPrivate: true }));
 
 const ON = { ASKFOLIO_DEBUG_LOG_REJECTED_CANDIDATES: "true" } as const;
 const MESSAGE = "How does the tariff engine work?";

@@ -6,7 +6,8 @@
 // the others; the command then exits with the first failure's code.
 import { type LockProject, RefSchema, schemaIssues } from "@askfolio/shared";
 import { writeFileAtomic } from "../atomic-write.js";
-import { checkEdit, loadConfig, setProjectRefText } from "../config-file.js";
+import { checkEdit, setProjectRefText } from "../config-edit.js";
+import { loadConfig, selectProjects } from "../config-file.js";
 import type { CliContext } from "../environment.js";
 import { CliError, usageError } from "../errors.js";
 import { countCommits } from "../git.js";
@@ -68,12 +69,7 @@ export async function projectUpdate(
   await withWorkspaceLock(paths, "project update", context.now(), output, async () => {
     const loaded = await loadConfig(paths, { env: context.env, output });
     const { config } = loaded;
-    const selected = options.all
-      ? config.projects
-      : config.projects.filter((project) => project.id === options.id);
-    if (selected.length === 0 && !options.all) {
-      throw new CliError("invalid_config", `unknown project id ${JSON.stringify(options.id)}`);
-    }
+    const selected = selectProjects(config, options.id === undefined ? "all" : [options.id]);
     const lock = (await readLockFile(paths)) ?? emptyLockFile();
 
     const results: UpdateResult[] = [];

@@ -1,6 +1,7 @@
 // The loaded snapshot (docs/05-agent-runtime.md §10): one immutable `SnapshotVersion` per
 // process, built once at startup and serving every request until the process ends.
 import {
+  deepFreeze,
   type HealthResponse,
   type ResolvedManifest,
   type Scope,
@@ -28,8 +29,7 @@ export type SnapshotVersion = {
    * Every regular file and directory of the snapshot (raw virtual path, POSIX, UTF-8, no leading or
    * trailing `/`), from the validator's walk at startup, which follows no link, keyed by that path
    * as the pre-check normalises text: the file list the scope views filter with `place` on the raw
-   * segments, read by the pre-check's path exemption (docs/05 §5.2). Empty for a version
-   * built without a walk (tests): then no span is exempt.
+   * segments, read by the pre-check's path exemption (docs/05 §5.2).
    */
   readonly paths: ReadonlyMap<string, readonly SnapshotEntry[]>;
   /**
@@ -39,19 +39,11 @@ export type SnapshotVersion = {
   readonly scopeBlockCache: Map<Scope, string>;
 };
 
-function deepFreeze<T>(value: T): T {
-  if (typeof value === "object" && value !== null && !Object.isFrozen(value)) {
-    for (const child of Object.values(value)) deepFreeze(child);
-    Object.freeze(value);
-  }
-  return value;
-}
-
 export function createSnapshotVersion(
   dir: string,
   manifest: ResolvedManifest,
   index: string,
-  paths: ReadonlyMap<string, readonly SnapshotEntry[]> = new Map(),
+  paths: ReadonlyMap<string, readonly SnapshotEntry[]>,
 ): SnapshotVersion {
   const frozen = deepFreeze(structuredClone(manifest));
   return Object.freeze({

@@ -1,6 +1,6 @@
 {
   "name": "@askfolio/service",
-  "version": "0.3.2",
+  "version": "0.4.0",
   "description": "The Askfolio HTTP service.",
   "license": "MIT",
   "type": "module",
@@ -9,9 +9,6 @@
     "dist",
     "prompts"
   ],
-  "exports": {
-    ".": "./dist/index.js"
-  },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",

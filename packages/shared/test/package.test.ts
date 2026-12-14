@@ -17,56 +17,10 @@ test("zod is the only runtime dependency", () => {
   expect(manifest.optionalDependencies).toBeUndefined();
 });
 
-test("sources import only zod and each other", () => {
-  expect(sources.length).toBeGreaterThan(10);
-  for (const { name, text } of sources) {
-    const specifiers = [
-      ...text.matchAll(/\b(?:from|import)\s*\(?\s*["']([^"']+)["']/g),
-      ...text.matchAll(/\brequire\s*\(\s*["']([^"']+)["']/g),
-    ].map((match) => match[1]);
-    for (const specifier of specifiers) {
-      expect(specifier === "zod" || specifier?.startsWith("./"), `${name}: ${specifier}`).toBe(
-        true,
-      );
-    }
-  }
-});
-
 test("no source reads process.env or another Node global", () => {
   for (const { name, text } of sources) {
     const code = text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
     expect(/\bprocess\.|\bBuffer\b|\b__dirname\b|\brequire\(/.test(code), name).toBe(false);
-  }
-});
-
-test("the root entry exports these names", () => {
-  for (const name of [
-    "parseScope",
-    "TierSchema",
-    "ErrorCodeSchema",
-    "HealthResponseSchema",
-    "SseParser",
-    "renderReportText",
-    "normaliseVisitorText",
-    "SUPPORTED_FORMAT_VERSIONS",
-    "LIMIT_DEFAULTS",
-    "isOffTopic",
-    "parseServiceConfig",
-    "parseCliConfig",
-    "convexEnvSchema",
-    "parseConvexEnv",
-    "AskfolioConfigSchema",
-    "LockFileSchema",
-    "ResolvedManifestSchema",
-    "ProjectMetaSchema",
-    "PushDescriptorSchema",
-    "snapshotVersionOf",
-    "SNAPSHOT_VERSION_PATTERN",
-    "PUSH_ID_PATTERN",
-    "ToolErrorCodeSchema",
-    "SearchFilesInputSchema",
-  ]) {
-    expect(shared, name).toHaveProperty(name);
   }
 });
 

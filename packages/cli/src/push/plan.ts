@@ -3,9 +3,9 @@
 // differs), `new` or `unchanged`, then the projects of that push the manifest no longer lists, as
 // `removed`. The plan is informational: every push ships the whole snapshot (D4). Nothing is to
 // push when the manifest, the base image reference and its revision all equal the last
-// successful push to the target (a push recorded without `baseImageRevision` differs from any
-// `fly:` image; a `local:` target has neither).
+// successful push to the target (a `local:` target has neither).
 import type { ResolvedManifest } from "@askfolio/shared";
+import { idColumnWidth } from "../output.js";
 import type { PushStateEntry } from "./push-state.js";
 
 export type PlanStatus = "changed" | "new" | "unchanged" | "removed";
@@ -62,7 +62,7 @@ const abbreviated = (hash: string): string => `${hash.slice(0, 4)}…`;
  * changed project `(dirHash <new>… ≠ <previous>…)`.
  */
 export function planLines(plan: Plan): string[] {
-  const width = Math.max(0, ...plan.entries.map((entry) => entry.id.length)) + 3;
+  const width = idColumnWidth(plan.entries);
   return plan.entries.map((entry) => {
     const head = `  ${entry.status.padEnd(11)}`;
     if (entry.status === "changed" && entry.dirHash !== null && entry.previousDirHash !== null) {

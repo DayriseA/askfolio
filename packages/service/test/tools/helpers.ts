@@ -2,16 +2,16 @@
 // (POSIX file semantics), the tool contexts built over them, and a direct call of a tool's
 // `execute` the way the AI SDK makes it.
 import { execFileSync } from "node:child_process";
-import { chmod, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Scope, ToolError } from "@askfolio/shared";
 import {
-  FIXTURE_PROJECTS,
   type FixtureProject,
+  fixtureProjects,
   walk,
   writeFixtureSnapshot,
 } from "@askfolio/shared/node";
+import { makeReadOnly, temporaryDirectories } from "@askfolio/shared/testing";
 import type { Tool } from "ai";
 import { afterAll, beforeAll } from "vitest";
 import { loadSnapshot, snapshotPaths } from "../../src/snapshot/load.js";
@@ -99,40 +99,13 @@ const BIG: FixtureProject = {
 };
 
 export const TOOL_FIXTURE_PROJECTS: readonly FixtureProject[] = [
-  FIXTURE_PROJECTS.demoPublic,
-  FIXTURE_PROJECTS.demoPrivate,
-  FIXTURE_PROJECTS.demoSummary,
+  ...fixtureProjects({ withPrivate: true }),
   APP,
   APP_SECRET,
   BIG,
 ];
 
-const roots: string[] = [];
-
-async function makeWritable(dir: string): Promise<void> {
-  await chmod(dir, 0o755);
-  for (const entry of await readdir(dir, { withFileTypes: true })) {
-    const path = join(dir, entry.name);
-    if (entry.isDirectory()) await makeWritable(path);
-    else if (!entry.isSymbolicLink()) await chmod(path, 0o644);
-  }
-}
-
-async function makeReadOnly(dir: string): Promise<void> {
-  for (const entry of await readdir(dir, { withFileTypes: true })) {
-    const path = join(dir, entry.name);
-    if (entry.isDirectory()) await makeReadOnly(path);
-    else await chmod(path, 0o444);
-  }
-  await chmod(dir, 0o555);
-}
-
-afterAll(async () => {
-  for (const root of roots.splice(0)) {
-    await makeWritable(root).catch(() => undefined);
-    await rm(root, { recursive: true, force: true });
-  }
-});
+const snapshotRoot = temporaryDirectories("askfolio-tools-", afterAll);
 
 /**
  * A snapshot of the tool fixture projects in a new directory under os.tmpdir(). `readOnly` gives
@@ -143,9 +116,7 @@ afterAll(async () => {
 export async function toolSnapshot(
   options: { readonly readOnly?: boolean; readonly projects?: readonly FixtureProject[] } = {},
 ): Promise<SnapshotVersion> {
-  const root = await mkdtemp(join(tmpdir(), "askfolio-tools-"));
-  roots.push(root);
-  const dir = join(root, "snapshot");
+  const dir = join(await snapshotRoot(), "snapshot");
   const { manifest } = await writeFixtureSnapshot(dir, {
     projects: options.projects ?? TOOL_FIXTURE_PROJECTS,
   });
@@ -163,11 +134,14 @@ export async function toolSnapshot(
   return loaded.snapshot;
 }
 
-/** The read-only fixture snapshot, written once for the test file. */
-export function useToolSnapshot(): () => SnapshotVersion {
+/**
+ * The read-only snapshot of `projects` (`TOOL_FIXTURE_PROJECTS` for the tool tests,
+ * `fixtureProjects({ withPrivate: true })` for the agent tests), written once for the test file.
+ */
+export function useFixtureSnapshot(projects: readonly FixtureProject[]): () => SnapshotVersion {
   let version: SnapshotVersion | undefined;
   beforeAll(async () => {
-    version = await toolSnapshot({ readOnly: true });
+    version = await toolSnapshot({ readOnly: true, projects });
   }, 60_000);
   return () => {
     if (version === undefined) throw new Error("the fixture snapshot is not written yet");

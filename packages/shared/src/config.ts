@@ -98,6 +98,12 @@ export const DEVELOPMENT_DEFAULTS = Object.freeze({
   ASKFOLIO_TURNSTILE_SECRET: "1x0000000000000000000000000000000AA",
 } as const satisfies Record<`ASKFOLIO_${string}`, string>);
 
+/**
+ * `Origin` of every `askfolio eval` request when `ASKFOLIO_ALLOWED_ORIGINS` is not set in the CLI
+ * environment (docs/07 §2.7): the allowed origin of a development service.
+ */
+export const EVAL_DEFAULT_ORIGIN = DEVELOPMENT_DEFAULTS.ASKFOLIO_ALLOWED_ORIGINS;
+
 /** Cloudflare's documented Turnstile test site keys; rejected in production. */
 export const TURNSTILE_TEST_SITE_KEYS: readonly string[] = Object.freeze([
   "1x00000000000000000000AA",
@@ -202,14 +208,11 @@ const serviceLimitRules = Object.fromEntries(
 ) as { [N in ServiceLimitName]: Rule<number> };
 
 const commonRules = {
-  ASKFOLIO_ENV: enumRule(ENVIRONMENTS, CONFIG_DEFAULTS.ASKFOLIO_ENV),
   ASKFOLIO_LOG_LEVEL: enumRule(LOG_LEVELS, CONFIG_DEFAULTS.ASKFOLIO_LOG_LEVEL),
   ASKFOLIO_LLM_BASE_URL: urlRule(CONFIG_DEFAULTS.ASKFOLIO_LLM_BASE_URL),
   ASKFOLIO_LLM_API_KEY: secretRule(),
   ASKFOLIO_LLM_MODEL: stringRule(CONFIG_DEFAULTS.ASKFOLIO_LLM_MODEL),
   ASKFOLIO_LLM_PROVIDER_OPTIONS: providerOptionsRule,
-  ASKFOLIO_LLM_TIMEOUT_MS: numberRule("ASKFOLIO_LLM_TIMEOUT_MS"),
-  ASKFOLIO_LLM_MAX_RETRIES: numberRule("ASKFOLIO_LLM_MAX_RETRIES"),
   ASKFOLIO_STATE_URL: urlRule(),
   ASKFOLIO_STATE_SECRET: stateSecretRule,
   ASKFOLIO_ALLOWED_ORIGINS: originsRule(),
@@ -219,6 +222,7 @@ const commonRules = {
 export const serviceEnvSchema = z.object({
   ...commonRules,
   ...serviceLimitRules,
+  ASKFOLIO_ENV: enumRule(ENVIRONMENTS, CONFIG_DEFAULTS.ASKFOLIO_ENV),
   ASKFOLIO_CLIENT_IP_HEADER: clientIpHeaderRule,
   ASKFOLIO_SESSION_SECRET: secretRule(SECRET_MIN_CHARS),
   ASKFOLIO_TURNSTILE_SECRET: secretRule(),
@@ -254,17 +258,6 @@ export const cliEnvSchema = z.object({
   ...commonRules,
   ASKFOLIO_PUBLIC_URL: urlRule(),
 });
-
-/** Every Askfolio variable name, whichever component reads it. */
-export const KNOWN_VARIABLES: readonly string[] = Object.freeze(
-  [
-    ...new Set([
-      ...Object.keys(serviceEnvSchema.shape),
-      ...Object.keys(cliEnvSchema.shape),
-      ...Object.keys(convexEnvSchema.shape),
-    ]),
-  ].sort(),
-);
 
 // Results.
 
@@ -336,8 +329,6 @@ export type ServiceConfig = { readonly [N in ServiceLimitName as ConfigKey<N>]: 
   /** Lowercased header name, or `null` for the socket address. */
   readonly clientIpHeader: string | null;
   readonly sessionSecret: RedactedString;
-  /** `true` when development replaced an empty session secret with a random one. */
-  readonly sessionSecretGenerated: boolean;
   readonly turnstileSecret: RedactedString;
   readonly turnstileSiteKey: string;
   /** `true` when the secret is a Cloudflare test secret (hostname and action not checked). */
@@ -468,7 +459,7 @@ export function parseServiceConfig(env: EnvInput): ConfigResult<ServiceConfig> {
   const production = v.ASKFOLIO_ENV !== "development";
 
   // Each listed provider needs its key (D3); an invalid order is reported and the default applies.
-  const providers = v.ASKFOLIO_LLM_PROVIDERS ?? ["openai-compatible"];
+  const providers = v.ASKFOLIO_LLM_PROVIDERS ?? CONFIG_DEFAULTS.ASKFOLIO_LLM_PROVIDERS.split(",");
   if (providers.includes("openai-compatible") && v.ASKFOLIO_LLM_API_KEY === undefined) {
     fail("ASKFOLIO_LLM_API_KEY", "is required when ASKFOLIO_LLM_PROVIDERS lists openai-compatible");
   }
@@ -527,8 +518,7 @@ export function parseServiceConfig(env: EnvInput): ConfigResult<ServiceConfig> {
       message: "Turnstile test keys are configured: every visitor passes or fails the bot check",
     });
   }
-  const sessionSecretGenerated = v.ASKFOLIO_SESSION_SECRET === undefined;
-  if (sessionSecretGenerated) {
+  if (v.ASKFOLIO_SESSION_SECRET === undefined) {
     warnings.push({
       code: "generated_session_secret",
       variables: ["ASKFOLIO_SESSION_SECRET"],
@@ -627,7 +617,6 @@ export function parseServiceConfig(env: EnvInput): ConfigResult<ServiceConfig> {
       v.ASKFOLIO_ALLOWED_ORIGINS ?? Object.freeze([DEVELOPMENT_DEFAULTS.ASKFOLIO_ALLOWED_ORIGINS]),
     clientIpHeader: required(v.ASKFOLIO_CLIENT_IP_HEADER),
     sessionSecret: v.ASKFOLIO_SESSION_SECRET ?? new RedactedString(randomSecret()),
-    sessionSecretGenerated,
     turnstileSecret,
     turnstileSiteKey,
     turnstileTestSecret,
@@ -649,20 +638,18 @@ export function parseServiceConfig(env: EnvInput): ConfigResult<ServiceConfig> {
  * (D10): only the API grader, `--grader api`, reads `ASKFOLIO_LLM_*`; the default local grader
  * needs no model key. `eval` (both graders) reads `ASKFOLIO_ALLOWED_ORIGINS` for its requests.
  */
-export const CLI_COMMANDS = [
-  "init",
-  "project",
-  "build",
-  "card",
-  "push",
-  "eval",
-  "eval --grader api",
-  "eval score",
-  "eval score --grader api",
-  "log export",
-  "guide",
-] as const;
-export type CliCommand = (typeof CLI_COMMANDS)[number];
+export type CliCommand =
+  | "init"
+  | "project"
+  | "build"
+  | "card"
+  | "push"
+  | "eval"
+  | "eval --grader api"
+  | "eval score"
+  | "eval score --grader api"
+  | "log export"
+  | "guide";
 
 /** The commands that grade through the API grader, hence read `ASKFOLIO_LLM_*` (D10). */
 type CliApiGraderCommand = "eval --grader api" | "eval score --grader api";
@@ -680,15 +667,12 @@ type CliLlmConfig = {
   readonly llmApiKey: RedactedString;
   readonly llmModel: string;
   readonly llmProviderOptions: Readonly<Record<string, unknown>>;
-  readonly llmTimeoutMs: number;
-  readonly llmMaxRetries: number;
 };
 
 type CliStateConfig = { readonly stateUrl: string; readonly stateSecret: RedactedString };
 
 export type CliConfig<C extends CliCommand = CliCommand> = {
   readonly command: C;
-  readonly env: Environment;
   readonly logLevel: LogLevel;
 } & (C extends CliApiGraderCommand ? CliLlmConfig : unknown) &
   (C extends CliReplayCommand ? { readonly allowedOrigins: readonly string[] | null } : unknown) &
@@ -700,14 +684,12 @@ const CLI_LLM_VARIABLES = [
   "ASKFOLIO_LLM_API_KEY",
   "ASKFOLIO_LLM_MODEL",
   "ASKFOLIO_LLM_PROVIDER_OPTIONS",
-  "ASKFOLIO_LLM_TIMEOUT_MS",
-  "ASKFOLIO_LLM_MAX_RETRIES",
 ] as const;
 
 type CliVariable = keyof typeof cliEnvSchema.shape;
 
 function cliVariables(command: CliCommand): readonly CliVariable[] {
-  const names: CliVariable[] = ["ASKFOLIO_ENV", "ASKFOLIO_LOG_LEVEL"];
+  const names: CliVariable[] = ["ASKFOLIO_LOG_LEVEL"];
   if (CLI_API_GRADER_COMMANDS.includes(command)) names.push(...CLI_LLM_VARIABLES);
   if (CLI_REPLAY_COMMANDS.includes(command)) names.push("ASKFOLIO_ALLOWED_ORIGINS");
   if (command === "push") names.push("ASKFOLIO_PUBLIC_URL");
@@ -743,7 +725,6 @@ export function parseCliConfig<C extends CliCommand>(
 
   const config: Record<string, unknown> = {
     command,
-    env: v.ASKFOLIO_ENV === "development" ? "development" : "production",
     logLevel: required(v.ASKFOLIO_LOG_LEVEL),
   };
   if (CLI_API_GRADER_COMMANDS.includes(command)) {
@@ -753,8 +734,6 @@ export function parseCliConfig<C extends CliCommand>(
       llmApiKey: required(v.ASKFOLIO_LLM_API_KEY),
       llmModel: required(v.ASKFOLIO_LLM_MODEL),
       llmProviderOptions: v.ASKFOLIO_LLM_PROVIDER_OPTIONS ?? defaultProviderOptions(llmBaseUrl),
-      llmTimeoutMs: required(v.ASKFOLIO_LLM_TIMEOUT_MS),
-      llmMaxRetries: required(v.ASKFOLIO_LLM_MAX_RETRIES),
     } satisfies CliLlmConfig);
   }
   if (CLI_REPLAY_COMMANDS.includes(command))

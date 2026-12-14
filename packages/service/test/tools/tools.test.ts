@@ -18,7 +18,13 @@ import {
   TOOL_DESCRIPTIONS,
   TurnTrace,
 } from "../../src/tools/index.js";
-import { call, contextOf, requireRipgrep, useToolSnapshot } from "./helpers.js";
+import {
+  call,
+  contextOf,
+  requireRipgrep,
+  TOOL_FIXTURE_PROJECTS,
+  useFixtureSnapshot,
+} from "./helpers.js";
 
 // Every file-system entry point that could write, wrapped to record calls.
 vi.mock("node:fs/promises", async (importOriginal) => {
@@ -42,7 +48,7 @@ vi.mock("node:fs/promises", async (importOriginal) => {
   return { ...wrapped, default: wrapped };
 });
 
-const snapshot = useToolSnapshot();
+const snapshot = useFixtureSnapshot(TOOL_FIXTURE_PROJECTS);
 
 beforeAll(() => requireRipgrep());
 

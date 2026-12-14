@@ -8,6 +8,7 @@ import {
   JOB_OFFER_MULTIPART_OVERHEAD_BYTES,
   type ServiceConfig,
 } from "@askfolio/shared";
+import { errorClassOf } from "@askfolio/state";
 import type { HttpBindings } from "@hono/node-server";
 import { type Context, Hono } from "hono";
 import type { ChatEngine } from "./chat/turn.js";
@@ -122,10 +123,7 @@ function fail(c: Context<AppEnv>, rejection: Rejection): Response {
  */
 function internalError(c: Context<AppEnv>, logger: Logger, error: unknown): Response {
   const route = c.get("route");
-  const detail =
-    route === ROUTES.jobOffer
-      ? { errorClass: error instanceof Error ? error.name || error.constructor.name : typeof error }
-      : { err: error };
+  const detail = route === ROUTES.jobOffer ? { errorClass: errorClassOf(error) } : { err: error };
   logger.error(
     { event: "internal_error", requestId: c.get("requestId"), route, ...detail },
     "unexpected error",

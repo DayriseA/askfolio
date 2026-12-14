@@ -4,8 +4,8 @@
 // the address that is stored, logged or sent to the state store. The key itself never leaves this
 // module: callers get an `IpHash`, the branded type the store's inputs require.
 import { createHmac } from "node:crypto";
-import { IP_HASH_HEX_CHARS, type IpHash, IpHashSchema } from "@askfolio/shared";
-import { type Clock, utcDay } from "./clock.js";
+import { IP_HASH_HEX_CHARS, type IpHash, IpHashSchema, utcDayOf } from "@askfolio/shared";
+import type { Clock } from "./clock.js";
 import type { SaltCache } from "./salt-cache.js";
 
 /**
@@ -31,13 +31,13 @@ export class IpHasher {
 
   /** The hash of a per-IP key with the salt of the current UTC day. */
   async hash(clientKey: string | null): Promise<IpHash> {
-    const salt = await this.#salts.saltFor(utcDay(this.#clock()));
+    const salt = await this.#salts.saltFor(utcDayOf(this.#clock()));
     return hashIpKey(salt, clientKey ?? UNKNOWN_CLIENT_KEY);
   }
 
   /** The hash with today's salt when it is cached (request log), without a store call. */
   peek(clientKey: string | null): IpHash | null {
-    const salt = this.#salts.peek(utcDay(this.#clock()));
+    const salt = this.#salts.peek(utcDayOf(this.#clock()));
     return salt === null ? null : hashIpKey(salt, clientKey ?? UNKNOWN_CLIENT_KEY);
   }
 }

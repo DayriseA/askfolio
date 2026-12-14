@@ -100,7 +100,27 @@ function chars(min: number, max: number) {
   );
 }
 
-const Sha256Schema = z
+/** Adds an issue at the `id` of every project whose id an earlier project already has. */
+function refuseDuplicateProjectIds(
+  projects: readonly { readonly id: string }[],
+  ctx: z.RefinementCtx,
+): void {
+  const seen = new Set<string>();
+  projects.forEach((project, index) => {
+    if (seen.has(project.id)) {
+      ctx.addIssue({
+        code: "custom",
+        path: [index, "id"],
+        message: `duplicate project id ${quoted(project.id)}`,
+        input: project.id,
+      });
+    }
+    seen.add(project.id);
+  });
+}
+
+/** A lowercase hex SHA-256. */
+export const Sha256Schema = z
   .string()
   .regex(SHA256_HEX_PATTERN, { message: "must be lowercase hex SHA-256" });
 const CommitSchema = z
@@ -184,7 +204,6 @@ export const ConfigLimitsSchema = z.strictObject({
   maxCardChars: limitSchema("maxCardChars").default(CARD_LIMIT_DEFAULTS.maxCardChars),
   maxNotesChars: limitSchema("maxNotesChars").default(CARD_LIMIT_DEFAULTS.maxNotesChars),
 });
-export type ConfigLimits = z.infer<typeof ConfigLimitsSchema>;
 
 /** The limits recorded in the manifest: every field present; the card guardrails are not recorded. */
 export const SnapshotLimitsSchema = z.strictObject({
@@ -330,20 +349,7 @@ export const AskfolioConfigSchema = z
     projects: z
       .array(ProjectConfigSchema)
       .max(MAX_PROJECTS, { message: `at most ${MAX_PROJECTS} projects` })
-      .superRefine((projects, ctx) => {
-        const seen = new Set<string>();
-        projects.forEach((project, index) => {
-          if (seen.has(project.id)) {
-            ctx.addIssue({
-              code: "custom",
-              path: [index, "id"],
-              message: `duplicate project id ${quoted(project.id)}`,
-              input: project.id,
-            });
-          }
-          seen.add(project.id);
-        });
-      }),
+      .superRefine(refuseDuplicateProjectIds),
   })
   .superRefine((config, ctx) => {
     const targets = new Set(["profile", ...config.projects.map((project) => project.id)]);
@@ -385,7 +391,6 @@ export const AcceptedFindingSchema = z.strictObject({
   rule: z.string().regex(ALLOW_RULE_PATTERN),
   fingerprint: z.string().regex(/^[0-9a-f]{16}$/),
 });
-export type AcceptedFinding = z.infer<typeof AcceptedFindingSchema>;
 
 /** The record of one scan of a project directory in `lock.json` (docs/04 §2, §5.4). */
 export const ScanRecordSchema = z.strictObject({
@@ -396,8 +401,8 @@ export type ScanRecord = z.infer<typeof ScanRecordSchema>;
 
 /**
  * The scans of the directory a lock entry describes: its files, and its card (`null` for the
- * placeholder of `build --no-cards`, which is not scanned). Absent from an entry an earlier CLI wrote,
- * or never built.
+ * placeholder of `build --no-cards`, which is not scanned). Absent from an entry never built
+ * (`dirHash` null); `build` and `push` refuse a built entry without it.
  */
 export const LockScansSchema = z.strictObject({
   files: ScanRecordSchema,
@@ -429,7 +434,7 @@ export const LockFileSchema = z.strictObject({
   cliVersion: NonEmptySchema,
   configSha256: Sha256Schema,
   profileSha256: Sha256Schema.nullable(),
-  /** The scan of the profile the snapshot holds (`profileSha256`); absent from a lock file an earlier CLI wrote. */
+  /** The scan of the profile the snapshot holds (`profileSha256`); absent while `profileSha256` is null. */
   profileScan: ScanRecordSchema.optional(),
   projects: z.record(DeclaredProjectIdSchema, LockProjectSchema),
 });
@@ -477,23 +482,7 @@ export const ResolvedManifestSchema = z.strictObject({
   limits: SnapshotLimitsSchema,
   profile: z.strictObject({ path: z.literal(PROFILE_PATH), sha256: Sha256Schema }),
   index: z.strictObject({ path: z.literal(INDEX_PATH), sha256: Sha256Schema }),
-  projects: z
-    .array(ManifestProjectSchema)
-    .max(MAX_PROJECTS)
-    .superRefine((projects, ctx) => {
-      const seen = new Set<string>();
-      projects.forEach((project, index) => {
-        if (seen.has(project.id)) {
-          ctx.addIssue({
-            code: "custom",
-            path: [index, "id"],
-            message: `duplicate project id ${quoted(project.id)}`,
-            input: project.id,
-          });
-        }
-        seen.add(project.id);
-      });
-    }),
+  projects: z.array(ManifestProjectSchema).max(MAX_PROJECTS).superRefine(refuseDuplicateProjectIds),
 });
 export type ResolvedManifest = z.infer<typeof ResolvedManifestSchema>;
 

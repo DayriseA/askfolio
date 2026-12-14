@@ -16,26 +16,25 @@ import { mkdir } from "node:fs/promises";
 import { dirname } from "node:path";
 import type { Readable } from "node:stream";
 import type { EnvInput } from "@askfolio/shared";
-import { COMMIT_HASH_PATTERN } from "@askfolio/shared";
+import { COMMIT_HASH_PATTERN, isoSeconds } from "@askfolio/shared";
 import { CliError } from "./errors.js";
-import type { Output } from "./output.js";
+import { type Output, quoted } from "./output.js";
 
 export type GitResult = { readonly code: number; readonly stdout: string; readonly stderr: string };
 
 export type GitOptions = { readonly env: EnvInput; readonly output: Output };
 
 /**
- * Spawns `git <args>` with the owner's environment, `GIT_TERMINAL_PROMPT=0` and `extraEnv`; the
+ * Spawns `git <args>` with the owner's environment and `GIT_TERMINAL_PROMPT=0`; the
  * caller reads its output streams. Used directly for output streamed elsewhere (`git archive`).
  */
 export function spawnGit(
   args: readonly string[],
   options: GitOptions,
-  extraEnv: Readonly<Record<string, string>> = {},
 ): ChildProcessByStdio<null, Readable, Readable> {
   options.output.debug(`git ${args.join(" ")}`);
   return spawn("git", args, {
-    env: { ...options.env, ...extraEnv, GIT_TERMINAL_PROMPT: "0" },
+    env: { ...options.env, GIT_TERMINAL_PROMPT: "0" },
     stdio: ["ignore", "pipe", "pipe"],
     windowsHide: true,
   });
@@ -130,8 +129,6 @@ function refName(ref: string): RefName {
   return { kind: "names", candidates: [`refs/heads/${ref}`, `refs/tags/${ref}`], bare: true };
 }
 
-const quoted = (value: string) => JSON.stringify(value);
-
 function describe(target: ResolveTarget): string {
   return target.kind === "git" ? target.url : `local source ${quoted(target.display)}`;
 }
@@ -150,7 +147,7 @@ function ambiguous(ref: string, target: ResolveTarget): CliError {
 function committedAtOf(stdout: string): string {
   const seconds = Number.parseInt(stdout.trim(), 10);
   if (!Number.isFinite(seconds)) throw new Error(`unexpected committer date: ${stdout.trim()}`);
-  return new Date(seconds * 1000).toISOString().replace(/\.\d{3}Z$/, "Z");
+  return isoSeconds(seconds * 1000);
 }
 
 /** Resolves `ref` in `target` to a commit (docs/04 §4.1). */

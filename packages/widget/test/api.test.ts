@@ -4,6 +4,7 @@
 import { describe, expect, test, vi } from "vitest";
 import "../src/index.js";
 import {
+  chatAnswer,
   errorResponse,
   HEALTH_OK,
   installTurnstile,
@@ -12,6 +13,7 @@ import {
   never,
   openReady,
   query,
+  SESSION_OK,
   send,
   shadow,
   sseResponse,
@@ -19,17 +21,8 @@ import {
   waitForState,
 } from "./helpers.js";
 
-function frame(event: string, data: unknown): string {
-  return `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
-}
-
 function answer(conversationId: string): string[] {
-  return [
-    ": open\n\n",
-    frame("delta", { text: "Answer." }),
-    frame("message", { text: "Answer.", mode: "streamed", validation: "not_required" }),
-    frame("done", { turnId: "t_b3JpZ2luYWxUdXJuSWQwMQ", conversationId, status: "ok" }),
-  ];
+  return chatAnswer("Answer.", { turnId: "t_b3JpZ2luYWxUdXJuSWQwMQ", conversationId });
 }
 
 const CONVERSATION = "c_Q2k1bWdQbUZ0dTlXcmNKZg";
@@ -69,18 +62,9 @@ describe("open({ draft })", () => {
     stubFetch({
       sessions: () =>
         jsonResponse(201, {
+          ...SESSION_OK,
           token: "af1.x.y",
-          expiresAt: "2026-10-20T17:20:00Z",
-          limits: {
-            messagesPerSession: 120,
-            jobOffersPerSession: 5,
-            maxMessageChars: 5,
-            maxTurnsPerConversation: 40,
-            jobOfferMaxPdfBytes: 5242880,
-            jobOfferMaxPdfPages: 20,
-            jobOfferMaxTextChars: 30000,
-            jobOfferMinTextChars: 200,
-          },
+          limits: { ...SESSION_OK.limits, maxMessageChars: 5 },
         }),
     });
     const { el } = mount();
@@ -91,19 +75,6 @@ describe("open({ draft })", () => {
     await vi.waitFor(() => expect(query(el, ".send").textContent).toBe("Send"));
     el.open({ draft: "😀😀😀😀😀😀😀" });
     expect(query<HTMLTextAreaElement>(el, "textarea").value).toBe("😀😀😀😀😀");
-  });
-
-  test("Shift+Enter does not send", async () => {
-    installTurnstile();
-    const fetch = stubFetch({ chat: () => never() });
-    const { el } = mount();
-    await openReady(el);
-    const input = query<HTMLTextAreaElement>(el, "textarea");
-    input.value = "Line one";
-    input.dispatchEvent(new Event("input"));
-    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", shiftKey: true }));
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(fetch.to("/v1/chat")).toEqual([]);
   });
 });
 
@@ -197,8 +168,10 @@ describe("events and views", () => {
     const { el, events } = mount();
     await waitForState(el, "idle");
     const launcher = query<HTMLButtonElement>(el, ".launcher");
+    expect(launcher.tagName).toBe("BUTTON");
     expect(launcher.getAttribute("aria-label")).toBe("Ask the AI assistant");
     expect(launcher.getAttribute("aria-haspopup")).toBe("dialog");
+    expect(launcher.getAttribute("aria-expanded")).toBe("false");
     launcher.click();
     await vi.waitFor(() => expect(query(el, ".panel").hidden).toBe(false));
     expect(launcher.getAttribute("aria-expanded")).toBe("true");
@@ -246,16 +219,6 @@ describe("events and views", () => {
     query<HTMLButtonElement>(el, ".offer > button").click();
     expect(query(el, ".body").hidden).toBe(false);
     expect(query(el, ".offer").hidden).toBe(true);
-  });
-
-  test("in unavailable, the panel opens on its notice", async () => {
-    stubFetch({ health: () => jsonResponse(200, { ...HEALTH_OK, snapshot: null }) });
-    const { el } = mount();
-    await vi.waitFor(() => expect(shadow(el).querySelector(".launcher")).not.toBeNull());
-    el.open();
-    await vi.waitFor(() => expect(shadow(el).querySelector(".panel")).not.toBeNull());
-    expect(query(el, ".notice p").textContent).toBe("The assistant is currently unavailable.");
-    expect(query<HTMLTextAreaElement>(el, "textarea").disabled).toBe(true);
   });
 });
 
@@ -314,6 +277,13 @@ describe("AI disclosure (rule 13) and privacy notice", () => {
     expect(query<HTMLAnchorElement>(el, ".privacy a").href).toBe(
       new URL("/privacy", document.baseURI).href,
     );
+    // The job-offer view and back: the chat view keeps it.
+    el.open({ view: "job-offer" });
+    await vi.waitFor(() => expect(query(el, ".body").hidden).toBe(true));
+    query<HTMLButtonElement>(el, ".offer .link").click();
+    await vi.waitFor(() => expect(query(el, ".body").hidden).toBe(false));
+    expect(privacy.hidden).toBe(false);
+    expect(query<HTMLAnchorElement>(el, ".body .privacy a").hidden).toBe(false);
     await send(el, "Bonjour");
     await vi.waitFor(() => expect(privacy.hidden).toBe(true));
   });

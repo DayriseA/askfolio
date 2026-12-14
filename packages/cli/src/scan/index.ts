@@ -20,8 +20,8 @@ import {
   type ScanRecord,
   type ToolMode,
 } from "@askfolio/shared";
-import { byteOrder } from "../build/filter.js";
 import { CliError } from "../errors.js";
+import { byteOrder } from "../file-system.js";
 import type { Output } from "../output.js";
 import type { WorkspacePaths } from "../workspace.js";
 import { applyAllowlist, type ScanKind, unusedAllowEntries } from "./allowlist.js";
@@ -46,21 +46,18 @@ import {
 import { BUILTIN_PREFIX } from "./rules.js";
 import { runTrufflehog } from "./trufflehog.js";
 
-export { type AllowedFinding, CARD_PATH, type ScanKind } from "./allowlist.js";
-export { type RuleMatch, scanText, type TextScan, type TextScanOptions } from "./builtin.js";
+export { CARD_PATH } from "./allowlist.js";
+export { scanText } from "./builtin.js";
 export type { ScannerRun, ScannerRunner } from "./external.js";
 export {
   formatScanReport,
   printScanReport,
   type ScanFinding,
-  type ScannerStatus,
   type ScanResult,
-  type ScanWarning,
   scanPassed,
   scanReportPath,
-  writeScanReport,
 } from "./report.js";
-export { BUILTIN_RULES, fingerprintOf, previewOf } from "./rules.js";
+export { fingerprintOf } from "./rules.js";
 
 /** The target name of the profile scan. */
 export const PROFILE_TARGET = "profile";
@@ -98,6 +95,16 @@ export type ScanContext = {
   /** Runs the external scanners; spawns them by default. */
   readonly runner?: ScannerRunner;
 };
+
+/** The scan context of a command, with the scanner runner it was given, if any. */
+export function scanContext(
+  config: AskfolioConfig,
+  env: EnvInput,
+  output: Output,
+  runner: ScannerRunner | undefined,
+): ScanContext {
+  return { config, env, output, ...(runner === undefined ? {} : { runner }) };
+}
 
 /** Checks the target name against its kind: a misuse is an internal error. */
 function checkTarget(input: ScanInput): void {
@@ -160,15 +167,6 @@ async function scannerView(
     paths.set(`${index}/${name}`, path);
   }
   return { dir, realDir: await realpath(dir), paths };
-}
-
-async function readOptional(path: string): Promise<string | null> {
-  try {
-    return await readFile(path, "utf8");
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
-    throw error;
-  }
 }
 
 /** Runs one scanner as its mode says; returns its status and findings. */
@@ -237,7 +235,6 @@ export async function scanTarget(input: ScanInput, context: ScanContext): Promis
     const tmp = await mkdtemp(join(tmpdir(), "askfolio-scan-"));
     try {
       const view = await scannerView(input, files, tmp);
-      const read = (path: string) => readFile(join(input.root, ...path.split("/")));
       gitleaks = await external("gitleaks", tools.gitleaks, input.target, output, () =>
         runGitleaks({
           view,
@@ -245,8 +242,7 @@ export async function scanTarget(input: ScanInput, context: ScanContext): Promis
           target: input.target,
           runner,
           env: context.env,
-          read,
-          readReport: readOptional,
+          root: input.root,
         }),
       );
       trufflehog = await external("trufflehog", tools.trufflehog, input.target, output, () =>
@@ -323,7 +319,7 @@ export function scanRecordOf(result: ScanResult): ScanRecord {
 }
 
 /** The preview of a finding reported from a record, which keeps none (docs/04 §5.4). */
-export const RECORDED_PREVIEW = "…";
+const RECORDED_PREVIEW = "…";
 
 /**
  * The current `scan.allow` applied to the recorded findings of a project's files (kind `project`),

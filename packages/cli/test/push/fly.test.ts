@@ -8,14 +8,13 @@ import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { describe, expect, test, vi } from "vitest";
 import { cliVersion } from "../../src/version.js";
-import { testEnv } from "../helpers.js";
+import { cli, testEnv } from "../helpers.js";
 import {
   callName,
   errorCode,
   FakeRunner,
   type PushWorkspace,
   pushWorkspace,
-  runCli,
   TEST_CREATED,
   TEST_REVISION,
 } from "./fixture.js";
@@ -45,7 +44,7 @@ async function pushFly(
   } = {},
 ) {
   const env = options.env ?? (await testEnv({ CONVEX_DEPLOY_KEY: SECRET }));
-  const result = await runCli(["push", "--target", `fly:${APP}`, ...(options.extra ?? [])], {
+  const result = await cli(["push", "--target", `fly:${APP}`, ...(options.extra ?? [])], {
     cwd: ws.root,
     env,
     services: {
@@ -225,26 +224,6 @@ describe("push --target fly:<app>", () => {
     expect(runner.names()).toEqual(["docker", "whoami", "convex", "fly"]);
     const state = JSON.parse(await readFile(pushStatePath(ws), "utf8"));
     expect(state[`fly:${APP}`].baseImageRevision).toBe(NEW_REVISION);
-  });
-
-  test("a push recorded without `baseImageRevision` is followed by a plan", async () => {
-    const ws = await flyWorkspace();
-    expect((await pushFly(ws, new FakeRunner())).code).toBe(0);
-    const state = JSON.parse(await readFile(pushStatePath(ws), "utf8"));
-    delete state[`fly:${APP}`].baseImageRevision;
-    await writeFile(pushStatePath(ws), `${JSON.stringify(state, null, 2)}\n`);
-
-    const result = await pushFly(ws, new FakeRunner(), { extra: ["--dry-run", "--json"] });
-    expect(result.code).toBe(0);
-    const document = JSON.parse(result.stdout);
-    expect(document.nothingToPush).toBe(false);
-    expect(document.plan.map((entry: { status: string }) => entry.status)).toEqual(
-      ws.manifest.projects.map(() => "unchanged"),
-    );
-    const human = await pushFly(ws, new FakeRunner(), { extra: ["--dry-run"] });
-    expect(human.stdout).toContain(
-      `  base image revision changed since the last push (not recorded → ${TEST_REVISION})`,
-    );
   });
 
   test("a version label mismatch exits 10 version_mismatch before any deploy step", async () => {
@@ -495,10 +474,10 @@ describe("push --target fly:<app>", () => {
       ["--target", "local:"],
       ["--target", "fly:jane", "--base-image", "askfolio:1 RUN id"],
     ]) {
-      const result = await runCli(["push", ...extra], { cwd: ws.root });
+      const result = await cli(["push", ...extra], { cwd: ws.root });
       expect(result.code, extra.join(" ")).toBe(2);
     }
-    expect((await runCli(["push"], { cwd: ws.root })).code).toBe(2);
+    expect((await cli(["push"], { cwd: ws.root })).code).toBe(2);
   });
 });
 

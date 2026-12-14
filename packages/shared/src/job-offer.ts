@@ -4,7 +4,7 @@
 // schemas.
 import { z } from "zod";
 import { REQUIREMENT_IMPORTANCES, REQUIREMENT_MATCHES } from "./job-offer-report.js";
-import { PROJECT_ID_PATTERN } from "./scope.js";
+import { ProjectIdSchema } from "./scope.js";
 
 export {
   JOB_OFFER_DISCLAIMERS,
@@ -17,10 +17,7 @@ export {
 } from "./job-offer-report.js";
 
 /** `"profile"` or a project id of the manifest (docs/04 reserves `profile` as a project id). */
-export const ProjectRefSchema = z.union([
-  z.literal("profile"),
-  z.string().regex(PROJECT_ID_PATTERN),
-]);
+export const ProjectRefSchema = z.union([z.literal("profile"), ProjectIdSchema]);
 
 export const EvidenceSchema = z.object({
   projectId: ProjectRefSchema,

@@ -22,18 +22,23 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { readDoc } from "@askfolio/shared/testing";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
-import { fakeService, sessionBody, settle } from "./client-helpers.js";
+import { sessionBody } from "./client-helpers.js";
 import {
+  chatAnswer,
   errorResponse,
+  fakeService,
+  frame,
   HEALTH_OK,
   installTurnstile,
+  jobOfferReport,
   jsonResponse,
   localHour,
   SESSION_OK,
+  settle,
   sseResponse,
 } from "./helpers.js";
-import { readDoc } from "./transcripts.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const packageDir = join(here, "..");
@@ -116,10 +121,6 @@ const BUTTONS = `
   <button type="button" data-askfolio-scope="profile" data-askfolio-draft="Who are you?" hidden>Profile</button>
   <button type="button" data-askfolio-scope="project:demo-public" hidden>Project</button>`;
 
-function frame(event: string, data: unknown): string {
-  return `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
-}
-
 const DONE = {
   turnId: "t_dHVybklkMDAwMDAwMDAwMDAw",
   conversationId: "c_Q29udmVyc2F0aW9uT25lMDE",
@@ -137,10 +138,7 @@ function streamed(text: string, conversationId = DONE.conversationId): Response 
   ]);
 }
 
-const REPORT = {
-  formatVersion: 1,
-  language: "en",
-  summary: "Backend role.",
+const REPORT = jobOfferReport({
   requirements: [
     {
       requirement: "Node.js",
@@ -150,10 +148,7 @@ const REPORT = {
     },
   ],
   gaps: ["No Kubernetes."],
-  questionsForCandidate: [],
-  disclaimer: "AI-generated analysis.",
-  input: { kind: "text", characters: 300, truncated: false },
-};
+});
 
 const $ = <T extends HTMLElement = HTMLElement>(selector: string): T => {
   const node = document.querySelector<T>(selector);
@@ -407,12 +402,7 @@ describe("the guide's example, against the built files", () => {
 
 describe("the visitor's share and the service's budget (D9)", () => {
   function answered(usage: Record<string, unknown>): Response {
-    return sseResponse([
-      ": open\n\n",
-      frame("message", { text: "Fine.", mode: "streamed", validation: "not_required" }),
-      frame("sources", { files: [] }),
-      frame("done", { ...DONE, ...usage }),
-    ]);
+    return sseResponse(chatAnswer("Fine.", { ...DONE, ...usage }));
   }
 
   function gauge() {

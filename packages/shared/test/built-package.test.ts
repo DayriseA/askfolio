@@ -2,8 +2,7 @@
 // script, which imports the built `@askfolio/shared/node`. `dist/` is built on
 // demand first, so these tests run, and never skip, on a fresh checkout.
 import { execFile } from "node:child_process";
-import { chmod, lstat, mkdtemp, readdir, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { lstat } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
@@ -11,36 +10,15 @@ import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { type ResolvedManifest, snapshotVersionOf } from "../src/index.js";
 import { validateSnapshot } from "../src/node/index.js";
 import { ensureDistBuilt, importGraph } from "./dist.js";
+import { temporaryDirectories } from "./temporary.js";
 
 const run = promisify(execFile);
 const repo = fileURLToPath(new URL("../../../", import.meta.url));
 const script = join(repo, "scripts/dev/make-fixture-snapshot.mjs");
 
-const roots: string[] = [];
-
-async function makeWritable(dir: string): Promise<void> {
-  await chmod(dir, 0o755);
-  for (const entry of await readdir(dir, { withFileTypes: true })) {
-    const path = join(dir, entry.name);
-    if (entry.isDirectory()) await makeWritable(path);
-    else if (entry.isFile()) await chmod(path, 0o644);
-  }
-}
-
-async function tempDir(): Promise<string> {
-  const root = await mkdtemp(join(tmpdir(), "askfolio-built-"));
-  roots.push(root);
-  return root;
-}
+const tempDir = temporaryDirectories("askfolio-built-", afterAll);
 
 beforeAll(() => ensureDistBuilt(), 120_000);
-
-afterAll(async () => {
-  for (const root of roots) {
-    await makeWritable(root).catch(() => undefined);
-    await rm(root, { recursive: true, force: true });
-  }
-});
 
 test("the built root entry imports no node: module (dist/index.js and its imports)", () => {
   const graph = importGraph(new URL("../dist/index.js", import.meta.url));

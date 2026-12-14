@@ -22,7 +22,7 @@ The records were consolidated at version 0.3 from the original design records, w
 | [D12](D12-owner-side-features.md) | Owner-side features: question log, no alerts, no contact capture | 2026-10-20 | An anonymous question log read with `log export`; no alerts, no contact capture. |
 | [D13](D13-separate-project-widget-and-headless-client.md) | A separate open-source project; the widget and the headless client | 2026-10-20 | Askfolio is its own MIT monorepo; a portfolio embeds the widget or builds its own interface on the headless client, served from its own site. |
 | [D14](D14-github-releases-version-rule-release-workflow.md) | Distribution by GitHub release, the version rule, the release workflow | 2026-12-02 | No npm package; one version for the repository, released by a workflow on its tag under strict limits. |
-| [D15](D15-hosting-state-and-degraded-mode.md) | Hosting on one Fly machine, state in Convex, degraded mode | 2026-10-20 | One suspended Fly machine with no volume; state in Convex behind `StateStore`, compatibility with the running image preferred; an in-memory fallback with a reduced budget. |
+| [D15](D15-hosting-state-and-degraded-mode.md) | Hosting on one Fly machine, state in Convex, degraded mode | 2026-10-20 | One suspended Fly machine with no volume; state in Convex behind `StateStore`, its compatibility window preferred; an in-memory fallback with a reduced budget. |
 
 ## Format
 

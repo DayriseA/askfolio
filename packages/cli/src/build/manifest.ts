@@ -9,8 +9,10 @@
 // directory: `commit` is then the commit that directory was built from, which `push` compares with
 // the pin of `lock.json`. `dirHash` is recomputed from the directory; `fileCount` and `bytes`
 // are the `meta.json` `stats` of a project with files, 0 for `summary-only` (informational).
+// `isIntact` compares a project directory with the tree hash `lock.json` records for build and
+// push.
 import { existsSync } from "node:fs";
-import { readdir, readFile, rm } from "node:fs/promises";
+import { readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import {
   type AskfolioConfig,
@@ -21,20 +23,43 @@ import {
   type ProjectMeta,
   type ResolvedManifest,
   ResolvedManifestSchema,
-  schemaIssues,
 } from "@askfolio/shared";
 import { sha256File, treeHash } from "@askfolio/shared/node";
 import { writeFileAtomic } from "../atomic-write.js";
-import { CliError } from "../errors.js";
+import { invalidToWrite } from "../errors.js";
 import type { Output } from "../output.js";
 import type { WorkspacePaths } from "../workspace.js";
-import { readCardRecord } from "./card-record.js";
+import { currentCard, readCardRecord } from "./card-record.js";
 import { type IndexEntry, renderIndex } from "./index-md.js";
 import { readProjectMeta } from "./meta.js";
 
 /** `.askfolio/snapshot/projects/<id>`. */
 export function projectDir(paths: WorkspacePaths, id: string): string {
   return join(paths.snapshotDir, "projects", id);
+}
+
+/**
+ * Whether the tree hash of `dir` is `dirHash`, the one `lock.json` records (`null` for a project
+ * never built, which no directory matches). A missing directory is not intact. A directory that
+ * exists but cannot be hashed (a file of it cannot be read, `EACCES`) is handled as `unreadable`
+ * says: `"not intact"` for a caller that refuses the directory on `false` with the message of a
+ * directory modified by hand (docs/07 §2.5); `"throw"` for a caller for which that answer would be
+ * wrong, the error then propagating (a build that would replace the directory, which it may not be
+ * able to delete either; push, which reports it as it is).
+ */
+export async function isIntact(
+  dir: string,
+  dirHash: string | null,
+  unreadable: "not intact" | "throw",
+): Promise<boolean> {
+  try {
+    return (await treeHash(dir)) === dirHash;
+  } catch (error) {
+    if (unreadable === "not intact" || (error as NodeJS.ErrnoException).code === "ENOENT") {
+      return false;
+    }
+    throw error;
+  }
 }
 
 export type SnapshotProject = {
@@ -97,15 +122,17 @@ export async function indexEntries(
 ): Promise<IndexEntry[]> {
   const entries: IndexEntry[] = [];
   for (const { id, meta } of projects) {
-    const record = await readCardRecord(paths, id, meta.tier);
-    const current = record !== null && record.cardKey === lock.projects[id]?.cardKey;
+    const card = currentCard(
+      await readCardRecord(paths, id, meta.tier),
+      lock.projects[id]?.cardKey,
+    );
     entries.push({
       id,
       title: meta.title,
       tier: meta.tier,
-      oneLiner: current ? record.card.oneLiner : null,
+      oneLiner: card?.oneLiner ?? null,
       languages: meta.stack.languages.map((language) => language.name),
-      frameworks: current ? record.card.stack.frameworks : [],
+      frameworks: card?.stack.frameworks ?? [],
     });
   }
   return entries;
@@ -162,12 +189,7 @@ export async function buildManifest(input: {
   };
   const result = ResolvedManifestSchema.safeParse(manifest);
   if (!result.success) {
-    throw new CliError(
-      "internal_error",
-      `refusing to write an invalid ${MANIFEST_PATH}: ${schemaIssues(result.error)
-        .map((issue) => `${issue.path.map(String).join(".")}: ${issue.message}`)
-        .join("; ")}`,
-    );
+    throw invalidToWrite(MANIFEST_PATH, result.error);
   }
   return result.data;
 }
@@ -197,16 +219,6 @@ export async function writeManifest(
     output,
   );
   return manifest;
-}
-
-/** Reads a text file, or `null` when it does not exist. */
-export async function readOptionalText(path: string): Promise<string | null> {
-  try {
-    return await readFile(path, "utf8");
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
-    throw error;
-  }
 }
 
 /**

@@ -88,6 +88,7 @@ describe("REPLAY_COSTS bounds spend.replayDegraded", () => {
     });
     const tables = await readTables(t);
     expect(tables.rate_counters).toHaveLength(n);
+    expect(tables.sessions).toHaveLength(n);
     expect(tables.sessions.every((session) => session.messages === 3)).toBe(true);
   });
 

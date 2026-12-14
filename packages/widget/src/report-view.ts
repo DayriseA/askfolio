@@ -6,44 +6,45 @@
 // follow the widget's `lang`; the content keeps the offer's language, marked with `lang`.
 import { type JobOfferReport, orderRequirements } from "@askfolio/shared";
 import type { Copy } from "./chat-view.js";
+import { make } from "./dom.js";
 import type { CopyKey } from "./i18n.js";
 
 const LANGUAGE = /^[a-z]{2}$/;
 
 export function renderReport(doc: Document, copy: Copy, report: JobOfferReport): HTMLElement {
   const language = LANGUAGE.test(report.language) ? report.language : "";
-  const add = <K extends keyof HTMLElementTagNameMap>(
-    tag: K,
-    parent: Node,
-    className = "",
-  ): HTMLElementTagNameMap[K] => {
-    const node = doc.createElement(tag);
-    if (className !== "") node.className = className;
-    parent.appendChild(node);
-    return node;
-  };
   /** Text written by the service, in the language of the offer. */
-  const content = (tag: "p" | "span" | "li", parent: Node, text: string, className = ""): void => {
-    const node = add(tag, parent, className);
+  const content = (
+    tag: "p" | "span" | "li",
+    parent: Node,
+    text: string,
+    className?: string,
+  ): void => {
+    const node = make(doc, tag, className, parent);
     node.textContent = text;
     if (language !== "") node.lang = language;
   };
-  const label = (tag: "h3" | "h4" | "span", parent: Node, key: CopyKey, className = ""): void => {
-    copy.text(add(tag, parent, className), key);
+  const label = (
+    tag: "h3" | "h4" | "span",
+    parent: Node,
+    key: CopyKey,
+    className?: string,
+  ): void => {
+    copy.text(make(doc, tag, className, parent), key);
   };
   const list = (key: CopyKey, items: readonly string[]): void => {
     if (items.length === 0) return;
     label("h3", root, key);
-    const ul = add("ul", root);
+    const ul = make(doc, "ul", undefined, root);
     for (const item of items) content("li", ul, item);
   };
 
-  const root = add("section", doc.createDocumentFragment(), "report");
-  const disclaimer = add("p", root, "disclaimer");
+  const root = make(doc, "section", "report", doc.createDocumentFragment());
+  const disclaimer = make(doc, "p", "disclaimer", root);
   disclaimer.setAttribute("role", "note");
   disclaimer.textContent = report.disclaimer;
   if (language !== "") disclaimer.lang = language === "fr" ? "fr" : "en";
-  if (report.input.truncated) copy.text(add("p", root, "truncated"), "report.truncated");
+  if (report.input.truncated) copy.text(make(doc, "p", "truncated", root), "report.truncated");
 
   label("h3", root, "report.summary");
   content("p", root, report.summary);
@@ -51,29 +52,29 @@ export function renderReport(doc: Document, copy: Copy, report: JobOfferReport):
   const requirements = orderRequirements(report.requirements);
   if (requirements.length > 0) {
     label("h3", root, "report.requirements");
-    const rows = add("ul", root, "rows");
+    const rows = make(doc, "ul", "rows", root);
     for (const requirement of requirements) {
-      const row = add("li", rows, "row");
+      const row = make(doc, "li", "row", rows);
       content("p", row, requirement.requirement, "requirement");
-      const tags = add("p", row, "tags");
+      const tags = make(doc, "p", "tags", row);
       label("span", tags, `report.importance.${requirement.importance}`, "tag");
       tags.append(" ");
       label("span", tags, `report.match.${requirement.match}`, `badge ${requirement.match}`);
       if (requirement.evidence.length === 0) continue;
       label("h4", row, "report.evidence");
-      const evidence = add("ul", row, "evidence");
+      const evidence = make(doc, "ul", "evidence", row);
       for (const item of requirement.evidence) {
-        const entry = add("li", evidence);
+        const entry = make(doc, "li", undefined, evidence);
         if (item.projectId === "profile")
           label("span", entry, "report.evidence.profile", "project");
-        else add("span", entry, "project").textContent = item.projectId;
+        else make(doc, "span", "project", entry).textContent = item.projectId;
         entry.append(" ");
         content("span", entry, item.description);
         // Paths are names, as plain text; the service keeps them for public projects only.
         const files = item.files ?? [];
         if (files.length === 0) continue;
-        const paths = add("ul", entry, "files");
-        for (const path of files) add("li", paths, "path").textContent = path;
+        const paths = make(doc, "ul", "files", entry);
+        for (const path of files) make(doc, "li", "path", paths).textContent = path;
       }
     }
   }

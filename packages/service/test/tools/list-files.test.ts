@@ -1,9 +1,9 @@
 // `list_files` (docs/05 §3.2).
 import { LIMIT_DEFAULTS, ListFilesOutputSchema } from "@askfolio/shared";
 import { describe, expect, it } from "vitest";
-import { call, contextOf, errorOf, useToolSnapshot } from "./helpers.js";
+import { call, contextOf, errorOf, TOOL_FIXTURE_PROJECTS, useFixtureSnapshot } from "./helpers.js";
 
-const snapshot = useToolSnapshot();
+const snapshot = useFixtureSnapshot(TOOL_FIXTURE_PROJECTS);
 
 type Listing = {
   path: string;

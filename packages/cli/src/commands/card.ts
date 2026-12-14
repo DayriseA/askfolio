@@ -2,12 +2,12 @@
 // (docs/07-maintainer-cli.md §2.9, §2.10): the inputs of a card written by a local agent, and the
 // build's checks on that card. `card prepare` holds the workspace lock; `card check` does not take
 // it (one agent per card may run it in parallel) and refuses while another command holds it. Both
-// read no `ASKFOLIO_LLM_*` variable and make no model call. The work is `cards/local/`.
+// read no `ASKFOLIO_LLM_*` variable and make no model call. The work is `cards/card-prepare.ts` and
+// `cards/card-check.ts`.
 import type { BuildServices } from "../build/orchestrate.js";
-import { runCheck } from "../cards/local/check.js";
-import { runPrepare } from "../cards/local/prepare.js";
-import { selectCardProjects } from "../cards/local/prepared.js";
-import { loadConfig } from "../config-file.js";
+import { runCheck } from "../cards/card-check.js";
+import { runPrepare } from "../cards/card-prepare.js";
+import { loadConfig, selectProjects } from "../config-file.js";
 import type { CliContext } from "../environment.js";
 import { usageError } from "../errors.js";
 import { emptyLockFile, readLockFile } from "../lock-file.js";
@@ -36,7 +36,7 @@ export async function cardPrepare(
   const paths = findWorkspace(context.cwd, options.workspace);
   await withWorkspaceLock(paths, "card prepare", context.now(), output, async () => {
     const { config } = await loadConfig(paths, { env: context.env, output });
-    const projects = selectCardProjects(config, options.ids, options.all);
+    const projects = selectProjects(config, options.all ? "all" : options.ids);
     const lock = (await readLockFile(paths)) ?? emptyLockFile();
     output.setResult(
       await runPrepare({ paths, config, lock, context, output, services, projects }),
@@ -53,7 +53,7 @@ export async function cardCheck(
   const paths = findWorkspace(context.cwd, options.workspace);
   await refuseWhileBusy(paths);
   const { config } = await loadConfig(paths, { env: context.env, output });
-  const projects = selectCardProjects(config, options.ids, options.all);
+  const projects = selectProjects(config, options.all ? "all" : options.ids);
   const lock = await readLockFile(paths);
   output.setResult(await runCheck({ paths, config, lock, context, output, services, projects }));
 }

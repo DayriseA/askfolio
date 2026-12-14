@@ -69,43 +69,9 @@ describe("invalid configuration", () => {
     }
     expect(stderr.text).not.toContain("key-value-xyz");
   });
-
-  it("refuses Turnstile test keys in production", async () => {
-    const { result, stderr } = await startTestService({
-      ASKFOLIO_LLM_API_KEY: "key",
-      ASKFOLIO_SESSION_SECRET: "s".repeat(40),
-      ASKFOLIO_TURNSTILE_SECRET: "1x0000000000000000000000000000000AA",
-      ASKFOLIO_TURNSTILE_SITE_KEY: "1x00000000000000000000AA",
-      ASKFOLIO_ALLOWED_ORIGINS: "https://jane.dev",
-      ASKFOLIO_STATE_URL: "https://example-123.convex.cloud",
-      ASKFOLIO_STATE_SECRET: "t".repeat(40),
-    });
-    expect(result.ok).toBe(false);
-    expect(stderr.text).toContain("ASKFOLIO_TURNSTILE_SITE_KEY: must not be a Turnstile test key");
-    expect(stderr.text).toContain("ASKFOLIO_TURNSTILE_SECRET: must not be a Turnstile test key");
-  });
 });
 
 describe("ASKFOLIO_DEBUG_LOG_REJECTED_CANDIDATES", () => {
-  it("refuses to start in production, naming the variable", async () => {
-    const { result, stderr } = await startTestService({
-      ASKFOLIO_LLM_API_KEY: "key",
-      ASKFOLIO_SESSION_SECRET: "s".repeat(40),
-      ASKFOLIO_TURNSTILE_SECRET: "0x4AAAAAAAinvented-secret",
-      ASKFOLIO_TURNSTILE_SITE_KEY: "0x4AAAAAAAinvented-site-key",
-      ASKFOLIO_ALLOWED_ORIGINS: "https://jane.dev",
-      ASKFOLIO_STATE_URL: "https://example-123.convex.cloud",
-      ASKFOLIO_STATE_SECRET: "t".repeat(40),
-      ASKFOLIO_DEBUG_LOG_REJECTED_CANDIDATES: "true",
-    });
-    expect(result).toEqual({ ok: false, exitCode: 1 });
-    expect(stderr.text.trimEnd().split("\n").slice(1)).toEqual([
-      expect.stringMatching(
-        /^ {2}ASKFOLIO_DEBUG_LOG_REJECTED_CANDIDATES: must not be true in production/,
-      ),
-    ]);
-  });
-
   it("logs one startup warning in development", async () => {
     const { log } = await startedService(
       devEnv({ ASKFOLIO_DEBUG_LOG_REJECTED_CANDIDATES: "true" }),

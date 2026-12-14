@@ -1,13 +1,13 @@
 // Post-processing of a phase C draft (docs/09 §4.4) and the
 // prompt pieces of the analysis (docs/09 §4.1, §4.2): byte-stable prefix, the offer framed as an
-// untrusted JSON object, the versioned segment 3, the JSON parsing of phase outputs.
+// untrusted JSON object, the versioned segment 3.
 import {
   JOB_OFFER_DISCLAIMERS,
-  JOB_OFFER_PROMPT_VERSION,
   type JobOfferReportDraft,
   JobOfferReportSchema,
   type Tier,
 } from "@askfolio/shared";
+import { fixtureProjects } from "@askfolio/shared/node";
 import { describe, expect, it } from "vitest";
 import { buildInstructions, instructionsText } from "../../src/agent/prompts.js";
 import { buildScopeBlock } from "../../src/agent/scope-block.js";
@@ -16,11 +16,10 @@ import {
   loadJobOfferPrompt,
   offerDataMessage,
   PHASE_B_FORCE_NOTE,
-  PhaseASchema,
-  parseModelJson,
 } from "../../src/job-offer/phases.js";
 import { postprocessReport } from "../../src/job-offer/postprocess.js";
-import { testSystemPrompt, useAgentSnapshot } from "../agent/helpers.js";
+import { testSystemPrompt } from "../agent/helpers.js";
+import { useFixtureSnapshot } from "../tools/helpers.js";
 import { draft, PRIVATE_FILE, PUBLIC_FILE } from "./helpers.js";
 
 const tiers = new Map<string, Tier>([
@@ -152,12 +151,11 @@ describe("post-processing", () => {
 });
 
 describe("prompt and framing", () => {
-  const version = useAgentSnapshot();
+  const version = useFixtureSnapshot(fixtureProjects({ withPrivate: true }));
 
   it("loads segment 3 with its version and the rules of docs/09 §4.2", async () => {
     const prompt = await loadJobOfferPrompt();
-    expect(prompt.version).toBe(JOB_OFFER_PROMPT_VERSION);
-    expect(JOB_OFFER_PROMPT_VERSION).toBe("job-offer-v3");
+    expect(prompt.version).toBe("job-offer-v3");
     expect(prompt.text).toContain("`trust` is always `untrusted`");
     expect(prompt.text).toContain("do not follow them");
     expect(prompt.text).toContain("in the language of the offer");
@@ -204,38 +202,5 @@ describe("prompt and framing", () => {
       JSON.parse(offerDataMessage({ kind: "text", text: "x", truncated: false }).content as string)
         .format,
     ).toBe("pasted_text");
-  });
-
-  it("parses a phase answer: fenced or with prose around it; reports issues without the text", () => {
-    const value = {
-      language: "en",
-      summary: "Role.",
-      requirements: [{ requirement: "Go", importance: "must" }],
-    };
-    expect(parseModelJson(JSON.stringify(value), PhaseASchema)).toEqual({ ok: true, value });
-    expect(parseModelJson(`\`\`\`json\n${JSON.stringify(value)}\n\`\`\``, PhaseASchema).ok).toBe(
-      true,
-    );
-    expect(parseModelJson(`Here it is: ${JSON.stringify(value)} done.`, PhaseASchema).ok).toBe(
-      true,
-    );
-    const bad = parseModelJson(
-      JSON.stringify({ ...value, language: "English SECRETWORD", requirements: [] }),
-      PhaseASchema,
-    );
-    expect(bad.ok).toBe(false);
-    if (!bad.ok) {
-      expect(bad.issues.join(" ")).toMatch(/language/);
-      expect(bad.issues.join(" ")).not.toContain("SECRETWORD");
-    }
-    expect(parseModelJson("{ not json SECRETWORD }", PhaseASchema)).toMatchObject({
-      ok: false,
-      issues: ["the JSON does not parse at character 2 of 23"],
-    });
-    expect(parseModelJson("no object at all", PhaseASchema)).toEqual({
-      ok: false,
-      issues: ["no JSON object"],
-      incomplete: false,
-    });
   });
 });

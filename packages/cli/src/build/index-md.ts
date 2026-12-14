@@ -45,6 +45,16 @@ function description(oneLiner: string | null): string {
   return /[.!?]$/.test(text) ? text : `${text}.`;
 }
 
+/** How a line of `index.md` starts: the project's title, scope and tier. */
+export function indexLineStart(entry: Pick<IndexEntry, "id" | "title" | "tier">): string {
+  return `- **${oneLine(entry.title)}** (\`project:${entry.id}\`, ${entry.tier}). `;
+}
+
+/** How a line of `index.md` ends: the path of the project's card. */
+export function indexLineEnd(id: string): string {
+  return ` Card: \`projects/${id}/CARD.md\``;
+}
+
 /** One line of `index.md`. */
 export function indexLine(entry: IndexEntry): string {
   const stack = [
@@ -53,7 +63,7 @@ export function indexLine(entry: IndexEntry): string {
   ]
     .map(oneLine)
     .filter((name) => name !== "");
-  return `- **${oneLine(entry.title)}** (\`project:${entry.id}\`, ${entry.tier}). ${description(entry.oneLiner)} Stack: ${stack.length === 0 ? "Not documented" : stack.join(", ")}. Card: \`projects/${entry.id}/CARD.md\``;
+  return `${indexLineStart(entry)}${description(entry.oneLiner)} Stack: ${stack.length === 0 ? "Not documented" : stack.join(", ")}.${indexLineEnd(entry.id)}`;
 }
 
 /** The whole `index.md`, ending with one newline. */

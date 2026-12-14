@@ -1,8 +1,10 @@
 // References to the public Convex functions of `convex/` (docs/05 §8.2), by name, so that the
 // client side never imports the functions' modules (they are bundled for Convex, not for Node).
 // Each takes the store's input plus the service secret; a `v.bytes()` value travels as an
-// `ArrayBuffer`. test/convex/functions.test.ts checks this table against the modules of
-// `convex/`: every public function is listed, with its kind, and nothing else.
+// `ArrayBuffer`. Each function's kind is stated once, by the helper that builds its reference
+// (`queryRef` or `mutationRef`), for the types and for `isQueryFunction` alike.
+// test/convex/guard.test.ts checks this table against the modules of `convex/`: every public
+// function is listed, with its kind, and nothing else.
 import type {
   Admission,
   AdmitTurnInput,
@@ -23,7 +25,6 @@ import {
   getFunctionName,
   makeFunctionReference,
 } from "convex/server";
-import type { StateOperation } from "./errors.js";
 
 /** The arguments of a public function: its own, plus the service secret. */
 export type WithSecret<T> = T & { secret: string };
@@ -31,10 +32,15 @@ export type WithSecret<T> = T & { secret: string };
 /** One page of `question_log.exportPage`: rows in `at` order, without `_id` and `_creationTime`. */
 export type QuestionLogPage = { rows: QuestionLogRow[]; cursor: string; isDone: boolean };
 
+/** The names of the functions built by `queryRef`; every other function is a mutation. */
+const queryNames = new Set<string>();
+
 const mutationRef = <Args extends Record<string, unknown>, Result>(name: string) =>
   makeFunctionReference<"mutation", WithSecret<Args>, Result>(name);
-const queryRef = <Args extends Record<string, unknown>, Result>(name: string) =>
-  makeFunctionReference<"query", WithSecret<Args>, Result>(name);
+const queryRef = <Args extends Record<string, unknown>, Result>(name: string) => {
+  queryNames.add(name);
+  return makeFunctionReference<"query", WithSecret<Args>, Result>(name);
+};
 
 /** The public functions, keyed by the operation each one implements. */
 export const stateFunctions = Object.freeze({
@@ -80,6 +86,13 @@ export type StateCaller = {
 /** The operation a function reference implements, for error reports; `null` if unknown. */
 export function operationOf(
   reference: FunctionReference<"query" | "mutation", "public" | "internal">,
-): StateOperation | null {
+): StateFunctionOperation | null {
   return operationsByName.get(getFunctionName(reference)) ?? null;
+}
+
+/** Whether a function reference names a query of `stateFunctions`; the others are mutations. */
+export function isQueryFunction(
+  reference: FunctionReference<"query" | "mutation", "public" | "internal">,
+): boolean {
+  return queryNames.has(getFunctionName(reference));
 }

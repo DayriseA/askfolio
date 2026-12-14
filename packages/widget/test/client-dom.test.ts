@@ -2,20 +2,17 @@
 // gives (a child element the client adds and removes, the container itself untouched), a container
 // given as a function, the script's failures, `destroy()` while the script loads (through
 // the client), and `sessionStorage` used by default. Turnstile is the fake global of
-// helpers.ts; the service is the fake `fetch` of client-helpers.ts.
+// helpers.ts; the service is the fake `fetch` of helpers.ts.
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { AskfolioClient, type TurnstileOptions } from "../src/client.js";
-import { fakeService, STORAGE_KEY } from "./client-helpers.js";
-import { installTurnstile, SERVICE_URL, TEST_SITE_KEY } from "./helpers.js";
-
-/** Captures the scripts added to `document.head` instead of adding them. */
-function captureScripts(): HTMLScriptElement[] {
-  const appended: HTMLScriptElement[] = [];
-  vi.spyOn(document.head, "append").mockImplementation((...nodes) => {
-    appended.push(...(nodes as HTMLScriptElement[]));
-  });
-  return appended;
-}
+import { STORAGE_KEY } from "./client-helpers.js";
+import {
+  captureScripts,
+  fakeService,
+  installTurnstile,
+  SERVICE_URL,
+  TEST_SITE_KEY,
+} from "./helpers.js";
 
 function container(): HTMLElement {
   const element = document.createElement("div");

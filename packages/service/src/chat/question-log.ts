@@ -41,7 +41,8 @@ export type ChatQuestionLogInput = {
   readonly snapshotVersion: string;
 };
 
-const NOT_JUDGED = Object.freeze({
+/** The validation fields of a question-log row whose turn ended before validation. */
+export const NOT_JUDGED = Object.freeze({
   judge_verdict: "not_applied",
   judge_probability: null,
   rewrites: 0,

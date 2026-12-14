@@ -1,13 +1,15 @@
-// Validation of the card JSON (docs/04-snapshot-and-manifest.md §6.3), in this order:
-//   1. the card schema (`schema.ts`);
-//   2. no code: no fenced or indented code block, no inline code span longer than 40 characters
+// Validation of the card JSON (docs/04-snapshot-and-manifest.md §6.3, §6.7, docs/07 §2.10), shared
+// by `card check` (on the prepared `files/`) and `build` (on the build's own filtered set in
+// `work/`), its errors as `card check` reports them. The steps, in the order of their errors:
+//   1. `schema`: the card schema (`schema.ts`);
+//   2. `code`: no fenced or indented code block, no inline code span longer than 40 characters
 //      or holding spaces and operators, no line whose share of `{}();=<>` exceeds 10 %;
-//   3. every URL appears in the README, a manifest or `card.links`;
-//   4. when `evidence` is present, every `evidence.paths` entry exists in the filtered tree;
-//   5. every number in `metricsAndFacts` equals a computed fact or appears in the inputs;
-//   6. the built-in scan rules (`scanText` of `scan/rules.ts`).
-// Errors name the field (`highlights[2]`) and never repeat a matched secret: a scan error shows
-// the rule and the 4-character preview only. Once the card passes the schema, every error of every
+//   3. `url`: every URL appears in the README, a manifest or `card.links`;
+//   4. `evidence`: when `evidence` is present, every `evidence.paths` entry exists in the filtered
+//      tree;
+//   5. `number`: every number in `metricsAndFacts` equals a computed fact or appears in the inputs;
+//   6. `scan`: the built-in scan rules (`scanText` of `scan/rules.ts`).
+// Errors name the field (`highlights[2]`). Once the card passes the schema, every error of every
 // step is reported, so one round of the agent fixes them all (`askfolio card check`, docs/04 §6.3).
 //
 // The checks of steps 2, 3 and 6 apply to every string of the card, decoded
@@ -21,24 +23,61 @@
 // `stats.fileCount`, `stats.lines`, `stats.bytes`, a language's files or lines, or the number of
 // languages or dependencies; the scan runs as for `CARD.md`, and the card entries of `scan.allow`
 // apply, so a false positive the owner accepted in the card does not fail its checks.
-import { type AllowEntry, codePointLength, type Tier } from "@askfolio/shared";
+//
+// What a message shows of the card's text (docs/07 §2.10, D6), decided in "Masking" below: no URL
+// beyond its scheme, host and path; a scan match by rule, fingerprint and 4-character preview
+// only, and no text of a field that matched a scan rule in another step's message; nothing that
+// holds a term of `card.forbiddenTerms` or matches a pattern of `card.forbiddenPatterns`.
+//
+// docs/04 §6.3: the texts card URLs may come from are the README and every
+// manifest of the filtered set: the build and package manifests of `isBuildManifest` and the
+// manifests of §4.2 stage 7 (`isManifest`).
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import {
+  type AllowEntry,
+  type AskfolioConfig,
+  codePointLength,
+  linesOf,
+  type ProjectConfig,
+  type Tier,
+} from "@askfolio/shared";
+import { walk } from "@askfolio/shared/node";
+import { isManifest, nameOf, PACKAGE_MANIFESTS } from "../build/filter-rules.js";
+import { byteOrder } from "../file-system.js";
 import { applyAllowlist } from "../scan/allowlist.js";
 import { CARD_PATH, scanText } from "../scan/index.js";
-import type { CardFacts } from "./inputs.js";
+import { type CardFacts, readmePathOf } from "./inputs.js";
 import { type CardJson, cardJsonSchemaFor } from "./schema.js";
-import { type LimitMatcher, limitMatchers, maskedText, shownPreview } from "./terms.js";
+import {
+  holdsForbiddenTerm,
+  type LimitMatcher,
+  limitMatchers,
+  maskedText,
+  shownPreview,
+  TERM_PLACEHOLDER,
+} from "./terms.js";
 
-export const VALIDATION_STEPS = [
+/** The steps of docs/07 §2.10, in their order. */
+export const CHECK_STEPS = [
+  "notes",
+  "stale",
+  "missing",
+  "json",
   "schema",
-  "no-code",
-  "urls",
+  "code",
+  "url",
   "evidence",
-  "numbers",
+  "number",
   "scan",
+  "card-scan",
+  "size",
+  "terms",
 ] as const;
-export type ValidationStep = (typeof VALIDATION_STEPS)[number];
+export type CheckStep = (typeof CHECK_STEPS)[number];
 
 export type CardValidationContext = {
+  /** The project's id: the target of its `scan.allow` entries. */
   readonly projectId: string;
   readonly tier: Tier;
   /** `owner.emails` of `askfolio.yaml`. */
@@ -53,7 +92,7 @@ export type CardValidationContext = {
   readonly ownerLinks: readonly string[];
   /**
    * `card.forbiddenTerms` and `card.forbiddenPatterns` of the project (D6): an error never quotes
-   * a text they forbid (`card check` replaces it); they are checked on the rendered card.
+   * a text they forbid (the masking replaces it); they are checked on the rendered card.
    */
   readonly forbiddenTerms: readonly string[];
   readonly forbiddenPatterns: readonly string[];
@@ -62,34 +101,58 @@ export type CardValidationContext = {
   readonly facts: CardFacts;
 };
 
-/** A scan rule match, by rule, fingerprint and 4-character preview only. */
-export type CardScanMatch = {
+/** The `scan.allow` entry that would accept a finding of the card (docs/04 §5.4). */
+export type AllowSuggestion = {
+  readonly target: string;
+  readonly path: string;
+  readonly rule: string;
+  readonly fingerprint: string;
+  readonly reason: "<why>";
+};
+
+export type CheckError = {
+  readonly step: CheckStep;
+  /** The field the error names; `card` for the whole object; `null` for `stale` and `missing`. */
+  readonly field: string | null;
+  readonly message: string;
+  readonly rule?: string;
+  readonly fingerprint?: string;
+  readonly preview?: string;
+  readonly allow?: AllowSuggestion;
+};
+
+/** An `injection-phrase` match in the card: reported, never failing. */
+export type CheckWarning = {
+  readonly step: "scan";
+  readonly field: string;
+  readonly message: string;
   readonly rule: string;
   readonly fingerprint: string;
   readonly preview: string;
 };
 
-/** One error of a check: its step and the field it names (`card` for the whole object). */
-export type CardCheckError = {
-  readonly step: ValidationStep;
-  readonly field: string;
-  readonly message: string;
-  /** The match of a `scan` error. */
-  readonly match?: CardScanMatch;
-  /** The card text the message quotes (a URL as `urlForMessage` shows it, an evidence path, a number). */
-  readonly quoted?: string;
-};
-
-/** An `injection-phrase` match in a field of the card: a warning, never an error. */
-export type CardCheckWarning = { readonly field: string } & CardScanMatch;
-
 export type CardCheck = {
   /** The card as the schema parsed it once it passes the schema, else `null`. */
   readonly card: CardJson | null;
   /** Schema errors alone when the schema fails; otherwise every error of every later step. */
-  readonly errors: readonly CardCheckError[];
-  readonly warnings: readonly CardCheckWarning[];
+  readonly errors: readonly CheckError[];
+  readonly warnings: readonly CheckWarning[];
 };
+
+/**
+ * An error of the `code`, `url`, `evidence` or `number` step before masking: `quoted` is the card
+ * text its message quotes (a URL as `urlForMessage` shows it, an evidence path, a number).
+ */
+type Found = {
+  readonly step: CheckStep;
+  readonly field: string;
+  readonly message: string;
+  readonly quoted?: string;
+};
+
+export function allowFor(id: string, rule: string, fingerprint: string): AllowSuggestion {
+  return { target: id, path: CARD_PATH, rule, fingerprint, reason: "<why>" };
+}
 
 /** Code fence markers. */
 const FENCE = /^\s*(?:`{3}|~{3})/;
@@ -100,11 +163,11 @@ const INLINE_CODE = /`([^`\n]+)`/g;
 const OPERATOR = /[=+\-*/%<>!&|^~(){}[\];]/;
 const CODE_SYMBOLS: ReadonlySet<string> = new Set(["{", "}", "(", ")", ";", "=", "<", ">"]);
 /** Longest inline code span allowed, in characters. */
-export const INLINE_CODE_MAX_CHARS = 40;
+const INLINE_CODE_MAX_CHARS = 40;
 /** Lines shorter than this are not judged by the symbol share. */
-export const SYMBOL_RULE_MIN_CHARS = 20;
+const SYMBOL_RULE_MIN_CHARS = 20;
 /** Highest share of `{}();=<>` in a line. */
-export const SYMBOL_MAX_SHARE = 0.1;
+const SYMBOL_MAX_SHARE = 0.1;
 const URL_PATTERN = /https?:\/\/[^\s<>"'`()[\]{}]+/gi;
 const URL_TRAILING = ".,;:!?";
 const NUMBER = /\d+(?:[.,]\d+)*/g;
@@ -132,15 +195,11 @@ export function stringLeaves(value: unknown, pointer = "", code = true): Leaf[] 
   return [];
 }
 
-function linesOf(text: string): string[] {
-  return text.split("\n").map((line) => (line.endsWith("\r") ? line.slice(0, -1) : line));
-}
-
 function schemaErrors(
   card: unknown,
   tier: Tier,
   terms: readonly LimitMatcher[],
-): CardCheckError[] | CardJson {
+): CheckError[] | CardJson {
   const result = cardJsonSchemaFor(tier).safeParse(card);
   if (result.success) return result.data;
   return result.error.issues.map((issue) => {
@@ -151,13 +210,7 @@ function schemaErrors(
       .join("");
     const field = path === "" ? "card" : path;
     if (issue.code === "unrecognized_keys") {
-      // A key is card text: one that holds a forbidden term is not shown (D6).
-      const keys = issue.keys
-        .map((key) => {
-          const shown = maskedText(key, terms);
-          return shown === key ? `"${key}"` : shown;
-        })
-        .join(", ");
+      const keys = issue.keys.map((key) => shownKey(key, terms)).join(", ");
       return { step: "schema", field, message: `unknown key ${keys}` };
     }
     return { step: "schema", field, message: issue.message };
@@ -251,19 +304,30 @@ export function tokenValues(token: string): number[] {
   return values.filter((value) => Number.isFinite(value));
 }
 
-function urlErrors(leaves: readonly Leaf[], context: CardValidationContext): CardCheckError[] {
+/** The `code` errors of the strings of the card that are not URLs or paths. */
+function codeErrors(leaves: readonly Leaf[]): Found[] {
+  return leaves
+    .filter((leaf) => leaf.code)
+    .flatMap((leaf) =>
+      codeProblems(leaf.text).map(
+        (problem): Found => ({ step: "code", field: leaf.pointer, message: problem }),
+      ),
+    );
+}
+
+function urlErrors(leaves: readonly Leaf[], context: CardValidationContext): Found[] {
   const allowed = new Set<string>(context.ownerLinks.map(urlKey));
   for (const source of context.urlSources) {
     for (const url of extractUrls(source)) allowed.add(urlKey(url));
   }
-  const errors: CardCheckError[] = [];
+  const errors: Found[] = [];
   for (const leaf of leaves) {
     const urls = /^links\[\d+\]\.url$/.test(leaf.pointer) ? [leaf.text] : extractUrls(leaf.text);
     for (const url of urls) {
       if (!allowed.has(urlKey(url))) {
         const shown = urlForMessage(url);
         errors.push({
-          step: "urls",
+          step: "url",
           field: leaf.pointer,
           message: `URL "${shown}" appears in neither the README, a manifest nor card.links`,
           quoted: shown,
@@ -275,7 +339,7 @@ function urlErrors(leaves: readonly Leaf[], context: CardValidationContext): Car
 }
 
 /** An error for every evidence path that names neither a file nor a directory of the filtered set. */
-function evidenceErrors(card: CardJson, paths: readonly string[]): CardCheckError[] {
+function evidenceErrors(card: CardJson, paths: readonly string[]): Found[] {
   const files = new Set(paths);
   const dirs = new Set<string>();
   for (const path of paths) {
@@ -285,7 +349,7 @@ function evidenceErrors(card: CardJson, paths: readonly string[]): CardCheckErro
       slash = path.lastIndexOf("/", slash - 1);
     }
   }
-  const errors: CardCheckError[] = [];
+  const errors: Found[] = [];
   (card.evidence ?? []).forEach((evidence, i) => {
     evidence.paths.forEach((raw, j) => {
       let path = raw.startsWith("./") ? raw.slice(2) : raw;
@@ -302,9 +366,9 @@ function evidenceErrors(card: CardJson, paths: readonly string[]): CardCheckErro
   return errors;
 }
 
-function numberErrors(card: CardJson, context: CardValidationContext): CardCheckError[] {
+function numberErrors(card: CardJson, context: CardValidationContext): Found[] {
   const facts = computedFacts(context.facts);
-  const errors: CardCheckError[] = [];
+  const errors: Found[] = [];
   card.metricsAndFacts.forEach((metric, i) => {
     for (const field of ["label", "value"] as const) {
       for (const match of metric[field].matchAll(NUMBER)) {
@@ -312,7 +376,7 @@ function numberErrors(card: CardJson, context: CardValidationContext): CardCheck
         if (context.inputText.includes(token)) continue;
         if (tokenValues(token).some((value) => facts.has(value))) continue;
         errors.push({
-          step: "numbers",
+          step: "number",
           field: `metricsAndFacts[${i}].${field}`,
           message: `number "${token}" is neither a computed fact nor in the inputs`,
           quoted: token,
@@ -323,94 +387,192 @@ function numberErrors(card: CardJson, context: CardValidationContext): CardCheck
   return errors;
 }
 
+/**
+ * The `scan` errors and the warnings of the card's strings: a match by rule, fingerprint and
+ * preview, with the `scan.allow` entry that would accept it.
+ */
 function scanLeaves(
   leaves: readonly Leaf[],
   context: CardValidationContext,
-): { errors: CardCheckError[]; warnings: CardCheckWarning[] } {
-  const errors: CardCheckError[] = [];
-  const warnings: CardCheckWarning[] = [];
-  const terms = limitMatchers(context);
+  terms: readonly LimitMatcher[],
+): { errors: (CheckError & { readonly field: string })[]; warnings: CheckWarning[] } {
+  const errors: (CheckError & { readonly field: string })[] = [];
+  const warnings: CheckWarning[] = [];
   for (const leaf of leaves) {
     const scan = scanText(leaf.text, { path: CARD_PATH, ownerEmails: context.ownerEmails });
-    // A preview is the start of the matched text: not shown when the field holds a term, or when
-    // it is part of one (D6).
-    const preview = (shown: string) => shownPreview(shown, leaf.text, terms);
     const findings = scan.findings.map((match) => ({ path: CARD_PATH, ...match }));
     const { kept } = applyAllowlist(findings, context.allow, context.projectId, "card");
-    for (const finding of kept) {
+    for (const { rule, fingerprint, preview: matched } of kept) {
+      const preview = shownPreview(matched, leaf.text, terms);
       errors.push({
         step: "scan",
         field: leaf.pointer,
-        message: `matches the scan rule ${finding.rule} (${preview(finding.preview)}, fingerprint ${finding.fingerprint})`,
-        match: {
-          rule: finding.rule,
-          fingerprint: finding.fingerprint,
-          preview: preview(finding.preview),
-        },
+        message: `${rule} ${fingerprint} ${preview}`,
+        rule,
+        fingerprint,
+        preview,
+        allow: allowFor(context.projectId, rule, fingerprint),
       });
     }
     const phrases = scan.warnings.map((match) => ({ path: CARD_PATH, ...match }));
-    for (const phrase of applyAllowlist(phrases, context.allow, context.projectId, "card").kept) {
+    const accepted = applyAllowlist(phrases, context.allow, context.projectId, "card").kept;
+    for (const { rule, fingerprint, preview: matched } of accepted) {
+      const preview = shownPreview(matched, leaf.text, terms);
       warnings.push({
+        step: "scan",
         field: leaf.pointer,
-        rule: phrase.rule,
-        fingerprint: phrase.fingerprint,
-        preview: preview(phrase.preview),
+        message: `${rule} ${fingerprint} ${preview}`,
+        rule,
+        fingerprint,
+        preview,
       });
     }
   }
   return { errors, warnings };
 }
 
-type Steps = {
-  /** The steps after the schema, in order, each computed when it is called. */
-  readonly steps: readonly (readonly [ValidationStep, () => readonly CardCheckError[]])[];
-  /** The scan of the card's strings: its errors are the `scan` step's. */
-  readonly scan: () => { errors: CardCheckError[]; warnings: CardCheckWarning[] };
-};
+// Masking (docs/07 §2.10, D6): what a message shows of the card's text. A scan preview is masked
+// where it is taken (`shownPreview`: not shown when the field holds a term, or when it is part of
+// one); a key and a quoted text are masked here.
 
-/** The checks after the schema, for a card that passed it. */
-function stepsOf(card: CardJson, context: CardValidationContext): Steps {
-  const leaves = stringLeaves(card);
-  let scanned: { errors: CardCheckError[]; warnings: CardCheckWarning[] } | undefined;
-  const scan = () => {
-    scanned ??= scanLeaves(leaves, context);
-    return scanned;
-  };
-  return {
-    scan,
-    steps: [
-      [
-        "no-code",
-        () =>
-          leaves
-            .filter((leaf) => leaf.code)
-            .flatMap((leaf) =>
-              codeProblems(leaf.text).map(
-                (problem): CardCheckError => ({
-                  step: "no-code",
-                  field: leaf.pointer,
-                  message: problem,
-                }),
-              ),
-            ),
-      ],
-      ["urls", () => urlErrors(leaves, context)],
-      ["evidence", () => evidenceErrors(card, context.paths)],
-      ["numbers", () => numberErrors(card, context)],
-      ["scan", () => scan().errors],
-    ],
-  };
+/** A key of the card as `unknown key` shows it: quoted, or the placeholder when it holds a term. */
+function shownKey(key: string, terms: readonly LimitMatcher[]): string {
+  const shown = maskedText(key, terms);
+  return shown === key ? `"${key}"` : shown;
 }
 
 /**
- * Runs every check on a parsed card. When the schema fails, its errors are the only ones (the later
- * steps need a card of the schema); otherwise every error of every step, in step order.
+ * An error as a message may show it. A text it quotes from a field that matched a scan rule
+ * (`matched`: the fields of the card's `scan` errors) is not repeated: only the scan error shows
+ * that match. Nor is a quoted text that holds a term of `card.forbiddenTerms` or matches a pattern
+ * of `card.forbiddenPatterns`.
+ */
+function shown(
+  error: Found,
+  matched: ReadonlySet<string>,
+  terms: readonly LimitMatcher[],
+): CheckError {
+  const quoted = error.quoted ?? "";
+  const message =
+    // A `number` error is not masked for a scan match (its message stays as written); a
+    // forbidden term in it still is.
+    quoted !== "" && error.step !== "number" && matched.has(error.field)
+      ? error.message.split(quoted).join("[not shown: the field matches a scan rule]")
+      : quoted !== "" && holdsForbiddenTerm(quoted, terms)
+        ? error.message.split(quoted).join(TERM_PLACEHOLDER)
+        : error.message;
+  return { step: error.step, field: error.field, message };
+}
+
+/**
+ * Runs every check on a parsed card, its errors as `card check` reports them. When the schema
+ * fails, its errors are the only ones (the later steps need a card of the schema); otherwise every
+ * error of every step, in step order.
  */
 export function checkCard(value: unknown, context: CardValidationContext): CardCheck {
-  const card = schemaErrors(value, context.tier, limitMatchers(context));
+  const terms = limitMatchers(context);
+  const card = schemaErrors(value, context.tier, terms);
   if (Array.isArray(card)) return { card: null, errors: card, warnings: [] };
-  const checks = stepsOf(card, context);
-  const errors = checks.steps.flatMap(([, run]) => run());
-  return { card, errors, warnings: checks.scan().warnings };
+  const leaves = stringLeaves(card);
+  const scan = scanLeaves(leaves, context, terms);
+  const matched = new Set(scan.errors.map((error) => error.field));
+  const steps = [
+    codeErrors(leaves),
+    urlErrors(leaves, context),
+    evidenceErrors(card, context.paths),
+    numberErrors(card, context),
+  ];
+  const errors = [...steps.flat().map((error) => shown(error, matched, terms)), ...scan.errors];
+  return { card, errors, warnings: scan.warnings };
+}
+
+/** Build and package manifests by name (docs/04 §6.3). */
+const BUILD_MANIFEST_NAMES: ReadonlySet<string> = new Set([
+  ...PACKAGE_MANIFESTS,
+  "pom.xml",
+  "Dockerfile",
+  "Makefile",
+  "tsconfig.json",
+]);
+
+/**
+ * `true` for a build or package manifest of docs/04 §6.3: the names above, `build.gradle*`,
+ * `*.csproj`, `docker-compose*.yml` and `.github/workflows/*.yml`.
+ */
+export function isBuildManifest(path: string): boolean {
+  const segments = path.split("/");
+  const name = segments[segments.length - 1] ?? "";
+  if (BUILD_MANIFEST_NAMES.has(name)) return true;
+  if (name.startsWith("build.gradle") || name.endsWith(".csproj")) return true;
+  if (name.startsWith("docker-compose") && name.endsWith(".yml")) return true;
+  return (
+    segments.length === 3 &&
+    segments[0] === ".github" &&
+    segments[1] === "workflows" &&
+    name.endsWith(".yml")
+  );
+}
+
+/**
+ * The full texts card URLs may come from (§6.3): the README and every manifest of the filtered set
+ * (the build and package manifests and those of §4.2 stage 7), in path order.
+ */
+export async function urlSourcesOf(
+  paths: readonly string[],
+  readmePath: string | null,
+  read: (path: string) => Promise<string>,
+): Promise<string[]> {
+  const urlSources: string[] = [];
+  for (const path of paths) {
+    const name = nameOf(path);
+    if (path === readmePath || isBuildManifest(path) || isManifest(name)) {
+      urlSources.push(await read(path));
+    }
+  }
+  return urlSources;
+}
+
+/** The files of a filtered set: every regular file under `filesDir`, by POSIX path in byte order. */
+export async function filteredPaths(filesDir: string): Promise<string[]> {
+  return (await walk(filesDir))
+    .filter((entry) => entry.kind === "file")
+    .map((entry) => entry.relative.toString("utf8"))
+    .sort(byteOrder);
+}
+
+/**
+ * The validation context of a card (docs/04 §6.3, §6.7), shared by `card check` (the prepared
+ * `files/`) and `build` (the build's own filtered set in `work/`): the filtered set is `paths`
+ * under `filesDir`; the number check reads `inputText` (`input.json`), the owner notes and every
+ * file of the set, since the agent may read any of them.
+ */
+export async function validationContext(input: {
+  readonly project: ProjectConfig;
+  readonly config: AskfolioConfig;
+  readonly filesDir: string;
+  readonly paths: readonly string[];
+  readonly inputText: string;
+  /** The text of the owner notes (D6), `null` when the project has none. */
+  readonly notesText: string | null;
+  readonly facts: CardFacts;
+}): Promise<CardValidationContext> {
+  const { project, config, filesDir, paths } = input;
+  const read = (path: string) => readFile(join(filesDir, ...path.split("/")), "utf8");
+  const texts = [input.inputText];
+  if (input.notesText !== null) texts.push(input.notesText);
+  for (const path of paths) texts.push(await read(path));
+  return {
+    projectId: project.id,
+    tier: project.tier,
+    ownerEmails: config.owner.emails,
+    allow: config.scan.allow,
+    paths,
+    urlSources: await urlSourcesOf(paths, readmePathOf(paths), read),
+    ownerLinks: (project.card?.links ?? []).map((link) => link.url),
+    forbiddenTerms: project.card?.forbiddenTerms ?? [],
+    forbiddenPatterns: project.card?.forbiddenPatterns ?? [],
+    // Numbers may come from anything the agent received; no number token spans a newline.
+    inputText: texts.join("\n"),
+    facts: input.facts,
+  };
 }

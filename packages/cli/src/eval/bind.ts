@@ -14,6 +14,7 @@ import {
   type Tier,
 } from "@askfolio/shared";
 import { CliError } from "../errors.js";
+import { readOptional } from "../file-system.js";
 import type { WorkspacePaths } from "../workspace.js";
 import { type EvalCase, placeholderTiers, TIER_PLACEHOLDER } from "./cases.js";
 
@@ -42,13 +43,8 @@ export async function readWorkspaceManifest(
   paths: WorkspacePaths,
 ): Promise<ResolvedManifest | null> {
   const path = join(paths.snapshotDir, "manifest.json");
-  let textValue: string;
-  try {
-    textValue = await readFile(path, "utf8");
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
-    throw error;
-  }
+  const textValue = await readOptional(path, "utf8");
+  if (textValue === null) return null;
   let json: unknown;
   try {
     json = JSON.parse(textValue);

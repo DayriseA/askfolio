@@ -6,22 +6,14 @@
 import { MAX_PROJECTS, ProjectConfigSchema, schemaIssues, type Tier } from "@askfolio/shared";
 import { writeFileAtomic } from "../atomic-write.js";
 import { notesOverlaps } from "../cards/notes.js";
-import {
-  appendProjectText,
-  checkEdit,
-  configError,
-  issueAt,
-  isTableMessage,
-  loadConfig,
-  type NewProject,
-} from "../config-file.js";
+import { appendProjectText, checkEdit, type NewProject } from "../config-edit.js";
+import { configError, issueAt, isTableMessage, loadConfig } from "../config-file.js";
 import type { CliContext } from "../environment.js";
 import { CliError } from "../errors.js";
-import { isGitWorkTree } from "../git.js";
 import { emptyLockFile, pinnedProject, readLockFile, writeLockFile } from "../lock-file.js";
 import type { Output } from "../output.js";
 import { pinProject, shortCommit } from "../pin.js";
-import { classifySource, isSourceProblem, localSourcePath } from "../source.js";
+import { classifySource, isSourceProblem, localSourceProblem } from "../source.js";
 import { CONFIG_FILE, findWorkspace, withWorkspaceLock } from "../workspace.js";
 
 export type ProjectAddOptions = {
@@ -87,15 +79,12 @@ export async function projectAdd(
     if (config.projects.length >= MAX_PROJECTS) {
       throw configError([issueAt(loaded, ["projects"], `at most ${MAX_PROJECTS} projects`)]);
     }
-    if (
-      !isSourceProblem(source) &&
-      source.kind === "local" &&
-      !(await isGitWorkTree(localSourcePath(paths.root, source.path), { env: context.env, output }))
-    ) {
-      throw new CliError(
-        "invalid_config",
-        `local source ${JSON.stringify(source.path)} is not a git repository`,
-      );
+    if (!isSourceProblem(source) && source.kind === "local") {
+      const problem = await localSourceProblem(paths.root, source.path, {
+        env: context.env,
+        output,
+      });
+      if (problem !== null) throw new CliError("invalid_config", problem);
     }
     // Owner notes of a declared project inside the new source: its repository would publish them
     // (docs/04 §1.3), and every later command would refuse the workspace.

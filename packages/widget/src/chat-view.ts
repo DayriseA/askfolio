@@ -23,7 +23,7 @@ import { FrameRenderer, renderMarkdown } from "./markdown.js";
 import { renderSources } from "./sources.js";
 import type { AskfolioView } from "./state.js";
 
-export type Params = Readonly<Record<string, string | number>>;
+type Params = Readonly<Record<string, string | number>>;
 export type Label = { key: CopyKey; params?: Params };
 
 /** Copy-bound nodes: text or attributes that follow the current `lang`. */
@@ -111,7 +111,7 @@ export class LauncherView {
   }
 }
 
-export type PanelHandlers = {
+type PanelHandlers = {
   send(): void;
   input(): void;
   close(): void;
@@ -132,7 +132,7 @@ export type Notice = {
   after?: boolean;
 };
 
-export type ComposerState = {
+type ComposerState = {
   inputDisabled: boolean;
   sendDisabled: boolean;
   pending: boolean;
@@ -218,7 +218,8 @@ export class AssistantView {
   }
 }
 
-function scopeName(scope: Scope): Label {
+/** The display name of a scope, as a label of the copy. */
+export function scopeName(scope: Scope): Label {
   const parsed = parseScope(scope);
   if (parsed?.kind === "project") return { key: "scope.project", params: { id: parsed.id } };
   return { key: parsed?.kind === "profile" ? "scope.profile" : "scope.all" };
@@ -394,10 +395,6 @@ export class PanelView {
 
   hide(): void {
     this.node.hidden = true;
-  }
-
-  get view(): AskfolioView {
-    return this.#view;
   }
 
   /** The job-offer view, created on first use (size budget, docs/08 §12). */

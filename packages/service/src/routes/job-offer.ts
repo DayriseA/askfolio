@@ -21,19 +21,16 @@
 // extraction returned, the text when the stream ends. Neither is logged nor stored.
 import {
   codePointLength,
-  type FinishTurnResult,
   type JobOfferTextRequest,
   JobOfferTextRequestSchema,
   normaliseOfferText,
   type ServiceConfig,
-  SSE_ABORT_FLUSH_MS,
-  SSE_STREAM_GRACE_MS,
 } from "@askfolio/shared";
 import type { Context } from "hono";
 import type { AppEnv, PostHandler } from "../app.js";
-import { newTurnId } from "../chat/persist.js";
-import { type ChatEngine, ERROR_TEXT } from "../chat/turn.js";
-import type { Rejection } from "../http-errors.js";
+import { finishTurnOnce, newTurnId } from "../chat/persist.js";
+import type { ChatEngine } from "../chat/turn.js";
+import { type Rejection, retryAfter } from "../http-errors.js";
 import { parsePdfUpload } from "../job-offer/multipart.js";
 import {
   type AnalysedOffer,
@@ -45,11 +42,11 @@ import {
 import type { Logger } from "../logger.js";
 import { type Check, type RequestState, schemaCheck, UNAUTHORIZED } from "../pipeline.js";
 import type { SnapshotVersion } from "../snapshot/version.js";
-import { openSseStream } from "../sse/writer.js";
 import type { TurnLease } from "../state/holder.js";
-import { admissionRejection, usageFields } from "../state/usage.js";
+import { admissionRejection } from "../state/usage.js";
 import type { ServiceState } from "../state/wiring.js";
 import { createScopeView } from "../tools/index.js";
+import { admitRouteTurn, openTurnStream, type TurnStreamOptions } from "./turn.js";
 
 /** The checked body of a job-offer request. */
 export type JobOfferPayload =
@@ -102,13 +99,9 @@ export function jobOfferScopeOf(_state: RequestState): string {
   return JOB_OFFER_SCOPE;
 }
 
-export type JobOfferRouteOptions = {
+export type JobOfferRouteOptions = TurnStreamOptions & {
   /** Analysis deadline instead of `ASKFOLIO_JOB_OFFER_TIMEOUT_MS` (tests). */
   readonly deadlineMs?: number;
-  /** Stream bound past the deadline instead of `SSE_STREAM_GRACE_MS` (tests). */
-  readonly graceMs?: number;
-  readonly flushMs?: number;
-  readonly keepaliveMs?: number;
 };
 
 export type JobOfferRouteDeps = {
@@ -120,10 +113,6 @@ export type JobOfferRouteDeps = {
   readonly logger: Logger;
   readonly options?: JobOfferRouteOptions;
 };
-
-const retryAfter = (seconds: number): Readonly<Record<string, string>> => ({
-  "Retry-After": String(seconds),
-});
 
 const UNREADABLE: Rejection = Object.freeze({ code: "document_unreadable" });
 
@@ -162,44 +151,31 @@ export function jobOfferHandler(deps: JobOfferRouteDeps): PostHandler {
     }
 
     const startedAt = state.clock();
-    const { admission, turn: lease } = await state.holder.admitTurn({
+    const {
+      admission,
+      turn: lease,
+      usage,
+    } = await admitRouteTurn(state, config, {
       now: startedAt,
       kind: "job_offer",
       session,
       ipHash,
       conversationId: null,
       scope: JOB_OFFER_SCOPE,
-      limits: {
-        maxTurnsPerConversation: config.maxTurnsPerConversation,
-        sessionMaxMessages: config.sessionMaxMessages,
-        rateSessionPerHour: config.rateSessionPerHour,
-        rateIpPerHour: config.rateIpPerHour,
-        rateIpPerDay: config.rateIpPerDay,
-        rateJobOfferPerSession: config.rateJobOfferPerSession,
-        rateJobOfferIpPerDay: config.rateJobOfferIpPerDay,
-      },
-      budgetUsd: config.dailyBudgetUsd,
-      reservedUsd: state.slots.reservedUsd(),
-      visitorBudgetUsd: config.visitorDailyBudgetUsd,
     });
-    // docs/03 §2.2: the share counts the analysis once `turns.finish` recorded it, else the admission's.
-    const usage = (finished?: FinishTurnResult | null) =>
-      usageFields(
-        state.holder,
-        config.visitorDailyBudgetUsd,
-        finished?.visitorSpend ?? admission.visitorSpend,
-      );
     if (!admission.ok) {
-      if (admission.code === "unauthorized") return UNAUTHORIZED;
-      if (admission.code === "rate_limited" || admission.code === "budget_exhausted") {
-        return admissionRejection({ ...admission, code: admission.code }, usage());
+      switch (admission.code) {
+        case "unauthorized":
+          return UNAUTHORIZED;
+        case "rate_limited":
+        case "budget_exhausted":
+          return admissionRejection({ ...admission, code: admission.code }, usage());
+        case "invalid_request":
+        case "not_found":
+        case "conversation_limit":
+          // The refusals of a named conversation: an analysis names none.
+          throw new Error(`job offer: admission refused with ${admission.code}`);
       }
-      return {
-        code: admission.code,
-        ...(admission.retryAfterSeconds === undefined
-          ? {}
-          : { headers: retryAfter(admission.retryAfterSeconds) }),
-      };
     }
     if (lease === null) throw new Error("job offer: an admitted analysis has no lease");
 
@@ -240,10 +216,9 @@ export function jobOfferHandler(deps: JobOfferRouteDeps): PostHandler {
     const releases = request.releases.splice(0);
     const turnId = newTurnId(state.random);
     const deadlineMs = options.deadlineMs ?? config.jobOfferTimeoutMs;
-    const flushMs = options.flushMs ?? SSE_ABORT_FLUSH_MS;
-    const boundMs = Math.max(0, deadlineMs + (options.graceMs ?? SSE_STREAM_GRACE_MS) - flushMs);
-    return openSseStream(
+    return openTurnStream(
       c,
+      { kind: "job_offer", requestId, turnId, deadlineMs, usage, logger, options },
       async (writer) => {
         try {
           await runJobOffer(
@@ -273,32 +248,6 @@ export function jobOfferHandler(deps: JobOfferRouteDeps): PostHandler {
           lease.release();
           for (const release of releases) release();
         }
-      },
-      {
-        ...(options.keepaliveMs === undefined ? {} : { keepaliveMs: options.keepaliveMs }),
-        bound: {
-          ms: boundMs,
-          flushMs,
-          onExpire: (writer) => {
-            logger.warn({ event: "job_offer_stream_expired", requestId }, "stream bound reached");
-            void writer.send("error", {
-              code: "service_unavailable",
-              message: ERROR_TEXT.service_unavailable,
-            });
-            void writer.send("done", { turnId, status: "error", ...usage() });
-          },
-        },
-        socket: c.env?.incoming?.socket ?? null,
-        response: c.env?.outgoing ?? null,
-        onError: (error) =>
-          logger.error(
-            {
-              event: "job_offer_stream_failed",
-              requestId,
-              errorClass: error instanceof Error ? error.name : typeof error,
-            },
-            "the job-offer stream failed",
-          ),
       },
     );
   };
@@ -409,41 +358,38 @@ async function finishUnstreamed(
 ): Promise<void> {
   const { config, engine, jobOffer, logger, state } = deps;
   const now = state.clock();
-  try {
-    await lease.finish(
-      jobOfferFinishInput({
-        now,
-        sessionId: input.sessionId,
-        spend: [],
-        config,
-        questionLog: jobOfferQuestionLogRow({
-          at: now,
-          startedAt: input.startedAt,
-          ipHash: input.ipHash,
-          answerChars: 0,
-          steps: 0,
-          toolCalls: 0,
-          touchedPrivate: false,
-          outcome: null,
-          finish: input.finish,
-          costUsd: 0,
-          model: config.llmModel,
-          systemPromptVersion: engine.agent.systemPrompt.version,
-          rubricVersion: engine.rubricVersion,
-          snapshotVersion: input.view.version.name,
-          jobOfferPromptVersion: jobOffer.prompt.version,
+  // No model was called: no ledger rows.
+  await finishTurnOnce(
+    { holder: state.holder, logger },
+    {
+      requestId: input.requestId,
+      now,
+      lease,
+      spend: () => [],
+      build: (spend) =>
+        jobOfferFinishInput({
+          now,
+          sessionId: input.sessionId,
+          spend,
+          config,
+          questionLog: jobOfferQuestionLogRow({
+            at: now,
+            startedAt: input.startedAt,
+            ipHash: input.ipHash,
+            answerChars: 0,
+            steps: 0,
+            toolCalls: 0,
+            touchedPrivate: false,
+            outcome: null,
+            finish: input.finish,
+            costUsd: 0,
+            model: config.llmModel,
+            systemPromptVersion: engine.agent.systemPrompt.version,
+            rubricVersion: engine.rubricVersion,
+            snapshotVersion: input.view.version.name,
+            jobOfferPromptVersion: jobOffer.prompt.version,
+          }),
         }),
-      }),
-    );
-  } catch (error) {
-    logger.error(
-      {
-        event: "turn_finish_failed",
-        requestId: input.requestId,
-        errorClass: error instanceof Error ? error.name : typeof error,
-        called: true,
-      },
-      "turns.finish failed",
-    );
-  }
+    },
+  );
 }

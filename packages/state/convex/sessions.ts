@@ -5,10 +5,9 @@ import { CreateSessionInputSchema, utcDayOf } from "@askfolio/shared";
 import { v } from "convex/values";
 import {
   admissionRefusal,
-  budgetStateOf,
+  admissionSuccess,
   decideSessionCreation,
   sessionCreationQuotas,
-  visitorSpendOf,
   visitorSpendRef,
 } from "../src/rules/index.js";
 import {
@@ -36,22 +35,11 @@ export const create = serviceMutation({
       visitorSpendRef(input.ipHash, input.now),
     ]);
     const decision = decideSessionCreation(input, countOf, spend);
-    const visitorSpend = visitorSpendOf(input, countOf);
     if (!decision.ok) {
-      return admissionRefusal(
-        decision,
-        await tripKillSwitch(ctx.db, decision, today, input.now),
-        visitorSpend,
-      );
+      return admissionRefusal(decision, await tripKillSwitch(ctx.db, decision, today, input.now));
     }
     await ctx.db.insert("sessions", decision.session);
     await writeCounters(ctx.db, decision.counters);
-    return {
-      ok: true as const,
-      value: null,
-      budget: budgetStateOf(today, spend),
-      counters: decision.counters,
-      ...(visitorSpend === undefined ? {} : { visitorSpend }),
-    };
+    return admissionSuccess(decision, null);
   },
 });

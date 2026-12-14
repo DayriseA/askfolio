@@ -14,14 +14,15 @@
 // member of every turn; a record whose questions this CLI does not rebuild identically is refused
 // the same way. The identifiers are `q<n>` in the order of the questions and name no case.
 import { createHash } from "node:crypto";
-import { lstat, mkdir, readdir, readFile } from "node:fs/promises";
+import { mkdir, readdir, readFile } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
-import { SHA256_HEX_PATTERN } from "@askfolio/shared";
+import { Sha256Schema } from "@askfolio/shared";
 import { z } from "zod";
 import { writeFileAtomic } from "../atomic-write.js";
-import { parseJsonText } from "../cards/local/prepared.js";
 import { PROMPTS_DIR, type PromptFile, parsePromptFile } from "../cards/prompts.js";
 import { CliError, type CliErrorCode, usageError } from "../errors.js";
+import { readRegularFile } from "../file-system.js";
+import { parseJsonText } from "../json-text.js";
 import type { Output } from "../output.js";
 import { STATE_DIR, type WorkspacePaths } from "../workspace.js";
 import type { EvalExpect } from "./cases.js";
@@ -34,7 +35,7 @@ import {
   type GraderTask,
   graderOf,
 } from "./grader.js";
-import { type CaseReport, compactUtc, type Fingerprint } from "./report.js";
+import { type CaseReport, compactUtc, type Fingerprint, type GraderFingerprint } from "./report.js";
 
 /** The files of a grading directory (docs/07 §2.7). */
 export const GRADING_FILES = Object.freeze({
@@ -55,6 +56,12 @@ export type RecordedFingerprint = Omit<
   Fingerprint,
   "graderModel" | "graderPrompt" | "grader" | "graderAgent" | "graderInstructions"
 >;
+
+/** The fingerprint of a run: the recorded one with the grader members, in the report's order. */
+export function withGrader(recorded: RecordedFingerprint, grader: GraderFingerprint): Fingerprint {
+  const { cases, ...rest } = recorded;
+  return { ...rest, ...grader, cases };
+}
 
 /** The expectations of the checks that ask a grader. */
 export type GradedExpect = Pick<EvalExpect, "language" | "rubric" | "readBeforeClaim">;
@@ -82,8 +89,6 @@ export type RunRecord = {
   readonly fingerprint: RecordedFingerprint;
   readonly cases: readonly RecordedCase[];
 };
-
-const Sha256Schema = z.string().regex(SHA256_HEX_PATTERN);
 
 const RunRecordSchema = z.object({
   formatVersion: z.literal(RUN_RECORD_FORMAT_VERSION),
@@ -128,7 +133,7 @@ export function questionCollector(): { grader: Grader; questions: IdentifiedQues
     questions.push({ id: `q${questions.length + 1}`, ...question });
     return { ok: false, failure: "waits for a verdict" };
   };
-  return { grader: graderOf("local", ask), questions };
+  return { grader: graderOf(ask), questions };
 }
 
 /** The questions, identifiers included, as compact JSON: what `questionsSha256` hashes. */
@@ -393,7 +398,6 @@ export function checkVerdicts(
 export function verdictGrader(
   questions: readonly IdentifiedQuestion[],
   verdicts: ReadonlyMap<string, unknown>,
-  model: string,
 ): Grader {
   let next = 0;
   const ask: AskGrader = async (question, schema) => {
@@ -409,7 +413,7 @@ export function verdictGrader(
     }
     return { ok: true, value: parsed.data };
   };
-  return graderOf(model, ask);
+  return graderOf(ask);
 }
 
 /** `graderModel` of a local run: `<model>`, then ` (effort <effort>)` when stated. */
@@ -510,14 +514,6 @@ export async function latestGradingDir(paths: WorkspacePaths): Promise<string> {
     throw usageError(`no grading directory in ${STATE_DIR}/evals/; run: askfolio eval`);
   }
   return join(paths.evalsDir, latest);
-}
-
-async function readRegularFile(path: string): Promise<string | null> {
-  try {
-    return (await lstat(path)).isFile() ? await readFile(path, "utf8") : null;
-  } catch {
-    return null;
-  }
 }
 
 /** The text of `verdicts.json` in `dir`, `null` when there is no such regular file. */

@@ -1,6 +1,5 @@
 import { describe, expect, test } from "vitest";
 import {
-  formatScope,
   PROJECT_ID_PATTERN,
   ProjectIdSchema,
   parseScope,
@@ -20,7 +19,6 @@ describe("scope grammar", () => {
   ])("accepts %s", (scope, parsed) => {
     expect(parseScope(scope)).toEqual(parsed);
     expect(ScopeSchema.safeParse(scope).success).toBe(true);
-    expect(formatScope(parsed as Parameters<typeof formatScope>[0])).toBe(scope);
   });
 
   test.each([

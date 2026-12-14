@@ -17,10 +17,9 @@
 // Pruning: an hour or day counter goes when its window ends; a `life` counter and a revocation
 // when their session expires (the token's expiry when an admission showed it, otherwise the longest
 // session TTL from the first sighting, which bounds every token of that session).
-import type { CounterValue, CounterWindow } from "@askfolio/shared";
+import { type CounterValue, type CounterWindow, HOUR_MS } from "@askfolio/shared";
 import {
   counterIdentity,
-  HOUR_MS,
   hourStart,
   type MemorySeed,
   offTopicCounter,

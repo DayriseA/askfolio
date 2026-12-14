@@ -1,16 +1,16 @@
 // `resilientFetch` (docs/05 §2.4, §8): one immediate retry on a
 // fresh connection for a connection-level error before any response byte, never after response
-// bytes; the wall-clock gap detector renews the agent and emits `resumed`. Real sockets on
+// bytes; the wall-clock gap detector renews the agent and logs `resumed`. Real sockets on
 // 127.0.0.1 for the wire behaviour, a stubbed fetch for the error classification.
 
 import type { AddressInfo } from "node:net";
 import { createServer, type Server, type Socket } from "node:net";
 import { FETCH_RETRY_WINDOW_MS } from "@askfolio/shared";
-import type { Dispatcher } from "undici";
+import { Agent, type Dispatcher } from "undici";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  connectionFailureOf,
   createResilientFetch,
-  isConnectionFailure,
   type ResilientFetch,
 } from "../../src/agent/resilient-fetch.js";
 
@@ -56,6 +56,18 @@ function respondOk(socket: Socket): void {
   });
 }
 
+/** A `createAgent` that counts the agents it creates (HTTP/1.1 undici agents by default). */
+function countingAgents(create: () => Dispatcher = () => new Agent({ allowH2: false })) {
+  let created = 0;
+  return {
+    createAgent: () => {
+      created += 1;
+      return create();
+    },
+    created: () => created,
+  };
+}
+
 function resilient(options: Parameters<typeof createResilientFetch>[0] = {}): ResilientFetch {
   const created = createResilientFetch({
     every: () => () => undefined,
@@ -72,12 +84,13 @@ describe("the dead-socket retry", () => {
       if (n === 1) socket.once("data", () => socket.resetAndDestroy());
       else respondOk(socket);
     });
-    const fetch = resilient();
+    const agents = countingAgents();
+    const fetch = resilient({ createAgent: agents.createAgent });
     const response = await fetch.fetch(server.url, { method: "POST", body: '{"a":1}' });
     expect(response.status).toBe(200);
     expect(await response.text()).toBe("ok");
     expect(server.connections()).toBe(2);
-    expect(fetch.agentsCreated).toBe(2);
+    expect(agents.created()).toBe(2);
   });
 
   it("gives up after the one retry when the connection dies again", async () => {
@@ -96,12 +109,13 @@ describe("the dead-socket retry", () => {
         setTimeout(() => socket.resetAndDestroy(), 20);
       });
     });
-    const fetch = resilient();
+    const agents = countingAgents();
+    const fetch = resilient({ createAgent: agents.createAgent });
     const response = await fetch.fetch(server.url, { method: "POST", body: "{}" });
     expect(response.status).toBe(200);
     await expect(response.text()).rejects.toThrow();
     expect(server.connections()).toBe(1);
-    expect(fetch.agentsCreated).toBe(1);
+    expect(agents.created()).toBe(1);
   });
 
   it("goes through the dedicated agent, not the global dispatcher", async () => {
@@ -127,9 +141,12 @@ describe("which failures are retried", () => {
   function stubbed(errors: unknown[], failAfterMs = 0) {
     let calls = 0;
     let clock = 1_000_000;
+    const agents = countingAgents(
+      () => ({ close: async () => undefined }) as unknown as Dispatcher,
+    );
     const fetch = resilient({
       now: () => clock,
-      createAgent: () => ({ close: async () => undefined }) as unknown as Dispatcher,
+      createAgent: agents.createAgent,
       fetch: async () => {
         const error = errors[calls];
         calls += 1;
@@ -138,7 +155,7 @@ describe("which failures are retried", () => {
         return new Response("ok");
       },
     });
-    return { fetch, calls: () => calls };
+    return { fetch, calls: () => calls, createdAgents: agents.created };
   }
 
   it.each([
@@ -149,10 +166,10 @@ describe("which failures are retried", () => {
     ["ETIMEDOUT during connect", { code: "ETIMEDOUT", syscall: "connect" }],
     ["UND_ERR_CONNECT_TIMEOUT", { code: "UND_ERR_CONNECT_TIMEOUT" }],
   ])("retries %s once", async (_, cause) => {
-    const { fetch, calls } = stubbed([failure(cause)]);
+    const { fetch, calls, createdAgents } = stubbed([failure(cause)]);
     expect((await fetch.fetch("http://x/", { method: "POST", body: "{}" })).status).toBe(200);
     expect(calls()).toBe(2);
-    expect(fetch.agentsCreated).toBe(2);
+    expect(createdAgents()).toBe(2);
   });
 
   it.each([
@@ -174,10 +191,10 @@ describe("which failures are retried", () => {
 
   it("never resends a request whose connection died after the window: the upstream may be processing it", async () => {
     const error = failure({ code: "ECONNRESET" });
-    const { fetch, calls } = stubbed([error], FETCH_RETRY_WINDOW_MS + 1);
+    const { fetch, calls, createdAgents } = stubbed([error], FETCH_RETRY_WINDOW_MS + 1);
     await expect(fetch.fetch("http://x/", { method: "POST", body: "{}" })).rejects.toBe(error);
     expect(calls()).toBe(1);
-    expect(fetch.agentsCreated).toBe(1);
+    expect(createdAgents()).toBe(1);
   });
 
   it("retries a connect timeout whatever its duration: the request was never sent", async () => {
@@ -202,26 +219,28 @@ describe("which failures are retried", () => {
 
   it("finds the code in nested causes and aggregate errors", () => {
     expect(
-      isConnectionFailure(
+      connectionFailureOf(
         new TypeError("fetch failed", {
           cause: new AggregateError([Object.assign(new Error("a"), { code: "ECONNRESET" })]),
         }),
       ),
-    ).toBe(true);
-    expect(isConnectionFailure(new Error("plain"))).toBe(false);
-    expect(isConnectionFailure("ECONNRESET")).toBe(false);
+    ).toBe("connection");
+    expect(connectionFailureOf(new Error("plain"))).toBeNull();
+    expect(connectionFailureOf("ECONNRESET")).toBeNull();
   });
 });
 
 describe("the wall-clock gap detector", () => {
-  it("renews the agent and emits resumed after a gap of more than 30 s", () => {
+  it("renews the agent and logs resumed after a gap of more than 30 s", () => {
     let now = 1_000_000;
     let tick: (() => void) | undefined;
     let intervalMs: number | undefined;
     const closed: number[] = [];
     let created = 0;
+    const logger = { info: vi.fn() };
     const fetch = resilient({
       now: () => now,
+      logger,
       every: (ms, callback) => {
         intervalMs = ms;
         tick = callback;
@@ -234,19 +253,19 @@ describe("the wall-clock gap detector", () => {
         return { close: async () => void closed.push(id) } as unknown as Dispatcher;
       },
     });
-    const resumed = vi.fn();
-    fetch.onResumed(resumed);
+    const resumed = () =>
+      logger.info.mock.calls.filter(([fields]) => fields.event === "resumed").map(([f]) => f);
     expect(intervalMs).toBe(5000);
     now += 5000;
     tick?.();
     now += 30_000;
     tick?.();
-    expect(resumed).not.toHaveBeenCalled();
-    expect(fetch.agentsCreated).toBe(1);
+    expect(resumed()).toEqual([]);
+    expect(created).toBe(1);
     now += 30_001;
     tick?.();
-    expect(resumed).toHaveBeenCalledWith({ gapMs: 30_001 });
-    expect(fetch.agentsCreated).toBe(2);
+    expect(resumed()).toEqual([{ event: "resumed", gapMs: 30_001 }]);
+    expect(created).toBe(2);
     expect(closed).toEqual([1]);
     fetch.stop();
     expect(tick).toBeUndefined();

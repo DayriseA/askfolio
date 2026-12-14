@@ -12,8 +12,10 @@ import {
   read,
   SECOND,
   sessionId,
+  spendCounter,
   spendRow,
   T0,
+  T0_DAY,
   T0_HOUR,
 } from "./harness.js";
 
@@ -75,6 +77,7 @@ export function sessionScenarios(make: MakeHarness): void {
         counters: [
           { key: `ip:${ipHash(1)}:sessions`, window: "hour", windowStart: T0_HOUR, count: 1 },
         ],
+        visitorSpend: spendCounter(1, T0_DAY, 0),
       });
       const tables = await read(harness);
       expect(tables.sessions).toEqual([
@@ -111,6 +114,7 @@ export function sessionScenarios(make: MakeHarness): void {
         code: "rate_limited",
         retryAfterSeconds: (T0_HOUR + HOUR - T0) / SECOND,
         budget: { day: utcDayOf(T0), totalUsd: 0, exhausted: false },
+        visitorSpend: spendCounter(1, T0_DAY, 0),
       });
       expect(await read(harness)).toEqual(before);
 
@@ -140,6 +144,7 @@ export function sessionScenarios(make: MakeHarness): void {
         code: "rate_limited",
         retryAfterSeconds: RESERVATION_RETRY_AFTER_SECONDS,
         budget: { day: utcDayOf(T0), totalUsd: 1.5, exhausted: false },
+        visitorSpend: spendCounter(1, T0_DAY, 0),
       });
       expect(await read(harness)).toEqual(before);
       // The turns in flight finished: nothing reserved, budget left, the session is created.
@@ -161,6 +166,7 @@ export function sessionScenarios(make: MakeHarness): void {
         code: "budget_exhausted",
         retryAfterSeconds: Math.ceil((Date.UTC(2026, 9, 21) - (T0 + 1)) / SECOND),
         budget: { day: utcDayOf(T0), totalUsd: 1.95, exhausted: true },
+        visitorSpend: spendCounter(1, T0_DAY, 0),
       });
       expect((await read(harness)).daily_spend).toEqual([
         { day: utcDayOf(T0), total_usd: 1.95, exhausted_at: T0 + 1 },
@@ -181,6 +187,7 @@ export function sessionScenarios(make: MakeHarness): void {
         code: "budget_exhausted",
         retryAfterSeconds: Math.ceil((midnight - (T0 + 1)) / SECOND),
         budget: { day: utcDayOf(T0), totalUsd: 2, exhausted: true },
+        visitorSpend: spendCounter(1, T0_DAY, 0),
       });
       const after = await read(harness);
       expect(after.daily_spend).toEqual([

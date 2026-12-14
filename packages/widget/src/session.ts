@@ -33,7 +33,7 @@ const LIMIT_KEYS = Object.keys(DEFAULT_LIMITS) as (keyof SessionLimits)[];
 /** `{ kind: "turnstile" }`: no Turnstile token, for `reason`, before any request. */
 export type SessionFailure = { kind: "turnstile"; reason: TurnstileFailureReason } | Failure;
 
-export type SessionOutcome = { ok: true } | { ok: false; failure: SessionFailure } | "aborted";
+type SessionOutcome = { ok: true } | { ok: false; failure: SessionFailure } | "aborted";
 
 /** What a session needs to continue after a page load: its token, expiry and limits. */
 export type SessionSnapshot = { token: string; expiresAt: string; limits: SessionLimits };
@@ -44,17 +44,30 @@ function freezeLimits(limits: SessionLimits): SessionLimits {
   );
 }
 
-function isSessionResponse(body: unknown): body is CreateSessionResponse {
-  if (!isObject(body) || !isObject(body.limits)) return false;
-  const limits = body.limits;
+/** A session token as the service issues it: a non-empty string of bounded length. */
+export function isSessionToken(value: unknown): value is string {
+  return typeof value === "string" && value.length > 0 && value.length <= SESSION_TOKEN_MAX_CHARS;
+}
+
+/** Session limits: every limit a non-negative integer (other properties are ignored). */
+export function isSessionLimits(value: unknown): value is SessionLimits {
   return (
-    typeof body.token === "string" &&
-    body.token.length > 0 &&
-    body.token.length <= SESSION_TOKEN_MAX_CHARS &&
+    isObject(value) &&
     LIMIT_KEYS.every((key) => {
-      const value = limits[key];
-      return typeof value === "number" && Number.isInteger(value) && value >= 0;
+      const limit = value[key];
+      return typeof limit === "number" && Number.isInteger(limit) && limit >= 0;
     })
+  );
+}
+
+/** A session response: a token, an `expiresAt` that parses as a date, and the limits. */
+function isSessionResponse(body: unknown): body is CreateSessionResponse {
+  return (
+    isObject(body) &&
+    isSessionToken(body.token) &&
+    typeof body.expiresAt === "string" &&
+    !Number.isNaN(Date.parse(body.expiresAt)) &&
+    isSessionLimits(body.limits)
   );
 }
 
@@ -70,11 +83,10 @@ export class Session {
   #usage: Usage = { share: null, level: null };
   #sentAt = 0;
   /**
-   * Called with the new snapshot after a session is created (`null` when its expiry cannot be
-   * read, so that it is not persisted), and with `null` after `discard`. Neither `restore` nor
-   * `destroy` calls it. The widget sets none.
+   * Called after a session is created and after `discard`; `snapshot()` then gives what to persist
+   * (`null` after `discard`). Neither `restore` nor `destroy` calls it. The widget sets none.
    */
-  onChange: ((snapshot: SessionSnapshot | null) => void) | null = null;
+  onChange: (() => void) | null = null;
 
   /**
    * `tokens` gives a fresh Turnstile token per creation (the widget's `TurnstileChallenge`);
@@ -117,12 +129,12 @@ export class Session {
     return this.#sentAt;
   }
 
-  /** `expiresAt` of the session (ISO 8601), or `null` without one or when it cannot be read. */
+  /** `expiresAt` of the session (ISO 8601), or `null` without one. */
   get expiresAt(): string | null {
     return this.#expiresAt;
   }
 
-  /** The session, to persist; `null` without one or when its expiry cannot be read. */
+  /** The session, to persist; `null` without one. */
   snapshot(): SessionSnapshot | null {
     if (this.#token === null || this.#expiresAt === null) return null;
     return { token: this.#token, expiresAt: this.#expiresAt, limits: this.#limits };
@@ -162,7 +174,7 @@ export class Session {
   discard(): void {
     this.#token = null;
     this.#expiresAt = null;
-    this.onChange?.(null);
+    this.onChange?.();
   }
 
   /** Disconnect: drops the token and removes the challenge. */
@@ -206,16 +218,11 @@ export class Session {
       };
     }
     this.#token = body.token;
-    // Not checked by the guard, which ignores the expiry. An unreadable expiry leaves the session
-    // usable here, without persisting it: the widget goes on with it, the headless client discards
-    // it and returns `internal_error` (`client.ts`).
-    const expiresAt: unknown = body.expiresAt;
-    this.#expiresAt =
-      typeof expiresAt === "string" && !Number.isNaN(Date.parse(expiresAt)) ? expiresAt : null;
+    this.#expiresAt = body.expiresAt;
     this.#limits = freezeLimits(body.limits);
     this.#usage = readUsage(body);
     this.#tokens.remove();
-    this.onChange?.(this.snapshot());
+    this.onChange?.();
     return { ok: true };
   }
 }

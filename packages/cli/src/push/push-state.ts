@@ -1,12 +1,12 @@
 // `.askfolio/push-state.json` (docs/07-maintainer-cli.md §1.4): per target string, the last
 // successful push. Only the CLI reads and writes it. It is validated on read and before every
 // write, written atomically, and updated only when a push succeeds (§2.6).
-import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { PushDescriptorSchema, SnapshotVersionNameSchema, schemaIssues } from "@askfolio/shared";
 import { z } from "zod";
 import { writeFileAtomic } from "../atomic-write.js";
 import { CliError } from "../errors.js";
+import { readOptional } from "../file-system.js";
 import type { Output } from "../output.js";
 import type { WorkspacePaths } from "../workspace.js";
 
@@ -22,10 +22,7 @@ export const PushStateEntrySchema = z.strictObject({
   manifestSha256,
   /** The generic image of the owner image; `null` for a `local:` target, which builds no image. */
   baseImage: z.string().min(1).nullable(),
-  /**
-   * The `org.opencontainers.image.revision` of that generic image; absent for `local:`
-   * targets and in older push records, which then differ from any `fly:` image.
-   */
+  /** The `org.opencontainers.image.revision` of that generic image; absent for `local:` targets. */
   baseImageRevision: z.string().min(1).optional(),
   /** `registry.fly.io/<app>:<pushId>`; absent for `local:` targets. */
   image: z.string().min(1).optional(),
@@ -43,13 +40,8 @@ export function pushStatePath(paths: WorkspacePaths): string {
 
 /** The push state; `{}` when the file does not exist. An invalid file fails with exit 3. */
 export async function readPushState(paths: WorkspacePaths): Promise<PushState> {
-  let text: string;
-  try {
-    text = await readFile(pushStatePath(paths), "utf8");
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return {};
-    throw error;
-  }
+  const text = await readOptional(pushStatePath(paths), "utf8");
+  if (text === null) return {};
   let value: unknown;
   try {
     value = JSON.parse(text);

@@ -2,7 +2,6 @@
 // failure of health degrades to the documented state, never throws into the page, and never
 // loops requests: each test counts the requests.
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import "../src/index.js";
 import { AskfolioChat, defineAskfolioChat } from "../src/index.js";
 import {
   HEALTH_OK,
@@ -14,6 +13,7 @@ import {
   noticeText,
   query,
   SERVICE_URL,
+  settle,
   shadow,
   states,
   stubFetch,
@@ -41,11 +41,6 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-/** Lets every pending promise and timer of the widget run. */
-async function settle(): Promise<void> {
-  for (let i = 0; i < 5; i += 1) await new Promise((resolve) => setTimeout(resolve, 0));
-}
-
 describe("health at connect", () => {
   const failures: [string, () => Response | Promise<Response>][] = [
     ["a network failure", () => Promise.reject(new TypeError("Failed to fetch"))],
@@ -62,7 +57,7 @@ describe("health at connect", () => {
       const fetch = stubFetch({ health });
       const { el, events } = mount({ "contact-url": "https://jane.test/contact" });
       await vi.waitFor(() => expect(shadow(el).querySelector(".launcher")).not.toBeNull());
-      await settle();
+      await settle(5);
       expect(el.state).toBe("unavailable");
       expect(states(events)).toEqual([]);
       expect(query(el, ".launcher").classList.contains("muted")).toBe(true);
@@ -114,7 +109,7 @@ describe("health at connect", () => {
     const fetch = stubFetch();
     const { el } = mount();
     await waitForState(el, "idle");
-    await settle();
+    await settle(5);
     expect(shadow(el).querySelector(".panel")).toBeNull();
     expect(shadow(el).querySelector(".launcher")).not.toBeNull();
     expect(fetch.calls.map((call) => call.path)).toEqual(["/v1/health"]);
@@ -129,9 +124,9 @@ describe("health at connect", () => {
       const fetch = stubFetch({ health: () => jsonResponse(200, body) });
       const { el, events } = mount({ "hide-when-unavailable": "" });
       await vi.waitFor(() => expect(fetch.calls).toHaveLength(1));
-      await settle();
+      await settle(5);
       el.open();
-      await settle();
+      await settle(5);
       expect(shadow(el).childNodes).toHaveLength(0);
       // The state is still reported for the host's own buttons.
       expect(el.state).toBe(name);
@@ -163,9 +158,9 @@ describe("attributes", () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
     const fetch = stubFetch();
     const { el } = mount({ "service-url": null });
-    await settle();
+    await settle(5);
     el.open();
-    await settle();
+    await settle(5);
     expect(shadow(el).childNodes).toHaveLength(0);
     expect(error).toHaveBeenCalledTimes(1);
     expect(fetch.calls).toEqual([]);
@@ -177,11 +172,83 @@ describe("attributes", () => {
       const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
       const fetch = stubFetch();
       mount({ "service-url": value });
-      await settle();
+      await settle(5);
       expect(error).toHaveBeenCalledTimes(1);
       expect(fetch.calls).toEqual([]);
     });
   }
+
+  test("observed attribute changes without service-url log once per element", () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const fetch = stubFetch();
+    const { el } = mount({ "service-url": null });
+    el.setAttribute("lang", "fr");
+    el.setAttribute("scope", "profile");
+    el.setAttribute("contact-url", "mailto:jane@example.com");
+    el.setAttribute("privacy-url", "/privacy");
+    el.setAttribute("no-launcher", "");
+    el.setAttribute("hide-when-unavailable", "");
+    expect(error).toHaveBeenCalledTimes(1);
+    expect(error).toHaveBeenCalledWith(
+      "<askfolio-chat> missing or invalid service-url attribute: the widget is not rendered",
+    );
+    expect(shadow(el).childNodes).toHaveLength(0);
+    expect(fetch.calls).toEqual([]);
+
+    mount({ "service-url": null });
+    expect(error).toHaveBeenCalledTimes(2);
+  });
+
+  test("removing service-url destroys the controller; restoring it starts one controller", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    // Keep the challenge pending so removal has an actual widget and child to clean up.
+    const turnstile = installTurnstile({ fail: false, pending: true });
+    const fetch = stubFetch();
+    const { el } = mount();
+    await waitForState(el, "idle");
+    el.open();
+    await vi.waitFor(() => expect(turnstile.renders).toHaveLength(1));
+    expect(el.querySelectorAll('[slot="turnstile"]')).toHaveLength(1);
+
+    el.removeAttribute("service-url");
+    expect(el.isConnected).toBe(true);
+    expect(turnstile.removes).toEqual(["widget-1"]);
+    expect(el.querySelector('[slot="turnstile"]')).toBeNull();
+    expect(shadow(el).childNodes).toHaveLength(0);
+    expect(el.state).toBe("unavailable");
+    expect(error).toHaveBeenCalledTimes(1);
+    el.open();
+    expect(shadow(el).childNodes).toHaveLength(0);
+    expect(fetch.calls.map((call) => [call.method, call.path])).toEqual([["GET", "/v1/health"]]);
+
+    el.setAttribute("service-url", SERVICE_URL);
+    await waitForState(el, "idle");
+    expect(fetch.calls.map((call) => [call.method, call.path])).toEqual([
+      ["GET", "/v1/health"],
+      ["GET", "/v1/health"],
+    ]);
+    el.open();
+    await vi.waitFor(() => expect(turnstile.renders).toHaveLength(2));
+    expect(el.querySelectorAll('[slot="turnstile"]')).toHaveLength(1);
+  });
+
+  test("a valid service-url resets the error guard before a later removal", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const fetch = stubFetch();
+    const { el } = mount({ "service-url": null });
+    expect(error).toHaveBeenCalledTimes(1);
+
+    el.setAttribute("service-url", SERVICE_URL);
+    await waitForState(el, "idle");
+    el.removeAttribute("service-url");
+    expect(error).toHaveBeenCalledTimes(2);
+    el.setAttribute("lang", "fr");
+    el.setAttribute("scope", "profile");
+    expect(error).toHaveBeenCalledTimes(2);
+    expect(shadow(el).childNodes).toHaveLength(0);
+    expect(el.querySelector('[slot="turnstile"]')).toBeNull();
+    expect(fetch.calls).toHaveLength(1);
+  });
 
   test("a trailing slash of service-url is removed", async () => {
     const fetch = stubFetch();
@@ -276,6 +343,7 @@ describe("re-check on open", () => {
     await vi.waitFor(() => expect(shadow(el).querySelector(".panel")).not.toBeNull());
     expect(el.state).toBe("unavailable");
     expect(noticeText(el)).toBe("The assistant is currently unavailable.");
+    expect(query<HTMLTextAreaElement>(el, "textarea").disabled).toBe(true);
     expect(query<HTMLAnchorElement>(el, ".notice a").textContent).toBe("Get in touch");
     // No session is attempted while unavailable.
     expect(fetch.to("/v1/sessions")).toEqual([]);
@@ -312,7 +380,7 @@ describe("re-check on open", () => {
     const { el } = mount();
     await waitForState(el, "budget-exhausted");
     el.open();
-    await settle();
+    await settle(5);
     expect(fetch.to("/v1/health")).toHaveLength(1);
     // The hour of the next 00:00 UTC, in the visitor's own time (D9).
     expect(noticeText(el)).toBe(
@@ -328,13 +396,7 @@ describe("re-check on open", () => {
 describe("disconnect", () => {
   test("removed while a challenge is pending: removes the Turnstile widget and the light-DOM container, and no session or chat request was made", async () => {
     const turnstile = installTurnstile();
-    let chatSignal: AbortSignal | undefined;
-    const fetch = stubFetch({
-      chat: (call) => {
-        chatSignal = call.signal;
-        return never();
-      },
-    });
+    const fetch = stubFetch();
     const { el } = mount();
     await waitForState(el, "idle");
     // A challenge that never answers keeps the widget rendered.
@@ -349,8 +411,7 @@ describe("disconnect", () => {
     expect(turnstile.removes).toEqual(["widget-pending"]);
     expect(el.querySelector('[slot="turnstile"]')).toBeNull();
     expect(shadow(el).childNodes).toHaveLength(0);
-    expect(chatSignal).toBeUndefined();
-    expect(fetch.to("/v1/sessions")).toEqual([]);
+    expect(fetch.calls.map((call) => call.path)).toEqual(["/v1/health"]);
   });
 
   test("aborts a turn in flight; reconnecting starts over with a new health check", async () => {

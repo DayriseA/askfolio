@@ -88,7 +88,6 @@ export type CreateSessionResponse = z.infer<typeof CreateSessionResponseSchema>;
 export const SessionIdSchema = z.string().regex(/^[A-Za-z0-9_-]{22}$/, {
   message: "must be 16 bytes in base64url",
 });
-export type SessionId = z.infer<typeof SessionIdSchema>;
 
 export const SESSION_TOKEN_PREFIX = "af1.";
 export const SESSION_TOKEN_VERSION = 1;

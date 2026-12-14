@@ -74,11 +74,6 @@ export class TurnTrace {
     return this.#steps;
   }
 
-  /** Tool calls received in the current step. */
-  get callsInStep(): number {
-    return this.#callsInStep;
-  }
-
   /** Serialised bytes of the tool outputs returned this turn. */
   get resultBytes(): number {
     return this.#resultBytes;

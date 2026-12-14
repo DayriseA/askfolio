@@ -1,41 +1,32 @@
 // @vitest-environment node
-// What the service says of the day's limits is dated by the moment its request was sent. A response whose request left before a 00:00 UTC and that
-// is read at or after it says nothing of the new day: the headless client keeps neither its
-// `visitorShare` nor its `budget`, keeps what it already held, and uses the rest of the response
-// as it uses any response; `Health.retryAt` is the 00:00 UTC that follows the send. The fake service's route
+// The headless client dates each response by the moment its request was sent, the rule of
+// `DayUsage` (tested in usage.test.ts). A response whose request left before a 00:00 UTC and that
+// is read at or after it says nothing of the new day: `usage` keeps neither its `visitorShare` nor
+// its `budget`, and the client uses the rest of the response as it uses any response;
+// `Health.retryAt` is the 00:00 UTC that follows the send. The fake service's route
 // handler builds the response as the service wrote it, 200 ms before 00:00 UTC, then moves the
 // fake clock 100 ms past it before the client reads it. Nothing reaches the network.
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { deferred, makeClient, sessionBody } from "./client-helpers.js";
-import { HEALTH_OK, jsonResponse, sseResponse } from "./helpers.js";
+import { makeClient, sessionBody } from "./client-helpers.js";
+import {
+  chatAnswer,
+  crossing,
+  frame,
+  HEALTH_OK,
+  jobOfferReport,
+  jsonResponse,
+  MIDNIGHT,
+  RECEIVED,
+  SENT,
+  sseResponse,
+} from "./helpers.js";
 
-const MIDNIGHT = Date.UTC(2026, 9, 21);
-const SENT = MIDNIGHT - 200;
-const RECEIVED = MIDNIGHT + 100;
 const DAY = 86_400_000;
-
-/** The response as the service wrote it at `SENT`, handed to the client at `RECEIVED`. */
-function crossing(response: () => Response): () => Response {
-  return () => {
-    const made = response();
-    vi.setSystemTime(RECEIVED);
-    return made;
-  };
-}
-
-function frame(event: string, data: unknown): string {
-  return `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
-}
 
 const DONE = { turnId: "t_dHVybklkMDAwMDAwMDAwMDAw", conversationId: "c_Q29udmVyc2F0aW9uT25lMDE" };
 
 function answered(usage: Record<string, unknown>): Response {
-  return sseResponse([
-    ": open\n\n",
-    frame("message", { text: "Fine.", mode: "streamed", validation: "not_required" }),
-    frame("sources", { files: [] }),
-    frame("done", { ...DONE, status: "ok", ...usage }),
-  ]);
+  return sseResponse(chatAnswer("Fine.", { ...DONE, ...usage }));
 }
 
 /** The refusal at the visitor's ceiling, with the Retry-After the crossing leaves: one second. */
@@ -113,16 +104,7 @@ describe("a response read after the 00:00 UTC that followed its send", () => {
 
   test("a job offer's done at 100: the report is delivered, and its share is not kept", async () => {
     vi.setSystemTime(SENT - 60_000);
-    const report = {
-      formatVersion: 1,
-      language: "en",
-      summary: "Backend role.",
-      requirements: [],
-      gaps: [],
-      questionsForCandidate: [],
-      disclaimer: "AI-generated analysis.",
-      input: { kind: "text", characters: 340, truncated: false },
-    };
+    const report = jobOfferReport({ input: { kind: "text", characters: 340, truncated: false } });
     const { client } = makeClient({
       jobOffer: crossing(() =>
         sseResponse([
@@ -168,29 +150,6 @@ describe("a response read after the 00:00 UTC that followed its send", () => {
     });
     expect(health.retryAt).toBeLessThanOrEqual(Date.now());
     expect(client.usage).toMatchObject({ visitorShare: null, budget: null });
-  });
-
-  test("what a response of the new day said stays when an older one, sent before 00:00 UTC, arrives", async () => {
-    vi.setSystemTime(SENT - 60_000);
-    const gate = deferred<void>();
-    const { client } = makeClient({
-      health: async (_call, index) => {
-        if (index === 0) return jsonResponse(200, HEALTH_OK);
-        await gate.promise;
-        return jsonResponse(200, { ...HEALTH_OK, budget: "exhausted" });
-      },
-      chat: (_call, index) =>
-        index === 0 ? answered({ visitorShare: 60, budget: "near_limit" }) : refusal(),
-    });
-    expect(await client.connect()).toMatchObject({ ok: true });
-    vi.setSystemTime(SENT);
-    const checking = client.health(); // sent now, answered after 00:00 UTC
-    vi.setSystemTime(MIDNIGHT + 1000);
-    expect(await client.sendMessage({ scope: "all", message: "Hi" })).toMatchObject({ ok: true });
-    expect(client.usage).toMatchObject({ visitorShare: 60, budget: "near_limit" });
-    gate.resolve();
-    expect(await checking).toMatchObject({ status: "budget_exhausted", retryAt: MIDNIGHT });
-    expect(client.usage).toMatchObject({ visitorShare: 60, budget: "near_limit" });
   });
 
   test("a response sent and read on the same day is kept until 00:00 UTC", async () => {

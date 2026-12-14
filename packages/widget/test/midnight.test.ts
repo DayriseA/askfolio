@@ -1,22 +1,26 @@
-// In the widget, what the service says of the day's limits is dated by the moment its request was
-// sent. A response whose request left before a
-// 00:00 UTC and that is read at or after it shows no gauge and no line, never gives `limited`
-// from its `done`, and leaves the share and the budget the widget already held; a refusal still
-// waits as long as its `Retry-After`; a budget exhausted by such a health answer is checked again
-// at the visitor's next `open()`. The fake service's route handler builds the response as the
-// service wrote it, 200 ms before 00:00 UTC, then moves the fake clock 100 ms past it before the
-// widget reads it. Nothing reaches the network or Cloudflare.
+// The widget dates each response by the moment its request was sent, the rule of `DayUsage`
+// (tested in usage.test.ts). A response whose request left before a 00:00 UTC and that is read at
+// or after it shows no gauge and no line and never gives `limited` from its `done`; a refusal
+// still waits as long as its `Retry-After`; a budget exhausted by such a health answer is checked
+// again at the visitor's next `open()`; what a health answer of the new day says during a turn
+// stays when that turn's older `done` arrives. The fake service's route handler builds the response as
+// the service wrote it, 200 ms before 00:00 UTC, then moves the fake clock 100 ms past it before
+// the widget reads it. Nothing reaches the network or Cloudflare.
 import { afterEach, describe, expect, test, vi } from "vitest";
 import "../src/index.js";
 import {
+  chatAnswer,
+  crossing,
   HEALTH_OK,
   installTurnstile,
   jsonResponse,
   localHour,
+  MIDNIGHT,
   mount,
   noticeText,
   openReady,
   query,
+  SENT,
   SESSION_OK,
   send,
   sseResponse,
@@ -28,37 +32,16 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const MIDNIGHT = Date.UTC(2026, 9, 21);
-const SENT = MIDNIGHT - 200;
-const RECEIVED = MIDNIGHT + 100;
 const DAY = 86_400_000;
 
-/** The response as the service wrote it at `SENT`, handed to the widget at `RECEIVED`. */
-function crossing(response: () => Response): () => Response {
-  return () => {
-    const made = response();
-    vi.setSystemTime(RECEIVED);
-    return made;
-  };
-}
-
-function frame(event: string, data: unknown): string {
-  return `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
-}
-
 function answer(usage: Record<string, unknown>): Response {
-  return sseResponse([
-    ": open\n\n",
-    frame("delta", { text: "Hello." }),
-    frame("message", { text: "Hello.", mode: "streamed", validation: "not_required" }),
-    frame("sources", { files: [] }),
-    frame("done", {
+  return sseResponse(
+    chatAnswer("Hello.", {
       turnId: "t_b3JpZ2luYWxUdXJuSWQwMQ",
       conversationId: "c_Q2k1bWdQbUZ0dTlXcmNKZg",
-      status: "ok",
       ...usage,
     }),
-  ]);
+  );
 }
 
 function refusal(): Response {
@@ -147,7 +130,7 @@ describe("a response read after the 00:00 UTC that followed its send", () => {
     await waitForState(el, "idle");
   });
 
-  test("what a response of the new day said stays when an older turn's done arrives", async () => {
+  test("a health response received during a turn is kept when that turn's older done arrives, and the answer is shown", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(MIDNIGHT - 10 * 60_000);
     installTurnstile();
@@ -179,21 +162,6 @@ describe("a response read after the 00:00 UTC that followed its send", () => {
     expect(gaugeShown(el)).toBe(false);
     expect(noticeText(el)).toBe(
       `The assistant is close to its daily limit and may pause until ${localHour(MIDNIGHT + DAY)}.`,
-    );
-  });
-
-  test("a done at 100 sent and read on the same day: limited until 00:00 UTC", async () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(SENT - 60_000);
-    installTurnstile();
-    stubFetch({ chat: () => answer({ visitorShare: 100, budget: "ok" }) });
-    const { el } = mount();
-    await openReady(el);
-    vi.setSystemTime(SENT);
-    await send(el, "Hi");
-    await waitForState(el, "limited");
-    expect(noticeText(el)).toBe(
-      `You have reached your limit for today. You can ask again from ${localHour(MIDNIGHT)}.`,
     );
   });
 });

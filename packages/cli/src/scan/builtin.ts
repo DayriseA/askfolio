@@ -1,6 +1,7 @@
 // Applies the built-in rules of rules.ts to a text, line by line (docs/04 §5.3). Lines are
 // 1-based and split on LF, a trailing CR removed (the filtered set holds LF only; PROFILE.md is the
 // owner's file). Only fingerprints and previews leave this module, never the matched text.
+import { linesOf } from "@askfolio/shared";
 import {
   BUILTIN_PREFIX,
   BUILTIN_RULES,
@@ -46,11 +47,6 @@ export function ruleContext(ownerEmails: readonly string[]): RuleContext {
   return { ownerEmails: new Set(ownerEmails.map((email) => email.toLowerCase())) };
 }
 
-/** The lines of a text: split on LF, a trailing CR removed. */
-export function textLines(text: string): string[] {
-  return text.split("\n").map((line) => (line.endsWith("\r") ? line.slice(0, -1) : line));
-}
-
 /**
  * Scans `text` with every built-in rule that applies to `options.path`. Matches are ordered by
  * line, then rule (table order), then position; a repeated text of one rule on one line is
@@ -61,7 +57,7 @@ export function scanText(text: string, options: TextScanOptions): TextScan {
   const rules = BUILTIN_RULES.filter((rule) => rule.appliesTo(options.rulesOf ?? options.path));
   const findings: RuleMatch[] = [];
   const warnings: RuleMatch[] = [];
-  textLines(text).forEach((content, index) => {
+  linesOf(text).forEach((content, index) => {
     for (const rule of rules) {
       const seen = new Set<string>();
       for (const pattern of rule.patterns) {

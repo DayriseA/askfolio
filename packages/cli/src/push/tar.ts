@@ -50,8 +50,8 @@ function entryDone(write: (done: (error?: Error | null) => void) => void): Promi
 }
 
 /**
- * Archives the snapshot under `snapshotDir` into `destination` (a file stream, or a sink that
- * only counts for `--dry-run` sizes). Refuses anything that is not a regular file or a directory.
+ * Archives the snapshot under `snapshotDir` into `destination`, a file stream. Refuses anything
+ * that is not a regular file or a directory.
  */
 export async function writeSnapshotTar(
   snapshotDir: string,

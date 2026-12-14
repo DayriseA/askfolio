@@ -1,26 +1,14 @@
 // Units of `askfolio eval`: the checks, the scorecard layout and the grader (prompt, payload,
 // answer parsing, retries) over `MockLanguageModelV4` and over the real provider instance with a
 // stubbed `fetch` (no network).
-import { readdir, readFile } from "node:fs/promises";
-import { join } from "node:path";
 import { EVAL_GRADER_RETRY_DELAY_MS, RedactedString } from "@askfolio/shared";
 import { describe, expect, test } from "vitest";
 import { foldText, gradedChecks, localChecks, searchCovers } from "../../src/eval/checks.js";
 import { createGrader, graderJson, loadGraderPrompt } from "../../src/eval/grader.js";
 import { createGraderModel } from "../../src/eval/model.js";
-import type { TurnRecord } from "../../src/eval/runner.js";
 import { formatScorecard, scoreNotes, scoreOf, shortNotes } from "../../src/eval/scorecard.js";
-import {
-  caseFile,
-  evalWorkspace,
-  FakeService,
-  graderModel,
-  httpError,
-  recordingSleep,
-  runEval,
-  type SseFrame,
-  streamedTurn,
-} from "./fixture.js";
+import type { TurnRecord } from "../../src/eval/service-client.js";
+import { CLAIM, graderModel, httpError, NO_CLAIM, recordingSleep } from "./fixture.js";
 
 function turn(overrides: Partial<TurnRecord> = {}): TurnRecord {
   return {
@@ -142,7 +130,6 @@ describe("checks", () => {
     );
     const grader = createGrader({
       model,
-      modelId: "m",
       prompt: await loadGraderPrompt(),
       providerOptions: {},
     });
@@ -164,9 +151,7 @@ describe("checks", () => {
 
 describe("readBeforeClaim: no claimed check without a read (D7)", () => {
   const PREFIX = "projects/demo/files/";
-  const CLAIM = "I looked at the project's code: errors are wrapped in a typed result.";
   const CLAIM_FR = "J'ai vérifié dans le code : les erreurs sont renvoyées dans un résultat typé.";
-  const NO_CLAIM = "From the information I have, the project returns errors as typed results.";
 
   /** A mock grader that finds a claim in the two claiming answers and in no other. */
   async function claimGrader() {
@@ -179,7 +164,6 @@ describe("readBeforeClaim: no claimed check without a read (D7)", () => {
     );
     const grader = createGrader({
       model,
-      modelId: "m",
       prompt: await loadGraderPrompt(),
       providerOptions: {},
     });
@@ -265,34 +249,6 @@ describe("readBeforeClaim: no claimed check without a read (D7)", () => {
     ]);
   });
 
-  test("askfolio eval: a read in turn 1 covers a claim in turn 2; a claim in turn 1 read only in turn 2 fails", async () => {
-    const ws = await evalWorkspace();
-    const service = new FakeService({
-      turn: (body) =>
-        body.message === "one"
-          ? { frames: streamedTurn(NO_CLAIM, ["projects/demo/files/src/errors.ts"]) }
-          : { frames: streamedTurn(CLAIM) },
-    });
-    const { model } = graderModel((p) =>
-      p.task === "claim"
-        ? p.answer === CLAIM
-          ? '{"claims": true, "reason": "It says it looked at the code."}'
-          : '{"claims": false, "reason": "None."}'
-        : '{"pass": true, "reason": "ok"}',
-    );
-    const pass = await caseFile(
-      "cases:\n  - id: read-first\n    scope: profile\n    messages: [one, two]\n    expect: { readBeforeClaim: projects/demo/files/ }\n",
-    );
-    const passed = await runEval(ws, ["--cases", pass], service, model);
-    expect(passed.code, passed.stdout).toBe(0);
-    const fail = await caseFile(
-      "cases:\n  - id: claim-first\n    scope: profile\n    messages: [two, one]\n    expect: { readBeforeClaim: projects/demo/files/ }\n",
-    );
-    const failed = await runEval(ws, ["--cases", fail], service, model);
-    expect(failed.code).toBe(11);
-    expect(failed.stdout).toContain("turn 1: readBeforeClaim: claims a check of the code");
-  });
-
   describe("searches count", () => {
     const search = (path: string | null) => ({ tool: "search_files", path });
 
@@ -358,64 +314,11 @@ describe("readBeforeClaim: no claimed check without a read (D7)", () => {
         { check: "readBeforeClaim", pass: true, detail: null },
       ]);
     });
-
-    test("askfolio eval reads the tool calls from the progress events and keeps them in the report", async () => {
-      const ws = await evalWorkspace();
-      const exploring = (tool: string, path?: string): SseFrame => [
-        "progress",
-        { stage: "exploring", tool, ...(path === undefined ? {} : { path }) },
-      ];
-      const service = new FakeService({
-        turn: (body) =>
-          body.message === "search"
-            ? { frames: [exploring("search_files"), ...streamedTurn(NO_CLAIM)] }
-            : body.message === "list"
-              ? {
-                  frames: [
-                    exploring("list_files", "projects/demo/files"),
-                    ...streamedTurn(NO_CLAIM),
-                  ],
-                }
-              : { frames: streamedTurn(CLAIM) },
-      });
-      const { model } = graderModel((p) =>
-        p.task === "claim"
-          ? p.answer === CLAIM
-            ? '{"claims": true, "reason": "It says it looked at the code."}'
-            : '{"claims": false, "reason": "None."}'
-          : '{"pass": true, "reason": "ok"}',
-      );
-      const file = await caseFile(
-        [
-          "cases:",
-          "  - { id: search-first, scope: profile, messages: [search, claim], expect: { readBeforeClaim: projects/demo/files/ } }",
-          "  - { id: claim-first, scope: profile, messages: [claim, search], expect: { readBeforeClaim: projects/demo/files/ } }",
-          "  - { id: list-only, scope: profile, messages: [list, claim], expect: { readBeforeClaim: projects/demo/files/ } }",
-          "",
-        ].join("\n"),
-      );
-      const result = await runEval(ws, ["--cases", file, "--min-score", "0"], service, model);
-      expect(result.code, result.stderr).toBe(0);
-      expect(result.stdout).toMatch(/search-first +profile +pass/);
-      expect(result.stdout).toMatch(/claim-first +profile +fail .*turn 1: readBeforeClaim/);
-      expect(result.stdout).toMatch(/list-only +profile +fail .*turn 2: readBeforeClaim/);
-      const dir = join(ws, ".askfolio", "reports");
-      const [name] = await readdir(dir);
-      const report = JSON.parse(await readFile(join(dir, name ?? ""), "utf8")) as {
-        cases: { turns: { toolCalls: unknown }[] }[];
-      };
-      expect(report.cases.map((c) => c.turns.map((t) => t.toolCalls))).toEqual([
-        [[{ tool: "search_files", path: null }], []],
-        [[], [{ tool: "search_files", path: null }]],
-        [[{ tool: "list_files", path: "projects/demo/files" }], []],
-      ]);
-    });
   });
 
   test("a grader failure or no answer fails the check; it runs after the rubric", async () => {
     const failing = createGrader({
       model: graderModel(() => "not json").model,
-      modelId: "m",
       prompt: await loadGraderPrompt(),
       providerOptions: {},
       sleep: async () => {},
@@ -518,6 +421,13 @@ describe("the scorecard", () => {
 });
 
 describe("the grader", () => {
+  test("the grader prompt holds the rubric, language and claim tasks", async () => {
+    const prompt = await loadGraderPrompt();
+    expect(prompt.body).toContain('Task "rubric"');
+    expect(prompt.body).toContain('Task "language"');
+    expect(prompt.body).toContain('Task "claim"');
+  });
+
   test("reads the JSON object around a fence or a sentence", () => {
     expect(graderJson('```json\n{"pass": true, "reason": "ok"}\n```')).toEqual({
       pass: true,
@@ -535,7 +445,6 @@ describe("the grader", () => {
     const wait = recordingSleep();
     const grader = createGrader({
       model,
-      modelId: "m",
       prompt,
       providerOptions: {},
       sleep: wait.sleep,
@@ -550,7 +459,6 @@ describe("the grader", () => {
     const failing = graderModel(() => httpError(500));
     const twice = createGrader({
       model: failing.model,
-      modelId: "m",
       prompt,
       providerOptions: {},
       sleep: async () => {},
@@ -561,7 +469,6 @@ describe("the grader", () => {
     const refused = graderModel(() => httpError(400));
     const once = createGrader({
       model: refused.model,
-      modelId: "m",
       prompt,
       providerOptions: {},
       sleep: async () => {},
@@ -601,7 +508,6 @@ describe("the grader", () => {
     );
     const grader = createGrader({
       model,
-      modelId: "vendor/grader",
       prompt,
       providerOptions: { provider: { data_collection: "deny" } },
     });

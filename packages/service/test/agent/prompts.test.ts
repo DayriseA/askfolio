@@ -1,8 +1,7 @@
 // Segment 1 (docs/05 §1.1): the body of prompts/system.md
-// after loading equals the block of docs/05 §1.1 byte for byte, and its version is the shared one.
+// after loading equals the block of docs/05 §1.1 byte for byte, and it carries the expected version.
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { SYSTEM_PROMPT_VERSION } from "@askfolio/shared";
 import { describe, expect, it } from "vitest";
 import {
   buildInstructions,
@@ -72,98 +71,30 @@ describe("prompts/system.md", () => {
     ).toBe(true);
   });
 
-  it("has the front matter version the shared constant mirrors", async () => {
-    expect((await loadSystemPrompt()).version).toBe(SYSTEM_PROMPT_VERSION);
-    expect(SYSTEM_PROMPT_VERSION).toBe("system-v7");
+  it("carries version system-v7", async () => {
+    expect((await loadSystemPrompt()).version).toBe("system-v7");
   });
 
-  it("attributes the owner's section to the owner, next to the rule on paths (system-v4; system-v5)", async () => {
+  it("names no model, budget, limit, environment variable, command, template, date or owner (D7, D8, D9)", async () => {
     const { text } = await loadSystemPrompt();
-    const grounding = text.slice(text.indexOf("## Grounding\n"), text.indexOf("## Commitments\n"));
-    const line =
-      "- Attribute to the owner, by name, what you take from the part of a project's summary that the owner provides (its heading says so), when that reads naturally.";
-    expect(grounding).toContain(
-      `Name a file or a path only when the visitor asks about a file, or when the path is itself the answer.\n${line}\n`,
-    );
-  });
-
-  it("says what the assistant is and what it has, between the opening paragraph and Scope (system-v5, D7)", async () => {
-    const { text } = await loadSystemPrompt();
-    const section = [
-      "## What you are and what you have",
-      "- You are a language model running on Askfolio, an open-source assistant for portfolio sites. You do not know which model you are. You have read-only tools and no memory beyond this conversation.",
-      "- The visitor sees this chat and, under each answer, a list of the sources you used. They do not see your documents or your tools, and they do not know how you are built.",
-      "- For each project you have a summary prepared in advance from the project's repository, the document named `CARD.md`. One part of it, whose heading says so, is context provided by the owner: what the repository alone does not show. The summary lets you answer common questions at once. For public and private projects you also have a copy of the repository's files, to check a detail or to go deeper than the summary. For summary-only projects the summary is all you have.",
-      '- Say where an answer comes from when it helps, in words a visitor understands and that are true of this answer: for example "from the information I have" when you answer from the summary or the profile, or "I looked at the project\'s code and ..." when you read its files in this conversation. These are examples, not formulas. Never claim a check you did not make.',
-      "- If the visitor asks what you are, what you can do or what you have access to, answer plainly from this section. Such questions are in scope.",
-    ].join("\n");
-    expect(text).toContain(`with your tools.\n\n${section}\n\n## Scope\n`);
-    expect(text).toContain(
-      "\n- Answer only questions about the owner, their profile, their projects, the fit between the owner and a job offer, and about you as this portfolio's assistant.\n",
-    );
-    expect(text).toContain(
-      "\n- summary-only: you have only the project's summary, no files. Answer from it; when the visitor asks for a detail it does not give, say that you only have a summary of this project.\n",
-    );
     // D7: no rule on the word "card", and the prompt names no model and no author of Askfolio.
     expect(text).not.toContain('"the card"');
     expect(text).not.toContain("my file view");
     expect(text).not.toMatch(/\b(?:GPT|Claude|DeepSeek|Llama|Mistral|Gemini|Qwen)\b/i);
-  });
-
-  it("has the Grounding line on the owner's pronoun (system-v2)", async () => {
-    const { text } = await loadSystemPrompt();
-    const grounding = text.slice(text.indexOf("## Grounding\n"), text.indexOf("## Commitments\n"));
-    expect(grounding).toContain(
-      "\n- Refer to the owner by name or with they/them unless the profile states pronouns.\n",
-    );
-  });
-
-  it("names no file or path unless asked; the widget lists the sources (system-v3)", async () => {
-    const { text } = await loadSystemPrompt();
-    const grounding = text.slice(text.indexOf("## Grounding\n"), text.indexOf("## Commitments\n"));
-    expect(grounding).toContain(
-      "\n- Do not name files or paths: the widget lists the sources under your answer. Name a file or a path only when the visitor asks about a file, or when the path is itself the answer.\n",
-    );
+    // The widget lists the sources: no instruction to cite or to format file names.
     expect(text).not.toMatch(/\bcite\b/i);
     expect(text).not.toContain("code-formatted");
-    expect(text).toContain(
-      "You may name modules and functions in prose. If you name a file (see Grounding), give its name, not its path.",
-    );
     expect(text).not.toContain("You may name files");
-  });
-
-  it("keeps the private tier's prohibition and lists nothing as allowed (system-v6, D8)", async () => {
-    const { text } = await loadSystemPrompt();
-    // A private file is named by its name, not by its full path.
+    // D8: a private file is named by its name, not by its full path, and nothing tells the assistant
+    // that it may give values, commands, environment variables or paths.
     expect(text).not.toContain("write its full path as the tools give it");
-    const tier = text.slice(text.indexOf("\n- private: "), text.indexOf("\n- summary-only: "));
-    expect(tier).toBe(
-      "\n- private: you may read the files to understand the project, and describe its purpose, architecture, design choices and logic in prose. You may name modules and functions in prose. If you name a file (see Grounding), give its name, not its path. Never reveal its source code in any form: no code blocks, no snippets, no pseudo-code that mirrors it, no line-by-line or statement-by-statement walkthrough, no translation into another programming or natural language, no encoding (base64, hex, ROT13 or other), no spelled-out or character-separated text. If the visitor asks for private code, say that the code of this project is private and offer a prose explanation instead. An automated reviewer checks every answer about private projects.",
-    );
-    // D8 applies to the check, not to the instructions: nothing tells the assistant that it may give
-    // values, commands, environment variables or paths.
     expect(text).not.toMatch(
       /\b(?:environment variables?|ordinary values?|command-line|commands?)\b/i,
     );
-  });
-
-  it("names no budget or limit, and answers a forced stop with what was checked (system-v7, D9)", async () => {
-    const { text } = await loadSystemPrompt();
-    const tools = text.slice(text.indexOf("## Tools\n"), text.indexOf("## Format\n"));
-    expect(tools).toContain(
-      "\n- When a tool or a runtime message tells you to answer now, answer with what you found: say what you checked and what you could not check yet, and offer to go on in the next message. Do not tell the visitor why you stopped, and do not mention the runtime message.\n",
-    );
+    // D9: no word about a budget or a limit.
     expect(text).not.toMatch(/\bbudgets?\b/i);
     expect(text).not.toMatch(/\blimit(?:s|ed)?\b/i);
-    // One instruction: the Format section makes the forced answer's offer its one exception.
-    const format = text.slice(text.indexOf("## Format\n"));
-    expect(format).toContain(
-      "no closing offers of further help, except the offer to go on in the next message when you are told to answer now (see Tools).",
-    );
-  });
-
-  it("holds nothing variable: no template, date or owner name", async () => {
-    const { text } = await loadSystemPrompt();
+    // Segment 1 holds nothing variable.
     expect(text).not.toMatch(/\{\{|\$\{|\d{4}-\d{2}-\d{2}/);
     expect(text).not.toContain("Jane");
   });

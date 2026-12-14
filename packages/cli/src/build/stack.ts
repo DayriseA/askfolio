@@ -15,7 +15,7 @@
 import { MAX_STACK_DEPENDENCIES, type ProjectMeta } from "@askfolio/shared";
 import { parse as parseToml } from "smol-toml";
 import { parseAllDocuments, parse as parseYaml } from "yaml";
-import { languageOf } from "./filter-rules.js";
+import { languageOf, nameOf } from "./filter-rules.js";
 
 export type Stack = ProjectMeta["stack"];
 export type Dependency = Stack["dependencies"][number];
@@ -31,7 +31,7 @@ export function detectLanguages(
 ): Language[] {
   const byName = new Map<string, { files: number; lines: number }>();
   for (const file of files) {
-    const language = languageOf(file.path.slice(file.path.lastIndexOf("/") + 1));
+    const language = languageOf(nameOf(file.path));
     if (language === null) continue;
     const entry = byName.get(language) ?? { files: 0, lines: 0 };
     entry.files += 1;
@@ -54,10 +54,6 @@ function isObject(value: unknown): value is Json {
 function dirOf(path: string): string {
   const slash = path.lastIndexOf("/");
   return slash === -1 ? "" : path.slice(0, slash);
-}
-
-function nameOf(path: string): string {
-  return path.slice(path.lastIndexOf("/") + 1);
 }
 
 function depthOf(path: string): number {

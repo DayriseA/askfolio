@@ -1,11 +1,13 @@
 // The Turnstile challenge as a client module: it renders into a child it adds to the
 // parent it is given and removes only that child; `token` resolves to a token or to a failure
 // reason. A challenge removed, or whose signal aborted, while the
-// script loads never renders afterwards, in the module and through the element.
+// script loads never renders afterwards, in the module and through the element; a new `token()`
+// after it shares the load and renders once.
 import { afterEach, describe, expect, test, vi } from "vitest";
 import "../src/index.js";
 import { TurnstileChallenge } from "../src/turnstile.js";
 import {
+  captureScripts,
   installTurnstile,
   mount,
   stubFetch,
@@ -13,15 +15,6 @@ import {
   TEST_TURNSTILE_TOKEN,
   waitForState,
 } from "./helpers.js";
-
-/** Captures the scripts added to `document.head` instead of adding them. */
-function captureScripts(): HTMLScriptElement[] {
-  const appended: HTMLScriptElement[] = [];
-  vi.spyOn(document.head, "append").mockImplementation((...nodes) => {
-    appended.push(...(nodes as HTMLScriptElement[]));
-  });
-  return appended;
-}
 
 function parentElement(): HTMLElement {
   const parent = document.createElement("section");
@@ -142,6 +135,27 @@ describe("removed while the script loads", () => {
     appended[0]?.dispatchEvent(new Event("load"));
     expect(await token).toEqual({ reason: "challenge" });
     expect(turnstile.renders).toEqual([]);
+    expect(parent.children).toHaveLength(1);
+  });
+
+  test("token(), remove(), then token() again while the script loads: only the second renders", async () => {
+    const appended = captureScripts();
+    const parent = document.createElement("section");
+    document.body.append(parent);
+    const challenge = new TurnstileChallenge(() => parent);
+    const signal = new AbortController().signal;
+    const first = challenge.token(TEST_SITE_KEY, signal);
+    await vi.waitFor(() => expect(appended).toHaveLength(1));
+    challenge.remove();
+    const second = challenge.token(TEST_SITE_KEY, signal);
+    // One script for both: the load in progress is shared.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(appended).toHaveLength(1);
+    const turnstile = installTurnstile();
+    appended[0]?.dispatchEvent(new Event("load"));
+    expect(await first).toEqual({ reason: "challenge" });
+    expect(await second).toBe(TEST_TURNSTILE_TOKEN);
+    expect(turnstile.renders).toHaveLength(1);
     expect(parent.children).toHaveLength(1);
   });
 

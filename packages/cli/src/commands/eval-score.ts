@@ -12,7 +12,7 @@ import { resolve } from "node:path";
 import type { CliConfig } from "@askfolio/shared";
 import type { CliContext } from "../environment.js";
 import { CliError, usageError } from "../errors.js";
-import type { Grader } from "../eval/grader.js";
+import { apiGrader, type EvalServices, type Grader } from "../eval/grader.js";
 import {
   checkVerdicts,
   GRADING_FILES,
@@ -24,14 +24,13 @@ import {
   readVerdictsText,
   statedModel,
   verdictGrader,
+  withGrader,
 } from "../eval/grading.js";
-import type { CaseReport } from "../eval/report.js";
-import { finishRun, gradeCase } from "../eval/score.js";
-import { formatTime } from "../eval/scorecard.js";
+import type { CaseReport, GraderFingerprint } from "../eval/report.js";
+import { finishRun, gradeCase, progressLine } from "../eval/run.js";
 import type { Output } from "../output.js";
 import { cliVersion } from "../version.js";
 import { findWorkspace } from "../workspace.js";
-import { apiGrader, type EvalServices, type GraderFingerprint, withGrader } from "./eval.js";
 
 export type EvalScoreOptions = {
   readonly workspace: string | undefined;
@@ -79,7 +78,7 @@ export async function evalScoreCommand(
     const { graderPrompt, graderInstructions } = record;
     if (questions.length === 0) {
       // Nothing to grade: verdicts.json is not read (docs/07 §2.7).
-      grader = verdictGrader([], new Map(), NO_QUESTION_MODEL);
+      grader = verdictGrader([], new Map());
       graderFingerprint = {
         graderModel: NO_QUESTION_MODEL,
         graderPrompt,
@@ -111,7 +110,7 @@ export async function evalScoreCommand(
         });
       }
       const model = statedModel(check.agent);
-      grader = verdictGrader(questions, check.verdicts, model);
+      grader = verdictGrader(questions, check.verdicts);
       graderFingerprint = {
         graderModel: model,
         graderPrompt,
@@ -129,9 +128,7 @@ export async function evalScoreCommand(
     cases.push(report);
     // The API grader takes time: one progress line per case, as `eval --grader api` prints.
     if (api) {
-      output.progress(
-        `[${index + 1}/${record.cases.length}] ${report.id} ${report.result} ${formatTime(report.timeMs)}`,
-      );
+      output.progress(progressLine(index, record.cases.length, report, report.result));
     }
   }
   await finishRun({

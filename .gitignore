@@ -15,11 +15,9 @@ coverage/
 Thumbs.db
 
 # Local state and work material that never gets committed
-data/
 # Snapshot written by `askfolio push --target local:<checkout>/snapshot` and mounted read-only by
 # deploy/docker-compose.yml (docs/10 section 6). Anchored: source folders named snapshot/ stay tracked.
 /snapshot/
 .askfolio/
-.env.owner
 deploy/fly.toml
 examples/portfolio-demo/assets/

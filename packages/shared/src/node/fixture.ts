@@ -20,6 +20,7 @@ import {
   snapshotVersionOf,
 } from "../snapshot.js";
 import type { Tier } from "../tier.js";
+import { isoSeconds } from "../time.js";
 import { CARD_PROMPT_VERSIONS } from "../versions.js";
 import { treeHash } from "./tree-hash.js";
 
@@ -152,11 +153,6 @@ function assertSafePath(path: string): void {
   ) {
     throw new Error(`fixture file path must be a relative POSIX path: ${JSON.stringify(path)}`);
   }
-}
-
-/** A UTC ISO 8601 time without milliseconds. */
-function isoSeconds(time: Date): string {
-  return `${time.toISOString().slice(0, 19)}Z`;
 }
 
 function renderCard(project: FixtureProject, meta: ProjectMeta): string {

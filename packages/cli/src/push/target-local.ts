@@ -61,8 +61,8 @@ function refuse(dir: string, reason: string): CliError {
   );
 }
 
-/** Checks that `dir` may receive the snapshot; returns whether it exists. */
-export async function checkLocalTarget(dir: string, paths: WorkspacePaths): Promise<boolean> {
+/** Checks that `dir` may receive the snapshot. */
+export async function checkLocalTarget(dir: string, paths: WorkspacePaths): Promise<void> {
   if (contains(dir, paths.stateDir) || contains(paths.stateDir, dir)) {
     throw refuse(dir, `overlaps the workspace's ${STATE_DIR}/`);
   }
@@ -70,17 +70,16 @@ export async function checkLocalTarget(dir: string, paths: WorkspacePaths): Prom
   try {
     stats = await lstat(dir);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
     throw error;
   }
   if (!stats.isDirectory()) throw refuse(dir, "is not a directory");
   const names = (await readdir(dir)).filter((name) => !isStaging(name));
-  if (names.length === 0) return true;
+  if (names.length === 0) return;
   const manifest = await lstat(join(dir, MANIFEST_PATH)).catch(() => null);
   if (manifest === null || !manifest.isFile()) {
     throw refuse(dir, "is not empty and holds no manifest.json");
   }
-  return true;
 }
 
 /** SHA-256 of `<dir>/manifest.json`, or `null` when it is missing. */

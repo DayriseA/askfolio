@@ -15,15 +15,15 @@ import {
   type CardSource,
   CardSourceSchema,
   DeclaredProjectIdSchema,
-  SHA256_HEX_PATTERN,
+  Sha256Schema,
   type Tier,
 } from "@askfolio/shared";
 import { z } from "zod";
 import { writeFileAtomic } from "../atomic-write.js";
 import { type CardJson, cardJsonSchemaFor } from "../cards/schema.js";
+import { realDirectory } from "../file-system.js";
 import type { Output } from "../output.js";
 import type { WorkspacePaths } from "../workspace.js";
-import { realDirectory } from "./filter.js";
 
 export type CardRecord = {
   readonly id: string;
@@ -35,7 +35,7 @@ export type CardRecord = {
 
 const RecordShape = z.strictObject({
   id: DeclaredProjectIdSchema,
-  cardKey: z.string().regex(SHA256_HEX_PATTERN),
+  cardKey: Sha256Schema,
   cardPromptVersion: z.string().regex(CARD_PROMPT_VERSION_PATTERN),
   cardSource: CardSourceSchema,
   card: z.unknown(),
@@ -67,6 +67,18 @@ export async function readCardRecord(
   const card = cardJsonSchemaFor(tier).safeParse(shape.data.card);
   if (!card.success) return null;
   return { ...shape.data, card: card.data };
+}
+
+/**
+ * The card of `record` when the record carries `cardKey`, the key `lock.json` records for its
+ * project; `null` otherwise. Only such a card describes the project's directory: `index.md` and
+ * the reuse of a card read it, never an older one.
+ */
+export function currentCard(
+  record: CardRecord | null,
+  cardKey: string | undefined,
+): CardJson | null {
+  return record !== null && record.cardKey === cardKey ? record.card : null;
 }
 
 export async function writeCardRecord(

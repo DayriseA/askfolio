@@ -4,9 +4,9 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import { readDoc, section, tableRows } from "@askfolio/shared/testing";
 import { describe, expect, test } from "vitest";
-import { CLI_EXIT_CODES, PACKAGE_NAME } from "../src/index.js";
-import { readDoc, section, tableRows } from "./docs.js";
+import { CLI_EXIT_CODES } from "../src/index.js";
 
 const srcDir = fileURLToPath(new URL("../src/", import.meta.url));
 
@@ -21,10 +21,6 @@ function sources(dir: string): string[] {
 }
 
 describe("contract", () => {
-  test("the package entry", () => {
-    expect(PACKAGE_NAME).toBe("@askfolio/cli");
-  });
-
   test("CLI_EXIT_CODES is the table of docs/07 §1.2", () => {
     const table = new Map<string, number>();
     for (const [code, , errors] of tableRows(section(readDoc("07-maintainer-cli.md"), "### 1.2"))) {

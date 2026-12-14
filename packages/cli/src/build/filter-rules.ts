@@ -203,16 +203,20 @@ export function isLockfile(name: string): boolean {
   return LOCKFILES.includes(name);
 }
 
-export const MANIFESTS: readonly string[] = Object.freeze([
+/** The manifests that are also build and package manifests of docs/04 §6.3. */
+export const PACKAGE_MANIFESTS: readonly string[] = Object.freeze([
   "package.json",
   "pyproject.toml",
   "Cargo.toml",
   "go.mod",
   "composer.json",
   "Gemfile",
+]);
+
+export const MANIFESTS: readonly string[] = Object.freeze([
+  ...PACKAGE_MANIFESTS,
   "pubspec.yaml",
   "mix.exs",
-  "*.csproj",
 ]);
 
 export function isManifest(name: string): boolean {
@@ -250,6 +254,11 @@ export const BINARY_EXTENSIONS: ReadonlySet<string> = new Set(
     .split(" "),
 );
 export const BINARY_NAMES: readonly string[] = Object.freeze([".ds_store"]);
+
+/** The last segment of a POSIX path. */
+export function nameOf(path: string): string {
+  return path.slice(path.lastIndexOf("/") + 1);
+}
 
 /** The extension of a file name, lowercase, without the dot; `""` for none or a dotfile. */
 export function extensionOf(name: string): string {

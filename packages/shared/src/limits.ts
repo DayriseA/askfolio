@@ -1,6 +1,7 @@
 // Limit defaults: the single source of every number in docs/10-configuration-reference.md, and
 // the named constants for the fixed values that have no environment variable. Every
 // ceiling used by a package comes from here (AGENTS.md rule 11).
+import { DAY_MS, HOUR_MS } from "./time.js";
 
 /** Range and default of one numeric `ASKFOLIO_*` variable (docs/10, "Type" and "Default"). */
 export type LimitSpec = {
@@ -24,17 +25,16 @@ function decimal(defaultValue: number, min: number, max: number = UNBOUNDED): Li
 
 /** Every numeric variable of docs/10 with its default and range. */
 export const LIMIT_SPECS = Object.freeze({
-  // §1 Both components
-  // One model call (D9): a step of 8 192 output tokens at 60 to 120 tokens per second takes 70 to
-  // 140 s. The first-chunk and between-chunk timeouts catch a silent provider, so this total can be
-  // generous.
-  ASKFOLIO_LLM_TIMEOUT_MS: int(180_000, 1000),
-  ASKFOLIO_LLM_MAX_RETRIES: int(2, 0, 5),
   // §2.1 HTTP, sessions, bot check
   ASKFOLIO_PORT: int(8787, 1, 65_535),
   ASKFOLIO_MAX_JSON_BODY_BYTES: int(65_536, 1024),
   ASKFOLIO_SESSION_TTL_SECONDS: int(7200, 300, 86_400),
   // §2.2 Agent model and cost
+  // One model call (D9): a step of 8 192 output tokens at 60 to 120 tokens per second takes 70 to
+  // 140 s. The first-chunk and between-chunk timeouts catch a silent provider, so this total can be
+  // generous.
+  ASKFOLIO_LLM_TIMEOUT_MS: int(180_000, 1000),
+  ASKFOLIO_LLM_MAX_RETRIES: int(2, 0, 5),
   ASKFOLIO_LLM_PRICE_INPUT_PER_MTOK: decimal(1.0, 0),
   ASKFOLIO_LLM_PRICE_CACHE_READ_PER_MTOK: decimal(0.1, 0),
   ASKFOLIO_LLM_PRICE_CACHE_WRITE_PER_MTOK: decimal(1.25, 0),
@@ -271,9 +271,6 @@ export const WIDGET_MARKDOWN_MAX_DELIMITERS = 1000;
 /** Most nesting markers (`>`, or `-`, `*`, `+` followed by a space) at the start of one line. */
 export const WIDGET_MARKDOWN_MAX_LINE_DEPTH = 16;
 
-const HOUR_MS = 3_600_000;
-const DAY_MS = 24 * HOUR_MS;
-
 // Retention (docs/05 §8.4), applied by the Convex cron and by MemoryStateStore.
 
 /** Conversations idle for longer than this are deleted. */
@@ -434,12 +431,10 @@ export const LOG_EXPORT_CALL_TIMEOUT_MS = 30_000;
 
 // `askfolio eval` (docs/07-maintainer-cli.md §2.7): fixed by the CLI, without a variable.
 
-/** `--service-url` default (docs/07 §2.7). */
-export const EVAL_DEFAULT_SERVICE_URL = "http://localhost:8787";
+/** `--service-url` default (docs/07 §2.7): a local service on the default port. */
+export const EVAL_DEFAULT_SERVICE_URL = `http://localhost:${LIMIT_SPECS.ASKFOLIO_PORT.default}`;
 /** `--min-score` default (docs/07 §2.7). */
 export const EVAL_DEFAULT_MIN_SCORE = 0.9;
-/** `Origin` of every request when `ASKFOLIO_ALLOWED_ORIGINS` is not set in the CLI environment. */
-export const EVAL_DEFAULT_ORIGIN = "http://localhost:5173";
 /** Deadline of `GET /v1/health` and of `POST /v1/sessions`. */
 export const EVAL_REQUEST_TIMEOUT_MS = 30_000;
 /**

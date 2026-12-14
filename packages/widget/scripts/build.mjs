@@ -14,7 +14,7 @@ const packageDir = join(dirname(fileURLToPath(import.meta.url)), "..");
 const configFile = join(packageDir, "vite.config.ts");
 
 /** The entries built after the widget, each into its own file. */
-export const CLIENT_ENTRIES = [
+const CLIENT_ENTRIES = [
   { entry: "src/client.ts", file: "askfolio-client.js" },
   { entry: "src/markdown-entry.ts", file: "askfolio-markdown.js" },
 ];

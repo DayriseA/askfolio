@@ -1,8 +1,6 @@
 // The SSE transcripts of docs/03-api-contract.md §8.4, read from the document itself, so the
 // widget is tested against the contract as written. Parsing uses `indexOf` and line splits only.
-import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { between, readDoc } from "@askfolio/shared/testing";
 
 export type Transcript = {
   title: string;
@@ -13,19 +11,7 @@ export type Transcript = {
   body: string;
 };
 
-/** A document of docs/ (paths, not `URL`s: the DOM environment replaces the global `URL`). */
-export function readDoc(name: string): string {
-  return readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../../../docs", name), "utf8");
-}
-
 const DOC = readDoc("03-api-contract.md");
-
-function section(text: string, start: string, end: string): string {
-  const from = text.indexOf(start);
-  const to = text.indexOf(end, from);
-  if (from === -1 || to === -1) throw new Error(`section ${start} not found`);
-  return text.slice(from, to);
-}
 
 function parse(title: string, block: string): Transcript {
   const lines = block.split("\n");
@@ -52,7 +38,7 @@ function parse(title: string, block: string): Transcript {
 
 /** Every transcript of §8.4, keyed by its bold title without the trailing period. */
 export function transcripts(): Map<string, Transcript> {
-  const text = section(DOC, "### 8.4 Example transcripts", "## 9.");
+  const text = between(DOC, "### 8.4 Example transcripts", "## 9.");
   const result = new Map<string, Transcript>();
   let cursor = 0;
   for (;;) {
@@ -67,6 +53,18 @@ export function transcripts(): Map<string, Transcript> {
     cursor = fenceEnd + 3;
   }
   return result;
+}
+
+/** The transcript of §8.4 titled `title`. */
+export function transcriptOf(title: string): Transcript {
+  const transcript = transcripts().get(title);
+  if (transcript === undefined) throw new Error(`transcript "${title}" not found in docs/03 §8.4`);
+  return transcript;
+}
+
+/** The SSE body of a transcript; the document ends the last event without its blank line. */
+export function bodyOf(transcript: Transcript): string {
+  return `${transcript.body}\n`;
 }
 
 /** The decoded events of an SSE body, in order. */

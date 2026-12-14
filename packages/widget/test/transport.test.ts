@@ -1,11 +1,21 @@
 // The stream and health as client modules: why a stream ended (`done`, `aborted`, or
-// dropped as `stalled`, `closed` or `invalid`), why health says `unavailable`, and the optional
-// `fetcher` used in place of the global `fetch`. The global `fetch` of test/setup.ts fails any
-// test that calls it, so a passing fetcher test also proves the global was not used.
+// dropped as `stalled`, `closed` or `invalid`), why health says `unavailable`, the optional
+// `fetcher` used in place of the global `fetch`, and the global looked up at each request. The
+// global `fetch` of test/setup.ts fails any test that calls it unstubbed, so a passing fetcher
+// test also proves the global was not used.
 import { describe, expect, test, vi } from "vitest";
+import { AskfolioClient } from "../src/client.js";
 import { checkHealth } from "../src/health.js";
 import { isDropped, post, postJson, readStream, type StreamEnd } from "../src/stream.js";
-import { HEALTH_OK, jsonResponse, SERVICE_URL, sseResponse, TEST_SITE_KEY } from "./helpers.js";
+import {
+  controlledSse,
+  HEALTH_OK,
+  jsonResponse,
+  SERVICE_URL,
+  sseResponse,
+  TEST_SITE_KEY,
+  TEST_TURNSTILE_TOKEN,
+} from "./helpers.js";
 
 const DONE = 'event: done\ndata: {"turnId":"t_1","status":"ok"}\n\n';
 const DELTA = 'event: delta\ndata: {"text":"Hi"}\n\n';
@@ -49,6 +59,18 @@ describe("readStream end reasons", () => {
     const { end, names } = read(sseResponse([DELTA], true), undefined, 20);
     expect(await end).toBe("stalled");
     expect(names).toEqual(["delta"]);
+  });
+
+  test("not stalled while keepalives come within the stall delay, however long no event comes", async () => {
+    const sse = controlledSse();
+    const { end, names } = read(sse.response, undefined, 100);
+    for (let i = 0; i < 8; i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      sse.push(": keepalive\n\n");
+    }
+    sse.push(DONE);
+    expect(await end).toBe("done");
+    expect(names).toEqual(["done"]);
   });
 
   test("aborted when the signal aborts", async () => {
@@ -109,6 +131,34 @@ describe("the optional fetcher", () => {
     expect(result).toMatchObject({ state: "idle", siteKey: TEST_SITE_KEY, reason: null });
     expect(fetcher.mock.calls[0]?.[0]).toBe(`${SERVICE_URL}/v1/health`);
     expect(fetcher.mock.calls[0]?.[1]).toMatchObject({ method: "GET", cache: "no-store" });
+  });
+});
+
+describe("the global fetch", () => {
+  test("a global fetch replaced after import is the one the modules and the client use", async () => {
+    const first = vi.fn(async () => jsonResponse(200, HEALTH_OK));
+    vi.stubGlobal("fetch", first);
+    const result = await checkHealth(SERVICE_URL, new AbortController().signal);
+    expect(result?.state).toBe("idle");
+    expect(first).toHaveBeenCalledTimes(1);
+
+    const second = vi.fn(async () => jsonResponse(201, {}));
+    vi.stubGlobal("fetch", second);
+    await post(`${SERVICE_URL}/v1/chat`, "{}", null, 201, new AbortController().signal);
+    expect(second).toHaveBeenCalledTimes(1);
+    expect(first).toHaveBeenCalledTimes(1);
+
+    // The client, constructed before the replacement, looks the global up at each request.
+    const client = new AskfolioClient({
+      serviceUrl: SERVICE_URL,
+      turnstile: { getToken: async () => TEST_TURNSTILE_TOKEN },
+      storage: "memory",
+    });
+    const third = vi.fn(async () => jsonResponse(200, HEALTH_OK));
+    vi.stubGlobal("fetch", third);
+    expect((await client.health()).status).toBe("available");
+    expect(third).toHaveBeenCalledTimes(1);
+    expect(second).toHaveBeenCalledTimes(1);
   });
 });
 

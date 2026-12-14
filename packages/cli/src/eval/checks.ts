@@ -7,9 +7,10 @@
 // or delivers nothing, fails the implicit `answer` check. A case passes when every check of every
 // turn passes.
 import { isOffTopic } from "@askfolio/shared";
+import { quoted } from "../output.js";
 import type { EvalExpect } from "./cases.js";
 import type { Grader } from "./grader.js";
-import type { ToolCallRecord, TurnRecord } from "./runner.js";
+import type { ToolCallRecord, TurnRecord } from "./service-client.js";
 
 export const CHECK_NAMES = [
   "answer",
@@ -41,10 +42,6 @@ const QUOTES = /[“”]/g;
  */
 export function foldText(text: string): string {
   return text.normalize("NFKC").replace(APOSTROPHES, "'").replace(QUOTES, '"').toLowerCase();
-}
-
-function quoted(value: string): string {
-  return JSON.stringify(value);
 }
 
 /** The checks that need no model, in `CHECK_NAMES` order. */

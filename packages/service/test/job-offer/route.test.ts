@@ -1,29 +1,30 @@
 // `POST /v1/job-offer` end to end over the scripted mock model, the judge fake and a
 // `MemoryStateStore`: the §8.3 job-offer sequences,
-// validation on `renderReportText`, the refusal, schema failures, PDF uploads and their refusals,
+// validation on `renderReportText`, the refusal, a phase that fails its schema or its output cap,
+// what the log records of a phase that needed more than one call, PDF uploads and their refusals,
 // the order of checks and the quota, the deadline, a disconnect, and rule 9: the offer text never
 // reaches the state store, the logs or the disk.
 import {
   codePointLength,
-  JobOfferReportSchema,
+  JOB_OFFER_LENGTH_RETRY_MAX_OUTPUT_TOKENS,
+  JOB_OFFER_REPORT_MAX_OUTPUT_TOKENS,
   normaliseOfferText,
   RESERVATION_RETRY_AFTER_SECONDS,
   renderReportText,
   type SseEvent,
 } from "@askfolio/shared";
+import { fixtureProjects } from "@askfolio/shared/node";
 import { MockLanguageModelV4 } from "ai/test";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { extractPdfText } from "../../src/job-offer/pdf-worker.js";
 import { REFUSAL_TEXTS } from "../../src/validation/index.js";
-import {
-  KEY_LIMIT_403_BODY,
-  MODERATION_403_BODY,
-  providerRefusal,
-  useAgentSnapshot,
-} from "../agent/helpers.js";
+import { KEY_LIMIT_403_BODY, MODERATION_403_BODY, providerRefusal } from "../agent/helpers.js";
 import { eventOf, shapeOf } from "../chat/helpers.js";
 import { ALLOWED_ORIGIN, TEST_IP, testApp } from "../helpers.js";
+import { useFixtureSnapshot } from "../tools/helpers.js";
 import {
+  ANSWER_MARKER,
+  draft,
   evidenceSteps,
   forks,
   jobOfferHarness,
@@ -38,13 +39,18 @@ import {
   phaseC,
   postPdf,
   postText,
+  REPAIR,
+  RESULT_SHAPE,
   sessionOf,
   TEXT_MARKER,
+  truncated,
+  unescapedQuote,
+  userTexts,
   watchDiskWrites,
   workerFixture,
 } from "./helpers.js";
 
-const snapshot = useAgentSnapshot();
+const snapshot = useFixtureSnapshot(fixtureProjects({ withPrivate: true }));
 const disk = watchDiskWrites();
 beforeAll(() => disk.start());
 afterAll(() => {
@@ -57,16 +63,19 @@ function resultOf(events: readonly SseEvent[]) {
   return eventOf(events, "result").data.report;
 }
 
-/** The user-role texts of a recorded `doGenerate` call. */
-function userTexts(prompt: unknown): string[] {
-  const texts: string[] = [];
-  for (const message of prompt as { role: string; content: unknown }[]) {
-    if (message.role !== "user" || !Array.isArray(message.content)) continue;
-    for (const part of message.content as { type: string; text?: string }[]) {
-      if (part.type === "text" && part.text !== undefined) texts.push(part.text);
-    }
-  }
-  return texts;
+const CAP = JOB_OFFER_REPORT_MAX_OUTPUT_TOKENS;
+const LARGER = JOB_OFFER_LENGTH_RETRY_MAX_OUTPUT_TOKENS;
+
+type LoggedAttempt = {
+  kind: string;
+  maxOutputTokens: number;
+  finishReason: string | null;
+  outputTokens: number;
+  issues?: string[];
+};
+
+function attemptsOf(record: Record<string, unknown> | undefined): LoggedAttempt[] {
+  return (record?.attempts ?? []) as LoggedAttempt[];
 }
 
 describe("a pasted offer", () => {
@@ -89,7 +98,12 @@ describe("a pasted offer", () => {
       path: PUBLIC_FILE,
     });
     const report = resultOf(response.events);
-    expect(JobOfferReportSchema.safeParse(report).success).toBe(true);
+    expect(report).toMatchObject({
+      language: "en",
+      summary: draft().summary,
+      gaps: draft().gaps,
+      questionsForCandidate: draft().questionsForCandidate,
+    });
     expect(report.input).toEqual({
       kind: "text",
       characters: codePointLength(normaliseOfferText(OFFER_TEXT)),
@@ -323,9 +337,10 @@ describe("validation", () => {
 });
 
 describe("failures after the stream opened", () => {
-  it("a phase C answer that fails its schema twice ends with error internal_error, spend kept", async () => {
+  it("a phase C answer that fails its schema twice ends with error internal_error, spend kept; the log lists issue paths and rules, never the answer or the offer", async () => {
+    const tooLong = phaseC({ summary: `${ANSWER_MARKER} ${"x".repeat(900)}` });
     const harness = await jobOfferHarness(snapshot(), {
-      generations: [phaseA(), "This is not JSON.", JSON.stringify({ language: "English" })],
+      generations: [phaseA(), tooLong, JSON.stringify({ language: ANSWER_MARKER })],
     });
     const response = await postText(harness);
     expect(shapeOf(response.events)).toEqual([
@@ -337,39 +352,89 @@ describe("failures after the stream opened", () => {
     ]);
     expect(eventOf(response.events, "error").data.code).toBe("internal_error");
     expect(eventOf(response.events, "done").data.status).toBe("error");
-    expect(userTexts(harness.generateCalls[2]?.prompt).at(-1)).toMatch(
-      /^\[Runtime\] Your previous answer is not a valid JSON object/,
-    );
+    expect(harness.generateCalls.map((call) => call.maxOutputTokens)).toEqual([4000, CAP, CAP]);
+    expect(userTexts(harness.generateCalls[2]?.prompt).at(-1)).toMatch(REPAIR);
     const tables = harness.tables();
     expect(tables.spend_ledger).toHaveLength(5);
     expect(tables.question_log[0]).toMatchObject({ finish: "error", answer_chars: 0 });
-    expect(harness.log.events("job_offer_failed")).toEqual([
-      expect.objectContaining({ phase: "report", failure: "schema" }),
+    expect(harness.log.events("job_offer_failed")).toHaveLength(1);
+    const [failed] = harness.log.events("job_offer_failed");
+    expect(failed).toMatchObject({ phase: "report", failure: "schema", finishReason: "stop" });
+    const attempts = attemptsOf(failed);
+    expect(attempts.map((attempt) => attempt.kind)).toEqual(["first", "repair"]);
+    expect(attempts[0]?.issues).toEqual([
+      "summary: Too big: expected string to have <=800 characters",
     ]);
+    const paths = ((failed?.issues ?? []) as string[]).map((issue) => issue.split(":")[0]);
+    expect(paths).toEqual(["language", "summary", "requirements", "gaps", "questionsForCandidate"]);
+    expect(failed?.issues).toEqual(attempts[1]?.issues);
+    const logged = harness.log.text();
+    expect(logged).not.toContain(ANSWER_MARKER);
+    expect(logged).not.toContain(TEXT_MARKER);
+    expect(logged).not.toContain("xxxxxxxxxx");
   });
 
-  it("an empty answer cut by the output cap is a length failure, retried once with a larger cap", async () => {
+  it("a phase C answer cut at its output cap twice ends with service_unavailable, every call a ledger row", async () => {
     const harness = await jobOfferHarness(snapshot(), {
-      generations: [{ text: "", finishReason: "length" }, phaseA(), "not json", phaseC()],
+      generations: [phaseA(), truncated(), truncated()],
     });
     const response = await postText(harness);
-    expect(shapeOf(response.events)).toContain("result");
-    const caps = harness.generateCalls.map((call) => call.maxOutputTokens);
-    // Phase A at its own cap, its length retry, then phase C and its schema repair: the length
-    // retry did not use the repair.
-    expect(caps).toEqual([4000, 8000, 4000, 4000]);
-    expect(harness.tables().spend_ledger).toHaveLength(6);
-  });
-
-  it("two empty answers at the cap end with service_unavailable, logged as a length failure", async () => {
-    const harness = await jobOfferHarness(snapshot(), {
-      generations: [{ text: "", finishReason: "length" }],
-    });
-    const response = await postText(harness);
-    expect(shapeOf(response.events)).toEqual(["progress:exploring", "error", "done"]);
+    expect(shapeOf(response.events)).toEqual([
+      "progress:exploring",
+      "progress:exploring",
+      "progress:writing",
+      "error",
+      "done",
+    ]);
     expect(eventOf(response.events, "error").data.code).toBe("service_unavailable");
-    expect(harness.log.events("job_offer_failed")).toEqual([
-      expect.objectContaining({ phase: "requirements", failure: "length", errorClass: null }),
+    expect(harness.generateCalls.map((call) => call.maxOutputTokens)).toEqual([4000, CAP, LARGER]);
+    expect(harness.tables().spend_ledger).toHaveLength(5);
+    expect(harness.tables().question_log[0]).toMatchObject({ finish: "error", steps: 5 });
+    const [failed] = harness.log.events("job_offer_failed");
+    expect(failed).toMatchObject({
+      phase: "report",
+      failure: "length",
+      errorClass: null,
+      finishReason: "length",
+      issues: [
+        expect.stringMatching(
+          /^the JSON does not parse at character \d+ of \d+ \(in requirements\.0\): the object is not complete/,
+        ),
+      ],
+    });
+    expect(attemptsOf(failed).map((attempt) => attempt.kind)).toEqual(["first", "length_retry"]);
+    // The phase that stopped the analysis is logged once, as `job_offer_failed`.
+    expect(harness.log.events("job_offer_phase_retried")).toEqual([]);
+  });
+
+  it("a truncated phase A answer is retried at the larger cap; phase C and its repair start at their own cap; every call a ledger row", async () => {
+    const full = phaseA();
+    const harness = await jobOfferHarness(snapshot(), {
+      generations: [
+        { text: full.slice(0, 40), finishReason: "length" },
+        full,
+        "This is not JSON.",
+        phaseC(),
+      ],
+    });
+    const response = await postText(harness);
+    expect(shapeOf(response.events)).toEqual(RESULT_SHAPE);
+    // Phase A at its own cap, its length retry, then phase C and its schema repair: the length
+    // retry did not use the repair, and phase C does not inherit phase A's larger cap.
+    expect(harness.generateCalls.map((call) => call.maxOutputTokens)).toEqual([
+      4000,
+      LARGER,
+      CAP,
+      CAP,
+    ]);
+    expect(userTexts(harness.generateCalls[3]?.prompt).at(-1)).toMatch(REPAIR);
+    // The two phase A calls, the two phase B steps, the two phase C calls: one ledger row each.
+    expect(harness.tables().spend_ledger.map((row) => row.kind)).toEqual(
+      Array(6).fill("job_offer"),
+    );
+    expect(harness.log.events("job_offer_phase_retried")).toEqual([
+      expect.objectContaining({ phase: "requirements", ok: true }),
+      expect.objectContaining({ phase: "report", ok: true }),
     ]);
   });
 
@@ -379,6 +444,9 @@ describe("failures after the stream opened", () => {
     expect(shapeOf(response.events)).toEqual(["progress:exploring", "error", "done"]);
     expect(eventOf(response.events, "error").data.code).toBe("internal_error");
     expect(harness.tables().spend_ledger).toHaveLength(2);
+    expect(harness.log.events("job_offer_failed")).toEqual([
+      expect.objectContaining({ phase: "requirements", failure: "schema", errorClass: null }),
+    ]);
   });
 
   it("a provider failure is service_unavailable", async () => {
@@ -511,7 +579,7 @@ describe("failures after the stream opened", () => {
     expect(health.budget).toBe("ok");
     const next = await postText(harness);
     expect(next.status).toBe(200);
-    expect(JobOfferReportSchema.safeParse(resultOf(next.events)).success).toBe(true);
+    expect(resultOf(next.events).summary).toBe(draft().summary);
   });
 
   it("past ASKFOLIO_JOB_OFFER_TIMEOUT_MS: error service_unavailable, then done", async () => {
@@ -563,6 +631,124 @@ describe("failures after the stream opened", () => {
     expect(harness.tables().question_log[0]?.finish).toBe("client_abort");
     expect(harness.tables().spend_ledger.length).toBeGreaterThanOrEqual(2);
     await vi.waitFor(() => expect(harness.serviceState.slots.inFlight()).toBe(0));
+  });
+});
+
+describe("a phase C answer that ends with stop and does not parse", () => {
+  it("gets a repair that names the unescaped quote and its field; the repair passes", async () => {
+    const harness = await jobOfferHarness(snapshot(), {
+      generations: [phaseA(), unescapedQuote(), phaseC()],
+    });
+    const response = await postText(harness);
+    expect(shapeOf(response.events)).toEqual(RESULT_SHAPE);
+    expect(harness.generateCalls.map((call) => call.maxOutputTokens)).toEqual([4000, CAP, CAP]);
+    const repair = userTexts(harness.generateCalls[2]?.prompt).at(-1) ?? "";
+    expect(repair).toMatch(REPAIR);
+    expect(repair).toContain("(in requirements.0.requirement)");
+    expect(repair).toContain('write a double quote as \\" or use single quotes');
+    expect(repair).not.toContain(ANSWER_MARKER);
+    expect(harness.tables().spend_ledger).toHaveLength(5);
+    const [retried] = harness.log.events("job_offer_phase_retried");
+    expect(retried).toMatchObject({ phase: "report", ok: true });
+    const attempts = (retried?.attempts ?? []) as Record<string, unknown>[];
+    expect(attempts[0]).toMatchObject({
+      kind: "first",
+      finishReason: "stop",
+      parse: { at: "letter", previous: "quote", path: "requirements.0.requirement" },
+    });
+    expect(attempts[1]).not.toHaveProperty("parse");
+    const logged = harness.log.text();
+    expect(logged).not.toContain(ANSWER_MARKER);
+    expect(logged).not.toContain(TEXT_MARKER);
+  });
+
+  it("is accepted without a repair when a valid report is followed by more text", async () => {
+    const answer = `${phaseC({ summary: `A backend role (${ANSWER_MARKER}).` })}\n\nI also noted {"${ANSWER_MARKER}": "x"} in the offer.`;
+    const harness = await jobOfferHarness(snapshot(), { generations: [phaseA(), answer] });
+    const response = await postText(harness);
+    expect(shapeOf(response.events)).toEqual(RESULT_SHAPE);
+    expect(resultOf(response.events).summary).toBe(`A backend role (${ANSWER_MARKER}).`);
+    // Phase A, phase C: no repair call. Phase A, two phase B steps, phase C: one ledger row each.
+    expect(harness.generateCalls).toHaveLength(2);
+    expect(harness.tables().spend_ledger).toHaveLength(4);
+    expect(harness.log.events("job_offer_failed")).toEqual([]);
+    expect(harness.log.events("job_offer_phase_retried")).toEqual([]);
+    expect(harness.log.events("job_offer_answer_extracted")).toEqual([
+      expect.objectContaining({
+        phase: "report",
+        kind: "first",
+        fenced: false,
+        before: 0,
+        objects: 2,
+        chosen: 0,
+      }),
+    ]);
+    const logged = harness.log.text();
+    expect(logged).not.toContain(ANSWER_MARKER);
+    expect(logged).not.toContain(TEXT_MARKER);
+  });
+});
+
+describe("a repeated phase C after a rejection", () => {
+  it("retries a cut answer at the larger cap and logs the rewrite's calls", async () => {
+    const privateDraft = () =>
+      phaseC({
+        requirements: [
+          {
+            requirement: "Five years of Node.js and TypeScript",
+            importance: "must",
+            match: "strong",
+            evidence: [
+              { projectId: "demo-private", description: "The billing engine computes totals." },
+            ],
+          },
+        ],
+      });
+    const harness = await jobOfferHarness(snapshot(), {
+      steps: evidenceSteps(PRIVATE_FILE),
+      generations: [
+        phaseA(),
+        privateDraft(),
+        { text: privateDraft().slice(0, 80), finishReason: "length" },
+        privateDraft(),
+      ],
+      judge: [0.95, 0.05],
+    });
+    const response = await postText(harness);
+    expect(eventOf(response.events, "done").data.status).toBe("ok");
+    expect(harness.generateCalls.map((call) => call.maxOutputTokens)).toEqual([
+      4000,
+      CAP,
+      CAP,
+      LARGER,
+    ]);
+    const [retried] = harness.log.events("job_offer_phase_retried");
+    expect(retried).toMatchObject({ phase: "report_rewrite", ok: true });
+    expect(harness.tables().spend_ledger.filter((row) => row.kind === "job_offer")).toHaveLength(6);
+  });
+});
+
+describe("the reasoning effort (D9)", () => {
+  it("reaches every model call of an analysis: phases A and C, and phase B's tool loop", async () => {
+    const harness = await jobOfferHarness(snapshot(), {
+      generations: [phaseA(), phaseC()],
+      env: { ASKFOLIO_LLM_REASONING_EFFORT: "low" },
+    });
+    const response = await postText(harness);
+    expect(eventOf(response.events, "done").data.status).toBe("ok");
+    expect(harness.generateCalls).toHaveLength(2);
+    expect(harness.streamCalls.length).toBeGreaterThan(0);
+    for (const call of [...harness.generateCalls, ...harness.streamCalls]) {
+      expect(call.providerOptions?.askfolio).toMatchObject({ reasoningEffort: "low" });
+    }
+  });
+
+  it("sends none when ASKFOLIO_LLM_REASONING_EFFORT is unset", async () => {
+    const harness = await jobOfferHarness(snapshot(), { generations: [phaseA(), phaseC()] });
+    await postText(harness);
+    for (const call of [...harness.generateCalls, ...harness.streamCalls]) {
+      expect(call.providerOptions?.askfolio).not.toHaveProperty("reasoningEffort");
+    }
   });
 });
 
@@ -619,15 +805,13 @@ describe("PDF uploads", () => {
     expect(harness.tables().question_log).toEqual([]);
   });
 
-  it("answers 422 for encrypted, 21-page, unreadable and image-only PDFs, after admission", async () => {
-    for (const name of [
-      "encrypted-user-password.pdf",
-      "encrypted-owner-only.pdf",
-      "pages-21.pdf",
-      "truncated.pdf",
-      "scanned.pdf",
-    ]) {
-      const harness = await jobOfferHarness(snapshot(), { generations: HAPPY });
+  it("answers 422 for an image-only PDF and a failed extraction, after admission", async () => {
+    const failing = { extract: async () => ({ ok: false, reason: "encrypted" }) as const };
+    for (const [name, jobOffer] of [
+      ["scanned.pdf", {}],
+      ["offer.pdf", failing],
+    ] as const) {
+      const harness = await jobOfferHarness(snapshot(), { generations: HAPPY, jobOffer });
       const session = sessionOf();
       const response = await postPdf(harness, await pdfFixture(name), session.headers);
       expect(response.status, name).toBe(422);

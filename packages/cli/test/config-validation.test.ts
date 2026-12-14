@@ -3,8 +3,8 @@
 // (`project update --all`), which validates `askfolio.yaml` before anything else.
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { readDoc, section, tableRows } from "@askfolio/shared/testing";
 import { beforeAll, describe, expect, test } from "vitest";
-import { readDoc, section, tableRows } from "./docs.js";
 import { cli, fixtureRepo, tempDir } from "./helpers.js";
 
 const rows = tableRows(section(readDoc("04-snapshot-and-manifest.md"), "### 1.3"));

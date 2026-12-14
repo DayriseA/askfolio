@@ -488,15 +488,9 @@ describe("manifest.json and meta.json (docs/04 §3)", () => {
     expect(missing.success).toBe(false);
     expect(missing.error?.issues.map((issue) => issue.path)).toEqual([["cardSource"]]);
     expect(ProjectMetaSchema.safeParse({ ...meta(), cardSource: "none" }).success).toBe(true);
-    for (const cardSource of ["api", "owner", null]) {
+    for (const cardSource of ["owner", null]) {
       expect(ProjectMetaSchema.safeParse({ ...meta(), cardSource }).success).toBe(false);
     }
-  });
-
-  test("meta.json has no cardModel (§3.1, D6)", () => {
-    expect(meta()).not.toHaveProperty("cardModel");
-    const withModel = ProjectMetaSchema.safeParse({ ...meta(), cardModel: "local-agent" });
-    expect(withModel.success).toBe(false);
   });
 
   test("meta.json languages are sorted by lines, descending; at most 40 dependencies", () => {
@@ -604,7 +598,7 @@ describe("lock.json (docs/04 §2)", () => {
     ).toBe(false);
   });
 
-  test("cardSource is required, local or none; api and another value fail (§2, D6)", () => {
+  test("cardSource is required, local or none; another value fails (§2, D6)", () => {
     expect(section(doc04, "## 2.")).toContain("`cardSource`");
     expect(LockFileSchema.parse(lock).projects.askfolio?.cardSource).toBe("local");
     for (const cardSource of ["local", "none"] as const) {
@@ -612,12 +606,9 @@ describe("lock.json (docs/04 §2)", () => {
     }
     const { cardSource: _, ...without } = lockProject;
     expect(LockProjectSchema.safeParse(without).success).toBe(false);
-    for (const cardSource of ["api", "owner", null]) {
+    for (const cardSource of ["owner", null]) {
       expect(LockProjectSchema.safeParse({ ...lockProject, cardSource }).success).toBe(false);
     }
-    expect(LockProjectSchema.safeParse({ ...lockProject, cardModel: "local-agent" }).success).toBe(
-      false,
-    );
   });
 
   test("scans is optional: an entry without it passes; a record is strict and holds no matched text (§2, §5.4)", () => {

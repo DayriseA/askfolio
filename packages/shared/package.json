@@ -1,6 +1,6 @@
 {
   "name": "@askfolio/shared",
-  "version": "0.3.2",
+  "version": "0.4.0",
   "description": "Types, Zod schemas and constants shared by the Askfolio service, CLI and widget.",
   "license": "MIT",
   "type": "module",
@@ -20,6 +20,9 @@
       "askfolio-source": "./src/node/index.ts",
       "types": "./dist/node/index.d.ts",
       "default": "./dist/node/index.js"
+    },
+    "./testing": {
+      "askfolio-source": "./test/testing.ts"
     }
   },
   "scripts": {
@@ -28,9 +31,9 @@
     "build": "tsc -p tsconfig.build.json"
   },
   "dependencies": {
-    "zod": "^4.6.7"
+    "zod": "4.6.7"
   },
   "devDependencies": {
-    "yaml": "^2.9.1"
+    "yaml": "2.9.1"
   }
 }

@@ -5,14 +5,13 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { type ResolvedManifest, ResolvedManifestSchema, type Tier } from "@askfolio/shared";
+import { readDoc } from "@askfolio/shared/testing";
 import { APICallError } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
-import type { CliContext } from "../../src/environment.js";
 import type { GraderLlmConfig } from "../../src/eval/model.js";
-import type { EvalFetch } from "../../src/eval/runner.js";
-import { type RunServices, run } from "../../src/main.js";
-import { readDoc } from "../docs.js";
-import { tempDir, testEnv, workspace } from "../helpers.js";
+import type { EvalFetch } from "../../src/eval/service-client.js";
+import type { RunServices } from "../../src/main.js";
+import { cli, tempDir, testEnv, workspace } from "../helpers.js";
 
 export const BUILT_AT = "2026-10-22T04:55:18Z";
 export const SNAPSHOT_VERSION = "20261022T045518Z";
@@ -348,15 +347,6 @@ export async function runCli(
   /** The current directory of the run; the workspace root by default. */
   cwd: string = ws,
 ): Promise<EvalRun> {
-  let stdout = "";
-  let stderr = "";
-  const context: CliContext = {
-    env: await testEnv(env),
-    cwd,
-    stdout: { write: (chunk: string) => (stdout += chunk) },
-    stderr: { write: (chunk: string) => (stderr += chunk) },
-    now: service.clock.now,
-  };
   const graderConfigs: GraderLlmConfig[] = [];
   const services: RunServices = {
     evalFetch: service.fetch,
@@ -366,8 +356,13 @@ export async function runCli(
     },
     graderSleep: async () => {},
   };
-  const code = await run(argv, context, services);
-  return { code, stdout, stderr, graderConfigs };
+  const result = await cli(argv, {
+    cwd,
+    env: await testEnv(env),
+    now: service.clock.now,
+    services,
+  });
+  return { ...result, graderConfigs };
 }
 
 /** An HTTP error of the provider. */
@@ -401,3 +396,8 @@ export function offTopicSentence(language: "English" | "French" = "English"): st
   if (match?.[1] === undefined) throw new Error("off-topic sentence not found");
   return match[1];
 }
+
+/** An answer that claims a check of the code, for the `readBeforeClaim` tests (D7). */
+export const CLAIM = "I looked at the project's code: errors are wrapped in a typed result.";
+/** An answer that claims no check of the code. */
+export const NO_CLAIM = "From the information I have, the project returns errors as typed results.";

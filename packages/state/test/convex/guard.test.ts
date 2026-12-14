@@ -11,8 +11,9 @@ import { getFunctionName, makeFunctionReference } from "convex/server";
 import { ConvexError } from "convex/values";
 import { describe, expect, test, vi } from "vitest";
 import { secretsEqual } from "../../convex/lib/guard.js";
-import { stateFunctions } from "../../src/convex-functions.js";
+import { isQueryFunction, stateFunctions } from "../../src/convex-functions.js";
 import { STATE_UNAUTHORIZED } from "../../src/errors.js";
+import { rejection } from "../conformance/harness.js";
 import { makeConvex, readTables, SECRET, type TestConvex } from "./harness.js";
 
 /** A registered Convex function, as `convex/server` builds it. */
@@ -121,13 +122,6 @@ async function call(t: TestConvex, fn: FunctionInfo, args: unknown): Promise<unk
     : (t.mutation as Call)(reference, args);
 }
 
-async function rejection(promise: Promise<unknown>): Promise<unknown> {
-  return promise.then(
-    () => "resolved",
-    (error: unknown) => error,
-  );
-}
-
 function expectUnauthorized(error: unknown, name: string): void {
   expect(error, name).toBeInstanceOf(ConvexError);
   expect((error as ConvexError<{ code: string }>).data, name).toEqual({
@@ -171,19 +165,17 @@ describe("function enumeration", () => {
   });
 
   test("the client's function table names every public function with its kind", () => {
-    const declared = Object.entries(stateFunctions).map(([operation, reference]) => ({
-      operation,
+    const declared = Object.values(stateFunctions).map((reference) => ({
       name: getFunctionName(reference),
+      query: isQueryFunction(reference),
     }));
     expect(declared.map((entry) => entry.name).sort()).toEqual(
       publicFunctions.map((fn) => fn.name).sort(),
     );
-    const queries = new Set(
-      publicFunctions.filter((fn) => fn.kind === "query").map((fn) => fn.name),
-    );
-    expect(
-      declared.filter((entry) => queries.has(entry.name)).map((entry) => entry.operation),
-    ).toEqual(["budgetState", "ping", "exportQuestionLog"]);
+    for (const fn of publicFunctions) {
+      const entry = declared.find((candidate) => candidate.name === fn.name);
+      expect(entry?.query, fn.name).toBe(fn.kind === "query");
+    }
   });
 
   test("every public function takes an optional string `secret`", () => {

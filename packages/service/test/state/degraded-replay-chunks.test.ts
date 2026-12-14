@@ -15,7 +15,6 @@ import {
   REPLAY_CHUNK_MAX_WRITES,
   REPLAY_COSTS,
   type SpendRow,
-  utcDayOf,
 } from "@askfolio/shared";
 import type { MemoryStateStore, ReplayExport, StateTables } from "@askfolio/state";
 import {
@@ -30,9 +29,8 @@ import {
 import { describe, expect, it } from "vitest";
 import { replayCeilings, replayChunks } from "../../src/state/recovery.js";
 import { T0 } from "../helpers.js";
-import { degradedSetup, type Fault, type FaultyNetworkOptions } from "./degraded-harness.js";
+import { degradedSetup, type Fault, type FaultyNetworkOptions, TODAY } from "./degraded-harness.js";
 
-const TODAY = utcDayOf(T0);
 const HOUR_MS = 3_600_000;
 const HOUR_START = T0 - (T0 % HOUR_MS);
 /** A dyadic cost: sums of thousands of rows stay exact, and far under the budget. */
@@ -327,9 +325,12 @@ describe("a replay failing at chunk k of n", { timeout: LARGE_REPLAY }, () => {
 
       expect(await setup.state.holder.probe()).toBe("replay_failed");
       expect(setup.state.holder.degraded).toBe(true);
+      // A function error is not an outage; either way the process switched once.
+      const unavailable = fault !== "validator" && fault !== "handler";
       expect(setup.log.events("state_recovery_failed")).toMatchObject([
-        { committedChunks: 2, chunks: 4 },
+        { level: "warn", committedChunks: 2, chunks: 4, unavailable },
       ]);
+      expect(setup.log.events("state_degraded")).toHaveLength(1);
       const committed = spendOf(chunkAt(plan, 0)) + spendOf(chunkAt(plan, 1));
       expect(await remoteTotal(setup)).toBe(committed);
       // The remote mirror saw the committed chunks: a higher `T` lowers the degraded allowance.
@@ -364,6 +365,10 @@ describe("a replay failing at chunk k of n", { timeout: LARGE_REPLAY }, () => {
     });
     setup.net.failNth("replayDegraded", 1, "timeout");
     expect(await setup.state.holder.probe()).toBe("replay_failed");
+    expect(await setup.health()).toMatchObject({ state: "degraded" });
+    expect(setup.log.events("state_recovery_failed")).toMatchObject([
+      { level: "warn", errorClass: "TimeoutError", unavailable: true },
+    ]);
     expect(await remoteTotal(setup)).toBe(0);
     expect(memory.pendingReplay()).toEqual(memory.exportForReplay());
     expect(await setup.state.holder.probe()).toBe("recovered");
