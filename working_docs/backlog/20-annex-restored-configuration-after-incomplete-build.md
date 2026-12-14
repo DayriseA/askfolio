@@ -36,7 +36,7 @@ declares `summary-only` in a pushed image, which is what rule 8 of `AGENTS.md` f
 
 The project already defends against this same sequence for `scan.allow` and for the forbidden terms
 (`allowlistLines`, `forbiddenTermLines`, and the test of an allowlist entry removed after an incomplete
-build in `packages/cli/test/build/allow-removed.test.ts`, or its new name after task 12).
+build in `packages/cli/test/build/recorded-scans.test.ts`).
 
 ## Governing documents
 

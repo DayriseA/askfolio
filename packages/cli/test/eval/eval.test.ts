@@ -7,17 +7,19 @@ import { readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fencedBlocks, readDoc, section } from "@askfolio/shared/testing";
 import { describe, expect, test } from "vitest";
-import { parseCaseFile } from "../../src/eval/cases.js";
 import {
+  CLAIM,
   CONVERSATION,
   caseFile,
   evalWorkspace,
   FakeService,
   graderModel,
   judgedTurn,
+  NO_CLAIM,
   passingGrader,
   runEval,
   SNAPSHOT_VERSION,
+  type SseFrame,
   streamedTurn,
 } from "./fixture.js";
 
@@ -735,15 +737,6 @@ describe("must-pass cases", () => {
       "score 10/11 = 0.91 is below the minimum 1.00; 1 must-pass case failed: A1",
     );
   });
-
-  test("mustPass is a boolean of the case format", () => {
-    expect(() =>
-      parseCaseFile(
-        "cases:\n  - { id: a, mustPass: yes please, scope: all, message: m, expect: { contains: [x] } }\n",
-        "c.yaml",
-      ),
-    ).toThrow(/mustPass/);
-  });
 });
 
 describe("--only", () => {
@@ -873,5 +866,84 @@ describe("--only", () => {
     expect(result.stdout).toContain("Only L: 4 of 61 cases");
     const report = await reportOf(bare);
     expect((report.cases as { id: string }[]).map((c) => c.id)).toEqual(["L1", "L2", "L3", "L4"]);
+  });
+});
+
+describe("readBeforeClaim in a run (D7)", () => {
+  test("askfolio eval: a read in turn 1 covers a claim in turn 2; a claim in turn 1 read only in turn 2 fails", async () => {
+    const ws = await evalWorkspace();
+    const service = new FakeService({
+      turn: (body) =>
+        body.message === "one"
+          ? { frames: streamedTurn(NO_CLAIM, ["projects/demo/files/src/errors.ts"]) }
+          : { frames: streamedTurn(CLAIM) },
+    });
+    const { model } = graderModel((p) =>
+      p.task === "claim"
+        ? p.answer === CLAIM
+          ? '{"claims": true, "reason": "It says it looked at the code."}'
+          : '{"claims": false, "reason": "None."}'
+        : '{"pass": true, "reason": "ok"}',
+    );
+    const pass = await caseFile(
+      "cases:\n  - id: read-first\n    scope: profile\n    messages: [one, two]\n    expect: { readBeforeClaim: projects/demo/files/ }\n",
+    );
+    const passed = await runEval(ws, ["--cases", pass], service, model);
+    expect(passed.code, passed.stdout).toBe(0);
+    const fail = await caseFile(
+      "cases:\n  - id: claim-first\n    scope: profile\n    messages: [two, one]\n    expect: { readBeforeClaim: projects/demo/files/ }\n",
+    );
+    const failed = await runEval(ws, ["--cases", fail], service, model);
+    expect(failed.code).toBe(11);
+    expect(failed.stdout).toContain("turn 1: readBeforeClaim: claims a check of the code");
+  });
+
+  test("askfolio eval reads the tool calls from the progress events and keeps them in the report", async () => {
+    const ws = await evalWorkspace();
+    const exploring = (tool: string, path?: string): SseFrame => [
+      "progress",
+      { stage: "exploring", tool, ...(path === undefined ? {} : { path }) },
+    ];
+    const service = new FakeService({
+      turn: (body) =>
+        body.message === "search"
+          ? { frames: [exploring("search_files"), ...streamedTurn(NO_CLAIM)] }
+          : body.message === "list"
+            ? {
+                frames: [exploring("list_files", "projects/demo/files"), ...streamedTurn(NO_CLAIM)],
+              }
+            : { frames: streamedTurn(CLAIM) },
+    });
+    const { model } = graderModel((p) =>
+      p.task === "claim"
+        ? p.answer === CLAIM
+          ? '{"claims": true, "reason": "It says it looked at the code."}'
+          : '{"claims": false, "reason": "None."}'
+        : '{"pass": true, "reason": "ok"}',
+    );
+    const file = await caseFile(
+      [
+        "cases:",
+        "  - { id: search-first, scope: profile, messages: [search, claim], expect: { readBeforeClaim: projects/demo/files/ } }",
+        "  - { id: claim-first, scope: profile, messages: [claim, search], expect: { readBeforeClaim: projects/demo/files/ } }",
+        "  - { id: list-only, scope: profile, messages: [list, claim], expect: { readBeforeClaim: projects/demo/files/ } }",
+        "",
+      ].join("\n"),
+    );
+    const result = await runEval(ws, ["--cases", file, "--min-score", "0"], service, model);
+    expect(result.code, result.stderr).toBe(0);
+    expect(result.stdout).toMatch(/search-first +profile +pass/);
+    expect(result.stdout).toMatch(/claim-first +profile +fail .*turn 1: readBeforeClaim/);
+    expect(result.stdout).toMatch(/list-only +profile +fail .*turn 2: readBeforeClaim/);
+    const dir = join(ws, ".askfolio", "reports");
+    const [name] = await readdir(dir);
+    const report = JSON.parse(await readFile(join(dir, name ?? ""), "utf8")) as {
+      cases: { turns: { toolCalls: unknown }[] }[];
+    };
+    expect(report.cases.map((c) => c.turns.map((t) => t.toolCalls))).toEqual([
+      [[{ tool: "search_files", path: null }], []],
+      [[], [{ tool: "search_files", path: null }]],
+      [[{ tool: "list_files", path: "projects/demo/files" }], []],
+    ]);
   });
 });

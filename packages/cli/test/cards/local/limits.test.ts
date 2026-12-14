@@ -8,7 +8,6 @@ import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promis
 import { tmpdir } from "node:os";
 import { join, relative, sep } from "node:path";
 import { describe, expect, test } from "vitest";
-import { pathWithin } from "../../../src/build/workspace-manifest.js";
 import type { CardJson } from "../../../src/cards/schema.js";
 import { TERM_PLACEHOLDER } from "../../../src/cards/terms.js";
 import { commitFiles, git } from "../../helpers.js";
@@ -603,8 +602,9 @@ describe("the upgrade from version 4", () => {
 });
 
 describe("the workspace's own askfolio.yaml never enters a snapshot", () => {
-  test("a project whose source is the workspace drops askfolio.yaml, which the filter report shows", async () => {
-    const fx = await localWorkspace({ publicSource: ".", ...LIMITS });
+  test("a project whose source is the workspace drops askfolio.yaml, which the filter report shows, without the owner's limit too; it is refused as profile", async () => {
+    // The one exception to "a workspace without lists behaves as if limits did not exist".
+    const fx = await localWorkspace({ publicSource: "." });
     await git({ cwd: fx.ws, env: COMMIT_DATES }, "init", "-q", "-b", "main");
     await writeFile(join(fx.ws, ".gitignore"), ".askfolio/\n");
     await writeFile(join(fx.ws, "README.md"), "# Workspace\n\nThe owner's workspace.\n");
@@ -620,7 +620,12 @@ describe("the workspace's own askfolio.yaml never enters a snapshot", () => {
     expect(report.dropped).toContainEqual({ path: "askfolio.yaml", reason: "workspace-manifest" });
     const build = await fx.run(["build", "--no-cards", "--project", PROJECT]);
     expect(build.code, build.stderr).toBe(0);
-    expect(await filesHolding(fx.state("snapshot"), RESTRICTION_MARKER)).toEqual([]);
+    // Of the workspace's files, only the committed askfolio.yaml holds the owner's email.
+    expect(await filesHolding(fx.state("snapshot"), "jane@janedoe.dev")).toEqual([]);
+    await fx.config({ publicSource: ".", profile: "askfolio.yaml" });
+    const loaded = await fx.run(["card", "check", PROJECT]);
+    expect(loaded.code).toBe(3);
+    expect(loaded.stderr).toContain('profile file "askfolio.yaml" is askfolio.yaml');
   });
 });
 
@@ -766,37 +771,6 @@ describe("the owner's limit at the edges: index.md, retained projects, absent te
     });
     const push = await dryRun(fx);
     expect(push.code, push.stderr).toBe(0);
-  });
-
-  test("a directory named ..portfolio inside the source is inside it", () => {
-    const source = join(tmpdir(), "askfolio-path-within", "source");
-    expect(pathWithin(source, join(source, "..portfolio", "askfolio.yaml"))).toBe(
-      "..portfolio/askfolio.yaml",
-    );
-    expect(pathWithin(source, join(source, "askfolio.yaml"))).toBe("askfolio.yaml");
-    expect(pathWithin(source, join(source, "..", "askfolio.yaml"))).toBeNull();
-    expect(pathWithin(source, join(source, ".."))).toBeNull();
-    expect(pathWithin(source, source)).toBeNull();
-  });
-
-  test("a workspace without the owner's limit drops its manifest all the same, and refuses it as profile", async () => {
-    // The one exception to "a workspace without lists behaves as if limits did not exist".
-    const fx = await localWorkspace({ publicSource: "." });
-    await git({ cwd: fx.ws, env: COMMIT_DATES }, "init", "-q", "-b", "main");
-    await writeFile(join(fx.ws, ".gitignore"), ".askfolio/\n");
-    await git({ cwd: fx.ws, env: COMMIT_DATES }, "add", ".");
-    await git({ cwd: fx.ws, env: COMMIT_DATES }, "commit", "-q", "-m", "workspace");
-    await prepare(fx);
-    const input = await readJson<{ tree: string[] }>(fx.prepared(PROJECT, "input.json"));
-    expect(input.tree).not.toContain("askfolio.yaml");
-    const report = await readJson<{ dropped: { path: string; reason: string }[] }>(
-      fx.state("reports", `${PROJECT}.filter.json`),
-    );
-    expect(report.dropped).toContainEqual({ path: "askfolio.yaml", reason: "workspace-manifest" });
-    await fx.config({ publicSource: ".", profile: "askfolio.yaml" });
-    const loaded = await fx.run(["card", "check", PROJECT]);
-    expect(loaded.code).toBe(3);
-    expect(loaded.stderr).toContain('profile file "askfolio.yaml" is askfolio.yaml');
   });
 });
 

@@ -7,7 +7,7 @@ import { join, relative, sep } from "node:path";
 import { sha256File, treeHashOf, walk } from "@askfolio/shared/node";
 import { describe, expect, test } from "vitest";
 import { type FilesStageResult, filterCountLines, runFilesStage } from "../../src/build/filter.js";
-import { FILTER_REASONS } from "../../src/build/filter-rules.js";
+import { FILTER_REASONS, NOTEBOOK_READ_FACTOR } from "../../src/build/filter-rules.js";
 import { CLI_EXIT_CODES, CliError } from "../../src/errors.js";
 import { fileUrl, git, tempDir, testEnv } from "../helpers.js";
 import {
@@ -625,4 +625,130 @@ describe("owner filter drivers never run", () => {
       expect(existsSync(join(cache, "info", "attributes"))).toBe(false);
     });
   }
+});
+
+describe("pipeline details", () => {
+  async function run(files: Record<string, string | Buffer>) {
+    const repo = await FixtureRepo.create();
+    for (const [path, content] of Object.entries(files)) await repo.file(path, content);
+    const commit = await repo.commit();
+    const config = configWith(repo.path);
+    const project = config.projects[0];
+    if (project === undefined) throw new Error("no project");
+    return runFilesStage({
+      paths: await filterWorkspace(),
+      config,
+      project,
+      lock: lockFor({ kind: "local", path: repo.path }, commit),
+      git: await gitOptions(capture().output),
+    });
+  }
+
+  test("directories that differ by case collide; Windows-reserved names are dropped everywhere", async () => {
+    const result = await run({
+      "Foo/a.txt": "a\n",
+      "foo/b.txt": "b\n",
+      "aux.c": "int x;\n",
+      "src/con/x.ts": "1\n",
+      "trailing./x.ts": "1\n",
+      "ok.ts": "1\n",
+    });
+    expect(result.report.kept).toEqual(["Foo/a.txt", "ok.ts"]);
+    expect(result.report.dropped).toEqual([
+      { path: "aux.c", reason: "invalid-path" },
+      { path: "foo/b.txt", reason: "case-collision" },
+      { path: "src/con/x.ts", reason: "invalid-path" },
+      { path: "trailing./x.ts", reason: "invalid-path" },
+    ]);
+  });
+
+  async function runTree(files: Record<string, string>) {
+    const repo = await FixtureRepo.create();
+    const commit = await repo.commitTree(files);
+    const config = configWith(repo.path);
+    const project = config.projects[0];
+    if (project === undefined) throw new Error("no project");
+    return runFilesStage({
+      paths: await filterWorkspace(),
+      config,
+      project,
+      lock: lockFor({ kind: "local", path: repo.path }, commit),
+      git: await gitOptions(capture().output),
+    });
+  }
+
+  test("the NTFS short name of .git is invalid-path", async () => {
+    const result = await runTree({ "git~1/config": "1\n", "GIT~2": "1\n", "ok.ts": "1\n" });
+    expect(result.report.kept).toEqual(["ok.ts"]);
+    expect(result.report.dropped).toEqual([
+      { path: "GIT~2", reason: "invalid-path" },
+      { path: "git~1/config", reason: "invalid-path" },
+    ]);
+  });
+
+  test("a top-level letter-colon name is invalid-path; git for Windows refuses to archive it", async () => {
+    const outcome = await runTree({ "x:y.txt": "1\n", "ok.ts": "1\n" }).catch((e: unknown) => e);
+    if (process.platform === "win32") {
+      // git for Windows reads `x:` as a drive prefix and refuses the tree, whatever
+      // core.protectNTFS says: the project fails closed (exit 4), nothing is kept.
+      expect(outcome).toBeInstanceOf(CliError);
+      expect((outcome as CliError).code).toBe("source_unreachable");
+      expect((outcome as CliError).message).toContain("x:y.txt");
+    } else {
+      const result = outcome as Awaited<ReturnType<typeof runTree>>;
+      expect(result.report.kept).toEqual(["ok.ts"]);
+      expect(result.report.dropped).toEqual([{ path: "x:y.txt", reason: "invalid-path" }]);
+    }
+  });
+
+  test("a notebook above NOTEBOOK_READ_FACTOR times maxFileBytes is too-large, a smaller one is rewritten", async () => {
+    const notebook = (size: number) =>
+      JSON.stringify({
+        cells: [
+          {
+            cell_type: "code",
+            source: [],
+            outputs: [{ text: "o".repeat(size) }],
+            execution_count: 1,
+          },
+        ],
+        metadata: {},
+      });
+    const repo = await FixtureRepo.create();
+    await repo.file("big.ipynb", notebook(1000 * NOTEBOOK_READ_FACTOR + 10));
+    await repo.file("ok.ipynb", notebook(1000 * NOTEBOOK_READ_FACTOR - 200));
+    const commit = await repo.commit();
+    const config = configWith(repo.path, {}, { limits: { maxFileBytes: 1000 } });
+    const project = config.projects[0];
+    if (project === undefined) throw new Error("no project");
+    const result = await runFilesStage({
+      paths: await filterWorkspace(),
+      config,
+      project,
+      lock: lockFor({ kind: "local", path: repo.path }, commit),
+      git: await gitOptions(capture().output),
+    });
+    expect(result.report.kept).toEqual(["ok.ipynb"]);
+    expect(result.report.dropped).toEqual([{ path: "big.ipynb", reason: "too-large" }]);
+  });
+
+  test("an LFS pointer with a binary extension is lfs-pointer; a small binary is binary-extension", async () => {
+    const result = await run({
+      "model.bin": "version https://git-lfs.github.com/spec/v1\noid sha256:00\nsize 1\n",
+      "tiny.png": Buffer.from([0x89, 0x50]),
+      "huge.png": Buffer.alloc(5000, 1),
+    });
+    expect(result.report.dropped).toEqual([
+      { path: "huge.png", reason: "binary-extension" },
+      { path: "model.bin", reason: "lfs-pointer" },
+      { path: "tiny.png", reason: "binary-extension" },
+    ]);
+  });
+
+  test("empty files are kept; emptied directories are removed", async () => {
+    const result = await run({ "empty.txt": "", "only/dropped.png": Buffer.alloc(2000, 1) });
+    expect(result.report.kept).toEqual(["empty.txt"]);
+    expect(result.stats).toEqual({ fileCount: 1, lines: 0, bytes: 0 });
+    expect(await readdir(result.filesDir)).toEqual(["empty.txt"]);
+  });
 });

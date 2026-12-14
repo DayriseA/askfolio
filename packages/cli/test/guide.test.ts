@@ -1,8 +1,8 @@
-// `askfolio guide` (docs/07 §2.11): the operator guide embedded in the package is
-// docs/12-operator-guide.md byte for byte, the command prints it unchanged without a workspace, a
-// variable or a file written, and the guide's exit-code table stays the CLI's. `askfolio guide
-// integration` does the same with docs/13-integration-guide.md, and `askfolio guide
-// headless` with docs/14-headless-client.md.
+// `askfolio guide` (docs/07 §2.11): each guide embedded in the package (docs/12-operator-guide.md,
+// docs/13-integration-guide.md with `integration`, docs/14-headless-client.md with `headless`) is
+// its document byte for byte, and the command prints it unchanged without a workspace, a variable
+// or a file written. The guides' own contracts follow: the operator guide's exit-code table stays
+// the CLI's.
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { DEVELOPMENT_DEFAULTS, TURNSTILE_DUMMY_TOKEN } from "@askfolio/shared";
@@ -15,16 +15,43 @@ import {
   INTEGRATION_GUIDE_URL,
 } from "../src/commands/guide.js";
 import { CLI_EXIT_CODES } from "../src/index.js";
-import { run } from "../src/main.js";
 import { cli, tempDir } from "./helpers.js";
 
-const DOC_URL = new URL("../../../docs/12-operator-guide.md", import.meta.url);
-const docBytes = () => readFileSync(DOC_URL);
+/** The three guides of `askfolio guide`: the topic that selects each, its document, its copy. */
+const GUIDES = [
+  {
+    command: "askfolio guide",
+    topic: [],
+    doc: "12-operator-guide.md",
+    url: GUIDE_URL,
+    name: undefined,
+    missing: /operator guide is missing/,
+  },
+  {
+    command: "askfolio guide integration",
+    topic: ["integration"],
+    doc: "13-integration-guide.md",
+    url: INTEGRATION_GUIDE_URL,
+    name: "integration guide",
+    missing: /integration guide is missing/,
+  },
+  {
+    command: "askfolio guide headless",
+    topic: ["headless"],
+    doc: "14-headless-client.md",
+    url: HEADLESS_GUIDE_URL,
+    name: "headless client's guide",
+    missing: /headless client's guide is missing/,
+  },
+] as const;
 
-describe("askfolio guide (docs/07 §2.11)", () => {
-  test("prints docs/12-operator-guide.md byte for byte, with no workspace and no variable", async () => {
+describe.each(GUIDES)("$command (docs/07 §2.11)", ({ topic, doc, url, name, missing }) => {
+  const docUrl = new URL(`../../../docs/${doc}`, import.meta.url);
+  const docBytes = () => readFileSync(docUrl);
+
+  test(`prints docs/${doc} byte for byte, with no workspace and no variable`, async () => {
     const dir = await tempDir();
-    const result = await cli(["guide"], { cwd: dir, env: {} });
+    const result = await cli(["guide", ...topic], { cwd: dir, env: {} });
     expect(result.code, result.stderr).toBe(0);
     expect(result.stderr).toBe("");
     expect(Buffer.from(result.stdout, "utf8").equals(docBytes())).toBe(true);
@@ -32,202 +59,72 @@ describe("askfolio guide (docs/07 §2.11)", () => {
     expect(readdirSync(dir)).toEqual([]);
   });
 
-  test("--json has no effect, and --workspace is ignored", async () => {
+  test("--json has no effect, --workspace is ignored, and an invalid variable changes nothing", async () => {
     const dir = await tempDir();
-    for (const argv of [
-      ["guide", "--json"],
-      ["--json", "guide"],
-      ["guide", "--workspace", "does-not-exist"],
-    ]) {
-      const result = await cli(argv, { cwd: dir, env: {} });
+    const invalid = {
+      ASKFOLIO_ENV: "bogus",
+      ASKFOLIO_LOG_LEVEL: "loud",
+      ASKFOLIO_LLM_BASE_URL: "x",
+    };
+    for (const [argv, env] of [
+      [["guide", ...topic, "--json"], {}],
+      [["--json", "guide", ...topic], {}],
+      [["guide", ...topic, "--workspace", "does-not-exist"], {}],
+      [["guide", ...topic], invalid],
+    ] as [string[], Record<string, string>][]) {
+      const result = await cli(argv, { cwd: dir, env });
       expect(result.code, argv.join(" ")).toBe(0);
+      expect(result.stderr, argv.join(" ")).toBe("");
       expect(Buffer.from(result.stdout, "utf8").equals(docBytes()), argv.join(" ")).toBe(true);
     }
     expect(readdirSync(dir)).toEqual([]);
   });
 
-  test("needs no valid variable: an invalid ASKFOLIO_* value changes nothing, and is not reported", async () => {
+  test("another argument or an unknown flag is a usage error", async () => {
     const dir = await tempDir();
-    const env = { ASKFOLIO_ENV: "bogus", ASKFOLIO_LOG_LEVEL: "loud", ASKFOLIO_LLM_BASE_URL: "x" };
-    const result = await cli(["guide"], { cwd: dir, env });
-    expect(result.code, result.stderr).toBe(0);
-    expect(result.stderr).toBe("");
-    expect(Buffer.from(result.stdout, "utf8").equals(docBytes())).toBe(true);
+    expect((await cli(["guide", ...topic, "extra"], { cwd: dir, env: {} })).code).toBe(2);
+    expect((await cli(["guide", ...topic, "--all"], { cwd: dir, env: {} })).code).toBe(2);
   });
 
-  test("an unknown flag or an argument is a usage error", async () => {
-    const dir = await tempDir();
-    expect((await cli(["guide", "--all"], { cwd: dir, env: {} })).code).toBe(2);
-    expect((await cli(["guide", "extra"], { cwd: dir, env: {} })).code).toBe(2);
-  });
-
-  test("the embedded copy is docs/12, and the package ships it", () => {
-    expect(fileURLToPath(GUIDE_URL).replace(/\\/g, "/")).toMatch(
-      /\/packages\/cli\/guide\/12-operator-guide\.md$/,
+  test(`the embedded copy is docs/${doc}, UTF-8 text with LF line ends and no other control byte`, () => {
+    expect(fileURLToPath(url).replace(/\\/g, "/")).toMatch(
+      new RegExp(`/packages/cli/guide/${doc.replaceAll(".", "\\.")}$`),
     );
-    expect(readFileSync(GUIDE_URL).equals(docBytes())).toBe(true);
-    const manifest = JSON.parse(
-      readFileSync(new URL("../package.json", import.meta.url), "utf8"),
-    ) as { files: string[]; scripts: { build: string } };
-    expect(manifest.files).toContain("guide");
-    // The copy is made by the build, before the compiler, from the docs of the same checkout,
-    // once the previous dist/ is deleted; the entry point is made executable last (docs/07 §2.11).
-    expect(manifest.scripts.build).toMatch(
-      /^node scripts\/clean-dist\.mjs && node scripts\/embed-guide\.mjs && node scripts\/embed-revision\.mjs && tsc [^&]+ && node scripts\/mark-executable\.mjs$/,
-    );
-  });
-
-  test("the guide is UTF-8 text with LF line ends and no other control byte", () => {
     const bytes = docBytes();
+    expect(readFileSync(url).equals(bytes)).toBe(true);
     expect(Buffer.from(bytes.toString("utf8"), "utf8").equals(bytes)).toBe(true);
     const control = [...bytes].filter((b) => (b < 0x20 && b !== 0x0a) || b === 0x7f);
     expect(control).toEqual([]);
     expect(bytes.at(-1)).toBe(0x0a);
   });
 
-  test("a missing guide is an internal error, never an empty output", async () => {
+  test("a missing guide is an internal error, never an empty output", () => {
     const sink = { text: "", write: (chunk: string) => (sink.text += chunk) };
-    expect(() => guide(sink, new URL("./missing-guide.md", DOC_URL))).toThrow(
-      /operator guide is missing/,
-    );
+    expect(() => guide(sink, new URL("./missing-guide.md", docUrl), name)).toThrow(missing);
     expect(sink.text).toBe("");
-  });
-
-  test("a reader that closes the pipe (EPIPE) ends it quietly; another stream error is not hidden", async () => {
-    const listeners: ((error: unknown) => void)[] = [];
-    const sink = {
-      write: () => true,
-      on: (_: "error", l: (e: unknown) => void) => listeners.push(l),
-    };
-    const code = await run(["guide"], {
-      env: {},
-      cwd: await tempDir(),
-      stdout: sink,
-      stderr: { write: () => true },
-      now: () => new Date(),
-    });
-    expect(code).toBe(0);
-    expect(listeners).toHaveLength(1);
-    expect(() =>
-      listeners[0]?.(Object.assign(new Error("closed"), { code: "EPIPE" })),
-    ).not.toThrow();
-    expect(() => listeners[0]?.(Object.assign(new Error("full"), { code: "ENOSPC" }))).toThrow();
   });
 });
 
-describe("askfolio guide integration (docs/07 §2.11)", () => {
-  const INTEGRATION_DOC_URL = new URL("../../../docs/13-integration-guide.md", import.meta.url);
-  const integrationBytes = () => readFileSync(INTEGRATION_DOC_URL);
-
-  test("prints docs/13-integration-guide.md byte for byte, with no workspace and no variable", async () => {
+describe("askfolio guide: its topics and its package", () => {
+  test("--help gives the usage of the three guides and names their documents; an unknown topic is a usage error naming both topics", async () => {
     const dir = await tempDir();
-    const result = await cli(["guide", "integration"], { cwd: dir, env: {} });
-    expect(result.code, result.stderr).toBe(0);
-    expect(result.stderr).toBe("");
-    expect(Buffer.from(result.stdout, "utf8").equals(integrationBytes())).toBe(true);
-    expect(readdirSync(dir)).toEqual([]);
-  });
-
-  test("--json has no effect, --workspace is ignored, and an invalid variable changes nothing", async () => {
-    const dir = await tempDir();
-    for (const [argv, env] of [
-      [["guide", "integration", "--json"], {}],
-      [["--json", "guide", "integration"], {}],
-      [["guide", "integration", "--workspace", "does-not-exist"], {}],
-      [["guide", "integration"], { ASKFOLIO_ENV: "bogus", ASKFOLIO_LOG_LEVEL: "loud" }],
-    ] as [string[], Record<string, string>][]) {
-      const result = await cli(argv, { cwd: dir, env });
-      expect(result.code, argv.join(" ")).toBe(0);
-      expect(result.stderr, argv.join(" ")).toBe("");
-      expect(Buffer.from(result.stdout, "utf8").equals(integrationBytes()), argv.join(" ")).toBe(
-        true,
-      );
-    }
-    expect(readdirSync(dir)).toEqual([]);
-  });
-
-  test("another argument or a flag is a usage error; --help gives the usage of the three guides and names docs/12 and docs/13", async () => {
-    const dir = await tempDir();
-    expect((await cli(["guide", "integration", "extra"], { cwd: dir, env: {} })).code).toBe(2);
-    expect((await cli(["guide", "integration", "--all"], { cwd: dir, env: {} })).code).toBe(2);
     const help = await cli(["guide", "--help"], { cwd: dir, env: {} });
     expect(help.code).toBe(0);
     expect(help.stdout).toContain("askfolio guide [integration | headless]");
     expect(help.stdout).toContain("docs/12-operator-guide.md");
     expect(help.stdout).toContain("docs/13-integration-guide.md");
-  });
-
-  test("the embedded copy is docs/13, UTF-8 text with LF line ends and no other control byte", () => {
-    expect(fileURLToPath(INTEGRATION_GUIDE_URL).replace(/\\/g, "/")).toMatch(
-      /\/packages\/cli\/guide\/13-integration-guide\.md$/,
-    );
-    const bytes = integrationBytes();
-    expect(readFileSync(INTEGRATION_GUIDE_URL).equals(bytes)).toBe(true);
-    expect(Buffer.from(bytes.toString("utf8"), "utf8").equals(bytes)).toBe(true);
-    const control = [...bytes].filter((b) => (b < 0x20 && b !== 0x0a) || b === 0x7f);
-    expect(control).toEqual([]);
-    expect(bytes.at(-1)).toBe(0x0a);
-  });
-
-  test("a missing guide is an internal error, never an empty output", () => {
-    const sink = { text: "", write: (chunk: string) => (sink.text += chunk) };
-    expect(() =>
-      guide(sink, new URL("./missing-guide.md", INTEGRATION_DOC_URL), "integration guide"),
-    ).toThrow(/integration guide is missing/);
-    expect(sink.text).toBe("");
-  });
-});
-
-describe("askfolio guide headless (docs/07 §2.11)", () => {
-  const HEADLESS_DOC_URL = new URL("../../../docs/14-headless-client.md", import.meta.url);
-  const headlessBytes = () => readFileSync(HEADLESS_DOC_URL);
-
-  test("prints docs/14-headless-client.md byte for byte, with no workspace and no variable", async () => {
-    const dir = await tempDir();
-    for (const [argv, env] of [
-      [["guide", "headless"], {}],
-      [["guide", "headless", "--json"], {}],
-      [["--json", "guide", "headless", "--workspace", "does-not-exist"], {}],
-      [["guide", "headless"], { ASKFOLIO_ENV: "bogus", ASKFOLIO_LOG_LEVEL: "loud" }],
-    ] as [string[], Record<string, string>][]) {
-      const result = await cli(argv, { cwd: dir, env });
-      expect(result.code, argv.join(" ")).toBe(0);
-      expect(result.stderr, argv.join(" ")).toBe("");
-      expect(Buffer.from(result.stdout, "utf8").equals(headlessBytes()), argv.join(" ")).toBe(true);
-    }
-    expect(readdirSync(dir)).toEqual([]);
-  });
-
-  test("another argument, a flag or an unknown topic is a usage error naming both topics", async () => {
-    const dir = await tempDir();
-    expect((await cli(["guide", "headless", "extra"], { cwd: dir, env: {} })).code).toBe(2);
-    expect((await cli(["guide", "headless", "--all"], { cwd: dir, env: {} })).code).toBe(2);
+    expect(help.stdout).toContain("docs/14-headless-client.md");
     const unknown = await cli(["guide", "client"], { cwd: dir, env: {} });
     expect(unknown.code).toBe(2);
     expect(unknown.stderr).toContain('unknown guide "client"');
     expect(unknown.stderr).toContain("askfolio guide [integration | headless]");
-    const help = await cli(["guide", "--help"], { cwd: dir, env: {} });
-    expect(help.stdout).toContain("docs/14-headless-client.md");
   });
 
-  test("the embedded copy is docs/14, UTF-8 text with LF line ends and no other control byte", () => {
-    expect(fileURLToPath(HEADLESS_GUIDE_URL).replace(/\\/g, "/")).toMatch(
-      /\/packages\/cli\/guide\/14-headless-client\.md$/,
-    );
-    const bytes = headlessBytes();
-    expect(readFileSync(HEADLESS_GUIDE_URL).equals(bytes)).toBe(true);
-    expect(Buffer.from(bytes.toString("utf8"), "utf8").equals(bytes)).toBe(true);
-    const control = [...bytes].filter((b) => (b < 0x20 && b !== 0x0a) || b === 0x7f);
-    expect(control).toEqual([]);
-    expect(bytes.at(-1)).toBe(0x0a);
-  });
-
-  test("a missing guide is an internal error, never an empty output", () => {
-    const sink = { text: "", write: (chunk: string) => (sink.text += chunk) };
-    expect(() =>
-      guide(sink, new URL("./missing-guide.md", HEADLESS_DOC_URL), "headless client's guide"),
-    ).toThrow(/headless client's guide is missing/);
-    expect(sink.text).toBe("");
+  test("the package ships the embedded guides", () => {
+    const manifest = JSON.parse(
+      readFileSync(new URL("../package.json", import.meta.url), "utf8"),
+    ) as { files: string[] };
+    expect(manifest.files).toContain("guide");
   });
 });
 

@@ -396,3 +396,8 @@ export function offTopicSentence(language: "English" | "French" = "English"): st
   if (match?.[1] === undefined) throw new Error("off-topic sentence not found");
   return match[1];
 }
+
+/** An answer that claims a check of the code, for the `readBeforeClaim` tests (D7). */
+export const CLAIM = "I looked at the project's code: errors are wrapped in a typed result.";
+/** An answer that claims no check of the code. */
+export const NO_CLAIM = "From the information I have, the project returns errors as typed results.";

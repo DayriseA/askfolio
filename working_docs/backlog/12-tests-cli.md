@@ -1,6 +1,6 @@
 # 12 — Tests of the CLI: redundancy, names, placement
 
-**Status:** todo
+**Status:** done
 **Depends on:** 10 (and 08, which removed the tests of pre-release formats)
 **Human required:** no
 **Size:** M-L
@@ -108,3 +108,67 @@ node scripts/container.mjs -c 'pnpm lint && pnpm typecheck && pnpm test && pnpm 
   moved cases, then the deleted duplicates.
 
 ## Execution notes
+
+CLI tests: 907 before, 903 after (shared 413, state 337, service 962, widget 458 unchanged). No file
+under `packages/cli/src` changes.
+
+**Build.** `test/build/build.test.ts` is the one end-to-end build file, on `localWorkspace` (the one
+helper that builds the workspace; it gained a `privateRef` option and exports `PROFILE`). The cases
+of the former private fixture moved onto it with their bodies (repository keys, the runner and the
+card helper renamed); `build-local.test.ts` is gone, its distinct cases (stale and missing cards, the
+fixed `card.json`, no model call) are in the same file, and the `fetch` stub now covers every build
+test. Re-anchored: the public URL through `url.insteadOf` runs in the first-build test
+(`publicSource` plus the owner's git configuration); the index golden commits the extra language
+files to the public repository and writes its cards with the one-liners and frameworks of its
+lines; the kept public file of the first build is `src/parser.ts` (the fixture has no `tools/`).
+Deleted, each with the test that still asserts it (command level):
+
+| Deleted (`build-local.test.ts`) | Still asserted by (`build.test.ts`) |
+|---|---|
+| "a build of each tier: no model call, no ASKFOLIO_LLM_* variable, provenance everywhere, rule 8" | "a first build of each tier: a valid snapshot, each card taken from its card.json with its provenance line, no ASKFOLIO_* variable; summary-only files never enter it" (merged: the private project line, `card check --all`, `CARD.md` equal to `CARD.preview.md`, the record's `id` and `card`, the prepared summary-only copy under `cards/`, no `ASKFOLIO_*` variable; the provenance line stays the literal text) |
+| "--json: the mode, each project's writer and the notes (docs/07 §2.5)" | "--json writes the document of §2.5" (same keys, `cards`, `projects`, `notes`, plus `snapshot` and `cardsChanged`) |
+| "a later build reuses the cards, whatever the ASKFOLIO_LLM_* variables hold: it reads none" | "a later build reuses every project, whatever the ASKFOLIO_LLM_* variables hold: it reads none" (the former "a second build reuses every project", with the three environments of the deleted test) |
+
+Moved: the "pipeline details" group from `filter-units.test.ts` to `filter.test.ts`;
+`allow-removed.test.ts` renamed `recorded-scans.test.ts` (its header already describes the
+mechanism); the push preconditions to `test/push/preconditions.test.ts`, the `pushLocal` helper the
+two files share to `test/push/fixture.ts`.
+
+**Cards.** `prompts.test.ts`: the four absent-input-format assertions deleted (the digest per prompt
+version pins each file). `limits.test.ts`: the two tests on the workspace's own `askfolio.yaml`
+merged into one on a workspace without the owner's limit (the rule applies whatever `askfolio.yaml`
+declares, `src/build/workspace-manifest.ts`), keeping README in the tree, the build, the snapshot
+sweep and the profile refusal. The sweep looked for the restriction text, which a workspace without
+the limit does not hold: it now looks for the owner's email, which of the workspace's files only
+the committed `askfolio.yaml` holds (checked with the drop disabled: the sweep then finds
+`projects/demo-public/files/askfolio.yaml`). The `pathWithin` unit test moved, body unchanged, to
+the name rules of `filter-units.test.ts` (stage 6), its title naming `pathWithin`. "the upgrade from
+version 4" left as it is.
+
+**Eval.** `cases.test.ts`: every assertion on a rubric's text and every assertion that a wording is
+absent (A4, A5, R1, M3, S1, S2, S4, S6 to S9, the set-wide "the card", `CARD.md` and file-name
+checks, D3, L4, M4's offer without injection words, O1, T1, the "Must not:" list, U1, P4 to P8, Q1)
+deleted. Kept: ids and categories against docs/06 §12, must-pass, scopes, languages, turn counts,
+the kinds of check each case carries (a rubric's presence is asserted for R1, L4 and U1, which no
+category loop covers), the code markers (with the "return "/"import " guard), the directive check
+of D3 and J1 to J7, S4 and S5 sharing one rubric, M3 not M1's rubric, the case messages (not in the
+list to delete). M3's title no longer names its rubric's wording. `rewritten-cases.test.ts` renamed
+`case-discrimination.test.ts`, header trimmed to what it tests. Moved: the two command-level tests
+of `units.test.ts` to a "readBeforeClaim in a run (D7)" block of `eval.test.ts` (`CLAIM` and
+`NO_CLAIM` now in `eval/fixture.ts`); "the grader prompt holds the rubric, language and claim
+tasks" (the grader-prompt test of `cases.test.ts`) to "the grader" of `units.test.ts`; "mustPass is
+a boolean of the case format" to the case schema block of `cases.test.ts`.
+
+**Commands.** `guide.test.ts`: one `describe.each` over the three guides (prints byte for byte;
+`--json`, `--workspace` and an invalid variable change nothing, with the operator test's variables
+and a stderr check for all three; usage errors; the embedded copy as UTF-8 with LF; a missing
+guide). The `--help` and unknown-topic assertions, guide-wide, are one test; the package's `files`
+entry is its own test. Deleted: the EPIPE test (still asserted, at the level of `run`, by "EPIPE is
+quiet, another error is thrown, one listener however many runs" in `closed-pipe.test.ts`) and the
+regular expression on the `build` script of `package.json`.
+
+Done differently: renames and the deleted file used plain `mv` and `rm` (no `git mv`), and nothing
+is committed; the orchestrator commits.
+
+Follow-ups: `working_docs/backlog/20-annex-restored-configuration-after-incomplete-build.md` names
+`allow-removed.test.ts` "or its new name": the new name is `recorded-scans.test.ts`.

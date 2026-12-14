@@ -190,10 +190,6 @@ describe("card prompt files", () => {
   it("every prompt describes one delivery of its inputs, the prepared directory (§6.2, §6.7)", async () => {
     for (const tier of TIERS) {
       const body = (await loadCardPrompt(tier)).body;
-      expect(body).not.toContain("As one message");
-      expect(body).not.toContain("samples");
-      expect(body).not.toContain("(N more entries)");
-      expect(body).not.toContain("dir/ (N files)");
       for (const key of ["`project`", "`facts`", "`tree`", "`readme`"]) {
         expect(body).toContain(`  - ${key}:`);
       }

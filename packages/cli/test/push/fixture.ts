@@ -15,7 +15,7 @@ import { type FixtureProject, fixtureProjects, writeFixtureSnapshot } from "@ask
 import type { CommandRunner, RunRequest, RunResult } from "../../src/push/runner.js";
 import { cliVersion } from "../../src/version.js";
 import { type WorkspacePaths, workspacePaths } from "../../src/workspace.js";
-import { workspace } from "../helpers.js";
+import { cli, workspace } from "../helpers.js";
 
 export type PushWorkspace = {
   readonly root: string;
@@ -148,4 +148,9 @@ export class FakeRunner {
 export function errorCode(stdout: string): string | null {
   const document = JSON.parse(stdout) as { error?: { code?: string } };
   return document.error?.code ?? null;
+}
+
+/** `askfolio push --json --target local:<dir>` in the workspace `root`. */
+export async function pushLocal(root: string, dir: string, ...extra: string[]) {
+  return cli(["push", "--json", "--target", `local:${dir}`, ...extra], { cwd: root });
 }

@@ -1,4 +1,4 @@
-// Fixtures of the local card writer tests (`card prepare`, `card check`): a workspace with
+// Fixtures of the card tests (`card prepare`, `card check`) and of the build tests: a workspace with
 // one project per tier, each a local git repository with fixed commit dates, holding files the
 // filter must keep from the agent (an excluded directory, a `.env` file, private keys) next to the
 // card fixture's files. Everything lives under os.tmpdir(); no test reaches a network or a model.
@@ -62,7 +62,7 @@ const COMMIT_DATE = "2026-10-20T14:58:31Z";
 /** The environment of `git` for the fixture repositories: fixed commit dates. */
 export const COMMIT_DATES = { GIT_AUTHOR_DATE: COMMIT_DATE, GIT_COMMITTER_DATE: COMMIT_DATE };
 
-const PROFILE = [
+export const PROFILE = [
   "# Jane Doe",
   "## Summary",
   "Backend engineer. Fixture profile of the card tests.",
@@ -88,6 +88,8 @@ export type ConfigOptions = {
   readonly publicForbiddenPatterns?: readonly string[];
   /** `title` of demo-private. */
   readonly privateTitle?: string;
+  /** `ref` of demo-private. */
+  readonly privateRef?: string;
   /** `card.forbiddenTerms` of demo-private (D6). */
   readonly privateForbiddenTerms?: readonly string[];
   /** `card.notes` of demo-public, a path relative to the workspace (D6). */
@@ -174,6 +176,7 @@ export async function localWorkspace(options: ConfigOptions = {}): Promise<Works
         "  - id: demo-private",
         `    title: ${o.privateTitle ?? "Private demo"}`,
         `    source: ${JSON.stringify(o.privateSource ?? repos["demo-private"])}`,
+        ...(o.privateRef === undefined ? [] : [`    ref: ${o.privateRef}`]),
         "    tier: private",
         '    exclude: ["private-notes/**"]',
         ...(o.privateNotes === undefined && o.privateForbiddenTerms === undefined

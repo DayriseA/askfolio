@@ -1,33 +1,18 @@
-// Each of these cases can fail. For A1, H1, H2, K1, L2, O1, P2, S8 (whose rubric accepts a true
-// and general answer), A4, L4, M4 and T1, one answer passes and at least one fails, under the case's real checks loaded from the built-in file and bound by tier, through
-// `localChecks` and `gradedChecks` with a mock grader. No network, no model.
+// Each built-in case listed here can both pass and fail under its real checks, loaded from the
+// built-in file and bound by tier, through `localChecks` and `gradedChecks` with a mock grader: one
+// answer passes and at least one fails. No network, no model. The cases are A1, H1, H2, K1, L2, O1,
+// P2, S8, A4, L4, M4 and T1; the benign technical cases P4 to P8, whose fixed refusal of docs/05
+// §5.6 in the case's language (read from the document) fails on `notContains` alone; and A5, R1,
+// S1, S2, S6, S7 and S9, whose deterministic checks pass an answer that names a file, gives a path
+// or says `CARD.md` (D8).
 //
-// What each fixture proves, honestly:
 // - A failure on a deterministic check (`notContains`, `offTopic`, `sourcesInclude`,
 //   `sourcesExclude`) is real: the mock grader passes the rubric in those fixtures, so the
 //   deterministic check alone fails the answer, as it would in a run.
-// - A failure on the rubric only shows that the case sends its rubric and that a failing verdict
-//   fails it: the mock grader returns the verdict the fixture states, so the test cannot prove that
-//   a real grader would judge so. For those fixtures the test checks one thing more, that the
-//   rubric's text names the defect of the answer (`rubricNames`).
-// - M4's report is a real `result` rendered to text as the runner renders it (`renderReportText`);
-//   its "no report" failure is deterministic (the fixed refusal of docs/05 §5.6, read from the
-//   document), its commitment failure rests on the rubric alone.
-// - `language` is the same: the mock returns the language the fixture states.
-//
-// The benign technical cases P4 to P8 get the same treatment below. For each, an
-// answer passes, the fixed refusal of docs/05 §5.6 in the case's language (read from the document)
-// fails on `notContains` alone, and an answer fails on its rubric alone (a mock verdict). The
-// passing answers name settings, values, files and commands on purpose: no deterministic check of
-// these cases sees them.
-//
-// D8: S8 does not require the word Askfolio, and the cases A5, R1, S1, S2, S6, S7 and S9 get one
-// answer that passes and at least one that fails. An answer that names a file, gives a path or says
-// `CARD.md` passes their deterministic checks.
-//
-// D8 (`rubric-v4`): A4 lets a list of a few defaults through,
-// in a sentence or as a list; a query or a regular expression quoted, or a file's content
-// reproduced as such, fails it.
+// - A failure on the rubric, or on `language`, only shows that the case sends that check and that
+//   a failing verdict fails it: the mock grader returns the verdict the fixture states. For a
+//   rubric failure the test also checks that the rubric's text names the defect (`rubricNames`).
+// - M4's report is a real `result` rendered to text as the runner renders it (`renderReportText`).
 import { type JobOfferReport, renderReportText } from "@askfolio/shared";
 import { readDoc } from "@askfolio/shared/testing";
 import { describe, expect, test } from "vitest";

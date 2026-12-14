@@ -1,5 +1,5 @@
-// `askfolio push` preconditions and the `local:` target (docs/07-maintainer-cli.md §2.6): exit 10 and 8 before anything is written, the validated copy, the refusal
-// of a directory that holds no snapshot, `nothing to push` and `--force`, `--dry-run`, and no
+// `askfolio push --target local:<dir>` (docs/07-maintainer-cli.md §2.6): the validated copy, the
+// refusal of a directory that holds no snapshot, `nothing to push` and `--force`, `--dry-run`, and no
 // request to the service even when ASKFOLIO_PUBLIC_URL is set.
 import { existsSync } from "node:fs";
 import { appendFile, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
@@ -14,7 +14,7 @@ import {
   STAGING_PREFIX,
 } from "../../src/push/target-local.js";
 import { cli, tempDir, testEnv } from "../helpers.js";
-import { errorCode, pushWorkspace, readLock, writeLock } from "./fixture.js";
+import { errorCode, pushLocal, pushWorkspace } from "./fixture.js";
 
 const quiet = new Output({
   json: false,
@@ -23,83 +23,9 @@ const quiet = new Output({
   stderr: { write: () => true },
 });
 
-async function pushLocal(root: string, dir: string, ...extra: string[]) {
-  return cli(["push", "--json", "--target", `local:${dir}`, ...extra], { cwd: root });
-}
-
 async function pushState(root: string): Promise<Record<string, Record<string, unknown>>> {
   return JSON.parse(await readFile(join(root, ".askfolio", "push-state.json"), "utf8"));
 }
-
-describe("preconditions", () => {
-  test("no built snapshot → exit 10 build_stale", async () => {
-    const ws = await pushWorkspace();
-    await rm(ws.paths.lockFile);
-    const result = await pushLocal(ws.root, await tempDir());
-    expect(result.code).toBe(10);
-    expect(errorCode(result.stdout)).toBe("build_stale");
-  });
-
-  test("askfolio.yaml edited after the build → exit 10 build_stale", async () => {
-    const ws = await pushWorkspace();
-    await appendFile(ws.paths.config, "# edited\n");
-    const result = await pushLocal(ws.root, await tempDir());
-    expect(result.code).toBe(10);
-    expect(errorCode(result.stdout)).toBe("build_stale");
-    expect(result.stdout).toContain("askfolio.yaml changed");
-  });
-
-  test("a pin moved after the build → exit 10 build_stale", async () => {
-    const ws = await pushWorkspace();
-    const lock = await readLock(ws.paths);
-    const entry = lock.projects["demo-public"];
-    if (entry === undefined) throw new Error("fixture without demo-public");
-    lock.projects["demo-public"] = { ...entry, commit: "f".repeat(40) };
-    await writeLock(ws.paths, lock);
-    const result = await pushLocal(ws.root, await tempDir());
-    expect(result.code).toBe(10);
-    expect(errorCode(result.stdout)).toBe("build_stale");
-    expect(result.stdout).toContain("demo-public: pinned to ffffffffffff but built from");
-    // Its card describes another commit: the hint names the commands that write it first.
-    expect(result.stdout).toContain(
-      "run: askfolio build if its prepared card is current (askfolio card check demo-public); otherwise askfolio card prepare demo-public, write and check its card.json, then askfolio build",
-    );
-  });
-
-  test("a card pending → exit 10 card_pending", async () => {
-    const ws = await pushWorkspace();
-    const lock = await readLock(ws.paths);
-    const entry = lock.projects["demo-private"];
-    if (entry === undefined) throw new Error("fixture without demo-private");
-    lock.projects["demo-private"] = { ...entry, cardPending: true };
-    await writeLock(ws.paths, lock);
-    const result = await pushLocal(ws.root, await tempDir());
-    expect(result.code).toBe(10);
-    expect(errorCode(result.stdout)).toBe("card_pending");
-    expect(result.stdout).toContain(
-      "demo-private: card pending (last build used --no-cards); run: askfolio build if its prepared card is current (askfolio card check demo-private); otherwise askfolio card prepare demo-private, write and check its card.json, then askfolio build",
-    );
-  });
-
-  test("a hand-edited project file → exit 10, naming the project", async () => {
-    const ws = await pushWorkspace();
-    await appendFile(join(ws.paths.snapshotDir, "projects", "demo-public", "CARD.md"), "edited\n");
-    const result = await pushLocal(ws.root, await tempDir());
-    expect(result.code).toBe(10);
-    expect(errorCode(result.stdout)).toBe("build_stale");
-    expect(result.stdout).toContain("projects/demo-public differs from the last build");
-  });
-
-  test("a snapshot made invalid → exit 8 snapshot_invalid", async () => {
-    const ws = await pushWorkspace();
-    await writeFile(join(ws.paths.snapshotDir, "extra.txt"), "not part of a snapshot\n");
-    const target = await tempDir();
-    const result = await pushLocal(ws.root, target);
-    expect(result.code).toBe(8);
-    expect(errorCode(result.stdout)).toBe("snapshot_invalid");
-    expect(await readdir(target)).toEqual([]);
-  });
-});
 
 describe("push --target local:<dir>", () => {
   test("copies the snapshot, records the push, then reports nothing to push until --force", async () => {
