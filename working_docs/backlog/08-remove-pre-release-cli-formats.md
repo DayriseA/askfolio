@@ -100,7 +100,7 @@ wrote it:
 Run once in the owner workspace:
 
 ```bash
-jq '[.projects[] | select(.dirHash != null and .scans == null)] | length, (.profileScan != null)' .askfolio/lock.json
+jq '([.projects[] | select(.dirHash != null and .scans == null)] | length), (.profileScan != null)' .askfolio/lock.json
 ```
 
 Expected: `0` and `true`. Any other result means the lock predates the scan records: run
