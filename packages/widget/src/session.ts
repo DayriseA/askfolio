@@ -60,8 +60,15 @@ export function isSessionLimits(value: unknown): value is SessionLimits {
   );
 }
 
+/** A session response: a token, an `expiresAt` that parses as a date, and the limits. */
 function isSessionResponse(body: unknown): body is CreateSessionResponse {
-  return isObject(body) && isSessionToken(body.token) && isSessionLimits(body.limits);
+  return (
+    isObject(body) &&
+    isSessionToken(body.token) &&
+    typeof body.expiresAt === "string" &&
+    !Number.isNaN(Date.parse(body.expiresAt)) &&
+    isSessionLimits(body.limits)
+  );
 }
 
 export class Session {
@@ -77,8 +84,7 @@ export class Session {
   #sentAt = 0;
   /**
    * Called after a session is created and after `discard`; `snapshot()` then gives what to persist
-   * (`null` after `discard`, or when the new session's expiry cannot be read, so that it is not
-   * persisted). Neither `restore` nor `destroy` calls it. The widget sets none.
+   * (`null` after `discard`). Neither `restore` nor `destroy` calls it. The widget sets none.
    */
   onChange: (() => void) | null = null;
 
@@ -123,12 +129,12 @@ export class Session {
     return this.#sentAt;
   }
 
-  /** `expiresAt` of the session (ISO 8601), or `null` without one or when it cannot be read. */
+  /** `expiresAt` of the session (ISO 8601), or `null` without one. */
   get expiresAt(): string | null {
     return this.#expiresAt;
   }
 
-  /** The session, to persist; `null` without one or when its expiry cannot be read. */
+  /** The session, to persist; `null` without one. */
   snapshot(): SessionSnapshot | null {
     if (this.#token === null || this.#expiresAt === null) return null;
     return { token: this.#token, expiresAt: this.#expiresAt, limits: this.#limits };
@@ -212,12 +218,7 @@ export class Session {
       };
     }
     this.#token = body.token;
-    // Not checked by the guard, which ignores the expiry. An unreadable expiry leaves the session
-    // usable here, without persisting it: the widget goes on with it, the headless client discards
-    // it and returns `internal_error` (`client.ts`).
-    const expiresAt: unknown = body.expiresAt;
-    this.#expiresAt =
-      typeof expiresAt === "string" && !Number.isNaN(Date.parse(expiresAt)) ? expiresAt : null;
+    this.#expiresAt = body.expiresAt;
     this.#limits = freezeLimits(body.limits);
     this.#usage = readUsage(body);
     this.#tokens.remove();

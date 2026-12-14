@@ -1,6 +1,6 @@
 # 16 — Widget: one turn transport for the element and the client
 
-**Status:** todo
+**Status:** done
 **Depends on:** 13
 **Human required:** no
 **Size:** M-L
@@ -110,3 +110,73 @@ node scripts/container.mjs -c 'pnpm lint && pnpm typecheck && pnpm test && pnpm 
   the two alignments, and report.
 
 ## Execution notes
+
+Done:
+
+- `collectTurn(response, onEvent, signal)` in `src/stream.ts`, next to `readStream`: keeps the deltas
+  joined, the last `message`, `result` report, `sources` and `done`, calls `onEvent(event, content)`
+  for each event, and returns them with `end` and `failure` (null when delivered; else the `error`
+  event's code, or `internal_error` on no `done`, `done.status === "error"`, or neither a message
+  nor a report). The element's `#readTurn` and `#readOffer` and the client's `#runMessage` and
+  `#runOffer` all read their stream with it; they keep only what they do with the events.
+- `sendWithSession(session, conversationId, signal, { ensure, send, dropSession,
+  expireConversation? })` in `src/resend.ts`, next to `resendPlan`, its only caller now. It holds
+  the loop: ensure a session, take `sentAt` just before each request, post, ask `resendPlan`, drop a
+  refused session on any `401`, call `expireConversation` before the resend of a request that
+  carried a conversation, send once more. It returns `{ kind: "response" | "refused" | "no_session" }`
+  or `"aborted"`. The element's `#runTurn`/`#turnFailure` and `#runOffer`/`#offerFailure` resend
+  branches are gone (no more recursion); the client's `#postWithSession` is an adapter that maps the
+  result to its `AskfolioError`.
+- Both alignments are on the client's behaviour: the element now drops a refused session after a
+  second `401` (new test in `test/turns.test.ts`, "after a second 401 the refused session is dropped:
+  the next send starts with a new one"), and treats `done.status === "error"` as a failure.
+- The header of `client.ts` now names the shared reading of a turn's stream and the shared send
+  with its resend.
+- `expiresAt` is checked by the session guard (`isSessionResponse` in `src/session.ts`): a session
+  response whose `expiresAt` is missing or does not parse is the same malformed body as any other,
+  `{ kind: "http", status: 201, code: "internal_error", retryAfter: null }`, and no session. The two
+  special branches are gone: `Session.#create` no longer keeps a usable session with a null expiry,
+  and the client's `#createSession` no longer discards it and builds the `internal_error` itself.
+  The comments of `Session` that described the unreadable expiry went with them.
+  `test/session.test.ts` "an unreadable expiry: a usable session that is not persisted" became "an
+  unreadable expiry: a malformed body, internal_error, and no session" (`create` gives the failure
+  instead of `{ ok: true }`, `bearer()` is null instead of the token, `onChange` is not called
+  instead of once with `null`), and the file's header says the same; `test/client.test.ts` "a
+  session response whose expiresAt cannot be parsed" passes unchanged through the shared guard. For
+  the element such a response is now a session failure (`askfolio:error` `internal_error` with
+  `httpStatus` 201, state `error`, Retry), where it carried on with an unpersisted session.
+  For the client, the usage the malformed body carried is no longer recorded, and the Turnstile
+  challenge is no longer removed, as for any other malformed session body.
+
+Differently, with the reason:
+
+- **Placement.** The two functions went into existing client modules, where their concept lives
+  (the collector beside `readStream`, the send beside `resendPlan`), not a new `turn.ts`: a new
+  client module would have needed an edit of `CLIENT_MODULES` in `test/client-boundary.test.ts`,
+  which acceptance criterion 5 requires to pass without edit.
+- **Two commits.** Step 1 (the collector inside the client) and step 2 are in one uncommitted tree;
+  the collector was written directly as the shared function.
+- **The size justification of `size-budget.json` was not edited.** Its entries are append-only, and
+  its text ("one transport shared with the headless client (D13), not a second copy of it") is now
+  true. See the sizes below.
+- A chat caller still checks that the message is present after `failure === null`: a chat answer is
+  a message, never a report, and the check also narrows the type. The client's offer path reads the
+  report with a cast where the collector's verdict guarantees it.
+
+Sizes (gzipped bytes, before → after): `askfolio-chat.js` 37886 → 38113 (+227, 232 bytes over the
+validated threshold, inside the 2048-byte margin: a warning); `askfolio-client.js` 10207 → 10385
+(+178); `askfolio-markdown.js` 16500 → 16500. Each bundle already held one copy of each surface's
+code, so sharing removes no copy from either bundle; the generic collector (which keeps every
+event for both kinds of turn), the `Sent` result and the callback objects cost more than the
+duplicated lines they replace. Flatter result shapes saved only 10 to 40 bytes and read worse; they
+were not kept.
+
+Follow-ups:
+
+- `resendPlan` still returns `new_session` or `drop_conversation`, which only `test/resend.test.ts`
+  tells apart: `sendWithSession` needs only whether to resend, the session being dropped on any
+  `401`.
+- The element's job-offer `401` drops the session but keeps the conversation id, which belongs to
+  the dropped session; the client drops both. The next chat send then costs a `404`/`401` and the
+  one resend in the element.
+

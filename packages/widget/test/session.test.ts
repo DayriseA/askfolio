@@ -3,8 +3,8 @@
 // and `session.failed` with its retry; the token is never stored. Then `Session`, the client
 // module the widget and the headless client share: it takes a token source and an optional
 // fetcher, keeps `expiresAt`, and gives the headless client `snapshot`, `restore` and `onChange` to
-// persist it. The response guard is the widget's: an unreadable expiry still gives a usable
-// session, only one that is not persisted.
+// persist it. The response guard is the widget's: a response without a readable expiry is a
+// malformed body, and no session.
 import { describe, expect, test, vi } from "vitest";
 import "../src/index.js";
 import { DEFAULT_LIMITS, Session, type SessionSnapshot } from "../src/session.js";
@@ -307,16 +307,19 @@ describe("Session", () => {
     expect(changes).toEqual([expected, null]);
   });
 
-  test("an unreadable expiry: a usable session that is not persisted", async () => {
+  test("an unreadable expiry: a malformed body, internal_error, and no session", async () => {
     const fetcher = fetcherFor(() => jsonResponse(201, { ...SESSION_OK, expiresAt: "soon" }));
     const session = new Session(SERVICE_URL, new AbortController().signal, tokens(), fetcher);
     const changes: (SessionSnapshot | null)[] = [];
     session.onChange = () => changes.push(session.snapshot());
-    expect(await session.create(TEST_SITE_KEY, () => undefined)).toEqual({ ok: true });
-    expect(session.bearer()).toBe(SESSION_TOKEN);
+    expect(await session.create(TEST_SITE_KEY, () => undefined)).toEqual({
+      ok: false,
+      failure: { kind: "http", status: 201, code: "internal_error", retryAfter: null },
+    });
+    expect(session.bearer()).toBeNull();
     expect(session.expiresAt).toBeNull();
     expect(session.snapshot()).toBeNull();
-    expect(changes).toEqual([null]);
+    expect(changes).toEqual([]);
   });
 
   test("restore: ready with the saved token, expiry and limits, without a request", () => {

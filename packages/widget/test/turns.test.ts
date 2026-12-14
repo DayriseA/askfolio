@@ -188,6 +188,33 @@ describe("expired sessions and conversations", () => {
     expect(errors(events)).toEqual([{ code: "unauthorized", httpStatus: 401 }]);
   });
 
+  test("after a second 401 the refused session is dropped: the next send starts with a new one", async () => {
+    installTurnstile();
+    let sessions = 0;
+    const fetch = stubFetch({
+      sessions: () => {
+        sessions += 1;
+        return jsonResponse(201, { ...SESSION_OK, token: `${SESSION_TOKEN}${sessions}` });
+      },
+      chat: (_call, index) =>
+        index < 2 ? errorResponse(401, "unauthorized") : sseResponse(answer("Answer.")),
+    });
+    const { el } = mount();
+    await openReady(el);
+    await send(el, "Hello?");
+    await waitForState(el, "error");
+    query<HTMLButtonElement>(el, ".notice button").click();
+    await send(el, "Hello?");
+    await vi.waitFor(() => expect(fetch.to("/v1/chat")).toHaveLength(3));
+    await waitForState(el, "idle");
+    expect(fetch.to("/v1/chat").map((call) => call.headers.get("Authorization"))).toEqual([
+      `Bearer ${SESSION_TOKEN}1`,
+      `Bearer ${SESSION_TOKEN}2`,
+      `Bearer ${SESSION_TOKEN}3`,
+    ]);
+    expect(fetch.to("/v1/sessions")).toHaveLength(3);
+  });
+
   test("404 not_found on a conversation: one resend without conversationId, same session", async () => {
     installTurnstile();
     const fetch = stubFetch({

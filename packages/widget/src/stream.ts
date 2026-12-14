@@ -18,11 +18,13 @@ import {
   type BudgetLevel,
   CLIENT_STREAM_STALL_MS,
   DONE_STATUSES,
+  type DoneEvent,
   ERROR_CODES,
   type ErrorCode,
   type JobOfferReport,
   MESSAGE_MODES,
   MESSAGE_VALIDATIONS,
+  type MessageEvent,
   PROGRESS_STAGES,
   type RawSseEvent,
   REQUIREMENT_IMPORTANCES,
@@ -387,4 +389,72 @@ export async function readStream(
     clearTimeout(timer);
     signal.removeEventListener("abort", cancel);
   }
+}
+
+/**
+ * What the stream of a turn carried so far: the deltas joined, the last `message` (a chat answer,
+ * or a refused job offer), the last report, the last sources and the `done` event.
+ */
+export interface TurnContent {
+  text: string;
+  message: MessageEvent | null;
+  report: JobOfferReport | null;
+  sources: SourceFile[];
+  done: DoneEvent | null;
+}
+
+/**
+ * How the stream of a turn ended (`end`, as `readStream` says), what it carried, and `failure`:
+ * null when the turn delivered (a `done` whose status is not `error`, after a message or a
+ * report, and no `error` event), else the code of its `error` event, or `internal_error`.
+ */
+export interface TurnRead extends TurnContent {
+  end: StreamEnd;
+  failure: ErrorCode | null;
+}
+
+/**
+ * Reads the stream of a chat or job-offer turn (docs/03 §8.3) with `readStream`, keeping what it
+ * carries; `onEvent` receives each event once it is kept, with the content so far.
+ */
+export async function collectTurn(
+  response: Response,
+  onEvent: (event: SseEvent, content: TurnContent) => void,
+  signal: AbortSignal,
+): Promise<TurnRead> {
+  const content: TurnContent = { text: "", message: null, report: null, sources: [], done: null };
+  let error: ErrorCode | null = null;
+  const end = await readStream(
+    response,
+    (event) => {
+      switch (event.event) {
+        case "delta":
+          content.text += event.data.text;
+          break;
+        case "message":
+          content.message = event.data;
+          break;
+        case "result":
+          content.report = event.data.report;
+          break;
+        case "sources":
+          content.sources = event.data.files;
+          break;
+        case "error":
+          error = event.data.code;
+          break;
+        case "done":
+          content.done = event.data;
+          break;
+      }
+      onEvent(event, content);
+    },
+    signal,
+  );
+  const done = content.done;
+  const delivered =
+    done !== null && done.status !== "error" && (content.message ?? content.report) !== null;
+  // Set by the callback above, which control-flow narrowing does not follow.
+  const code = error as ErrorCode | null;
+  return { ...content, end, failure: code ?? (delivered ? null : "internal_error") };
 }
