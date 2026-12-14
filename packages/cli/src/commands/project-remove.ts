@@ -13,14 +13,8 @@ import { isoSeconds } from "@askfolio/shared";
 import { writeFileAtomic } from "../atomic-write.js";
 import { regenerateIndexAndManifest } from "../build/manifest.js";
 import { preparedBackup, preparedDir } from "../cards/prepared-dir.js";
-import {
-  checkEdit,
-  configError,
-  issueAt,
-  loadConfig,
-  removeProjectText,
-  unknownProjectIds,
-} from "../config-file.js";
+import { checkEdit, removeProjectText } from "../config-edit.js";
+import { configError, issueAt, loadConfig, unknownProjectIds } from "../config-file.js";
 import type { CliContext } from "../environment.js";
 import { emptyLockFile, readLockFile, writeLockFile } from "../lock-file.js";
 import type { Output } from "../output.js";

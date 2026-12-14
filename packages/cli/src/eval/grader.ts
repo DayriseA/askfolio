@@ -7,9 +7,11 @@
 // read here; a call that fails or answers off schema is retried once. `graderOf` is the one place
 // that builds a question and reads an answer: the API grader of `createGrader` and the local
 // agent's verdicts (`grading.ts`) go through it, so a verdict gives the same check result whichever
-// grader gave it.
+// grader gave it. `apiGrader` builds the API grader of a run from the configuration, with the grader
+// members of its fingerprint.
 import { readFile } from "node:fs/promises";
 import {
+  type CliConfig,
   EVAL_GRADER_ATTEMPTS,
   EVAL_GRADER_MAX_OUTPUT_TOKENS,
   EVAL_GRADER_RETRY_DELAY_MS,
@@ -18,7 +20,14 @@ import {
 import { APICallError, generateText, type JSONValue } from "ai";
 import { z } from "zod";
 import { PROMPTS_DIR, type PromptFile, parsePromptFile } from "../cards/prompts.js";
-import { GRADER_PROVIDER_NAME, type GraderLanguageModel } from "./model.js";
+import {
+  createGraderModel,
+  GRADER_PROVIDER_NAME,
+  type GraderLanguageModel,
+  type GraderLlmConfig,
+} from "./model.js";
+import type { GraderFingerprint } from "./report.js";
+import type { EvalFetch } from "./service-client.js";
 
 export const GRADER_PROMPT_FILE = "eval-grader.md";
 
@@ -224,4 +233,45 @@ export function createGrader(options: {
   };
 
   return graderOf(ask);
+}
+
+/** Services a test injects in place of the network and the grader model. */
+export type EvalServices = {
+  /** The `fetch` of the service client; the global `fetch` otherwise. */
+  readonly evalFetch?: EvalFetch;
+  /** Builds the grader model; `createGraderModel` by default. */
+  readonly createGraderModel?: (config: GraderLlmConfig) => GraderLanguageModel;
+  /** Waits before a grader retry. */
+  readonly graderSleep?: (ms: number) => Promise<void>;
+};
+
+/** The API grader of a configuration that reads `ASKFOLIO_LLM_*`, with its model and prompt. */
+export async function apiGrader(
+  config: CliConfig<"eval --grader api"> | CliConfig<"eval score --grader api">,
+  model: string | undefined,
+  services: EvalServices,
+): Promise<{ readonly grader: Grader; readonly fingerprint: GraderFingerprint }> {
+  const graderModel = model?.trim() || config.llmModel;
+  const llmConfig: GraderLlmConfig = {
+    llmBaseUrl: config.llmBaseUrl,
+    llmApiKey: config.llmApiKey,
+    model: graderModel,
+  };
+  const prompt = await loadGraderPrompt();
+  const grader = createGrader({
+    model: services.createGraderModel?.(llmConfig) ?? createGraderModel(llmConfig),
+    prompt,
+    providerOptions: config.llmProviderOptions,
+    ...(services.graderSleep === undefined ? {} : { sleep: services.graderSleep }),
+  });
+  return {
+    grader,
+    fingerprint: {
+      graderModel,
+      graderPrompt: graderPromptVersion(prompt),
+      grader: "api",
+      graderAgent: null,
+      graderInstructions: null,
+    },
+  };
 }

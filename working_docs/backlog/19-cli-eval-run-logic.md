@@ -1,6 +1,6 @@
 # 19 — CLI eval: run logic out of the command files
 
-**Status:** todo
+**Status:** done
 **Depends on:** 18 (number order)
 **Human required:** no
 **Size:** S-M
@@ -76,3 +76,22 @@ node scripts/container.mjs -c 'pnpm lint && pnpm typecheck && pnpm test && pnpm 
   second commit.
 
 ## Execution notes
+
+Every claim of "What is there" was confirmed in the code at `16a3001`; none had been done by an earlier task.
+
+Done:
+
+- `src/eval/runner.ts` → `src/eval/service-client.ts`, byte-identical; its importers (`checks.ts`, `report.ts`, the command, `test/eval/fixture.ts`, `units.test.ts`, `case-discrimination.test.ts`) follow.
+- `src/eval/score.ts` → `src/eval/run.ts`, which also receives `replayCase` with `CaseRun`, `gradedExpect` and `VISITOR_LIMIT` from `src/commands/eval.ts`. The header names what it now holds.
+- `apiGrader` and `EvalServices` → `src/eval/grader.ts`, next to `createGrader` and `loadGraderPrompt`; `GraderFingerprint` → `src/eval/report.ts`, next to `Fingerprint`; `withGrader` → `src/eval/grading.ts`, next to `RecordedFingerprint`. `src/main.ts` imports `EvalServices` from `eval/grader.js`.
+- Two helpers in `src/eval/run.ts`: `progressLine` (the `[i/n] id result time` line of both commands) and `checkSessionFailures` (the condition and the `service_unreachable` error of "session creation failed for every case", for `finishRun` and the local path of `eval`). The local path of `eval` counts the cases run directly instead of building a score.
+- The editing half of `src/config-file.ts` (from `NewProject` to `checkEdit`) → `src/config-edit.ts`; `findPair` is exported from `config-file.ts` for it. Both headers updated; the three `project` commands and `test/config-edit.test.ts` import from the two modules.
+
+Done differently:
+
+- `score.ts` is named `run.ts` rather than for "the end of a run" only: `replayCase` uses its `caseNotes` and `turnsPass`, and the replay, the grading of a case and the end of the run together are the run, so one module holds them rather than a separate replay module importing from the end-of-run one.
+- `GraderFingerprint` goes to `report.ts`, not `grading.ts` next to `RecordedFingerprint`: `grader.ts` (`apiGrader`) needs it, and `grading.ts` imports `grader.ts`.
+- Neither renamed module had a test file of its own (their tests are in `test/eval/units.test.ts`, `eval.test.ts`, `local-grader.test.ts`), so no test file is renamed.
+- The renames were done without `git mv` (the commit is the orchestrator's); git detects `service-client.ts` as a rename. The task's two-commit split (moves, then the two text helpers) is for the orchestrator to apply or not.
+
+Follow-ups noticed: none in scope. The widget build prints that `askfolio-chat.js` is 232 bytes over its validated size threshold, within the margin; the widget is untouched by this task.

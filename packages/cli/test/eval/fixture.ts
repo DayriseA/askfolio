@@ -9,7 +9,7 @@ import { readDoc } from "@askfolio/shared/testing";
 import { APICallError } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import type { GraderLlmConfig } from "../../src/eval/model.js";
-import type { EvalFetch } from "../../src/eval/runner.js";
+import type { EvalFetch } from "../../src/eval/service-client.js";
 import type { RunServices } from "../../src/main.js";
 import { cli, tempDir, testEnv, workspace } from "../helpers.js";
 

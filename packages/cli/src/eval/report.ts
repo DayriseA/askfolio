@@ -13,8 +13,8 @@ import { writeFileAtomic } from "../atomic-write.js";
 import type { Output } from "../output.js";
 import type { WorkspacePaths } from "../workspace.js";
 import type { CheckResult } from "./checks.js";
-import type { TurnRecord } from "./runner.js";
 import type { CaseOutcome, Score } from "./scorecard.js";
+import type { TurnRecord } from "./service-client.js";
 
 export const EVAL_REPORT_FORMAT_VERSION = 1;
 
@@ -79,6 +79,12 @@ export type Fingerprint = {
     readonly selected: number;
   };
 };
+
+/** The grader members of a fingerprint. */
+export type GraderFingerprint = Pick<
+  Fingerprint,
+  "graderModel" | "graderPrompt" | "grader" | "graderAgent" | "graderInstructions"
+>;
 
 export type EvalReport = {
   readonly formatVersion: typeof EVAL_REPORT_FORMAT_VERSION;

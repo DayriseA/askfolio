@@ -6,7 +6,8 @@
 // the others; the command then exits with the first failure's code.
 import { type LockProject, RefSchema, schemaIssues } from "@askfolio/shared";
 import { writeFileAtomic } from "../atomic-write.js";
-import { checkEdit, loadConfig, selectProjects, setProjectRefText } from "../config-file.js";
+import { checkEdit, setProjectRefText } from "../config-edit.js";
+import { loadConfig, selectProjects } from "../config-file.js";
 import type { CliContext } from "../environment.js";
 import { CliError, usageError } from "../errors.js";
 import { countCommits } from "../git.js";

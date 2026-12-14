@@ -6,15 +6,8 @@
 import { MAX_PROJECTS, ProjectConfigSchema, schemaIssues, type Tier } from "@askfolio/shared";
 import { writeFileAtomic } from "../atomic-write.js";
 import { notesOverlaps } from "../cards/notes.js";
-import {
-  appendProjectText,
-  checkEdit,
-  configError,
-  issueAt,
-  isTableMessage,
-  loadConfig,
-  type NewProject,
-} from "../config-file.js";
+import { appendProjectText, checkEdit, type NewProject } from "../config-edit.js";
+import { configError, issueAt, isTableMessage, loadConfig } from "../config-file.js";
 import type { CliContext } from "../environment.js";
 import { CliError } from "../errors.js";
 import { emptyLockFile, pinnedProject, readLockFile, writeLockFile } from "../lock-file.js";

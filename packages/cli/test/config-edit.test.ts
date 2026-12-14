@@ -8,11 +8,10 @@ import {
   appendProjectText,
   checkEdit,
   type NewProject,
-  type ParsedConfig,
-  parseConfigText,
   removeProjectText,
   setProjectRefText,
-} from "../src/config-file.js";
+} from "../src/config-edit.js";
+import { type ParsedConfig, parseConfigText } from "../src/config-file.js";
 
 const example =
   fencedBlocks(section(readDoc("04-snapshot-and-manifest.md"), "### 1.1"), "yaml")[0] ?? "";

@@ -35,7 +35,7 @@ import {
   type GraderTask,
   graderOf,
 } from "./grader.js";
-import { type CaseReport, compactUtc, type Fingerprint } from "./report.js";
+import { type CaseReport, compactUtc, type Fingerprint, type GraderFingerprint } from "./report.js";
 
 /** The files of a grading directory (docs/07 §2.7). */
 export const GRADING_FILES = Object.freeze({
@@ -56,6 +56,12 @@ export type RecordedFingerprint = Omit<
   Fingerprint,
   "graderModel" | "graderPrompt" | "grader" | "graderAgent" | "graderInstructions"
 >;
+
+/** The fingerprint of a run: the recorded one with the grader members, in the report's order. */
+export function withGrader(recorded: RecordedFingerprint, grader: GraderFingerprint): Fingerprint {
+  const { cases, ...rest } = recorded;
+  return { ...rest, ...grader, cases };
+}
 
 /** The expectations of the checks that ask a grader. */
 export type GradedExpect = Pick<EvalExpect, "language" | "rubric" | "readBeforeClaim">;

@@ -6,8 +6,8 @@ import { describe, expect, test } from "vitest";
 import { foldText, gradedChecks, localChecks, searchCovers } from "../../src/eval/checks.js";
 import { createGrader, graderJson, loadGraderPrompt } from "../../src/eval/grader.js";
 import { createGraderModel } from "../../src/eval/model.js";
-import type { TurnRecord } from "../../src/eval/runner.js";
 import { formatScorecard, scoreNotes, scoreOf, shortNotes } from "../../src/eval/scorecard.js";
+import type { TurnRecord } from "../../src/eval/service-client.js";
 import { CLAIM, graderModel, httpError, NO_CLAIM, recordingSleep } from "./fixture.js";
 
 function turn(overrides: Partial<TurnRecord> = {}): TurnRecord {

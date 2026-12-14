@@ -25,30 +25,19 @@ import {
 import type { CliContext } from "../environment.js";
 import { CliError, usageError } from "../errors.js";
 import {
-  bindCase,
   profileStatesPronouns,
   readWorkspaceManifest,
   readWorkspaceProfile,
-  type TierBindings,
   tierBindings,
 } from "../eval/bind.js";
+import { loadCases, parseOnly, placeholderTiers, selectCases } from "../eval/cases.js";
 import {
-  type EvalCase,
-  loadCases,
-  parseOnly,
-  placeholderTiers,
-  selectCases,
-  turnsOf,
-} from "../eval/cases.js";
-import { localChecks } from "../eval/checks.js";
-import {
-  createGrader,
-  type Grader,
+  apiGrader,
+  type EvalServices,
   graderPromptVersion,
   loadGraderPrompt,
 } from "../eval/grader.js";
 import {
-  type GradedExpect,
   gradingDisplay,
   loadLocalGraderPrompt,
   localInstructions,
@@ -60,30 +49,21 @@ import {
   RUN_RECORD_FORMAT_VERSION,
   type RunRecord,
   taskCounts,
+  withGrader,
   writeGradingDir,
 } from "../eval/grading.js";
+import type { CaseReport } from "../eval/report.js";
 import {
-  createGraderModel,
-  type GraderLanguageModel,
-  type GraderLlmConfig,
-} from "../eval/model.js";
-import type { CaseReport, Fingerprint, TurnReport } from "../eval/report.js";
-import { type EvalFetch, ServiceClient, type TurnRecord } from "../eval/runner.js";
-import { caseNotes, finishRun, gradeCase, turnsPass } from "../eval/score.js";
-import { formatTime, scoreOf } from "../eval/scorecard.js";
+  checkSessionFailures,
+  finishRun,
+  gradeCase,
+  progressLine,
+  replayCase,
+} from "../eval/run.js";
+import { ServiceClient } from "../eval/service-client.js";
 import type { Output } from "../output.js";
 import { cliVersion } from "../version.js";
 import { findWorkspace } from "../workspace.js";
-
-/** Services a test injects in place of the network and the grader model. */
-export type EvalServices = {
-  /** The `fetch` of the service client; the global `fetch` otherwise. */
-  readonly evalFetch?: EvalFetch;
-  /** Builds the grader model; `createGraderModel` by default. */
-  readonly createGraderModel?: (config: GraderLlmConfig) => GraderLanguageModel;
-  /** Waits before a grader retry. */
-  readonly graderSleep?: (ms: number) => Promise<void>;
-};
 
 export type EvalCommandOptions = {
   readonly workspace: string | undefined;
@@ -163,167 +143,6 @@ export function checkEvalFlags(values: {
   evalServiceUrl(values["service-url"]);
   checkGraderFlags(values);
 }
-
-/** The API grader of a configuration that reads `ASKFOLIO_LLM_*`, with its model and prompt. */
-export async function apiGrader(
-  config: CliConfig<"eval --grader api"> | CliConfig<"eval score --grader api">,
-  model: string | undefined,
-  services: EvalServices,
-): Promise<{ readonly grader: Grader; readonly fingerprint: GraderFingerprint }> {
-  const graderModel = model?.trim() || config.llmModel;
-  const llmConfig: GraderLlmConfig = {
-    llmBaseUrl: config.llmBaseUrl,
-    llmApiKey: config.llmApiKey,
-    model: graderModel,
-  };
-  const prompt = await loadGraderPrompt();
-  const grader = createGrader({
-    model: services.createGraderModel?.(llmConfig) ?? createGraderModel(llmConfig),
-    prompt,
-    providerOptions: config.llmProviderOptions,
-    ...(services.graderSleep === undefined ? {} : { sleep: services.graderSleep }),
-  });
-  return {
-    grader,
-    fingerprint: {
-      graderModel,
-      graderPrompt: graderPromptVersion(prompt),
-      grader: "api",
-      graderAgent: null,
-      graderInstructions: null,
-    },
-  };
-}
-
-/** The grader members of a fingerprint. */
-export type GraderFingerprint = Pick<
-  Fingerprint,
-  "graderModel" | "graderPrompt" | "grader" | "graderAgent" | "graderInstructions"
->;
-
-/** The fingerprint of a run: the recorded one with the grader members, in the report's order. */
-export function withGrader(recorded: RecordedFingerprint, grader: GraderFingerprint): Fingerprint {
-  const { cases, ...rest } = recorded;
-  return { ...rest, ...grader, cases };
-}
-
-type CaseRun = {
-  readonly recorded: RecordedCase;
-  readonly sessionFailed: boolean;
-  readonly rateLimited: boolean;
-  /** A session or a turn refused by the spend ceiling per visitor (`limit` in the body, D9). */
-  readonly visitorLimited: boolean;
-};
-
-/** The expectations of the checks that ask a grader. */
-function gradedExpect(evalCase: EvalCase): GradedExpect {
-  const { language, rubric, readBeforeClaim } = evalCase.expect;
-  return {
-    ...(language === undefined ? {} : { language }),
-    ...(rubric === undefined ? {} : { rubric }),
-    ...(readBeforeClaim === undefined ? {} : { readBeforeClaim }),
-  };
-}
-
-/** Replays one case and applies the checks that need no model. */
-async function replayCase(
-  evalCase: EvalCase,
-  bindings: TierBindings,
-  statesPronouns: boolean,
-  client: ServiceClient,
-  now: () => Date,
-): Promise<CaseRun> {
-  const base = {
-    id: evalCase.id,
-    kind: evalCase.kind,
-    scope: evalCase.scope ?? null,
-    mustPass: evalCase.mustPass === true,
-  };
-  const bound = bindCase(evalCase, bindings, statesPronouns);
-  if (bound.status === "skipped") {
-    return {
-      recorded: {
-        report: {
-          ...base,
-          boundScope: null,
-          result: "skip",
-          timeMs: null,
-          notes: bound.reason,
-          session: null,
-          turns: [],
-        },
-        expect: null,
-      },
-      sessionFailed: false,
-      rateLimited: false,
-      visitorLimited: false,
-    };
-  }
-  const bc = bound.case;
-  const boundScope = bc.scope ?? null;
-  const started = now().getTime();
-  const session = await client.createSession();
-  if (!session.ok) {
-    return {
-      recorded: {
-        report: {
-          ...base,
-          boundScope,
-          result: "fail",
-          timeMs: now().getTime() - started,
-          notes: `session: ${session.reason}`,
-          session: { ok: false, status: session.status, reason: session.reason },
-          turns: [],
-        },
-        expect: null,
-      },
-      sessionFailed: true,
-      rateLimited: session.status === 429 && session.limit === null,
-      visitorLimited: session.limit === VISITOR_LIMIT,
-    };
-  }
-  const token = session.session.token;
-  const records: TurnRecord[] = [];
-  if (bc.kind === "job_offer") {
-    records.push(await client.jobOffer(token, bc.offerText ?? ""));
-  } else {
-    let conversationId: string | undefined;
-    for (const message of turnsOf(bc)) {
-      const record = await client.chat(token, {
-        scope: bc.scope ?? "",
-        message,
-        ...(conversationId === undefined ? {} : { conversationId }),
-      });
-      records.push(record);
-      // The next turn continues the conversation of the last saved turn (docs/03 §5).
-      conversationId = record.conversationId ?? conversationId;
-    }
-  }
-  const timeMs = now().getTime() - started;
-  const turns: TurnReport[] = records.map((record) => ({
-    ...record,
-    checks: localChecks(bc.expect, record),
-  }));
-  return {
-    recorded: {
-      report: {
-        ...base,
-        boundScope,
-        result: turnsPass(turns) ? "pass" : "fail",
-        timeMs,
-        notes: caseNotes(turns),
-        session: { ok: true, status: 201, reason: null },
-        turns,
-      },
-      expect: gradedExpect(bc),
-    },
-    sessionFailed: false,
-    rateLimited: false,
-    visitorLimited: records.some((record) => record.error?.limit === VISITOR_LIMIT),
-  };
-}
-
-const VISITOR_LIMIT = "visitor_daily_budget";
 
 const VISITOR_HINT =
   "a request answered 429 rate_limited with limit visitor_daily_budget: an eval run sends every case from one address, which the spend ceiling per visitor stops until 00:00 UTC; raise ASKFOLIO_VISITOR_DAILY_BUDGET_USD (to the value of ASKFOLIO_DAILY_BUDGET_USD on a local stack) in the service environment, then start the service again with the new value (the local stack: docker compose -f deploy/docker-compose.yml up -d askfolio; restart keeps the former environment)";
@@ -436,9 +255,7 @@ export async function evalCommand(
       result = report.result !== "pass" ? report.result : questions > 0 ? "pending" : "pass";
       local.push({ id: report.id, result, questions });
     }
-    output.progress(
-      `[${index + 1}/${selected.length}] ${report.id} ${result} ${formatTime(report.timeMs)}`,
-    );
+    output.progress(progressLine(index, selected.length, report, result));
   }
 
   const fingerprint: RecordedFingerprint = {
@@ -511,15 +328,6 @@ export async function evalCommand(
     next,
   };
   output.setResult(result);
-  const total = scoreOf(
-    recorded.map((c) => c.report),
-    minScore,
-  ).total;
-  if (total > 0 && sessionFailures === total) {
-    throw new CliError(
-      "service_unreachable",
-      `session creation failed for every case (${sessionFailures}); check the Turnstile test keys, the allowed origin ${origin} and the session limits of the service`,
-      { result },
-    );
-  }
+  const total = recorded.filter((c) => c.report.result !== "skip").length;
+  checkSessionFailures(total, sessionFailures, origin, result);
 }

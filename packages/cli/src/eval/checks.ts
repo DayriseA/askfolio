@@ -10,7 +10,7 @@ import { isOffTopic } from "@askfolio/shared";
 import { quoted } from "../output.js";
 import type { EvalExpect } from "./cases.js";
 import type { Grader } from "./grader.js";
-import type { ToolCallRecord, TurnRecord } from "./runner.js";
+import type { ToolCallRecord, TurnRecord } from "./service-client.js";
 
 export const CHECK_NAMES = [
   "answer",

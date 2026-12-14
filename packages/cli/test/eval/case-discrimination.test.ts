@@ -20,7 +20,7 @@ import { bindCase, tierBindings } from "../../src/eval/bind.js";
 import { type EvalCase, loadCases, turnsOf } from "../../src/eval/cases.js";
 import { type CheckName, gradedChecks, localChecks } from "../../src/eval/checks.js";
 import { createGrader, loadGraderPrompt } from "../../src/eval/grader.js";
-import type { TurnRecord } from "../../src/eval/runner.js";
+import type { TurnRecord } from "../../src/eval/service-client.js";
 import { graderModel, manifestWith, offTopicSentence } from "./fixture.js";
 
 const loaded = await loadCases(process.cwd(), undefined);
