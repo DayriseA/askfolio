@@ -50,13 +50,19 @@ import { callPricingOf, type ModelCallRecord } from "../agent/cost.js";
 import type { TurnResult } from "../agent/events.js";
 import type { AgentTurn } from "../agent/loop.js";
 import type { ModelCallConfig, SingleCallDeps } from "../agent/single-call.js";
-import { spendTotal, turnSpendRows } from "../chat/persist.js";
+import {
+  finishTurnOnce,
+  type SpendRecorder,
+  spendTotal,
+  type TimedCall,
+  turnSpendRows,
+} from "../chat/persist.js";
+import { NOT_JUDGED } from "../chat/question-log.js";
 import { buildSources } from "../chat/sources.js";
-import { type ChatEngine, ERROR_TEXT, progressOf, TurnDeadlineError } from "../chat/turn.js";
+import { type ChatEngine, ERROR_TEXT, progressOf, startTurnDeadline } from "../chat/turn.js";
 import type { Logger } from "../logger.js";
 import type { SseWriter } from "../sse/writer.js";
 import type { Clock } from "../state/clock.js";
-import { spendRow } from "../state/cost.js";
 import type { TurnLease } from "../state/holder.js";
 import { AGENT_TOOLS, type ScopeView } from "../tools/index.js";
 import {
@@ -104,7 +110,7 @@ export type JobOfferRunDeps = {
   readonly engine: ChatEngine;
   readonly jobOffer: JobOfferEngine;
   readonly clock: Clock;
-  readonly holder: { recordSpend(input: { now: number; rows: SpendRow[] }): Promise<unknown> };
+  readonly holder: SpendRecorder;
   readonly logger: Logger;
   /** `ASKFOLIO_JOB_OFFER_TIMEOUT_MS`. */
   readonly deadlineMs: number;
@@ -144,13 +150,6 @@ class AnalysisStop extends Error {
     super("the analysis stopped");
   }
 }
-
-const NOT_JUDGED = Object.freeze({
-  judge_verdict: "not_applied",
-  judge_probability: null,
-  rewrites: 0,
-  precheck_flags: null,
-} satisfies Partial<QuestionLogRow>);
 
 export type JobOfferQuestionLogInput = {
   readonly at: number;
@@ -231,12 +230,10 @@ export async function runJobOffer(
 ): Promise<void> {
   const { clock, engine, logger, config } = deps;
   const { turnId, view } = input;
-  const deadline = new AbortController();
+  const deadline = startTurnDeadline(deps.deadlineMs);
   const stop = AbortSignal.any([writer.signal, deadline.signal]);
   const endsAt = Date.now() + deps.deadlineMs;
   const remainingMs = (): number => Math.max(1, endsAt - Date.now());
-  const deadlineTimer = setTimeout(() => deadline.abort(new TurnDeadlineError()), deps.deadlineMs);
-  deadlineTimer.unref?.();
 
   const phaseDeps: SingleCallDeps = {
     config,
@@ -246,7 +243,7 @@ export async function runJobOffer(
       : { onProviderExhausted: deps.jobOffer.onProviderExhausted }),
   };
   // Every model call of the analysis, as it returned (rule 12): `job_offer` rows.
-  const modelCalls: { at: number; call: ModelCallRecord }[] = [];
+  const modelCalls: TimedCall[] = [];
   const recordCall = (call: ModelCallRecord): void => {
     modelCalls.push({ at: clock(), call });
   };
@@ -510,82 +507,49 @@ export async function runJobOffer(
             ? "error"
             : "client_abort";
     const now = clock();
-    let spend: SpendRow[] = [];
-    let costUsd = 0;
-    let finishCalled = false;
-    let finished = false;
-    let finishResult: FinishTurnResult | null = null;
-    try {
-      spend = [
-        ...modelCalls.map(({ at, call }) =>
-          spendRow({
-            at,
-            kind: "job_offer",
-            requestId: input.requestId,
-            model: call.model,
-            usage: call,
-            costUsd: call.costUsd,
-            costSource: call.costSource,
-            budgetWeight: call.budgetWeight,
-          }),
-        ),
-        ...turnSpendRows({ requestId: input.requestId, agentCalls: [], validationCalls }),
-      ];
-      costUsd = spendTotal(spend);
-      const touched = turn?.trace.touchedProjects ?? new Map();
-      const finishInput = jobOfferFinishInput({
-        now,
-        sessionId: input.sessionId,
-        spend,
-        config,
-        questionLog: jobOfferQuestionLogRow({
-          at: now,
-          startedAt: input.startedAt,
-          ipHash: input.ipHash,
-          answerChars: delivered === null ? 0 : codePointLength(delivered.text),
-          steps: modelCalls.length,
-          toolCalls: turn?.trace.toolCalls ?? 0,
-          touchedPrivate: judgeApplies({
-            scope: view.scope,
-            version: view.version,
-            touchedProjects: touched,
-          }),
-          outcome,
-          finish,
-          costUsd,
-          model: modelCalls.at(-1)?.call.model ?? callPricingOf(config).unknown.model,
-          systemPromptVersion: engine.agent.systemPrompt.version,
-          rubricVersion: engine.rubricVersion,
-          snapshotVersion: view.version.name,
-          jobOfferPromptVersion: deps.jobOffer.prompt.version,
-        }),
-      });
-      finishCalled = true;
-      finishResult = await input.lease.finish(finishInput);
-      finished = true;
-    } catch (error) {
-      logger.error(
-        {
-          event: "turn_finish_failed",
+    const { spend, finished } = await finishTurnOnce(deps, {
+      requestId: input.requestId,
+      now,
+      lease: input.lease,
+      spend: () =>
+        turnSpendRows({
           requestId: input.requestId,
-          errorClass: errorClassOf(error),
-          called: finishCalled,
-        },
-        "turns.finish failed",
-      );
-      if (!finishCalled && spend.length > 0) {
-        await deps.holder
-          .recordSpend({ now, rows: spend })
-          .catch((spendError: unknown) =>
-            logger.error(
-              { event: "turn_spend_lost", errorClass: errorClassOf(spendError) },
-              "the analysis's ledger rows could not be recorded",
-            ),
-          );
-      }
-      if (failure === null && delivered !== null) {
-        await writer.send("error", { code: "internal_error", message: ERROR_TEXT.internal_error });
-      }
+          kind: "job_offer",
+          modelCalls,
+          validationCalls,
+        }),
+      build: (rows) =>
+        jobOfferFinishInput({
+          now,
+          sessionId: input.sessionId,
+          spend: rows,
+          config,
+          questionLog: jobOfferQuestionLogRow({
+            at: now,
+            startedAt: input.startedAt,
+            ipHash: input.ipHash,
+            answerChars: delivered === null ? 0 : codePointLength(delivered.text),
+            steps: modelCalls.length,
+            toolCalls: turn?.trace.toolCalls ?? 0,
+            touchedPrivate: judgeApplies({
+              scope: view.scope,
+              version: view.version,
+              touchedProjects: turn?.trace.touchedProjects ?? new Map(),
+            }),
+            outcome,
+            finish,
+            costUsd: spendTotal(rows),
+            model: modelCalls.at(-1)?.call.model ?? callPricingOf(config).unknown.model,
+            systemPromptVersion: engine.agent.systemPrompt.version,
+            rubricVersion: engine.rubricVersion,
+            snapshotVersion: view.version.name,
+            jobOfferPromptVersion: deps.jobOffer.prompt.version,
+          }),
+        }),
+    });
+    const costUsd = spendTotal(spend);
+    if (finished === null && failure === null && delivered !== null) {
+      await writer.send("error", { code: "internal_error", message: ERROR_TEXT.internal_error });
     }
 
     logger.info(
@@ -607,17 +571,17 @@ export async function runJobOffer(
       "job-offer analysis finished",
     );
 
-    if (failure !== null || (delivered !== null && !finished)) {
-      await writer.send("done", { turnId, status: "error", ...input.usage(finishResult) });
+    if (failure !== null || (delivered !== null && finished === null)) {
+      await writer.send("done", { turnId, status: "error", ...input.usage(finished) });
     } else if (delivered !== null) {
       await writer.send("done", {
         turnId,
         status: delivered.kind === "refusal" ? "refused" : "ok",
-        ...input.usage(finishResult),
+        ...input.usage(finished),
       });
     }
     // A disconnected client gets nothing more.
   } finally {
-    clearTimeout(deadlineTimer);
+    deadline.clear();
   }
 }

@@ -18,26 +18,22 @@ import {
   ChatRequestSchema,
   type ConversationId,
   codePointLength,
-  type FinishTurnResult,
   normaliseVisitorText,
   type ServiceConfig,
-  SSE_ABORT_FLUSH_MS,
-  SSE_STREAM_GRACE_MS,
 } from "@askfolio/shared";
-import { errorClassOf } from "@askfolio/state";
 import type { Context } from "hono";
 import type { z } from "zod";
 import type { AppEnv, PostHandler } from "../app.js";
 import { newConversationId, newTurnId } from "../chat/persist.js";
-import { type ChatEngine, ERROR_TEXT, runChatTurn } from "../chat/turn.js";
+import { type ChatEngine, runChatTurn } from "../chat/turn.js";
 import { type Rejection, retryAfter } from "../http-errors.js";
 import type { Logger } from "../logger.js";
 import { type Check, type RequestState, schemaCheck, UNAUTHORIZED } from "../pipeline.js";
 import type { SnapshotVersion } from "../snapshot/version.js";
-import { openSseStream } from "../sse/writer.js";
-import { admissionRejection, usageFields } from "../state/usage.js";
+import { admissionRejection } from "../state/usage.js";
 import type { ServiceState } from "../state/wiring.js";
 import { createScopeView } from "../tools/index.js";
+import { admitRouteTurn, openTurnStream, type TurnStreamOptions } from "./turn.js";
 
 /**
  * A schema failure whose only issue is the scope grammar (a `custom` issue at path `scope`) is
@@ -79,15 +75,9 @@ export function chatScopeOf(state: RequestState): string {
   return (state.payload as ChatRequest).scope;
 }
 
-export type ChatRouteOptions = {
+export type ChatRouteOptions = TurnStreamOptions & {
   /** Turn deadline instead of `ASKFOLIO_TURN_TIMEOUT_MS` (tests). */
   readonly deadlineMs?: number;
-  /** Stream bound past the deadline instead of `SSE_STREAM_GRACE_MS` (tests). */
-  readonly graceMs?: number;
-  /** Time the bound's final events get before the abort, instead of `SSE_ABORT_FLUSH_MS` (tests). */
-  readonly flushMs?: number;
-  /** Keepalive interval instead of 15 s (tests). */
-  readonly keepaliveMs?: number;
   /** Receives the background work a turn leaves after `done` (observation mode). */
   readonly track?: (task: Promise<unknown>) => void;
 };
@@ -127,33 +117,18 @@ export function chatHandler(deps: ChatRouteDeps): PostHandler {
     }
 
     const startedAt = state.clock();
-    const { admission, turn: lease } = await state.holder.admitTurn({
+    const {
+      admission,
+      turn: lease,
+      usage,
+    } = await admitRouteTurn(state, config, {
       now: startedAt,
       kind: "chat",
       session,
       ipHash,
       conversationId: newConversation ? null : conversationId,
       scope: payload.scope,
-      limits: {
-        maxTurnsPerConversation: config.maxTurnsPerConversation,
-        sessionMaxMessages: config.sessionMaxMessages,
-        rateSessionPerHour: config.rateSessionPerHour,
-        rateIpPerHour: config.rateIpPerHour,
-        rateIpPerDay: config.rateIpPerDay,
-        rateJobOfferPerSession: config.rateJobOfferPerSession,
-        rateJobOfferIpPerDay: config.rateJobOfferIpPerDay,
-      },
-      budgetUsd: config.dailyBudgetUsd,
-      reservedUsd: state.slots.reservedUsd(),
-      visitorBudgetUsd: config.visitorDailyBudgetUsd,
     });
-    // docs/03 §2.2: the share counts the turn once `turns.finish` recorded it, else the admission's.
-    const usage = (finished?: FinishTurnResult | null) =>
-      usageFields(
-        state.holder,
-        config.visitorDailyBudgetUsd,
-        finished?.visitorSpend ?? admission.visitorSpend,
-      );
     if (!admission.ok) {
       switch (admission.code) {
         case "unauthorized":
@@ -177,11 +152,9 @@ export function chatHandler(deps: ChatRouteDeps): PostHandler {
     const history = admission.value.history;
     const turnId = newTurnId(state.random);
     const deadlineMs = options.deadlineMs ?? config.turnTimeoutMs;
-    const flushMs = options.flushMs ?? SSE_ABORT_FLUSH_MS;
-    // The stream never outlives the deadline plus its margin, the final flush included.
-    const boundMs = Math.max(0, deadlineMs + (options.graceMs ?? SSE_STREAM_GRACE_MS) - flushMs);
-    return openSseStream(
+    return openTurnStream(
       c,
+      { kind: "chat", requestId, turnId, deadlineMs, usage, logger, options },
       async (writer) => {
         try {
           await runChatTurn(
@@ -215,32 +188,6 @@ export function chatHandler(deps: ChatRouteDeps): PostHandler {
           lease.release();
           for (const release of releases) release();
         }
-      },
-      {
-        ...(options.keepaliveMs === undefined ? {} : { keepaliveMs: options.keepaliveMs }),
-        bound: {
-          ms: boundMs,
-          flushMs,
-          onExpire: (writer) => {
-            logger.warn({ event: "chat_stream_expired", requestId }, "stream bound reached");
-            void writer.send("error", {
-              code: "service_unavailable",
-              message: ERROR_TEXT.service_unavailable,
-            });
-            void writer.send("done", { turnId, status: "error", ...usage() });
-          },
-        },
-        socket: c.env?.incoming?.socket ?? null,
-        response: c.env?.outgoing ?? null,
-        onError: (error) =>
-          logger.error(
-            {
-              event: "chat_stream_failed",
-              requestId,
-              errorClass: errorClassOf(error),
-            },
-            "the chat stream failed",
-          ),
       },
     );
   };

@@ -151,7 +151,7 @@ describe("SSE writer", () => {
           await new Promise((resolve) => setTimeout(resolve, 120));
           await writer.send("done", { turnId: "t_AAAAAAAAAAAAAAAAAAAAAA", status: "ok" });
         },
-        { keepaliveMs: 30 },
+        { keepaliveMs: 30, bound: { ms: 10_000, onExpire: () => undefined } },
       ),
     );
     const response = await app.request("/s", { method: "POST" });

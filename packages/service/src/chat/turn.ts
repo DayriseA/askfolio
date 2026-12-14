@@ -38,7 +38,6 @@ import {
   isOffTopic,
   type ProgressEvent,
   type ServiceConfig,
-  type SpendRow,
   type TurnFinish,
   type UsageFields,
 } from "@askfolio/shared";
@@ -64,6 +63,7 @@ import {
 import { TurnMode } from "./mode.js";
 import {
   buildFinishTurnInput,
+  finishTurnOnce,
   type RandomBytes,
   spendTotal,
   type TimedCall,
@@ -134,11 +134,19 @@ export const ERROR_TEXT: Readonly<Record<StreamErrorCode, string>> = Object.free
 });
 
 /** The reason of the turn's own abort: its deadline. */
-export class TurnDeadlineError extends Error {
+class TurnDeadlineError extends Error {
   override readonly name = "TurnDeadlineError";
   constructor() {
     super("the turn deadline passed");
   }
+}
+
+/** A turn's deadline: `signal` aborts with `TurnDeadlineError` after `ms`; `clear` stops the timer. */
+export function startTurnDeadline(ms: number): { readonly signal: AbortSignal; clear(): void } {
+  const deadline = new AbortController();
+  const timer = setTimeout(() => deadline.abort(new TurnDeadlineError()), ms);
+  timer.unref?.();
+  return { signal: deadline.signal, clear: () => clearTimeout(timer) };
 }
 
 /** The `exploring` progress of a tool call: `tool`, and `path` when it names one in the view. */
@@ -160,15 +168,12 @@ export async function runChatTurn(
 ): Promise<void> {
   const { clock, engine, logger } = deps;
   const { turnId } = input;
-  const deadline = new AbortController();
+  const deadline = startTurnDeadline(deps.deadlineMs);
   // The client's disconnect, or the stream bound (the writer aborted by the service).
   const stop = AbortSignal.any([writer.signal, deadline.signal]);
 
-  const deadlineTimer = setTimeout(() => deadline.abort(new TurnDeadlineError()), deps.deadlineMs);
-  deadlineTimer.unref?.();
-
   const mode = new TurnMode(input.view);
-  const agentCalls: TimedCall[] = [];
+  const modelCalls: TimedCall[] = [];
   // Collected as each call returns, so they reach `turns.finish` even if validation throws.
   const validationCalls: ValidationCall[] = [];
   let result: TurnResult | null = null;
@@ -197,7 +202,7 @@ export async function runChatTurn(
             await writer.send("progress", progressOf(event));
             break;
           case "step-finish":
-            agentCalls.push({ at: clock(), call: event.call });
+            modelCalls.push({ at: clock(), call: event.call });
             break;
           case "finish":
             result = event.result;
@@ -283,79 +288,49 @@ export async function runChatTurn(
       timedOut: deadline.signal.aborted || (writer.signal.aborted && !writer.disconnected),
     });
     const now = clock();
-    let spend: SpendRow[] = [];
-    let costUsd = 0;
-    let saved = false;
-    let finishCalled = false;
-    let finished: FinishTurnResult | null = null;
-    try {
-      spend = turnSpendRows({
-        requestId: input.requestId,
-        agentCalls,
-        validationCalls,
-      });
-      costUsd = spendTotal(spend);
-      const touchedPrivate = judgeApplies({
-        scope: input.view.scope,
-        version: input.view.version,
-        touchedProjects: turn.trace.touchedProjects,
-      });
-      const finishInput = buildFinishTurnInput({
-        now,
-        sessionId: input.sessionId,
-        scope: input.view.scope,
-        conversationId: input.conversationId,
-        newConversation: input.newConversation,
-        messages: delivered === null ? null : { user: input.message, assistant: delivered },
-        spend,
-        questionLog: chatQuestionLogRow({
-          at: now,
-          startedAt: input.startedAt,
-          ipHash: input.ipHash,
+    const { spend, finished, saved } = await finishTurnOnce(deps, {
+      requestId: input.requestId,
+      now,
+      lease: input.lease,
+      spend: () =>
+        turnSpendRows({ requestId: input.requestId, kind: "agent", modelCalls, validationCalls }),
+      build: (rows) =>
+        buildFinishTurnInput({
+          now,
+          sessionId: input.sessionId,
           scope: input.view.scope,
-          question: input.message,
-          delivered,
-          steps: turn.trace.steps,
-          toolCalls: turn.trace.toolCalls,
-          touchedPrivate,
-          outcome,
-          finish,
-          costUsd,
-          model: agentCalls.at(-1)?.call.model ?? callPricingOf(deps.config).unknown.model,
-          systemPromptVersion: engine.agent.systemPrompt.version,
-          rubricVersion: engine.rubricVersion,
-          snapshotVersion: input.view.version.name,
+          conversationId: input.conversationId,
+          newConversation: input.newConversation,
+          messages: delivered === null ? null : { user: input.message, assistant: delivered },
+          spend: rows,
+          questionLog: chatQuestionLogRow({
+            at: now,
+            startedAt: input.startedAt,
+            ipHash: input.ipHash,
+            scope: input.view.scope,
+            question: input.message,
+            delivered,
+            steps: turn.trace.steps,
+            toolCalls: turn.trace.toolCalls,
+            touchedPrivate: judgeApplies({
+              scope: input.view.scope,
+              version: input.view.version,
+              touchedProjects: turn.trace.touchedProjects,
+            }),
+            outcome,
+            finish,
+            costUsd: spendTotal(rows),
+            model: modelCalls.at(-1)?.call.model ?? callPricingOf(deps.config).unknown.model,
+            systemPromptVersion: engine.agent.systemPrompt.version,
+            rubricVersion: engine.rubricVersion,
+            snapshotVersion: input.view.version.name,
+          }),
+          config: deps.config,
         }),
-        config: deps.config,
-      });
-      saved = finishInput.saved;
-      finishCalled = true;
-      finished = await input.lease.finish(finishInput);
-    } catch (error) {
-      logger.error(
-        {
-          event: "turn_finish_failed",
-          requestId: input.requestId,
-          errorClass: errorClassOf(error),
-          called: finishCalled,
-        },
-        "turns.finish failed",
-      );
-      saved = false;
-      if (!finishCalled && spend.length > 0) {
-        // The input could not be built: the ledger rows still count (rule 12).
-        await deps.holder
-          .recordSpend({ now, rows: spend })
-          .catch((spendError: unknown) =>
-            logger.error(
-              { event: "turn_spend_lost", errorClass: errorClassOf(spendError) },
-              "the turn's ledger rows could not be recorded",
-            ),
-          );
-      }
-      if (failure === null && delivered !== null) {
-        await writer.send("error", { code: "internal_error", message: ERROR_TEXT.internal_error });
-      }
+    });
+    const costUsd = spendTotal(spend);
+    if (finished === null && failure === null && delivered !== null) {
+      await writer.send("error", { code: "internal_error", message: ERROR_TEXT.internal_error });
     }
 
     logger.info(
@@ -408,7 +383,7 @@ export async function runChatTurn(
       deps.track?.(observed);
     }
   } finally {
-    clearTimeout(deadlineTimer);
+    deadline.clear();
   }
 }
 

@@ -1,6 +1,6 @@
-// The end of a chat turn (docs/03-api-contract.md §5, docs/05-agent-runtime.md §8.1, §8.2, §9):
-// the input of the one `turns.finish` mutation every admitted turn ends with, errors and
-// disconnects included.
+// The end of a turn (docs/03-api-contract.md §5, docs/05-agent-runtime.md §8.1, §8.2, §8.5, §9):
+// the one `turns.finish` mutation every admitted turn ends with, errors and disconnects included,
+// with its fallback (`finishTurnOnce`), and the input of a chat turn's.
 //
 // - `saved` is `true` only when the `message` event was fully sent (its awaited write resolved
 //   with the stream still open) and the turn did not end in `error` or `client_abort`; then the
@@ -16,15 +16,20 @@ import {
   type ConversationId,
   ConversationIdSchema,
   type FinishTurnInput,
+  type FinishTurnResult,
   type QuestionLogRow,
+  type RecordSpendInput,
   type Scope,
   type ServiceConfig,
   type SpendRow,
   TurnIdSchema,
   UNSAVED_FINISHES,
 } from "@askfolio/shared";
+import { errorClassOf } from "@askfolio/state";
 import type { ModelCallRecord } from "../agent/cost.js";
+import type { Logger } from "../logger.js";
 import { spendRow } from "../state/cost.js";
+import type { TurnLease } from "../state/holder.js";
 import type { ValidationCall } from "../validation/index.js";
 
 /** Random bytes of a conversation or turn id: 128 bits (docs/03 §1.1). */
@@ -44,19 +49,23 @@ export function newTurnId(random: RandomBytes = defaultRandom): string {
   return TurnIdSchema.parse(`t_${Buffer.from(random(ID_BYTES)).toString("base64url")}`);
 }
 
-/** A model call of the tool loop, with the time its record arrived. */
+/** A model call of the turn, with the time its record arrived. */
 export type TimedCall = { readonly at: number; readonly call: ModelCallRecord };
 
-/** The ledger rows of a turn: the tool loop's calls, then the validation layer's. */
+/**
+ * The ledger rows of a turn: its model calls (`agent` for the tool loop of a chat turn,
+ * `job_offer` for every call of an analysis), then the validation layer's.
+ */
 export function turnSpendRows(input: {
   readonly requestId: string;
-  readonly agentCalls: readonly TimedCall[];
+  readonly kind: "agent" | "job_offer";
+  readonly modelCalls: readonly TimedCall[];
   readonly validationCalls: readonly ValidationCall[];
 }): SpendRow[] {
-  const rows: SpendRow[] = input.agentCalls.map(({ at, call }) =>
+  const rows: SpendRow[] = input.modelCalls.map(({ at, call }) =>
     spendRow({
       at,
-      kind: "agent",
+      kind: input.kind,
       requestId: input.requestId,
       model: call.model,
       usage: call,
@@ -74,6 +83,71 @@ export function turnSpendRows(input: {
 /** Total cost of ledger rows, in USD. */
 export function spendTotal(rows: readonly SpendRow[]): number {
   return rows.reduce((total, row) => total + row.cost_usd, 0);
+}
+
+/** What `finishTurnOnce` needs of the state holder: the ledger rows recorded alone. */
+export type SpendRecorder = {
+  recordSpend(input: RecordSpendInput): Promise<unknown>;
+};
+
+/** The end of `finishTurnOnce`: `finished` is `null` when the finish failed. */
+export type FinishedTurn = {
+  /** The turn's ledger rows; empty when they could not be built. */
+  readonly spend: SpendRow[];
+  readonly finished: FinishTurnResult | null;
+  /** The turn was written to its conversation: the finish recorded an input with `saved`. */
+  readonly saved: boolean;
+};
+
+/**
+ * The one `turns.finish` of an admitted turn (docs/05 §8.2): builds the turn's ledger rows, then
+ * its finish input, then calls `lease.finish` once. On a failure `turn_finish_failed` is logged,
+ * with whether the call was made; when the input could not be built, the rows built so far are
+ * recorded alone with `recordSpend` (rule 12; the lease itself does so when the call fails), and a
+ * failure of that too is logged (`turn_spend_lost`). Never rejects.
+ */
+export async function finishTurnOnce(
+  deps: { readonly holder: SpendRecorder; readonly logger: Logger },
+  input: {
+    readonly requestId: string;
+    readonly now: number;
+    readonly lease: Pick<TurnLease, "finish">;
+    readonly spend: () => SpendRow[];
+    readonly build: (spend: readonly SpendRow[]) => FinishTurnInput;
+  },
+): Promise<FinishedTurn> {
+  const { logger } = deps;
+  const { now } = input;
+  let spend: SpendRow[] = [];
+  let called = false;
+  try {
+    spend = input.spend();
+    const finishInput = input.build(spend);
+    called = true;
+    const finished = await input.lease.finish(finishInput);
+    return { spend, finished, saved: finishInput.saved };
+  } catch (error) {
+    logger.error(
+      {
+        event: "turn_finish_failed",
+        requestId: input.requestId,
+        errorClass: errorClassOf(error),
+        called,
+      },
+      "turns.finish failed",
+    );
+    if (!called && spend.length > 0) {
+      await deps.holder
+        .recordSpend({ now, rows: spend })
+        .catch((spendError: unknown) =>
+          logger.error(
+            { event: "turn_spend_lost", errorClass: errorClassOf(spendError) },
+            "the turn's ledger rows could not be recorded",
+          ),
+        );
+    }
+    return { spend, finished: null, saved: false };
+  }
 }
 
 export type FinishInputArgs = {

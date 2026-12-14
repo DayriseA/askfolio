@@ -1,6 +1,6 @@
 # 15 — Service: one turn-finish helper, shared route setup
 
-**Status:** todo
+**Status:** done
 **Depends on:** 14
 **Human required:** no
 **Size:** M
@@ -94,3 +94,38 @@ node scripts/container.mjs -c 'pnpm lint && pnpm typecheck && pnpm test && pnpm 
   that helper alone, reviewed on its own.
 
 ## Execution notes
+
+- **Turn finish.** `finishTurnOnce(deps: { holder, logger }, input: { requestId, now, lease, spend, build })`
+  in `src/chat/persist.ts` (next to `turnSpendRows` and `buildFinishTurnInput`; its header now says "the end
+  of a turn"). It builds the rows (`spend()`), then the input (`build(rows)`), calls `lease.finish` once,
+  and on a failure logs `turn_finish_failed` with `called`, records the rows alone with `recordSpend` when
+  the input could not be built, logging `turn_spend_lost` if that fails. It returns `{ spend, finished,
+  saved }` and never rejects. Used by `runChatTurn`, `runJobOffer` and the unstreamed path
+  (`finishUnstreamed` of `routes/job-offer.ts`, with no rows).
+- **Kept in each path, on purpose:** the `error internal_error` sent when the finish failed after a
+  delivery is three lines after the helper call in `chat/turn.ts` and `job-offer/run.ts`, not in the helper:
+  the helper then needs no writer, which is what lets the unstreamed path use it. Each route keeps its own
+  question-log row, finish input, log line, `done` and (chat) observation, as the task's Out says.
+- `NOT_JUDGED` exported from `src/chat/question-log.ts`, imported by `job-offer/run.ts`.
+  `turnSpendRows` takes `kind: "agent" | "job_offer"`; its `agentCalls` became `modelCalls` (no test or
+  document named it). `startTurnDeadline(ms)` in `src/chat/turn.ts` builds the deadline; `TurnDeadlineError`
+  is no longer exported (its only importer was the job offer's copy of that code).
+- **Route setup.** `src/routes/turn.ts`: `admitRouteTurn(state, config, request)` (the `turns.admit`
+  arguments and the `usage` closure) and `openTurnStream(c, turn, run)` (bound arithmetic, `onExpire`,
+  `onError`, taking the turn kind as the event-name prefix). `ChatRouteOptions` and `JobOfferRouteOptions`
+  extend its `TurnStreamOptions`. The release of the lease and the slots stays in each route's `finally`.
+- `bound` is required in `openSseStream`; the test of `test/chat/sources-writer.test.ts` that omitted it
+  passes `{ ms: 10_000, onExpire: () => undefined }` (no expectation changed).
+- The generic refusal of `routes/job-offer.ts` is an exhaustive switch; the three refusals of a named
+  conversation (`invalid_request`, `not_found`, `conversation_limit`), which `sessionRefusal` of
+  `packages/state/src/rules/admission.ts` cannot return with `conversationId: null`, throw.
+- **Small differences, none reachable in practice:** the `turn_spend_lost` line of a job offer now reads
+  "the turn's ledger rows could not be recorded" (was "the analysis's ..."), event unchanged; the
+  unstreamed path logs `called: false` instead of `called: true` when its finish input cannot be built (a
+  parse failure of constant fields); the unreachable conversation refusals of a job offer would give a `500`
+  instead of their own code.
+- **Commit split:** the helper commit is `chat/persist.ts`, `chat/question-log.ts`, `chat/turn.ts`,
+  `job-offer/run.ts` and the `finishUnstreamed` hunk of `routes/job-offer.ts`; the rest of that file,
+  `routes/chat.ts`, `routes/turn.ts`, `sse/writer.ts` and the test go in a second commit.
+- Follow-ups: none.
+
