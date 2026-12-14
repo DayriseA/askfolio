@@ -1,15 +1,20 @@
-// The visitor's share and the service's budget in the widget (D9; docs/08 §7, §8,
-// §11; docs/03 §2.2): nothing below 50, the gauge from 50 (a sentence read in place, a bar hidden
-// from assistive technology), `usage.reached` with the local hour and the contact link at 100, the
-// near-limit line, the hour in `budget.text`, in English and in French; a service without the
-// fields changes nothing.
+// The visitor's share and the service's budget (D9; docs/08 §7, §8, §11; docs/03 §2.2). The rule
+// of `DayUsage`, which the widget and the headless client share: a missing field keeps its last
+// value, a value is of the UTC day its request was sent on, a response read after the 00:00 UTC
+// that followed its send is dropped, and nothing is read once the day has ended. In the widget:
+// nothing below 50, the gauge from 50 (a sentence read in place, a bar hidden from assistive
+// technology), `usage.reached` with the local hour and the contact link at 100, the near-limit
+// line, the hour in `budget.text`, in English and in French; a service without the fields changes
+// nothing.
 import { afterEach, describe, expect, test, vi } from "vitest";
 import "../src/index.js";
+import { DayUsage } from "../src/usage.js";
 import {
   chatAnswer,
   frame,
   HEALTH_OK,
   installTurnstile,
+  jobOfferReport,
   jsonResponse,
   localHour,
   mount,
@@ -66,6 +71,51 @@ async function turnWith(
   await send(mounted.el, "Hi");
   return mounted;
 }
+
+describe("DayUsage", () => {
+  const NONE = { share: null, level: null };
+
+  test("a value is read until the 00:00 UTC that follows its send, and not at or after it", () => {
+    const usage = new DayUsage();
+    expect(usage.read(NOW)).toEqual(NONE);
+    usage.receive({ share: 40, level: "ok" }, NOW, NOW + 1000);
+    expect(usage.read(MIDNIGHT - 1)).toEqual({ share: 40, level: "ok" });
+    expect(usage.read(MIDNIGHT)).toEqual(NONE);
+  });
+
+  test("a missing field keeps its last value of the same day; a response with neither changes nothing", () => {
+    const usage = new DayUsage();
+    usage.receive({ share: 40, level: "near_limit" }, NOW, NOW);
+    usage.receive({ share: null, level: "ok" }, NOW + 1000, NOW + 1000);
+    expect(usage.read(NOW + 1000)).toEqual({ share: 40, level: "ok" });
+    usage.receive({ share: 70, level: null }, NOW + 2000, NOW + 2000);
+    expect(usage.read(NOW + 2000)).toEqual({ share: 70, level: "ok" });
+    usage.receive(NONE, NOW + 3000, NOW + 3000);
+    expect(usage.read(NOW + 3000)).toEqual({ share: 70, level: "ok" });
+  });
+
+  test("a value of a new day replaces the old day's, field by field from nothing", () => {
+    const usage = new DayUsage();
+    usage.receive({ share: 90, level: "near_limit" }, NOW, NOW);
+    usage.receive({ share: 10, level: null }, MIDNIGHT + 1000, MIDNIGHT + 1000);
+    expect(usage.read(MIDNIGHT + 1000)).toEqual({ share: 10, level: null });
+  });
+
+  test("a response sent before a 00:00 UTC and read at or after it is dropped; what is held stays", () => {
+    const usage = new DayUsage();
+    usage.receive({ share: 30, level: "ok" }, NOW, NOW);
+    usage.receive({ share: 100, level: "exhausted" }, MIDNIGHT - 200, MIDNIGHT);
+    expect(usage.read(MIDNIGHT - 1)).toEqual({ share: 30, level: "ok" });
+    expect(usage.read(MIDNIGHT)).toEqual(NONE);
+  });
+
+  test("a value of an older day never replaces a newer one", () => {
+    const usage = new DayUsage();
+    usage.receive({ share: 20, level: "near_limit" }, MIDNIGHT + 1000, MIDNIGHT + 1000);
+    usage.receive({ share: 100, level: "exhausted" }, MIDNIGHT - 200, MIDNIGHT + 2000);
+    expect(usage.read(MIDNIGHT + 2000)).toEqual({ share: 20, level: "near_limit" });
+  });
+});
 
 describe("the gauge", () => {
   test("nothing below 50", async () => {
@@ -306,7 +356,7 @@ describe("a limit learnt from the done that carries it", () => {
     expect(states()).not.toContain("budget-exhausted");
   });
 
-  test("a job offer's done at 100: the report, then limited", async () => {
+  async function offerAt100(result: string, status: "ok" | "refused"): Promise<HTMLElement> {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(NOW);
     installTurnstile();
@@ -314,8 +364,8 @@ describe("a limit learnt from the done that carries it", () => {
       jobOffer: () =>
         sseResponse([
           ": open\n\n",
-          frame("message", { text: "No analysis.", mode: "buffered", validation: "refused" }),
-          frame("done", { turnId: TURN, status: "refused", visitorShare: 100, budget: "ok" }),
+          result,
+          frame("done", { turnId: TURN, status, visitorShare: 100, budget: "ok" }),
         ]),
     });
     const { el } = mount();
@@ -327,9 +377,27 @@ describe("a limit learnt from the done that carries it", () => {
     await vi.waitFor(() => expect(analyse.disabled).toBe(false));
     analyse.click();
     await waitForState(el, "limited");
+    return el;
+  }
+
+  test("a refused job offer's done at 100: the refusal, then limited", async () => {
+    const el = await offerAt100(
+      frame("message", { text: "No analysis.", mode: "buffered", validation: "refused" }),
+      "refused",
+    );
     expect(shadow(el).textContent).toContain("No analysis.");
     expect(query(el, '[aria-live="polite"]').textContent).toBe(
       `No analysis. You have reached your limit for today. You can ask again from ${localHour(MIDNIGHT)}.`,
+    );
+  });
+
+  test("a job offer's report at 100: the report stays, its summary is read, then the limit notice", async () => {
+    const el = await offerAt100(frame("result", { report: jobOfferReport() }), "ok");
+    const report = query(el, ".report");
+    expect(report.textContent).toContain(jobOfferReport().summary);
+    expect(report.closest("[hidden]")).toBeNull();
+    expect(query(el, '[aria-live="polite"]').textContent).toBe(
+      `${jobOfferReport().summary} You have reached your limit for today. You can ask again from ${localHour(MIDNIGHT)}.`,
     );
   });
 });

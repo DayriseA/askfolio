@@ -73,7 +73,7 @@ describe("dropped streams", () => {
     expect(states(events)).toEqual(["idle", "waiting", "streaming", "error"]);
   });
 
-  test("a stream silent for 45 s, keepalives included, is dropped", async () => {
+  test("a stream silent for 45 s is dropped", async () => {
     installTurnstile();
     const fetch = stubFetch({
       chat: () => sseResponse([": open\n\n", frame("progress", { stage: "writing" })], true),

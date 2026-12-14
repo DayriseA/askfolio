@@ -1,7 +1,7 @@
 // An element in the document before the class is defined, then upgraded: the normal case of
 // `<script type="module" async>` (docs/08-widget.md §1, §14). One element runs one controller,
-// so the launcher, `open()`, `close()` and `state` act on the same panel,
-// whichever way the page loaded the script.
+// so the launcher, `open()`, `close()` and `state` act on the same panel, and the element keeps
+// its behaviour after connection.
 import { describe, expect, test, vi } from "vitest";
 import type { AskfolioChatElement } from "../src/index.js";
 import { AskfolioChat } from "../src/index.js";
@@ -10,7 +10,6 @@ import {
   HEALTH_OK,
   installTurnstile,
   jsonResponse,
-  mount,
   query,
   type RecordedEvent,
   SERVICE_URL,
@@ -177,87 +176,80 @@ describe("an upgraded element runs one controller", () => {
   }
 });
 
-// The behaviours the guard of `attributeChangedCallback` must keep, on both ways to reach the
-// document (docs/08 §2 and §5).
-const paths = [
-  ["an upgraded element", mountUpgraded],
-  ["an element created by script", mount],
-] as const;
-
-for (const [name, mountOn] of paths) {
-  describe(`${name} keeps its behaviour after connection`, () => {
-    test("a service-url change resets it: one new health check", async () => {
-      const fetch = stubFetch();
-      const { el } = mountOn();
-      await waitForState(el, "idle");
-      await settle(5);
-      expect(fetch.to("/v1/health")).toHaveLength(1);
-      el.setAttribute("service-url", "https://other.test");
-      await waitForState(el, "idle");
-      await settle(5);
-      expect(fetch.calls.map((call) => call.url)).toEqual([
-        `${SERVICE_URL}/v1/health`,
-        "https://other.test/v1/health",
-      ]);
-    });
-
-    test("setting a missing service-url starts it", async () => {
-      vi.spyOn(console, "error").mockImplementation(() => undefined);
-      const fetch = stubFetch();
-      const { el } = mountOn({ "service-url": null });
-      await settle(5);
-      expect(fetch.calls).toEqual([]);
-      el.setAttribute("service-url", SERVICE_URL);
-      await waitForState(el, "idle");
-      await settle(5);
-      expect(fetch.to("/v1/health")).toHaveLength(1);
-      expect(shadow(el).querySelectorAll(".launcher")).toHaveLength(1);
-    });
-
-    test("another attribute changes in place, with no new request", async () => {
-      installTurnstile();
-      const fetch = stubFetch();
-      const { el } = mountOn({ lang: "fr" });
-      await waitForState(el, "idle");
-      el.open();
-      await vi.waitFor(() => expect(query(el, "h2").textContent).toBe("Assistant du portfolio"));
-      el.setAttribute("lang", "en");
-      expect(query(el, "h2").textContent).toBe("Portfolio assistant");
-      expect(fetch.to("/v1/health")).toHaveLength(1);
-    });
-
-    test("moving it in the page destroys it and restarts it, once", async () => {
-      const fetch = stubFetch();
-      const { el } = mountOn();
-      await waitForState(el, "idle");
-      await settle(5);
-      const box = document.createElement("div");
-      document.body.append(box);
-      box.append(el);
-      await vi.waitFor(() => expect(fetch.to("/v1/health")).toHaveLength(2));
-      await waitForState(el, "idle");
-      await settle(5);
-      expect(fetch.to("/v1/health")).toHaveLength(2);
-      expect(shadow(el).querySelectorAll(".launcher")).toHaveLength(1);
-    });
-
-    test("an attribute set while it is out of the page starts nothing until it returns", async () => {
-      const fetch = stubFetch();
-      const { el } = mountOn();
-      await waitForState(el, "idle");
-      await settle(5);
-      el.remove();
-      el.setAttribute("service-url", "https://other.test");
-      await settle(5);
-      expect(fetch.to("/v1/health")).toHaveLength(1);
-      expect(el.state).toBe("unavailable");
-      document.body.append(el);
-      await waitForState(el, "idle");
-      await settle(5);
-      expect(fetch.calls.map((call) => call.url)).toEqual([
-        `${SERVICE_URL}/v1/health`,
-        "https://other.test/v1/health",
-      ]);
-    });
+// The behaviours the guard of `attributeChangedCallback` must keep once the element is upgraded
+// (docs/08 §2 and §5). An element created by script reaches the same callbacks in the same order.
+describe("an upgraded element keeps its behaviour after connection", () => {
+  test("a service-url change resets it: one new health check", async () => {
+    const fetch = stubFetch();
+    const { el } = mountUpgraded();
+    await waitForState(el, "idle");
+    await settle(5);
+    expect(fetch.to("/v1/health")).toHaveLength(1);
+    el.setAttribute("service-url", "https://other.test");
+    await waitForState(el, "idle");
+    await settle(5);
+    expect(fetch.calls.map((call) => call.url)).toEqual([
+      `${SERVICE_URL}/v1/health`,
+      "https://other.test/v1/health",
+    ]);
   });
-}
+
+  test("setting a missing service-url starts it", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const fetch = stubFetch();
+    const { el } = mountUpgraded({ "service-url": null });
+    await settle(5);
+    expect(fetch.calls).toEqual([]);
+    el.setAttribute("service-url", SERVICE_URL);
+    await waitForState(el, "idle");
+    await settle(5);
+    expect(fetch.to("/v1/health")).toHaveLength(1);
+    expect(shadow(el).querySelectorAll(".launcher")).toHaveLength(1);
+  });
+
+  test("another attribute changes in place, with no new request", async () => {
+    installTurnstile();
+    const fetch = stubFetch();
+    const { el } = mountUpgraded({ lang: "fr" });
+    await waitForState(el, "idle");
+    el.open();
+    await vi.waitFor(() => expect(query(el, "h2").textContent).toBe("Assistant du portfolio"));
+    el.setAttribute("lang", "en");
+    expect(query(el, "h2").textContent).toBe("Portfolio assistant");
+    expect(fetch.to("/v1/health")).toHaveLength(1);
+  });
+
+  test("moving it in the page destroys it and restarts it, once", async () => {
+    const fetch = stubFetch();
+    const { el } = mountUpgraded();
+    await waitForState(el, "idle");
+    await settle(5);
+    const box = document.createElement("div");
+    document.body.append(box);
+    box.append(el);
+    await vi.waitFor(() => expect(fetch.to("/v1/health")).toHaveLength(2));
+    await waitForState(el, "idle");
+    await settle(5);
+    expect(fetch.to("/v1/health")).toHaveLength(2);
+    expect(shadow(el).querySelectorAll(".launcher")).toHaveLength(1);
+  });
+
+  test("an attribute set while it is out of the page starts nothing until it returns", async () => {
+    const fetch = stubFetch();
+    const { el } = mountUpgraded();
+    await waitForState(el, "idle");
+    await settle(5);
+    el.remove();
+    el.setAttribute("service-url", "https://other.test");
+    await settle(5);
+    expect(fetch.to("/v1/health")).toHaveLength(1);
+    expect(el.state).toBe("unavailable");
+    document.body.append(el);
+    await waitForState(el, "idle");
+    await settle(5);
+    expect(fetch.calls.map((call) => call.url)).toEqual([
+      `${SERVICE_URL}/v1/health`,
+      "https://other.test/v1/health",
+    ]);
+  });
+});

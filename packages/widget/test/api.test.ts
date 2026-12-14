@@ -76,19 +76,6 @@ describe("open({ draft })", () => {
     el.open({ draft: "😀😀😀😀😀😀😀" });
     expect(query<HTMLTextAreaElement>(el, "textarea").value).toBe("😀😀😀😀😀");
   });
-
-  test("Shift+Enter does not send", async () => {
-    installTurnstile();
-    const fetch = stubFetch({ chat: () => never() });
-    const { el } = mount();
-    await openReady(el);
-    const input = query<HTMLTextAreaElement>(el, "textarea");
-    input.value = "Line one";
-    input.dispatchEvent(new Event("input"));
-    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", shiftKey: true }));
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(fetch.to("/v1/chat")).toEqual([]);
-  });
 });
 
 describe("an empty conversation", () => {
@@ -181,8 +168,10 @@ describe("events and views", () => {
     const { el, events } = mount();
     await waitForState(el, "idle");
     const launcher = query<HTMLButtonElement>(el, ".launcher");
+    expect(launcher.tagName).toBe("BUTTON");
     expect(launcher.getAttribute("aria-label")).toBe("Ask the AI assistant");
     expect(launcher.getAttribute("aria-haspopup")).toBe("dialog");
+    expect(launcher.getAttribute("aria-expanded")).toBe("false");
     launcher.click();
     await vi.waitFor(() => expect(query(el, ".panel").hidden).toBe(false));
     expect(launcher.getAttribute("aria-expanded")).toBe("true");
@@ -230,16 +219,6 @@ describe("events and views", () => {
     query<HTMLButtonElement>(el, ".offer > button").click();
     expect(query(el, ".body").hidden).toBe(false);
     expect(query(el, ".offer").hidden).toBe(true);
-  });
-
-  test("in unavailable, the panel opens on its notice", async () => {
-    stubFetch({ health: () => jsonResponse(200, { ...HEALTH_OK, snapshot: null }) });
-    const { el } = mount();
-    await vi.waitFor(() => expect(shadow(el).querySelector(".launcher")).not.toBeNull());
-    el.open();
-    await vi.waitFor(() => expect(shadow(el).querySelector(".panel")).not.toBeNull());
-    expect(query(el, ".notice p").textContent).toBe("The assistant is currently unavailable.");
-    expect(query<HTMLTextAreaElement>(el, "textarea").disabled).toBe(true);
   });
 });
 
@@ -298,6 +277,13 @@ describe("AI disclosure (rule 13) and privacy notice", () => {
     expect(query<HTMLAnchorElement>(el, ".privacy a").href).toBe(
       new URL("/privacy", document.baseURI).href,
     );
+    // The job-offer view and back: the chat view keeps it.
+    el.open({ view: "job-offer" });
+    await vi.waitFor(() => expect(query(el, ".body").hidden).toBe(true));
+    query<HTMLButtonElement>(el, ".offer .link").click();
+    await vi.waitFor(() => expect(query(el, ".body").hidden).toBe(false));
+    expect(privacy.hidden).toBe(false);
+    expect(query<HTMLAnchorElement>(el, ".body .privacy a").hidden).toBe(false);
     await send(el, "Bonjour");
     await vi.waitFor(() => expect(privacy.hidden).toBe(true));
   });

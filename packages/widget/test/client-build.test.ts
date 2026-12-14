@@ -3,9 +3,9 @@
 // one ES module with no import, hold no zod and no custom element, and import under Node without
 // throwing and without a request or a storage access. The build is the package's own
 // (scripts/build.mjs, scripts/build-types.mjs), run into a directory under os.tmpdir(); the
-// declarations shipped next to the bundles import nothing, declare the names of the API reference, and are
-// the API reference of docs/14-headless-client.md. The widget's own bundle stays covered by
-// build.test.ts.
+// declarations shipped next to the bundles import nothing, keep their doc comments, and are the
+// API reference of docs/14-headless-client.md; each bundle exports the values its declarations
+// declare. The widget's own bundle stays covered by build.test.ts.
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -20,48 +20,6 @@ const script = (name: string) => join(packageDir, "scripts", name);
 const CLIENT = join(outDir, "askfolio-client.js");
 const MARKDOWN = join(outDir, "askfolio-markdown.js");
 const ZOD = /ZodError|\$ZodType|zod\.dev/;
-
-/**
- * The names the API reference declares (docs/14-headless-client.md section 10.1), among them
- * `BudgetLevel` and `Usage`, the day's limits as the service says them (D9).
- */
-const CLIENT_VALUES = [
-  "AI_DISCLOSURE",
-  "AskfolioClient",
-  "OFFER_DISCLAIMER",
-  "OFFER_NOTICE",
-  "TURNSTILE_ACTION",
-  "messageLength",
-  "offerTextLength",
-];
-const CLIENT_TYPES = [
-  "Answer",
-  "AskfolioClientOptions",
-  "AskfolioError",
-  "BudgetLevel",
-  "Conversation",
-  "ErrorCode",
-  "Evidence",
-  "Health",
-  "InputCode",
-  "InputError",
-  "JobOfferReport",
-  "Limits",
-  "MessageRequest",
-  "OfferInput",
-  "OfferOutcome",
-  "OfferRequest",
-  "Progress",
-  "Requirement",
-  "Result",
-  "Scope",
-  "ServiceStatus",
-  "SessionInfo",
-  "SessionStore",
-  "SourceFile",
-  "TurnstileOptions",
-  "Usage",
-];
 
 function run(name: string, args: string[]) {
   return spawnSync(process.execPath, [script(name), ...args], { encoding: "utf8" });
@@ -78,13 +36,10 @@ afterAll(() => {
   rmSync(outDir, { recursive: true, force: true });
 });
 
-/** The names a declaration file exports, from its `export` lines. */
-function declaredNames(text: string): string[] {
-  return [
-    ...text.matchAll(
-      /^export (?:declare )?(?:type|interface|class|function|const) ([A-Za-z_]\w*)/gm,
-    ),
-  ]
+/** The values a declaration file exports (classes, functions, constants), from its `export` lines. */
+function declaredValues(name: string): string[] {
+  const text = readFileSync(join(outDir, name), "utf8");
+  return [...text.matchAll(/^export (?:declare )?(?:class|function|const) ([A-Za-z_]\w*)/gm)]
     .map((match) => match[1] ?? "")
     .sort();
 }
@@ -190,7 +145,10 @@ describe("the client bundles", () => {
       HTMLElement: "undefined",
     });
     expect(report.afterConstruct).toEqual({ fetch: 0, storage: 0 });
-    expect(report.clientExports).toEqual(CLIENT_VALUES);
+    // What each bundle exports at run time is what its declarations, the API reference, declare.
+    expect(report.clientExports).toEqual(declaredValues("askfolio-client.d.ts"));
+    expect(report.clientExports).toContain("AskfolioClient");
+    expect(report.markdownExports).toEqual(declaredValues("askfolio-markdown.d.ts"));
     expect(report.markdownExports).toEqual(["renderMarkdown"]);
     expect(report.result).toMatchObject({
       ok: true,
@@ -230,14 +188,11 @@ describe("the declarations", () => {
     }
   });
 
-  test("declare exactly the names of the API reference, with their doc comments", () => {
+  test("keep their doc comments and the client's private fields", () => {
     const client = readFileSync(join(outDir, "askfolio-client.d.ts"), "utf8");
-    expect(declaredNames(client)).toEqual([...CLIENT_VALUES, ...CLIENT_TYPES].sort());
     expect(client).toContain("export declare class AskfolioClient {\n    #private;");
     expect(client).toContain("Never `localStorage`, never a cookie.");
     expect(client).toContain("`file` with the fixed file name `offer.pdf`");
-    const markdown = readFileSync(join(outDir, "askfolio-markdown.d.ts"), "utf8");
-    expect(declaredNames(markdown)).toEqual(["RenderMarkdownOptions", "renderMarkdown"]);
   });
 
   test("are the API reference of docs/14-headless-client.md §10, byte for byte", () => {

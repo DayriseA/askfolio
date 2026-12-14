@@ -1,9 +1,6 @@
 // The specifics docs/13-integration-guide.md gives its reader, against the widget's code: the
 // attributes, the states, the theming properties and their defaults, the CSP entry for Turnstile,
 // and the path of the built file.
-import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { between, codeRows, readDoc } from "@askfolio/shared/testing";
 import { describe, expect, test } from "vitest";
 import { OBSERVED_ATTRIBUTES } from "../src/attributes.js";
@@ -49,10 +46,8 @@ describe("docs/13-integration-guide.md against the widget", () => {
     expect(csp).toContain(`frame-src ${origin};`);
   });
 
-  test("it names the built file the Vite configuration writes", () => {
-    const here = dirname(fileURLToPath(import.meta.url));
-    const config = readFileSync(join(here, "../vite.config.ts"), "utf8");
-    expect(config).toContain('fileName: () => "askfolio-chat.js"');
+  test("it names the built file", () => {
+    // The build writes askfolio-chat.js: client-build.test.ts lists what it writes.
     expect(DOC).toContain("packages/widget/dist/askfolio-chat.js");
   });
 });

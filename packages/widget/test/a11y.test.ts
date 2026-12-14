@@ -1,7 +1,8 @@
-// Accessibility (docs/08-widget.md §11): every requirement of §11 that the test DOM can check: launcher and dialog semantics, focus on open, the Tab trap,
-// Escape and focus return, the log with `aria-busy`, the live region (final text once, each
-// progress stage at most once), Enter and Shift+Enter, labels, touch targets, the contrast of the
-// default colours and reduced motion.
+// Accessibility (docs/08-widget.md §11): every requirement of §11 that the test DOM can check:
+// dialog semantics (the launcher's are in api.test.ts), focus on open, the Tab trap, Escape and
+// focus return, the log with `aria-busy`, the live region (final text once, each progress stage at
+// most once), Enter and Shift+Enter, labels, touch targets, the contrast of the default colours
+// and reduced motion.
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { LiveRegion } from "../src/a11y.js";
 import { focusables } from "../src/focus-trap.js";
@@ -61,21 +62,6 @@ function panel(el: Element): HTMLElement {
 }
 
 describe("launcher and dialog", () => {
-  test("the launcher is a button with aria-haspopup and an aria-expanded that toggles", async () => {
-    installTurnstile();
-    stubFetch();
-    const { el } = mount();
-    await waitForState(el, "idle");
-    const launcher = query<HTMLButtonElement>(el, ".launcher");
-    expect(launcher.tagName).toBe("BUTTON");
-    expect(launcher.getAttribute("aria-haspopup")).toBe("dialog");
-    expect(launcher.getAttribute("aria-expanded")).toBe("false");
-    launcher.click();
-    await vi.waitFor(() => expect(launcher.getAttribute("aria-expanded")).toBe("true"));
-    el.close();
-    expect(launcher.getAttribute("aria-expanded")).toBe("false");
-  });
-
   test("the panel is a modal dialog labelled by its title; the message list is a log", async () => {
     installTurnstile();
     stubFetch();
@@ -262,6 +248,7 @@ describe("keyboard", () => {
     type(el, "First line");
     const input = query<HTMLTextAreaElement>(el, "textarea");
     expect(key(input, "Enter", true).defaultPrevented).toBe(false);
+    await new Promise((resolve) => setTimeout(resolve, 20));
     expect(fetch.to("/v1/chat")).toHaveLength(0);
     expect(key(input, "Enter").defaultPrevented).toBe(true);
     await vi.waitFor(() => expect(fetch.to("/v1/chat")).toHaveLength(1));
@@ -401,7 +388,6 @@ describe("labels and touch targets", () => {
     await send(el, "Show code.");
     await waitForState(el, "idle");
     el.open({ view: "job-offer" });
-    query<HTMLInputElement>(el, "#askfolio-offer-file");
     return el;
   }
 
