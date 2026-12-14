@@ -9,12 +9,12 @@ import { mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { AskfolioConfigSchema } from "@askfolio/shared";
 import { describe, expect, test } from "vitest";
-import { scanOwnerNotes } from "../../src/build/orchestrate.js";
 import type { OwnerNotes } from "../../src/cards/notes.js";
 import type { CardJson } from "../../src/cards/schema.js";
 import { CliError } from "../../src/errors.js";
 import { Output } from "../../src/output.js";
 import { fingerprintOf } from "../../src/scan/index.js";
+import { scanOwnerNotes } from "../../src/scan/steps.js";
 import { workspacePaths } from "../../src/workspace.js";
 import { commitFiles, git, tempDir } from "../helpers.js";
 import {

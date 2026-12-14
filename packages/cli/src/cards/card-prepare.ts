@@ -31,22 +31,14 @@ import {
 } from "@askfolio/shared";
 import { renameWithRetry, replaceDirectory, writeFileAtomic } from "../atomic-write.js";
 import { printFilterCounts, runFilesStage } from "../build/filter.js";
-import {
-  asCliError,
-  type BuildServices,
-  mostSevere,
-  pinNoteLine,
-  pinStep,
-  scanOrFail,
-  scanOwnerNotes,
-  usedEntries,
-} from "../build/orchestrate.js";
 import type { CliContext } from "../environment.js";
-import { CliError, type CliErrorCode } from "../errors.js";
+import { asCliError, CliError, type CliErrorCode, mostSevere } from "../errors.js";
 import { realDirectory } from "../file-system.js";
 import { writeLockFile } from "../lock-file.js";
 import { formatBytes, idColumnWidth, type Output } from "../output.js";
-import { type ScanContext, scanContext } from "../scan/index.js";
+import { pinNoteLine, pinStep } from "../pin.js";
+import { type ScanContext, type ScannerRunner, scanContext } from "../scan/index.js";
+import { scanOrFail, scanOwnerNotes, usedEntries } from "../scan/steps.js";
 import { cliVersion } from "../version.js";
 import { STATE_DIR, type WorkspacePaths } from "../workspace.js";
 import { computeCardKey, ownerInputsSha256 } from "./card-key.js";
@@ -70,7 +62,7 @@ export type PrepareInput = {
   readonly lock: LockFile;
   readonly context: CliContext;
   readonly output: Output;
-  readonly services: Pick<BuildServices, "scannerRunner">;
+  readonly services: { readonly scannerRunner?: ScannerRunner };
   /** The selected projects, in `askfolio.yaml` order. */
   readonly projects: readonly ProjectConfig[];
 };

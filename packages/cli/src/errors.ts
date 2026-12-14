@@ -1,6 +1,7 @@
 // CLI errors and exit codes (docs/07-maintainer-cli.md §1.2). `CLI_EXIT_CODES` is the single
 // mapping from an error code to the process exit code; every failure of a command is a `CliError`
-// and leaves the process with the code of its error code.
+// and leaves the process with the code of its error code. `mostSevere` picks, among the failures
+// of a command that handles several projects, the one whose exit code the command returns.
 import { schemaIssues } from "@askfolio/shared";
 import type { z } from "zod";
 
@@ -74,4 +75,26 @@ export function invalidToWrite(what: string, error: z.ZodError): CliError {
       .map((issue) => `${issue.path.map(String).join(".")}: ${issue.message}`)
       .join("; ")}`,
   );
+}
+
+export function asCliError(error: unknown): CliError {
+  if (error instanceof CliError) return error;
+  return new CliError("internal_error", `unexpected error: ${(error as Error)?.message ?? error}`, {
+    cause: error,
+  });
+}
+
+/** The exit priority of failures (docs/07 §2.5: 5, then 7, 6, 4), then the others. */
+const EXIT_PRIORITY: readonly number[] = [5, 7, 6, 4, 8, 3, 2, 1];
+
+export function priority(error: CliError): number {
+  const index = EXIT_PRIORITY.indexOf(CLI_EXIT_CODES[error.code]);
+  return index === -1 ? EXIT_PRIORITY.length : index;
+}
+
+/** The failure whose exit code comes first in the build's exit priority (5, 7, 6, 4, 8, …). */
+export function mostSevere<T extends { readonly error: CliError }>(failures: readonly T[]): T {
+  const first = [...failures].sort((a, b) => priority(a.error) - priority(b.error))[0];
+  if (first === undefined) throw new Error("mostSevere: no failure");
+  return first;
 }

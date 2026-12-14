@@ -36,11 +36,16 @@ import {
 } from "@askfolio/shared";
 import { writeFileAtomic } from "../atomic-write.js";
 import { filesKeyOf } from "../build/filter.js";
-import { type BuildServices, mostSevere } from "../build/orchestrate.js";
 import type { CliContext } from "../environment.js";
-import { CliError, type CliErrorCode } from "../errors.js";
+import { CliError, type CliErrorCode, mostSevere } from "../errors.js";
 import { idColumnWidth, type Output } from "../output.js";
-import { CARD_PATH, type ScanContext, scanContext, scanTarget } from "../scan/index.js";
+import {
+  CARD_PATH,
+  type ScanContext,
+  type ScannerRunner,
+  scanContext,
+  scanTarget,
+} from "../scan/index.js";
 import { suggestedAllowEntry } from "../scan/report.js";
 import { refuseWhileBusy, type WorkspacePaths } from "../workspace.js";
 import { termErrors } from "./limits.js";
@@ -81,7 +86,7 @@ export type CheckInput = {
   readonly lock: LockFile | null;
   readonly context: CliContext;
   readonly output: Output;
-  readonly services: Pick<BuildServices, "scannerRunner">;
+  readonly services: { readonly scannerRunner?: ScannerRunner };
   /** The selected projects, in `askfolio.yaml` order. */
   readonly projects: readonly ProjectConfig[];
 };

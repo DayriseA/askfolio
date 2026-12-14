@@ -97,3 +97,44 @@ node scripts/container.mjs -c 'pnpm lint && pnpm typecheck && pnpm test && pnpm 
 - Line numbers of the audit no longer apply after tasks 01, 04 and 08: locate by symbol.
 
 ## Execution notes
+
+### Stage 1: the moves
+
+The claims of "What is there" about the step helpers were confirmed in the code: `src/cards/card-prepare.ts`
+imported `asCliError`, `BuildServices`, `mostSevere`, `pinNoteLine`, `pinStep`, `scanOrFail`,
+`scanOwnerNotes` and `usedEntries` from `build/orchestrate.ts`, and `src/cards/card-check.ts` imported
+`BuildServices` and `mostSevere`; `Builder.scan` and `Builder.scanNotes` only forwarded to `scanOrFail` and
+`scanOwnerNotes`. No earlier task had moved any of them.
+
+Moved, bodies and doc comments unchanged (checked byte for byte against the removed text):
+
+| What | From | To | Why there |
+|---|---|---|---|
+| `pinStep`, `pinNoteLine` | `build/orchestrate.ts` | `src/pin.ts` | the pin of a project; `pinStep` is built on `pinProject`, `sameSource`, `shortCommit` of that module |
+| `scannedLabel`, `scanFailure`, `scanOrFail`, `recheckOrFail`, `usedEntries`, `scanOwnerNotes`, `scanFileOf` | `build/orchestrate.ts` | `src/scan/steps.ts` (new) | the scan as a step of a command: a scan that fails with `secrets_found`, the re-check of a recorded scan, the scans through a temporary copy |
+| `asCliError`, `EXIT_PRIORITY`, `priority`, `mostSevere` | `build/orchestrate.ts` | `src/errors.ts` | the errors and exit codes of the CLI; `priority` reads `CLI_EXIT_CODES` |
+
+- `Builder.scan` and `Builder.scanNotes` are removed; their six callers call `scanOrFail(this.#input.paths, …,
+  this.#scan)` and `scanOwnerNotes(this.#input.paths, …, this.#scan, …)`, the forwarders' own bodies.
+- The scan of the profile through a temporary copy, which was inline in `Builder.profile`, is the function
+  `scanProfile` of `src/scan/steps.ts`, with the same statements (`scanFileOf`, the temporary directory, the
+  write, `scanOrFail` with target `profile`, the removal in `finally`); `Builder.profile` still reads the
+  profile once and passes the same bytes to the scan and to the copy. `scanFileOf` is now computed after the
+  read instead of before; it is a pure path computation.
+- Two declarations gained `export` because they are now used across modules: `recheckOrFail` (by the kept
+  checks of `orchestrate.ts`) and `priority` (by `alongTermError` in `orchestrate.ts`).
+- `BuildServices` stays in `orchestrate.ts`: it is the build's injection point, also used by `main.ts`,
+  `commands/build.ts` and `commands/card.ts`. The card modules took only `Pick<BuildServices,
+  "scannerRunner">`, which they now state as `{ readonly scannerRunner?: ScannerRunner }` (the same type).
+- Header comments updated: `src/errors.ts` (names `mostSevere`), `src/pin.ts` (names `pinStep` and its two
+  commands); `src/scan/steps.ts` has its own.
+- The only test edit is the import path of `scanOwnerNotes` in `test/cards/notes-review.test.ts`.
+- Acceptance criterion 1 holds: `rg 'from "\.\./\.\./build/orchestrate|from "\.\./build/orchestrate'
+  packages/cli/src/cards` finds nothing.
+
+Follow-ups noticed, not done:
+
+- `src/scan/steps.ts` imports `CARD_FILE` from `build/meta.ts` for `recheckOrFail`, while `scan/allowlist.ts`
+  defines `CARD_PATH` with the same value `"CARD.md"`, and `scannedLabel` writes `CARD.md` literally: one
+  constant would do.
+- `priority`, now exported from `src/errors.ts`, would read better as `exitPriority`.

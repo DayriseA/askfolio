@@ -48,9 +48,8 @@
 // rebuilds it.
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
-import { cp, lstat, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
+import { cp, lstat, readdir, readFile, rm } from "node:fs/promises";
+import { join } from "node:path";
 import {
   type AskfolioConfig,
   CARD_PROMPT_VERSIONS,
@@ -77,27 +76,26 @@ import { probeCard, takeCard } from "../cards/take.js";
 import { declaresLimit, limitMatchers, maskedDiffLine } from "../cards/terms.js";
 import { selectProjects } from "../config-file.js";
 import type { CliContext } from "../environment.js";
-import { CLI_EXIT_CODES, CliError, type CliErrorCode } from "../errors.js";
+import { asCliError, CliError, type CliErrorCode, mostSevere, priority } from "../errors.js";
 import { byteOrder, readOptional, realDirectory } from "../file-system.js";
-import { pinnedProject, UNBUILT_HASH, writeLockFile } from "../lock-file.js";
+import { UNBUILT_HASH, writeLockFile } from "../lock-file.js";
 import { formatBytes, idColumnWidth, type Output } from "../output.js";
-import { pinProject, sameSource, shortCommit } from "../pin.js";
+import { pinNoteLine, pinStep, sameSource } from "../pin.js";
 import {
   INDEX_TARGET,
   PROFILE_TARGET,
-  printScanReport,
-  recheckScan,
-  reportScan,
   type ScanContext,
-  type ScanInput,
   type ScannerRunner,
-  type ScanResult,
   scanContext,
-  scanPassed,
   scanRecordOf,
-  scanReportPath,
-  scanTarget,
 } from "../scan/index.js";
+import {
+  recheckOrFail,
+  scanOrFail,
+  scanOwnerNotes,
+  scanProfile,
+  usedEntries,
+} from "../scan/steps.js";
 import { localSourcePath } from "../source.js";
 import { cliVersion } from "../version.js";
 import { STATE_DIR, type WorkspacePaths } from "../workspace.js";
@@ -234,9 +232,6 @@ function languagesOf(source: Pick<ProjectMeta, "stack">): string[] {
   return source.stack.languages.map((language) => language.name);
 }
 
-/** The exit priority of failures (docs/07 §2.5: 5, then 7, 6, 4), then the others. */
-const EXIT_PRIORITY: readonly number[] = [5, 7, 6, 4, 8, 3, 2, 1];
-
 /** The text written as `CARD.md` of a project built with `--no-cards` before it had any card. */
 function pendingCard(project: ProjectConfig): string {
   const provenance = cardProvenanceLine({
@@ -325,177 +320,6 @@ function outdatedProvenance(id: string): CliError {
   );
 }
 
-export function asCliError(error: unknown): CliError {
-  if (error instanceof CliError) return error;
-  return new CliError("internal_error", `unexpected error: ${(error as Error)?.message ?? error}`, {
-    cause: error,
-  });
-}
-
-/**
- * Step 1 of the build (docs/07 §2.5), shared with `card prepare` (§2.9): the pin of `original`
- * when its `ref` and source are those of `askfolio.yaml`; otherwise the ref is resolved again,
- * as a new entry when the source changed (or there was none), keeping the build fields when only
- * the `ref` changed. `note` says so; the caller prints it once it knows whether the pin is
- * recorded (`pinNoteLine`).
- */
-export async function pinStep(
-  input: {
-    readonly paths: WorkspacePaths;
-    readonly config: AskfolioConfig;
-    readonly context: CliContext;
-    readonly output: Output;
-  },
-  project: ProjectConfig,
-  original: LockProject | undefined,
-): Promise<{ readonly entry: LockProject; readonly note: string | null }> {
-  const { paths, config, context, output } = input;
-  const ref = project.ref ?? config.defaults.ref;
-  if (original !== undefined && original.ref === ref && sameSource(original, project)) {
-    return { entry: original, note: null };
-  }
-  const { pin } = await pinProject(paths, project, ref, context, output);
-  const short = shortCommit(pin.commit);
-  if (original === undefined) {
-    return { entry: pinnedProject(undefined, pin), note: `· ${project.id}: ${ref} → ${short}` };
-  }
-  if (!sameSource(original, project)) {
-    return {
-      entry: pinnedProject(undefined, pin),
-      note: `· ${project.id}: source changed in askfolio.yaml; ${ref} → ${short}`,
-    };
-  }
-  return {
-    entry: pinnedProject(original, pin),
-    note: `· ${project.id}: ref changed in askfolio.yaml (${original.ref} → ${ref}); ${ref} → ${short}`,
-  };
-}
-
-/**
- * The line of a re-pin: `(pinned)` when the project's new lock entry is recorded, `(not
- * recorded)` when the project failed after it, so its entry stays as it was.
- */
-export function pinNoteLine(note: string, recorded: boolean): string {
-  return `${note} ${recorded ? "(pinned)" : "(not recorded: the project failed)"}`;
-}
-
-/** What a scan of a project's card or notes names after the project id in its failure message. */
-function scannedLabel(input: Pick<ScanInput, "kind" | "files">): string {
-  if (input.kind === "card") return " (CARD.md)";
-  if (input.kind === "notes") return ` (owner notes ${input.files[0] ?? ""})`;
-  return "";
-}
-
-/** The `secrets_found` error of a scan that did not pass, naming its report. */
-function scanFailure(
-  paths: WorkspacePaths,
-  input: Pick<ScanInput, "target" | "kind" | "files">,
-  result: ScanResult,
-): CliError {
-  const report = relative(paths.root, scanReportPath(paths, input.target, input.kind))
-    .split(sep)
-    .join("/");
-  const count = `${result.findings.length} ${result.findings.length === 1 ? "finding" : "findings"}`;
-  return new CliError(
-    "secrets_found",
-    `secret scan failed for ${input.target}${scannedLabel(input)}: ${count}; see ${report}`,
-  );
-}
-
-/**
- * Scans one target as the build does (docs/04 §5): prints its report and writes its JSON; throws
- * `secrets_found` on findings. Shared with `card prepare`.
- */
-export async function scanOrFail(
-  paths: WorkspacePaths,
-  input: ScanInput,
-  context: ScanContext,
-): Promise<ScanResult> {
-  const { output } = context;
-  const result = await scanTarget(input, context);
-  await reportScan(paths, result, output);
-  if (!scanPassed(result)) throw scanFailure(paths, input, result);
-  return result;
-}
-
-/**
- * Applies the current `scan.allow` to the recorded scan of a project's files or card, which this
- * build does not scan again (docs/04 §5.4): a finding no longer accepted fails as the scan
- * of the same content would, with its report printed and written and the same message; a passing
- * re-check writes no report and prints only the `injection-phrase` warnings no entry accepts any
- * more.
- */
-async function recheckOrFail(
-  paths: WorkspacePaths,
-  record: ScanRecord,
-  target: string,
-  kind: "project" | "card",
-  context: ScanContext,
-): Promise<void> {
-  const result = recheckScan(record, target, kind, context.config);
-  if (scanPassed(result)) {
-    printScanReport(result, context.output);
-    return;
-  }
-  await reportScan(paths, result, context.output);
-  throw scanFailure(paths, { target, kind, files: kind === "card" ? [CARD_FILE] : [] }, result);
-}
-
-/** The 0-based positions of the `scan.allow` entries a scan used. */
-export function usedEntries(result: ScanResult): Set<number> {
-  return new Set(result.allowed.map((finding) => finding.entry - 1));
-}
-
-/**
- * Scans the owner notes of a project as `askfolio.yaml` names them (docs/04 §5.1, D6): the bytes
- * the command read (`readOwnerNotes`), never the file opened again, written at their declared path
- * in a private temporary directory, so the findings and the allow entries keep that path; with the
- * built-in rules of `PROFILE.md`, whatever the notes' name. `otherUsed`: the entries the files scan
- * of the project used in this command, or `null` when it did not run. Throws `secrets_found` on a
- * finding.
- */
-export async function scanOwnerNotes(
-  paths: WorkspacePaths,
-  id: string,
-  notes: OwnerNotes,
-  context: ScanContext,
-  otherUsed: ReadonlySet<number> | null,
-): Promise<void> {
-  const root = await mkdtemp(join(tmpdir(), "askfolio-notes-"));
-  try {
-    const file = join(root, ...notes.path.split("/"));
-    await mkdir(dirname(file), { recursive: true });
-    await writeFile(file, notes.bytes);
-    await scanOrFail(
-      paths,
-      {
-        target: id,
-        root,
-        files: [notes.path],
-        kind: "notes",
-        notesPath: notes.path,
-        rulesOf: basename(PROFILE_PATH),
-        otherUsed,
-      },
-      context,
-    );
-  } finally {
-    await rm(root, { recursive: true, force: true, maxRetries: 3 });
-  }
-}
-
-/**
- * The scanned file of a single-file target: its POSIX path relative to `root` (the path allow
- * entries name), or its name in its own directory when it lies outside `root`.
- */
-function scanFileOf(root: string, file: string): { root: string; path: string } {
-  const path = relative(root, file);
-  if (path === "" || path.startsWith("..") || isAbsolute(path)) {
-    return { root: dirname(file), path: basename(file) };
-  }
-  return { root, path: path.split(sep).join("/") };
-}
-
 type ProjectOutcome = {
   readonly result: ProjectResult;
   /** The new lock entry; `undefined` when the project failed (its entry stays as it was). */
@@ -549,16 +373,6 @@ class Builder {
 
   get builtAt(): string {
     return this.#builtAt;
-  }
-
-  /** Scans one target, prints its report and writes its JSON; throws `secrets_found` on findings. */
-  async scan(input: ScanInput): Promise<ScanResult> {
-    return scanOrFail(this.#input.paths, input, this.#scan);
-  }
-
-  /** Scans the owner notes of `id` (`scanOwnerNotes`). */
-  async scanNotes(id: string, notes: OwnerNotes, otherUsed: ReadonlySet<number> | null) {
-    await scanOwnerNotes(this.#input.paths, id, notes, this.#scan, otherUsed);
   }
 
   /**
@@ -714,7 +528,8 @@ class Builder {
       // The recorded scans describe the directory the snapshot keeps, whatever the configuration
       // would rebuild: they are re-checked for every retained directory, current or not.
       await this.#keptFiles(project, entry);
-      if (fresh && notes !== null) await this.scanNotes(project.id, notes, null);
+      if (fresh && notes !== null)
+        await scanOwnerNotes(this.#input.paths, project.id, notes, this.#scan, null);
       await this.#keptCard(project, entry);
     });
   }
@@ -834,7 +649,7 @@ class Builder {
         );
         const scans: LockScans = await alongTermError(termError, async () => {
           const filesScan = await this.#keptFiles(project, entry);
-          if (notes !== null) await this.scanNotes(id, notes, null);
+          if (notes !== null) await scanOwnerNotes(this.#input.paths, id, notes, this.#scan, null);
           return { files: filesScan, card: await this.#keptCard(project, entry) };
         });
         const pending = needCard;
@@ -876,13 +691,17 @@ class Builder {
         git: { env: this.#input.context.env, output },
       });
       printFilterCounts(stageResult.report, output);
-      const scanned = await this.scan({
-        target: id,
-        root: stageResult.filesDir,
-        files: stageResult.report.kept,
-        kind: "project",
-        notesPath,
-      });
+      const scanned = await scanOrFail(
+        this.#input.paths,
+        {
+          target: id,
+          root: stageResult.filesDir,
+          files: stageResult.report.kept,
+          kind: "project",
+          notesPath,
+        },
+        this.#scan,
+      );
       filesUsed = usedEntries(scanned);
       filesScan = scanRecordOf(scanned);
       files = {
@@ -950,7 +769,7 @@ class Builder {
     let notesError: CliError | null = null;
     if (notes !== null) {
       try {
-        await this.scanNotes(id, notes, filesUsed);
+        await scanOwnerNotes(this.#input.paths, id, notes, this.#scan, filesUsed);
       } catch (error) {
         if ((cardDue(cardKey) && !noCards) || !declaresLimit(project)) throw error;
         notesError = asCliError(error);
@@ -972,7 +791,11 @@ class Builder {
       });
       await writeFileAtomic(cardPath, taken.markdown, output);
       cardScan = scanRecordOf(
-        await this.scan({ target: id, root: work, files: [CARD_FILE], kind: "card" }),
+        await scanOrFail(
+          this.#input.paths,
+          { target: id, root: work, files: [CARD_FILE], kind: "card" },
+          this.#scan,
+        ),
       );
       card = {
         text: taken.markdown,
@@ -1138,25 +961,10 @@ class Builder {
   async profile(): Promise<{ readonly sha256: string; readonly scan: ScanRecord }> {
     const { paths, config, output } = this.#input;
     const source = localSourcePath(paths.root, config.profile);
-    const scanned = scanFileOf(paths.root, source);
     // The profile is read once: the bytes scanned are the bytes copied, so the record of the scan
     // (lock.json `profileScan`) describes the profile the snapshot holds.
     const bytes = await readFile(source);
-    const tmp = await mkdtemp(join(tmpdir(), "askfolio-profile-"));
-    let result: ScanResult;
-    try {
-      const file = join(tmp, ...scanned.path.split("/"));
-      await mkdir(dirname(file), { recursive: true });
-      await writeFile(file, bytes);
-      result = await this.scan({
-        target: PROFILE_TARGET,
-        root: tmp,
-        files: [scanned.path],
-        kind: "profile",
-      });
-    } finally {
-      await rm(tmp, { recursive: true, force: true, maxRetries: 3 });
-    }
+    const result = await scanProfile(paths, source, bytes, this.#scan);
     await realDirectory(join(paths.snapshotDir, "profile"));
     await writeFileAtomic(join(paths.snapshotDir, ...PROFILE_PATH.split("/")), bytes, output);
     // The digest of those same bytes, not of a second read of what was written: the record and
@@ -1175,12 +983,16 @@ class Builder {
     const draft = join(paths.workDir, INDEX_PATH);
     try {
       await writeFileAtomic(draft, text, output);
-      await this.scan({
-        target: INDEX_TARGET,
-        root: paths.workDir,
-        files: [INDEX_PATH],
-        kind: "index",
-      });
+      await scanOrFail(
+        this.#input.paths,
+        {
+          target: INDEX_TARGET,
+          root: paths.workDir,
+          files: [INDEX_PATH],
+          kind: "index",
+        },
+        this.#scan,
+      );
     } finally {
       await rm(draft, { force: true });
     }
@@ -1217,18 +1029,6 @@ async function clearWork(paths: WorkspacePaths, output: Output): Promise<void> {
     output.debug(`deleting ${STATE_DIR}/work/${name}, left by an interrupted build`);
     await rm(join(paths.workDir, name), { recursive: true, force: true, maxRetries: 3 });
   }
-}
-
-function priority(error: CliError): number {
-  const index = EXIT_PRIORITY.indexOf(CLI_EXIT_CODES[error.code]);
-  return index === -1 ? EXIT_PRIORITY.length : index;
-}
-
-/** The failure whose exit code comes first in the build's exit priority (5, 7, 6, 4, 8, …). */
-export function mostSevere<T extends { readonly error: CliError }>(failures: readonly T[]): T {
-  const first = [...failures].sort((a, b) => priority(a.error) - priority(b.error))[0];
-  if (first === undefined) throw new Error("mostSevere: no failure");
-  return first;
 }
 
 /**
