@@ -11,6 +11,7 @@ import {
   checkLocalTarget,
   pushLocal as copySnapshot,
   localTargetDir,
+  PUSH_MARK,
   STAGING_PREFIX,
 } from "../../src/push/target-local.js";
 import { cli, tempDir, testEnv } from "../helpers.js";
@@ -249,6 +250,43 @@ describe("local copy", () => {
       "profile",
       "projects",
     ]);
+  });
+
+  test("a first push interrupted between two moves leaves a target the next push replaces", async () => {
+    const ws = await pushWorkspace();
+    const target = join(await tempDir(), "snapshot");
+    const { rename } = await import("node:fs/promises");
+    let calls = 0;
+    const failing = async (from: string, to: string) => {
+      calls += 1;
+      if (calls === 2) throw Object.assign(new Error("EIO: simulated"), { code: "EIO" });
+      await rename(from, to);
+    };
+    await expect(
+      copySnapshot(target, ws.paths, await treeHash(ws.paths.snapshotDir), quiet, failing),
+    ).rejects.toThrow(/simulated/);
+    // One entry moved in, no manifest.json yet: the mark of the push that was writing is there.
+    expect(existsSync(join(target, "manifest.json"))).toBe(false);
+    expect((await readdir(target)).filter((name) => name !== PUSH_MARK)).toHaveLength(1);
+    expect(existsSync(join(target, PUSH_MARK))).toBe(true);
+
+    const again = await pushLocal(ws.root, target);
+    expect(again.code).toBe(0);
+    expect(await treeHash(target)).toBe(await treeHash(ws.paths.snapshotDir));
+    expect((await readdir(target)).sort()).toEqual([
+      "index.md",
+      "manifest.json",
+      "profile",
+      "projects",
+    ]);
+  });
+
+  test("a directory without manifest.json or the mark of a push is still refused", async () => {
+    const ws = await pushWorkspace();
+    const target = await tempDir();
+    await mkdir(join(target, "projects"));
+    await writeFile(join(target, "index.md"), "# Not a snapshot\n");
+    await expect(checkLocalTarget(target, ws.paths)).rejects.toThrow(/holds no manifest.json/);
   });
 
   test("a directory holding only a leftover staging directory counts as empty", async () => {
