@@ -10,13 +10,14 @@
 # service then reports `snapshot: null`). `../.env` is the repository's development environment
 # (template: deploy/.env.example); with `ASKFOLIO_STATE_URL` empty the service keeps its state in
 # memory. The demo page loads the widget from examples/portfolio-demo/assets/, written by
-# `pnpm --filter ./examples/portfolio-demo prepare-assets` after `pnpm build`.
+# `pnpm --filter ./examples/portfolio-demo prepare-assets` after `pnpm build`. Both ports are
+# published on 127.0.0.1 only: the stack runs with the Turnstile test keys.
 services:
   askfolio:
     build: { context: .., dockerfile: deploy/Dockerfile }
     image: askfolio:local
     env_file: ../.env
-    ports: ["8787:8787"]
+    ports: ["127.0.0.1:8787:8787"]
     # The snapshot, read-only; nothing else is mounted and nothing is writable but /tmp.
     volumes: ["../snapshot:/snapshot:ro"]
     user: "1000:1000"
@@ -33,4 +34,4 @@ services:
   demo:
     image: nginx:1.27-alpine
     volumes: ["../examples/portfolio-demo:/usr/share/nginx/html:ro"]
-    ports: ["5173:80"]
+    ports: ["127.0.0.1:5173:80"]

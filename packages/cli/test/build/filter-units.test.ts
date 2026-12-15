@@ -1,6 +1,6 @@
 // Unit tests of the files stage parts: name rules, archive path checks, encoding and analysis,
 // gitattributes semantics, notebooks, stack detection, and the `filesKey` property.
-import { writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
@@ -20,12 +20,12 @@ import {
   generatedByName,
   LinguistAttributes,
 } from "../../src/build/generated.js";
-import { isolatedGit } from "../../src/build/isolated-git.js";
+import { isolatedGit, prepareCleanCache } from "../../src/build/isolated-git.js";
 import { rewriteNotebook } from "../../src/build/notebook.js";
 import { detectDependencies, detectLanguages } from "../../src/build/stack.js";
 import { pathWithin } from "../../src/build/workspace-manifest.js";
 import { CliError } from "../../src/errors.js";
-import { tempDir } from "../helpers.js";
+import { git, tempDir } from "../helpers.js";
 import { capture, FixtureRepo, gitOptions } from "./fixture.js";
 
 describe("name rules", () => {
@@ -624,5 +624,46 @@ describe("archive streaming", () => {
     ).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(CliError);
     expect((error as CliError).code).toBe("source_unreachable");
+  });
+});
+
+describe("prepareCleanCache", () => {
+  test("the --verbose line of a rebuilt cache names why it is rebuilt", async () => {
+    const root = await tempDir();
+    let caches = 0;
+    /** The reason the debug line `rebuilding <cache>: <reason>` gives for a cache `setUp` made. */
+    const reasonOf = async (setUp: (cache: string) => Promise<unknown>): Promise<string> => {
+      caches += 1;
+      const cache = join(root, `cache-${caches}.git`);
+      await setUp(cache);
+      const captured = capture(true);
+      const isolated = await isolatedGit(await tempDir(), await gitOptions(captured.output));
+      await prepareCleanCache(cache, isolated);
+      const prefix = `debug: rebuilding ${cache}: `;
+      const line = captured
+        .stderr()
+        .split("\n")
+        .find((text) => text.startsWith(prefix));
+      return line?.slice(prefix.length) ?? "";
+    };
+    expect(
+      await reasonOf(async (cache) => {
+        await git(root, "init", "-q", "--bare", cache);
+        await git(cache, "config", "filter.crypt.smudge", "cat");
+      }),
+    ).toBe("unexpected configuration filter.crypt.smudge");
+    expect(
+      await reasonOf(async (cache) => {
+        await git(root, "init", "-q", "--bare", cache);
+        await git(cache, "config", "core.bare", "false");
+      }),
+    ).toBe("not a bare repository");
+    expect(
+      await reasonOf(async (cache) => {
+        await git(root, "init", "-q", "--bare", cache);
+        await mkdir(join(cache, "objects", "info"), { recursive: true });
+        await writeFile(join(cache, "objects", "info", "alternates"), "/elsewhere/objects\n");
+      }),
+    ).toBe("it borrows objects (objects/info/alternates)");
   });
 });

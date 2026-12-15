@@ -252,3 +252,20 @@ describe("deploy/fly.toml.example", () => {
     expect(toml).not.toMatch(/^\s*(dockerfile|image|builder)\s*=/m);
   });
 });
+
+describe("deploy/docker-compose.yml", () => {
+  /** The published ports of every `ports:` line of `text`. */
+  const published = (text: string): string[] =>
+    [...text.matchAll(/^\s*ports: \[(.*)\]$/gm)].flatMap((match) =>
+      (match[1] as string).split(",").map((port) => port.trim().replace(/^"|"$/g, "")),
+    );
+
+  test("the local stack publishes both ports on 127.0.0.1 only, as docs/10 §6 shows", () => {
+    const expected = ["127.0.0.1:8787:8787", "127.0.0.1:5173:80"];
+    expect(published(read("deploy/docker-compose.yml"))).toEqual(expected);
+    const docs = read("docs/10-configuration-reference.md");
+    // The fenced block after the excerpt's caption, up to its closing fence.
+    const excerpt = docs.split("`deploy/docker-compose.yml` (excerpt):")[1]?.split("\n```\n")[0];
+    expect(published(excerpt ?? "")).toEqual(expected);
+  });
+});

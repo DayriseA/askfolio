@@ -27,6 +27,7 @@ import {
   type ServiceConfig,
 } from "@askfolio/shared";
 import type { Context } from "hono";
+import { callPricingOf } from "../agent/cost.js";
 import type { AppEnv, PostHandler } from "../app.js";
 import { finishTurnOnce, newTurnId } from "../chat/persist.js";
 import type { ChatEngine } from "../chat/turn.js";
@@ -383,7 +384,8 @@ async function finishUnstreamed(
             outcome: null,
             finish: input.finish,
             costUsd: 0,
-            model: config.llmModel,
+            // The model the turn's first call would have gone to, as at the end of any turn.
+            model: callPricingOf(config).unknown.model,
             systemPromptVersion: engine.agent.systemPrompt.version,
             rubricVersion: engine.rubricVersion,
             snapshotVersion: input.view.version.name,

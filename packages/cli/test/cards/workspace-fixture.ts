@@ -86,6 +86,8 @@ export type ConfigOptions = {
   readonly publicForbiddenTerms?: readonly string[];
   /** `card.forbiddenPatterns` of demo-public (D6). */
   readonly publicForbiddenPatterns?: readonly string[];
+  /** `tier` of demo-summary. */
+  readonly summaryTier?: "summary-only" | "public";
   /** `title` of demo-private. */
   readonly privateTitle?: string;
   /** `ref` of demo-private. */
@@ -193,7 +195,7 @@ export async function cardWorkspace(options: ConfigOptions = {}): Promise<Worksp
         "  - id: demo-summary",
         "    title: Summary demo",
         `    source: ${JSON.stringify(repos["demo-summary"])}`,
-        "    tier: summary-only",
+        `    tier: ${o.summaryTier ?? "summary-only"}`,
         '    exclude: ["private-notes/**"]',
         "",
       ].join("\n"),

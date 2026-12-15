@@ -39,6 +39,9 @@ export type JobOfferHandlers = {
 
 type OfferComposer = { submitDisabled: boolean; pending: boolean };
 
+/** What the form held when an offer was sent. */
+export type OfferForm = { text: string; file: File | null };
+
 export class JobOfferView {
   readonly #doc: Document;
   readonly #copy: Copy;
@@ -184,11 +187,13 @@ export class JobOfferView {
     this.result.setAttribute("aria-busy", String(busy));
   }
 
-  /** Empties the form after a delivered analysis: the offer is kept nowhere (rule 9). */
-  reset(): void {
-    this.#text.value = "";
-    this.setFile(null);
-    this.setError(null);
+  /**
+   * Empties the form of the offer `sent` after a delivered analysis: the offer is kept nowhere
+   * (rule 9). A text typed or a file chosen during the analysis stays, with its error.
+   */
+  reset(sent: OfferForm): void {
+    if (this.#text.value === sent.text) this.#text.value = "";
+    if (this.#file === sent.file) this.setFile(null);
   }
 
   clearResult(): void {

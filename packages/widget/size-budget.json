@@ -2,13 +2,18 @@
   "$comment": [
     "Validated size thresholds of dist/askfolio-chat.js (docs/08-widget.md section 12), read by scripts/check-size.mjs on every build.",
     "Size: bytes of the bundle gzipped with zlib level 6. The last entry of `thresholds` is the validated threshold; the build fails when the bundle exceeds it by more than 2048 bytes (2 KB).",
-    "To raise (or lower) the threshold, append an entry in the same commit as the change of size: `bytes` the new gzipped size, `date` (YYYY-MM-DD, UTC), and `justification`, one line naming what is added, how many KB, and the alternatives considered. From the first entry below on, entries are only appended: never edit or remove a past one."
+    "To raise (or lower) the threshold, append an entry in the same commit as the change of size: `bytes` the new threshold (the new gzipped size, or a figure rounded above it), `date` (YYYY-MM-DD, UTC), and `justification`, one line naming what is added, how many KB, and the alternatives considered. From the first entry below on, entries are only appended: never edit or remove a past one."
   ],
   "thresholds": [
     {
       "bytes": 37881,
       "date": "2026-12-06",
       "justification": "The widget as it stands: marked (lexer only) and the widget's own code. The durable choices: no zod at runtime (type guards over the shared types instead; zod weighed about 35 KB gzipped, as much as the whole widget); no DOMPurify (the token renderer is an allowlist by construction); one transport shared with the headless client (D13), not a second copy of it."
+    },
+    {
+      "bytes": 40000,
+      "date": "2026-12-15",
+      "justification": "Rounded threshold; measured size 38162 bytes. Added since the last entry: the turn transport shared by the element and the headless client (a session refused twice is dropped, expiresAt is checked) and a job-offer form that clears only what was sent, about 0.3 KB. The threshold is rounded up so that small intended changes need no new entry; an accidental dependency (tens of KB) still fails the build. Alternative considered: the exact measured size, rejected as bookkeeping without effect on loading time."
     }
   ]
 }

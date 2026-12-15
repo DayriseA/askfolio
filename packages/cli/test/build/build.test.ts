@@ -797,7 +797,12 @@ describe("askfolio build (docs/07 §2.5)", () => {
       expect(lines).toContain(
         "demo-summary (not selected, kept from the previous build): projects/demo-summary was modified by hand; run askfolio build --project demo-summary --force",
       );
-      expect((await lockOf(fx)).configSha256).toBe(lock.configSha256);
+      // The index it rewrote leaves out demo-summary, whose meta.json is gone: an incomplete build
+      // that changed the snapshot records the digest no file has.
+      expect(await readFile(join(snapshotDir(fx), "index.md"), "utf8")).not.toContain(
+        "projects/demo-summary/",
+      );
+      expect((await lockOf(fx)).configSha256).toBe("0".repeat(64));
 
       const fixed = await run(
         fx,
@@ -948,6 +953,19 @@ describe("askfolio build: reuse paths and recovery", () => {
     expect(taken(result.stdout)).toEqual([]);
     expect(result.stdout).toMatch(/^demo-public +reused$/m);
     expect(existsSync(join(fx.ws, ".askfolio", "work", "demo-public.previous"))).toBe(false);
+    await expectValid(fx);
+  });
+
+  test("the backup of a project no longer in askfolio.yaml is deleted; a declared one's is restored", async () => {
+    const fx = await builtWorkspace();
+    const work = join(fx.ws, ".askfolio", "work");
+    await rename(projectPath(fx, "demo-public"), join(work, "demo-public.previous"));
+    await writeTree(join(work, "removed.previous"), { "CARD.md": "# Removed\n" });
+    const result = await run(fx, ["build"], { now: T2 });
+    expect(result.code, result.stderr).toBe(0);
+    expect(result.stderr).toContain("restoring projects/demo-public/ after an interrupted build");
+    expect(existsSync(projectPath(fx, "demo-public", "CARD.md"))).toBe(true);
+    expect(await readdir(work)).toEqual([]);
     await expectValid(fx);
   });
 

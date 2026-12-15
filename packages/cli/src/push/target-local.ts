@@ -9,11 +9,13 @@
 // `.askfolio-staging-<hex>` (so every move stays on one file system, even when `<dir>` is a mount
 // point), and checked against the snapshot's tree hash; then the previous entries other than
 // `manifest.json` are removed, the new ones moved in, and the new `manifest.json` replaces the
-// previous one last. `<dir>` itself is kept (a bind mount keeps working). A push interrupted at any
-// point leaves a `manifest.json` in a directory that was a snapshot, so the next push may replace
-// it; a leftover staging directory is tolerated by the check and removed by the next push.
+// previous one last. `<dir>` itself is kept (a bind mount keeps working). A push writes
+// `PUSH_MARK` in `<dir>` before it removes or moves any entry and removes it after the move of
+// `manifest.json`, so a push interrupted at any point leaves a `manifest.json` or that mark, and the
+// next push may replace the directory; a leftover staging directory is tolerated by the check and
+// removed by the next push.
 import { createHash, randomBytes } from "node:crypto";
-import { copyFile, lstat, mkdir, readdir, readFile, rm } from "node:fs/promises";
+import { copyFile, lstat, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { isAbsolute, join, posix, relative, sep, win32 } from "node:path";
 import { MANIFEST_PATH } from "@askfolio/shared";
 import { treeHash, walk } from "@askfolio/shared/node";
@@ -26,6 +28,12 @@ import { STATE_DIR, type WorkspacePaths } from "../workspace.js";
 export const STAGING_PREFIX = ".askfolio-staging-";
 
 const isStaging = (name: string): boolean => name.startsWith(STAGING_PREFIX);
+
+/**
+ * The file a push writes in `<dir>` before its first change of the entries and removes after the
+ * move of `manifest.json`: a directory that holds it is one a push was writing when it stopped.
+ */
+export const PUSH_MARK = ".askfolio-push-in-progress";
 
 /** A Git Bash (MSYS) drive path: `/c/Users/…` is `C:\Users\…` on Windows. */
 const MSYS_DRIVE_PATH = /^\/([A-Za-z])(?:\/|$)/;
@@ -75,7 +83,7 @@ export async function checkLocalTarget(dir: string, paths: WorkspacePaths): Prom
   }
   if (!stats.isDirectory()) throw refuse(dir, "is not a directory");
   const names = (await readdir(dir)).filter((name) => !isStaging(name));
-  if (names.length === 0) return;
+  if (names.length === 0 || names.includes(PUSH_MARK)) return;
   const manifest = await lstat(join(dir, MANIFEST_PATH)).catch(() => null);
   if (manifest === null || !manifest.isFile()) {
     throw refuse(dir, "is not empty and holds no manifest.json");
@@ -147,9 +155,10 @@ export async function pushLocal(
         `${STATE_DIR}/snapshot changed while it was copied; run askfolio push again`,
       );
     }
+    await writeFile(join(dir, PUSH_MARK), "");
     // Previous entries, and staging directories an interrupted push left, go first.
     for (const name of await readdir(dir)) {
-      if (name !== MANIFEST_PATH && name !== stagingName) {
+      if (name !== MANIFEST_PATH && name !== stagingName && name !== PUSH_MARK) {
         await rm(join(dir, name), { recursive: true, force: true, maxRetries: 3 });
       }
     }
@@ -157,6 +166,7 @@ export async function pushLocal(
       if (name !== MANIFEST_PATH) await rename(join(staging, name), join(dir, name));
     }
     await rename(join(staging, MANIFEST_PATH), join(dir, MANIFEST_PATH));
+    await rm(join(dir, PUSH_MARK), { force: true, maxRetries: 3 });
     output.debug(`snapshot copied to ${dir} through ${staging}`);
   } finally {
     await rm(staging, { recursive: true, force: true, maxRetries: 3 });

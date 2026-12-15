@@ -90,10 +90,13 @@ export async function prepareCleanCache(cache: string, git: IsolatedGit): Promis
   const exists = await runGit(["-C", cache, "rev-parse", "--is-bare-repository"], git.options);
   if (exists.code === 0) {
     const extra = unexpected(await cacheKeys(cache, git));
-    if (extra !== null || exists.stdout.trim() !== "true" || hasAlternates(cache)) {
-      git.options.output.debug(
-        `rebuilding ${cache}: unexpected configuration ${extra?.join(", ")}`,
-      );
+    const reasons = [
+      extra === null ? null : `unexpected configuration ${extra.join(", ")}`,
+      exists.stdout.trim() === "true" ? null : "not a bare repository",
+      hasAlternates(cache) ? "it borrows objects (objects/info/alternates)" : null,
+    ].filter((reason) => reason !== null);
+    if (reasons.length > 0) {
+      git.options.output.debug(`rebuilding ${cache}: ${reasons.join("; ")}`);
       await rm(cache, { recursive: true, force: true });
     }
   } else {

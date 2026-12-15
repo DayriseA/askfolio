@@ -835,6 +835,22 @@ describe("PDF uploads", () => {
     }
   }, 60_000);
 
+  it("names the first listed provider's model in the question-log row of an unreadable PDF", async () => {
+    const harness = await jobOfferHarness(snapshot(), {
+      generations: HAPPY,
+      env: {
+        ASKFOLIO_LLM_PROVIDERS: "anthropic,openai-compatible",
+        ASKFOLIO_ANTHROPIC_API_KEY: "test-anthropic-key-0123456789",
+        ASKFOLIO_ANTHROPIC_MODEL: "claude-test-model",
+      },
+    });
+    const response = await postPdf(harness, await pdfFixture("scanned.pdf"));
+    expect(response.status).toBe(422);
+    expect(harness.tables().question_log).toEqual([
+      expect.objectContaining({ finish: "error", model: "claude-test-model" }),
+    ]);
+  });
+
   it("answers 422 when the extraction hangs: the child is killed at ASKFOLIO_PDF_TIMEOUT_MS", async () => {
     const harness = await jobOfferHarness(snapshot(), {
       generations: HAPPY,
