@@ -1,6 +1,6 @@
 {
   "name": "@askfolio/service",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "The Askfolio HTTP service.",
   "license": "MIT",
   "type": "module",
