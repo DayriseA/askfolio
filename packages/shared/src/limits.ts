@@ -39,18 +39,18 @@ export const LIMIT_SPECS = Object.freeze({
   ASKFOLIO_LLM_PRICE_CACHE_READ_PER_MTOK: decimal(0.1, 0),
   ASKFOLIO_LLM_PRICE_CACHE_WRITE_PER_MTOK: decimal(1.25, 0),
   ASKFOLIO_LLM_PRICE_OUTPUT_PER_MTOK: decimal(5.0, 0),
-  // The Anthropic provider (D3): Claude Haiku 5.5's list prices, for a prompt of at most
-  // `ANTHROPIC_LONG_PROMPT_THRESHOLD_TOKENS`. With another `ASKFOLIO_ANTHROPIC_MODEL`, a price left
-  // unset takes the pessimistic default of the matching `ASKFOLIO_LLM_PRICE_*` instead (docs/10 §2.2).
-  ASKFOLIO_ANTHROPIC_PRICE_INPUT_PER_MTOK: decimal(0.1, 0),
-  ASKFOLIO_ANTHROPIC_PRICE_CACHE_READ_PER_MTOK: decimal(0.01, 0),
-  ASKFOLIO_ANTHROPIC_PRICE_CACHE_WRITE_PER_MTOK: decimal(0.125, 0),
-  ASKFOLIO_ANTHROPIC_PRICE_OUTPUT_PER_MTOK: decimal(0.5, 0),
+  // The Anthropic provider (D3): Claude Sonnet 5.5's list prices, the default model's. With another
+  // `ASKFOLIO_ANTHROPIC_MODEL`, a price left unset takes the pessimistic default of the matching
+  // `ASKFOLIO_LLM_PRICE_*` instead (docs/10 §2.2).
+  ASKFOLIO_ANTHROPIC_PRICE_INPUT_PER_MTOK: decimal(2.0, 0),
+  ASKFOLIO_ANTHROPIC_PRICE_CACHE_READ_PER_MTOK: decimal(0.1, 0),
+  ASKFOLIO_ANTHROPIC_PRICE_CACHE_WRITE_PER_MTOK: decimal(2.5, 0),
+  ASKFOLIO_ANTHROPIC_PRICE_OUTPUT_PER_MTOK: decimal(10.0, 0),
   // What an Anthropic call whose prompt exceeds `ANTHROPIC_LONG_PROMPT_THRESHOLD_TOKENS` costs, as
-  // a multiple of the four prices above (D3): Claude Haiku 5.5's tier, the default model's.
-  // With another `ASKFOLIO_ANTHROPIC_MODEL`, the factor left unset is 1 instead, no tier (docs/10
-  // §2.2).
-  ASKFOLIO_ANTHROPIC_LONG_PROMPT_PRICE_FACTOR: decimal(5, 1),
+  // a multiple of the four prices above (D3). 1: no tier, as for Claude Sonnet 5.5, the default
+  // model. The operator of a model whose price list has that tier (5 for Claude Haiku 5.5) sets
+  // it (docs/10 §2.2).
+  ASKFOLIO_ANTHROPIC_LONG_PROMPT_PRICE_FACTOR: decimal(1, 1),
   // What an Anthropic call counts against the daily budget and the visitor's ceiling, as a
   // fraction of its cost (D3): 1 counts it whole; the recorded cost and the spend net of a turn
   // stay the real cost.
@@ -182,8 +182,12 @@ export const VISITOR_SHARE_SHOWN_FROM_PERCENT = 50;
 export const TURNSTILE_ACTION = "askfolio_session";
 /** AI SDK `timeout.firstChunkMs`: wait for the first streamed chunk of a step (docs/05 §2.4). */
 export const LLM_FIRST_CHUNK_TIMEOUT_MS = 20_000;
-/** AI SDK `timeout.chunkMs`: wait between two streamed chunks (docs/05 §2.4). */
-export const LLM_CHUNK_TIMEOUT_MS = 15_000;
+/**
+ * AI SDK `timeout.chunkMs`: wait between two streamed chunks (docs/05 §2.4). Above the longest
+ * silence of a model that thinks without streaming its reasoning: Claude Sonnet 5.5 at effort
+ * `high` was measured silent for up to 21 s.
+ */
+export const LLM_CHUNK_TIMEOUT_MS = 35_000;
 /**
  * The failover (D3, docs/05 §2.6): the time a provider that is not the last of the order has for
  * the first content part of a streamed call before the call goes to the next one. The next

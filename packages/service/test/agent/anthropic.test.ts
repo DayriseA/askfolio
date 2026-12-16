@@ -40,7 +40,7 @@ function messagesStream(text: string, usage = { input_tokens: 10, output_tokens:
           id: "msg_fixture",
           type: "message",
           role: "assistant",
-          model: "claude-haiku-5-5",
+          model: "claude-sonnet-5-5",
           content: [],
           stop_reason: null,
           stop_sequence: null,
@@ -80,13 +80,13 @@ async function anthropicTurn(env: Record<string, string | undefined>) {
 }
 
 describe("the request Anthropic receives", () => {
-  it("carries the two breakpoints, the automatic caching, adaptive thinking with omitted display and no sampling parameter", async () => {
+  it("carries the two breakpoints, the automatic caching, adaptive thinking with omitted display, the default effort and no sampling parameter", async () => {
     const { request, result } = await anthropicTurn({});
     expect(request.url).toBe("https://api.anthropic.com/v1/messages");
     expect(request.headers.get("x-api-key")).toBe("test-anthropic-key-0123456789");
     expect(request.headers.get("authorization")).toBeNull();
     const body = request.body;
-    expect(body.model).toBe("claude-haiku-5-5");
+    expect(body.model).toBe("claude-sonnet-5-5");
     expect(body.max_tokens).toBe(8192);
     expect(body.stream).toBe(true);
     const segment1 = (await testSystemPrompt()).text;
@@ -100,7 +100,7 @@ describe("the request Anthropic receives", () => {
     expect(body.system[1].cache_control).toEqual({ type: "ephemeral" });
     expect(body.cache_control).toEqual({ type: "ephemeral" });
     expect(body.thinking).toEqual({ type: "adaptive", display: "omitted" });
-    expect(body).not.toHaveProperty("output_config");
+    expect(body.output_config).toEqual({ effort: "high" });
     for (const field of ["temperature", "top_p", "top_k"]) expect(body).not.toHaveProperty(field);
     expect(body.tool_choice).toEqual({ type: "auto" });
     // The three tools, each with the input schema the shared definitions produce;
@@ -131,20 +131,20 @@ describe("the request Anthropic receives", () => {
 
   it("sends the configured effort, and the configured base URL and model", async () => {
     const { request } = await anthropicTurn({
-      ASKFOLIO_ANTHROPIC_EFFORT: "high",
+      ASKFOLIO_ANTHROPIC_EFFORT: "medium",
       ASKFOLIO_ANTHROPIC_BASE_URL: "https://anthropic.example/v1",
       ASKFOLIO_ANTHROPIC_MODEL: "claude-fixture",
     });
     expect(request.url).toBe("https://anthropic.example/v1/messages");
     expect(request.body.model).toBe("claude-fixture");
-    expect(request.body.output_config).toEqual({ effort: "high" });
+    expect(request.body.output_config).toEqual({ effort: "medium" });
   });
 
   it("records the call by Anthropic's rule, under the model that served", async () => {
     const { result, config } = await anthropicTurn({});
     expect(result.calls).toEqual([
       expect.objectContaining({
-        model: "claude-haiku-5-5",
+        model: "claude-sonnet-5-5",
         inputTokens: 10,
         outputTokens: 5,
         costSource: "configured",
@@ -162,6 +162,7 @@ describe("the cost of an Anthropic call", () => {
       ASKFOLIO_LLM_PROVIDERS: "anthropic,openai-compatible",
       ASKFOLIO_LLM_API_KEY: "k",
       ASKFOLIO_ANTHROPIC_BUDGET_WEIGHT: "0.15",
+      ASKFOLIO_ANTHROPIC_LONG_PROMPT_PRICE_FACTOR: "5",
     }),
   );
   const served = { askfolioServedBy: { provider: "anthropic" } };
@@ -177,23 +178,23 @@ describe("the cost of an Anthropic call", () => {
     totalTokens: input + output,
   });
 
-  it("is computed from the usage at Haiku 5.5's list prices up to the threshold", () => {
+  it("is computed from the usage at Sonnet 5.5's list prices up to the threshold", () => {
     const record = callRecordFromUsage({
       step: 1,
       usage: usage(100_000, 60_000, 30_000, 2000),
       providerMetadata: served,
       pricing,
     });
-    // 10 000 uncached × 0.10 + 60 000 × 0.01 + 30 000 × 0.125 + 2 000 × 0.50, per million.
-    expect(record.costUsd).toBeCloseTo((1000 + 600 + 3750 + 1000) / 1e6, 12);
+    // 10 000 uncached × 2.00 + 60 000 × 0.10 + 30 000 × 2.50 + 2 000 × 10.00, per million.
+    expect(record.costUsd).toBeCloseTo((20_000 + 6000 + 75_000 + 20_000) / 1e6, 12);
     expect(record).toMatchObject({
-      model: "claude-haiku-5-5",
+      model: "claude-sonnet-5-5",
       costSource: "configured",
       budgetWeight: 0.15,
     });
   });
 
-  it("is five times dearer when the prompt, cache reads and writes included, exceeds 100 000 tokens", () => {
+  it("is dearer by the configured factor when the prompt, cache reads and writes included, exceeds 100 000 tokens", () => {
     const record = callRecordFromUsage({
       step: 1,
       usage: usage(100_001, 60_000, 30_000, 2000),
@@ -225,7 +226,7 @@ describe("the cost of an Anthropic call", () => {
 
   it("prices a call whose provider is unknown against the visitor: the dearest prices, weight 1", () => {
     expect(pricing.unknown).toMatchObject({ budgetWeight: 1, longPromptFactor: 5 });
-    expect(pricing.unknown.prices.outputPerMtok).toBe(5);
+    expect(pricing.unknown.prices.outputPerMtok).toBe(10);
   });
 });
 
@@ -286,16 +287,16 @@ describe("the long-prompt factor of an Anthropic model (D3)", () => {
     expect(call).toMatchObject({ model: "claude-sonnet-5-5", costSource: "configured" });
   });
 
-  it("unset with another model, records the same call at the configured prices, once (D3)", () => {
+  it("unset with its prices set, records the same call at the configured prices, once (D3)", () => {
     const { call, listPrice } = record(SONNET, 150_000);
     expect(call.costUsd).toBeCloseTo(listPrice, 12);
     expect(call).toMatchObject({ model: "claude-sonnet-5-5", costSource: "configured" });
   });
 
-  it("with the default model and nothing set, records it at five times the configured prices", () => {
+  it("with the default model and nothing set, records it at the default prices, once", () => {
     const { call, listPrice } = record(ANTHROPIC_ONLY, 150_000);
-    expect(call.model).toBe("claude-haiku-5-5");
-    expect(call.costUsd).toBeCloseTo(listPrice * 5, 12);
+    expect(call.model).toBe("claude-sonnet-5-5");
+    expect(call.costUsd).toBeCloseTo(listPrice, 12);
   });
 
   it("follows a factor set between the two", () => {
@@ -320,9 +321,9 @@ describe("the long-prompt factor of an Anthropic model (D3)", () => {
   });
 
   it("prices a call whose provider is unknown with the configured factor when Anthropic is listed", () => {
-    // In either order: the factor is Anthropic's, wherever Anthropic is listed; unset, the model's.
+    // In either order: the factor is Anthropic's, wherever Anthropic is listed; unset, 1.
     for (const [model, order, factor, expected] of [
-      [ANTHROPIC_ONLY, "anthropic,openai-compatible", undefined, 5],
+      [ANTHROPIC_ONLY, "anthropic,openai-compatible", undefined, 1],
       [SONNET, "anthropic,openai-compatible", undefined, 1],
       [SONNET, "anthropic,openai-compatible", "1", 1],
       [SONNET, "anthropic,openai-compatible", "3", 3],

@@ -82,7 +82,8 @@ export const CONFIG_DEFAULTS = Object.freeze({
   ASKFOLIO_CLIENT_IP_HEADER: "fly-client-ip",
   ASKFOLIO_LLM_CACHE_CONTROL: "auto",
   ASKFOLIO_LLM_PROVIDERS: "openai-compatible",
-  ASKFOLIO_ANTHROPIC_MODEL: "claude-haiku-5-5",
+  ASKFOLIO_ANTHROPIC_MODEL: "claude-sonnet-5-5",
+  ASKFOLIO_ANTHROPIC_EFFORT: "high",
   ASKFOLIO_ANTHROPIC_BASE_URL: "https://api.anthropic.com/v1",
   ASKFOLIO_JUDGE_BASE_URL: "https://api.openai.com/v1",
   ASKFOLIO_JUDGE_MODEL: "gpt-6-luna",
@@ -162,14 +163,6 @@ const reasoningEffortRule = rule<LlmReasoningEffort | null>((raw) => {
     : invalid(`must be one of ${LLM_REASONING_EFFORT_VALUES.join(", ")}, or unset`);
 });
 
-/** One of `ANTHROPIC_EFFORT_VALUES`, or `null` when unset: the model's default applies. */
-const anthropicEffortRule = rule<AnthropicEffort | null>((raw) => {
-  if (raw === undefined) return null;
-  return (ANTHROPIC_EFFORT_VALUES as readonly string[]).includes(raw)
-    ? (raw as AnthropicEffort)
-    : invalid(`must be one of ${ANTHROPIC_EFFORT_VALUES.join(", ")}, or unset`);
-});
-
 /** The order of the providers: one or two known kinds, each at most once (D3). */
 const providersRule = rule<readonly LlmProviderKind[]>((raw) => {
   const names = (raw ?? CONFIG_DEFAULTS.ASKFOLIO_LLM_PROVIDERS).split(",");
@@ -235,7 +228,10 @@ export const serviceEnvSchema = z.object({
   ASKFOLIO_LLM_PROVIDERS: providersRule,
   ASKFOLIO_ANTHROPIC_API_KEY: secretRule(),
   ASKFOLIO_ANTHROPIC_MODEL: stringRule(CONFIG_DEFAULTS.ASKFOLIO_ANTHROPIC_MODEL),
-  ASKFOLIO_ANTHROPIC_EFFORT: anthropicEffortRule,
+  ASKFOLIO_ANTHROPIC_EFFORT: enumRule(
+    ANTHROPIC_EFFORT_VALUES,
+    CONFIG_DEFAULTS.ASKFOLIO_ANTHROPIC_EFFORT,
+  ),
   ASKFOLIO_ANTHROPIC_BASE_URL: urlRule(CONFIG_DEFAULTS.ASKFOLIO_ANTHROPIC_BASE_URL),
   ASKFOLIO_JUDGE_API_KEY: secretRule(),
   ASKFOLIO_JUDGE_BASE_URL: urlRule(CONFIG_DEFAULTS.ASKFOLIO_JUDGE_BASE_URL),
@@ -322,8 +318,8 @@ export type ServiceConfig = { readonly [N in ServiceLimitName as ConfigKey<N>]: 
   /** `ASKFOLIO_ANTHROPIC_API_KEY`; `null` only when `anthropic` is not listed. */
   readonly anthropicApiKey: RedactedString | null;
   readonly anthropicModel: string;
-  /** `ASKFOLIO_ANTHROPIC_EFFORT`; `null` when unset (nothing is sent, the model's default). */
-  readonly anthropicEffort: AnthropicEffort | null;
+  /** `ASKFOLIO_ANTHROPIC_EFFORT`, sent with every Anthropic call. */
+  readonly anthropicEffort: AnthropicEffort;
   readonly anthropicBaseUrl: string;
   readonly allowedOrigins: readonly string[];
   /** Lowercased header name, or `null` for the socket address. */
@@ -556,21 +552,13 @@ export function parseServiceConfig(env: EnvInput): ConfigResult<ServiceConfig> {
     });
   }
 
-  // Haiku 5.5's list prices, its long-prompt factor included, are the defaults only while the
-  // model is the default one (D3). Another model's unset factor is 1: no tier.
+  // Sonnet 5.5's list prices are the defaults only while the model is the default one (D3).
   const anthropicModel = required(v.ASKFOLIO_ANTHROPIC_MODEL);
-  const anthropicPrices: Partial<
-    Record<
-      (typeof ANTHROPIC_PRICE_VARIABLES)[number][0] | "ASKFOLIO_ANTHROPIC_LONG_PROMPT_PRICE_FACTOR",
-      number
-    >
-  > = {};
+  const anthropicPrices: Partial<Record<(typeof ANTHROPIC_PRICE_VARIABLES)[number][0], number>> =
+    {};
   if (anthropicModel !== CONFIG_DEFAULTS.ASKFOLIO_ANTHROPIC_MODEL) {
     const unset = ANTHROPIC_PRICE_VARIABLES.filter(([name]) => isUnset(env, name));
     for (const [name, fallback] of unset) anthropicPrices[name] = LIMIT_SPECS[fallback].default;
-    if (isUnset(env, "ASKFOLIO_ANTHROPIC_LONG_PROMPT_PRICE_FACTOR")) {
-      anthropicPrices.ASKFOLIO_ANTHROPIC_LONG_PROMPT_PRICE_FACTOR = 1;
-    }
     if (llmProviders.includes("anthropic") && unset.length > 0) {
       warnings.push({
         code: "default_llm_prices",
@@ -611,7 +599,7 @@ export function parseServiceConfig(env: EnvInput): ConfigResult<ServiceConfig> {
     llmReasoningEffort: v.ASKFOLIO_LLM_REASONING_EFFORT ?? null,
     anthropicApiKey: v.ASKFOLIO_ANTHROPIC_API_KEY ?? null,
     anthropicModel,
-    anthropicEffort: v.ASKFOLIO_ANTHROPIC_EFFORT ?? null,
+    anthropicEffort: required(v.ASKFOLIO_ANTHROPIC_EFFORT),
     anthropicBaseUrl: required(v.ASKFOLIO_ANTHROPIC_BASE_URL),
     allowedOrigins:
       v.ASKFOLIO_ALLOWED_ORIGINS ?? Object.freeze([DEVELOPMENT_DEFAULTS.ASKFOLIO_ALLOWED_ORIGINS]),

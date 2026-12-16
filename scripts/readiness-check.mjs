@@ -49,7 +49,7 @@ const COMMAND_TIMEOUT_MS = 60_000;
 const DEFAULT_LLM_BASE_URL = "https://openrouter.ai/api/v1";
 const DEFAULT_LLM_MODEL = "deepseek/deepseek-v4.1-flash-1017";
 const DEFAULT_ANTHROPIC_BASE_URL = "https://api.anthropic.com/v1"; // docs/10 section 2.2
-const DEFAULT_ANTHROPIC_MODEL = "claude-haiku-5-5";
+const DEFAULT_ANTHROPIC_MODEL = "claude-sonnet-5-5";
 const DEFAULT_OPENROUTER_PROVIDER_OPTIONS = {
   provider: { data_collection: "deny", zdr: true, require_parameters: true },
 };

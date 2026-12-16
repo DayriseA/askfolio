@@ -225,15 +225,15 @@ describe("parseServiceConfig: the providers and their order (D3)", () => {
     const config = ok(parseServiceConfig(DEVELOPMENT));
     expect(config.llmProviders).toEqual(["openai-compatible"]);
     expect(config.anthropicApiKey).toBeNull();
-    expect(config.anthropicModel).toBe("claude-haiku-5-5");
-    expect(config.anthropicEffort).toBeNull();
+    expect(config.anthropicModel).toBe("claude-sonnet-5-5");
+    expect(config.anthropicEffort).toBe("high");
     expect(config.anthropicBaseUrl).toBe("https://api.anthropic.com/v1");
     expect(config.anthropicBudgetWeight).toBe(1);
-    expect(config.anthropicPriceInputPerMtok).toBe(0.1);
-    expect(config.anthropicPriceCacheReadPerMtok).toBe(0.01);
-    expect(config.anthropicPriceCacheWritePerMtok).toBe(0.125);
-    expect(config.anthropicPriceOutputPerMtok).toBe(0.5);
-    expect(config.anthropicLongPromptPriceFactor).toBe(5);
+    expect(config.anthropicPriceInputPerMtok).toBe(2);
+    expect(config.anthropicPriceCacheReadPerMtok).toBe(0.1);
+    expect(config.anthropicPriceCacheWritePerMtok).toBe(2.5);
+    expect(config.anthropicPriceOutputPerMtok).toBe(10);
+    expect(config.anthropicLongPromptPriceFactor).toBe(1);
   });
 
   test("parses an order of one or two providers, each with its key", () => {
@@ -242,13 +242,13 @@ describe("parseServiceConfig: the providers and their order (D3)", () => {
         ...DEVELOPMENT,
         ASKFOLIO_LLM_PROVIDERS: "anthropic,openai-compatible",
         ASKFOLIO_ANTHROPIC_API_KEY: ANTHROPIC_KEY,
-        ASKFOLIO_ANTHROPIC_EFFORT: "high",
+        ASKFOLIO_ANTHROPIC_EFFORT: "medium",
         ASKFOLIO_ANTHROPIC_BUDGET_WEIGHT: "0.15",
       }),
     );
     expect(both.llmProviders).toEqual(["anthropic", "openai-compatible"]);
     expect(both.anthropicApiKey?.reveal()).toBe(ANTHROPIC_KEY);
-    expect(both.anthropicEffort).toBe("high");
+    expect(both.anthropicEffort).toBe("medium");
     expect(both.anthropicBudgetWeight).toBe(0.15);
     // Anthropic alone needs no OpenAI-compatible key.
     const alone = ok(
@@ -309,7 +309,7 @@ describe("parseServiceConfig: the providers and their order (D3)", () => {
       ...DEVELOPMENT,
       ASKFOLIO_LLM_PROVIDERS: "anthropic,openai-compatible",
       ASKFOLIO_ANTHROPIC_API_KEY: ANTHROPIC_KEY,
-      ASKFOLIO_ANTHROPIC_MODEL: "claude-sonnet-5-5",
+      ASKFOLIO_ANTHROPIC_MODEL: "claude-opus-5-5",
       ASKFOLIO_ANTHROPIC_PRICE_OUTPUT_PER_MTOK: "15",
     });
     const config = ok(result);
@@ -334,13 +334,13 @@ describe("parseServiceConfig: the providers and their order (D3)", () => {
     );
   });
 
-  describe("the long-prompt factor follows the model (D3)", () => {
-    const SONNET_PRICES = {
-      ASKFOLIO_ANTHROPIC_MODEL: "claude-sonnet-5-5",
-      ASKFOLIO_ANTHROPIC_PRICE_INPUT_PER_MTOK: "2",
-      ASKFOLIO_ANTHROPIC_PRICE_CACHE_READ_PER_MTOK: "0.1",
-      ASKFOLIO_ANTHROPIC_PRICE_CACHE_WRITE_PER_MTOK: "2.5",
-      ASKFOLIO_ANTHROPIC_PRICE_OUTPUT_PER_MTOK: "10",
+  describe("the long-prompt factor (D3)", () => {
+    const HAIKU_PRICES = {
+      ASKFOLIO_ANTHROPIC_MODEL: "claude-haiku-5-5",
+      ASKFOLIO_ANTHROPIC_PRICE_INPUT_PER_MTOK: "0.1",
+      ASKFOLIO_ANTHROPIC_PRICE_CACHE_READ_PER_MTOK: "0.01",
+      ASKFOLIO_ANTHROPIC_PRICE_CACHE_WRITE_PER_MTOK: "0.125",
+      ASKFOLIO_ANTHROPIC_PRICE_OUTPUT_PER_MTOK: "0.5",
     };
     const LISTED = {
       ...DEVELOPMENT,
@@ -350,18 +350,13 @@ describe("parseServiceConfig: the providers and their order (D3)", () => {
     const factorOf = (env: Record<string, string | undefined>) =>
       ok(parseServiceConfig(env)).anthropicLongPromptPriceFactor;
 
-    test("unset, it is 5 with the default model, Claude Haiku 5.5", () => {
-      expect(factorOf(DEVELOPMENT)).toBe(5);
-      expect(factorOf(LISTED)).toBe(5);
-      expect(factorOf({ ...LISTED, ASKFOLIO_ANTHROPIC_LONG_PROMPT_PRICE_FACTOR: "" })).toBe(5);
-    });
-
-    test("unset, it is 1 with any other model, listed or not, its prices set or not", () => {
+    test("unset, it is 1 whatever the model: no tier", () => {
       for (const env of [
-        { ...LISTED, ...SONNET_PRICES },
-        { ...LISTED, ...SONNET_PRICES, ASKFOLIO_ANTHROPIC_LONG_PROMPT_PRICE_FACTOR: "" },
+        DEVELOPMENT,
+        LISTED,
+        { ...LISTED, ASKFOLIO_ANTHROPIC_LONG_PROMPT_PRICE_FACTOR: "" },
+        { ...LISTED, ...HAIKU_PRICES },
         { ...LISTED, ASKFOLIO_ANTHROPIC_MODEL: "claude-opus-5-5" },
-        { ...DEVELOPMENT, ...SONNET_PRICES },
       ]) {
         expect(factorOf(env)).toBe(1);
       }
@@ -369,7 +364,7 @@ describe("parseServiceConfig: the providers and their order (D3)", () => {
 
     test("set, it is taken as it is with either model", () => {
       for (const value of ["1", "1.0", "2.5", "5", "10"]) {
-        for (const model of [{}, SONNET_PRICES]) {
+        for (const model of [{}, HAIKU_PRICES]) {
           expect(
             factorOf({ ...LISTED, ...model, ASKFOLIO_ANTHROPIC_LONG_PROMPT_PRICE_FACTOR: value }),
           ).toBe(Number(value));
@@ -381,10 +376,10 @@ describe("parseServiceConfig: the providers and their order (D3)", () => {
       for (const env of [
         DEVELOPMENT,
         LISTED,
-        { ...LISTED, ...SONNET_PRICES },
-        { ...LISTED, ...SONNET_PRICES, ASKFOLIO_ANTHROPIC_LONG_PROMPT_PRICE_FACTOR: "1" },
-        { ...LISTED, ASKFOLIO_ANTHROPIC_MODEL: "claude-sonnet-5-5" },
-        { ...DEVELOPMENT, ...SONNET_PRICES },
+        { ...LISTED, ...HAIKU_PRICES },
+        { ...LISTED, ...HAIKU_PRICES, ASKFOLIO_ANTHROPIC_LONG_PROMPT_PRICE_FACTOR: "5" },
+        { ...LISTED, ASKFOLIO_ANTHROPIC_MODEL: "claude-haiku-5-5" },
+        { ...DEVELOPMENT, ...HAIKU_PRICES },
       ]) {
         for (const warning of parseServiceConfig(env).warnings) {
           expect(warning.variables).not.toContain("ASKFOLIO_ANTHROPIC_LONG_PROMPT_PRICE_FACTOR");
@@ -393,7 +388,7 @@ describe("parseServiceConfig: the providers and their order (D3)", () => {
       }
       // Another model with its four prices set and no factor: no price warning at all.
       expect(
-        parseServiceConfig({ ...LISTED, ...SONNET_PRICES }).warnings.map((w) => w.code),
+        parseServiceConfig({ ...LISTED, ...HAIKU_PRICES }).warnings.map((w) => w.code),
       ).not.toContain("default_llm_prices");
     });
   });

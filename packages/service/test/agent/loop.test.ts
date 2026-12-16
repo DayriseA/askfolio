@@ -74,7 +74,7 @@ describe("the streamText call", () => {
       maxOutputTokens: 700,
       toolCallConcurrency: 1,
       maxRetries: 3,
-      timeout: { stepMs: 40_000, firstChunkMs: 20_000, chunkMs: 15_000, totalMs: 90_000 },
+      timeout: { stepMs: 40_000, firstChunkMs: 20_000, chunkMs: 35_000, totalMs: 90_000 },
       providerOptions: { askfolio: expect.any(Object) },
     });
     expect(typeof options?.model).toBe("object");

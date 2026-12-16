@@ -23,7 +23,7 @@
 //
 // The Anthropic provider (D3, docs/05 §2.1) reads `providerOptions.anthropic`, only when
 // `anthropic` is listed: adaptive thinking with its text omitted (no reasoning text reaches the
-// logs, the judge or the other provider), `ASKFOLIO_ANTHROPIC_EFFORT` when set, and the call-level
+// logs, the judge or the other provider), the effort of `ASKFOLIO_ANTHROPIC_EFFORT`, and the call-level
 // `cacheControl`, the API's automatic caching of the conversation (5-minute lifetime). The two
 // breakpoints of segment 1 and of the scope block are on the instructions (`prompts.ts`). Each
 // provider receives only its own key (`provider.ts`).
@@ -93,7 +93,7 @@ export function stickyKey(conversationId: string): string {
 export function anthropicProviderOptions(effort: ServiceConfig["anthropicEffort"]): JSONObject {
   return {
     thinking: { type: "adaptive", display: "omitted" },
-    ...(effort === null ? {} : { effort }),
+    effort,
     cacheControl: { ...ANTHROPIC_CACHE_CONTROL },
   };
 }
