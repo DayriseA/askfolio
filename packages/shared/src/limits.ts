@@ -180,12 +180,16 @@ export const BUDGET_NEAR_LIMIT_FRACTION = 0.75;
 export const VISITOR_SHARE_SHOWN_FROM_PERCENT = 50;
 /** The `action` the widget gives its Turnstile challenge, checked by Siteverify (docs/03 §4.3). */
 export const TURNSTILE_ACTION = "askfolio_session";
-/** AI SDK `timeout.firstChunkMs`: wait for the first streamed chunk of a step (docs/05 §2.4). */
-export const LLM_FIRST_CHUNK_TIMEOUT_MS = 20_000;
 /**
- * AI SDK `timeout.chunkMs`: wait between two streamed chunks (docs/05 §2.4). Above the longest
- * silence of a model that thinks without streaming its reasoning: Claude Sonnet 5.5 at effort
- * `high` was measured silent for up to 21 s.
+ * AI SDK `timeout.firstChunkMs`: wait for the first output chunk of a step, text or a tool call
+ * (docs/05 §2.4). Above the longest silence of a model that thinks without streaming its
+ * reasoning, which sends no output chunk while it thinks: Claude Sonnet 5.5 at effort `high` was
+ * measured silent for up to 24 s before its answer.
+ */
+export const LLM_FIRST_CHUNK_TIMEOUT_MS = 40_000;
+/**
+ * AI SDK `timeout.chunkMs`: wait between two output chunks of a step, once the first has come
+ * (docs/05 §2.4).
  */
 export const LLM_CHUNK_TIMEOUT_MS = 35_000;
 /**
