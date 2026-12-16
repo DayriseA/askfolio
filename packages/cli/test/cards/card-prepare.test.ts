@@ -22,7 +22,7 @@ import { loadConfig } from "../../src/config-file.js";
 import { Output } from "../../src/output.js";
 import { cliVersion } from "../../src/version.js";
 import { workspacePaths } from "../../src/workspace.js";
-import { commitFiles, git } from "../helpers.js";
+import { commitFiles, git, repoWith } from "../helpers.js";
 import { FAKE } from "../scan/fixture.js";
 import {
   COMMIT_DATES,
@@ -30,6 +30,7 @@ import {
   FORBIDDEN,
   IDS,
   passingCard,
+  REPO_FILES,
   readJson,
   SUMMARY_MARKER,
   TIERS,
@@ -553,3 +554,23 @@ function silent(): Output {
     stderr: { write() {} },
   });
 }
+
+describe("card prepare: the warning of stage 5 (docs/04 §4.2)", () => {
+  test("files dropped under a directory named like build output are named on stderr, in --json mode too", async () => {
+    const fx = await cardWorkspace();
+    const repo = await repoWith(
+      { ...REPO_FILES["demo-public"], "src/build/tool.ts": "export const tool = 1;\n" },
+      COMMIT_DATES,
+    );
+    await fx.config({ publicSource: repo });
+    const result = await fx.run(["--json", "card", "prepare", "demo-public"]);
+    expect(result.code, result.stderr).toBe(0);
+    expect(result.stderr).toContain(
+      'warning: demo-public: 1 tracked file dropped under directories named like dependency or build output: src/build/ (1); if a directory holds source code, list "<directory>/**" under keep of demo-public in askfolio.yaml; otherwise list it under exclude, which also silences this warning; see .askfolio/reports/demo-public.filter.json\n',
+    );
+    // The other projects drop nothing under such a directory: no warning names them.
+    const all = await fx.run(["card", "prepare", "--all"]);
+    expect(all.code, all.stderr).toBe(0);
+    expect(all.stderr.match(/named like dependency or build output/g)).toHaveLength(1);
+  });
+});

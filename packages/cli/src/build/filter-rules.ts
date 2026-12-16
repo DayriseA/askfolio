@@ -5,7 +5,7 @@
 import picomatch from "picomatch";
 
 /** Version of the default lists below (docs/04 §4.3), counted from 1. */
-export const FILTER_RULES_VERSION = 1;
+export const FILTER_RULES_VERSION = 2;
 
 /**
  * Drop reasons recorded in `.askfolio/reports/<id>.filter.json`, in stage order (docs/04 §4.2,
@@ -122,15 +122,29 @@ export const DEPENDENCY_DIRS: readonly string[] = Object.freeze([
 
 const DEPENDENCY_DIR_SEGMENTS = DEPENDENCY_DIRS.map((dir) => dir.split("/"));
 
-/** `true` when a directory of the path (not the file name) is a dependency or build directory. */
-export function inDependencyDir(segments: readonly string[]): boolean {
+/**
+ * The dependency or build directory a path lies under, as the POSIX prefix of the path that ends
+ * with a name of the list, without a trailing `/`: the shortest one (the outermost match), a
+ * two-segment name counting whole; `null` when no directory of the path (the file name aside)
+ * has such a name.
+ */
+export function dependencyDirOf(segments: readonly string[]): string | null {
   const dirs = segments.length - 1;
-  for (const pattern of DEPENDENCY_DIR_SEGMENTS) {
-    for (let start = 0; start + pattern.length <= dirs; start += 1) {
-      if (pattern.every((segment, offset) => segments[start + offset] === segment)) return true;
+  for (let end = 1; end <= dirs; end += 1) {
+    for (const pattern of DEPENDENCY_DIR_SEGMENTS) {
+      const start = end - pattern.length;
+      if (start < 0) continue;
+      if (pattern.every((segment, offset) => segments[start + offset] === segment)) {
+        return segments.slice(0, end).join("/");
+      }
     }
   }
-  return false;
+  return null;
+}
+
+/** `true` when a directory of the path (not the file name) is a dependency or build directory. */
+export function inDependencyDir(segments: readonly string[]): boolean {
+  return dependencyDirOf(segments) !== null;
 }
 
 // Stage 6: sensitive file names, matched on the file name, case-insensitively.
@@ -158,18 +172,28 @@ export const SENSITIVE_NAMES: readonly string[] = Object.freeze([
   "*.tfstate",
   "*.tfstate.backup",
 ]);
-/** `.env.*` files that are kept (and scanned). */
-export const ENV_EXAMPLES: readonly string[] = Object.freeze([
-  ".env.example",
-  ".env.sample",
-  ".env.template",
+/**
+ * The last dot-separated parts that make a `.env.*` name an example file, kept (and scanned):
+ * `.env.example`, `.env.owner.example`, `.env.docker.local.sample`, in any letter case.
+ */
+export const ENV_EXAMPLE_SUFFIXES: readonly string[] = Object.freeze([
+  "example",
+  "sample",
+  "template",
 ]);
 
 const NAME_OPTIONS = { dot: true, nocase: true } as const;
 const isSensitiveName = picomatch([...SENSITIVE_NAMES], NAME_OPTIONS);
 
+/** A name that starts with `.env.` and whose last dot-separated part is an example suffix. */
+export function isEnvExample(name: string): boolean {
+  const lower = name.toLowerCase();
+  if (!lower.startsWith(".env.")) return false;
+  return ENV_EXAMPLE_SUFFIXES.includes(lower.slice(lower.lastIndexOf(".") + 1));
+}
+
 export function isSensitive(name: string): boolean {
-  return isSensitiveName(name) && !ENV_EXAMPLES.includes(name.toLowerCase());
+  return isSensitiveName(name) && !isEnvExample(name);
 }
 
 // Stage 7: lockfiles (dropped) and the manifests read with them (kept).

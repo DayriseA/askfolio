@@ -1,7 +1,7 @@
-// Owner globs (`include`, `exclude`, `defaults.exclude`; docs/04-snapshot-and-manifest.md §1.3):
-// picomatch semantics, case-sensitive, `dot: true`, matched against POSIX paths relative to the
-// repository root. `strictBrackets` makes an unbalanced bracket, brace or parenthesis a compile
-// error instead of a literal character. Validation and the filter use the same options.
+// Owner globs (`include`, `exclude`, `keep`, `defaults.exclude`; docs/04-snapshot-and-manifest.md
+// §1.3): picomatch semantics, case-sensitive, `dot: true`, matched against POSIX paths relative to
+// the repository root. `strictBrackets` makes an unbalanced bracket, brace or parenthesis a
+// compile error instead of a literal character. Validation and the filter use the same options.
 import picomatch from "picomatch";
 
 export const GLOB_OPTIONS: picomatch.PicomatchOptions = Object.freeze({

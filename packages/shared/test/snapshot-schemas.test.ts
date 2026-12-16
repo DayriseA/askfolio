@@ -112,7 +112,7 @@ describe("AskfolioConfigSchema (docs/04 §1)", () => {
       maxNotesChars: 40_000,
     });
     expect(config.scan).toEqual({ tools: { gitleaks: "auto", trufflehog: "auto" }, allow: [] });
-    expect(config.projects[0]).toMatchObject({ include: ["**"], exclude: [] });
+    expect(config.projects[0]).toMatchObject({ include: ["**"], exclude: [], keep: [] });
     expect(config.projects[0]?.ref).toBeUndefined();
     const partial = AskfolioConfigSchema.parse(
       minimal({
@@ -164,6 +164,24 @@ describe("AskfolioConfigSchema (docs/04 §1)", () => {
       const found = issues(config);
       expect(found).toContainEqual({ path, message: `unknown key "${path.at(-1)}"` });
     });
+  });
+
+  test("keep is an optional list of globs, default [], and refuses a key it does not know (§1.2, §4.2)", () => {
+    const parsed = (overrides: Record<string, unknown>) =>
+      AskfolioConfigSchema.parse(project(overrides)).projects[0];
+    expect(parsed({})?.keep).toEqual([]);
+    expect(parsed({ keep: ["src/build/**", "fixtures/*.json"] })?.keep).toEqual([
+      "src/build/**",
+      "fixtures/*.json",
+    ]);
+    expect(AskfolioConfigSchema.safeParse(project({ keep: "src/build/**" })).success).toBe(false);
+    expect(issues(project({ keeps: ["src/build/**"] }))).toContainEqual({
+      path: ["projects", 0, "keeps"],
+      message: 'unknown key "keeps"',
+    });
+    expect(AskfolioConfigSchema.parse(example()).projects[0]?.keep).toEqual([
+      "packages/cli/src/build/**",
+    ]);
   });
 
   test("the reserved project id profile is refused", () => {

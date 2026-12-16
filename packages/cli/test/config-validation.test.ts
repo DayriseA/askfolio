@@ -178,6 +178,13 @@ const CASES: readonly Case[] = [
   },
   {
     rule: "Glob fails to compile",
+    name: "unbalanced parenthesis in keep",
+    yaml: () => base({ project: '    keep: ["src/build/**", "(abc"]' }),
+    values: { g: "(abc", field: "keep" },
+    needle: '"(abc"',
+  },
+  {
+    rule: "Glob fails to compile",
     name: "unbalanced brace in defaults.exclude",
     yaml: () => base({ top: "defaults:\n  exclude: ['**/*.{js']" }),
     values: { g: "**/*.{js", field: "defaults.exclude" },

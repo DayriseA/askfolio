@@ -28,6 +28,7 @@ projects:                                # order is preserved in index.md
     tier: public                         # public | private | summary-only
     include: ["**"]                      # default ["**"]
     exclude: ["docs/internal/**"]      # default []
+    keep: ["packages/cli/src/build/**"]  # default []; source code under a directory named like build output (docs/04 section 4.2)
     hints:                               # optional, given to the card prompt
       languages: [TypeScript]
       stack: [Node.js, Vercel AI SDK, Convex]

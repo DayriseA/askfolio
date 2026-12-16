@@ -1,7 +1,7 @@
 // `filesKey` (docs/04-snapshot-and-manifest.md §4.3): the hash of every input that affects a
-// project's `files/`: commit, tier, effective `include`, `exclude`, `defaults.exclude`, limits,
-// `FILTER_RULES_VERSION`, and the path of the workspace's `askfolio.yaml` when the project's
-// repository holds it. A project is re-filtered when it differs from `lock.json`.
+// project's `files/`: commit, tier, effective `include`, `exclude`, `keep`, `defaults.exclude`,
+// limits, `FILTER_RULES_VERSION`, and the path of the workspace's `askfolio.yaml` when the
+// project's repository holds it. A project is re-filtered when it differs from `lock.json`.
 //
 // The inputs are serialised as one JSON array in a fixed order (glob lists keep the owner's order)
 // and hashed with SHA-256, lowercase hex, so the key has the `lock.json` hash format.
@@ -15,6 +15,8 @@ export type FilesKeyInput = {
   /** Effective `include` (default `["**"]`). */
   readonly include: readonly string[];
   readonly exclude: readonly string[];
+  /** `keep` (default `[]`): files exempt from stages 5, 12 and 13 (docs/04 §4.2). */
+  readonly keep: readonly string[];
   readonly defaultsExclude: readonly string[];
   readonly limits: SnapshotLimits;
   /**
@@ -32,6 +34,7 @@ export function computeFilesKey(input: FilesKeyInput): string {
     input.tier,
     [...input.include],
     [...input.exclude],
+    [...input.keep],
     [...input.defaultsExclude],
     [input.limits.maxFileBytes, input.limits.maxProjectBytes, input.limits.maxProjectFiles],
     FILTER_RULES_VERSION,

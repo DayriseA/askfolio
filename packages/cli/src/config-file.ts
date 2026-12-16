@@ -251,6 +251,7 @@ export async function checkConfig(
   for (const [index, project] of config.projects.entries()) {
     globs(["projects", index, "include"], "include", project.include);
     globs(["projects", index, "exclude"], "exclude", project.exclude);
+    globs(["projects", index, "keep"], "keep", project.keep);
   }
 
   if (profileIsManifest(root, config.profile)) {

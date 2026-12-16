@@ -200,7 +200,7 @@ Rules:
 
 - `formatVersion` is an integer. The service refuses to load a snapshot whose `formatVersion` it does not support; it then runs without a snapshot and reports `snapshot: null` in health.
 - A project directory is immutable once built. Updating a project replaces its directory; untouched projects are reused as they are by the next build.
-- No symlinks, no `.git`, no files above a configured size, no secrets (the build fails if the scanner finds any), no binaries, no lockfiles, no dependency directories. The full filter list is in `docs/04-snapshot-and-manifest.md`.
+- No symlinks, no `.git`, no files above a configured size, no secrets (the build fails if the scanner finds any), no binaries, no lockfiles, no dependency directories (recognised by their name; the files the owner lists under `keep` are exempt from that rule, so that a source directory named `build` can stay). The full filter list is in `docs/04-snapshot-and-manifest.md`.
 - Everything under `projects/<id>/files/` of a `public` project may be quoted to a visitor. Everything under a `private` project's `files/` may be read by the agent but never quoted. A `summary-only` project has no `files/`.
 
 ### 5.3 Snapshot in the service image
