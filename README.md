@@ -134,7 +134,7 @@ working_docs/      temporary work material, currently empty
 
 ## Status
 
-Askfolio has run in production since November 2026. The current release line is 0.3; see the [releases](https://github.com/DayriseA/askfolio/releases) and [`CHANGELOG.md`](CHANGELOG.md). It is feature-complete for its scope, which [`docs/11-scope.md`](docs/11-scope.md) states.
+Askfolio has run in production since November 2026. The [releases](https://github.com/DayriseA/askfolio/releases) carry each version's files, and [`CHANGELOG.md`](CHANGELOG.md) says what each one changes. It is feature-complete for its scope, which [`docs/11-scope.md`](docs/11-scope.md) states.
 
 ## License
 
