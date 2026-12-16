@@ -7,7 +7,9 @@ import { describe, expect, test } from "vitest";
 import { archiveSegments, extractArchive, pathUnder } from "../../src/build/archive.js";
 import { analyzeFile, analyzeText, isBinaryContent, utf16Bom } from "../../src/build/encoding.js";
 import { computeFilesKey, type FilesKeyInput } from "../../src/build/files-key.js";
+import { dependencyDirWarning } from "../../src/build/filter.js";
 import {
+  dependencyDirOf,
   inDependencyDir,
   invalidSegment,
   isBinaryByName,
@@ -107,10 +109,66 @@ describe("name rules", () => {
     expect(inDependencyDir(["Pods", "x", "a.swift"])).toBe(true);
   });
 
+  test("stage 5: a dropped path is reported under its outermost dependency directory", () => {
+    expect(dependencyDirOf(["packages", "cli", "src", "build", "filter.ts"])).toBe(
+      "packages/cli/src/build",
+    );
+    // Nested matches: the shortest prefix wins, whichever name of the list it ends with.
+    expect(dependencyDirOf(["src", "build", "node_modules", "x", "index.js"])).toBe("src/build");
+    expect(dependencyDirOf(["dist", "vendor", "a.js"])).toBe("dist");
+    // A two-segment name counts whole, and is not cut to its first segment.
+    expect(dependencyDirOf(["app", ".yarn", "cache", "pkg.zip"])).toBe("app/.yarn/cache");
+    expect(dependencyDirOf([".yarn", "unplugged", "build", "x.js"])).toBe(".yarn/unplugged");
+    expect(dependencyDirOf([".yarn", "releases", "yarn.cjs"])).toBeNull();
+    // The file name is never a directory.
+    expect(dependencyDirOf(["scripts", "build"])).toBeNull();
+    expect(dependencyDirOf(["build"])).toBeNull();
+  });
+
+  test("stage 5: the warning lists directories by count, then byte order, at most 10", () => {
+    const report = ".askfolio/reports/demo.filter.json";
+    const dropped = (paths: string[]) =>
+      paths.map((path) => ({ path, reason: "dependency-dir" as const }));
+    expect(dependencyDirWarning("demo", [{ path: "a.ts", reason: "excluded" }], report)).toBeNull();
+    expect(dependencyDirWarning("demo", dropped(["dist/a.js"]), report)).toBe(
+      'demo: 1 tracked file dropped under directories named like dependency or build output: dist/ (1); if a directory holds source code, list "<directory>/**" under keep of demo in askfolio.yaml; otherwise list it under exclude, which also silences this warning; see .askfolio/reports/demo.filter.json',
+    );
+    const two = dependencyDirWarning(
+      "demo",
+      dropped([
+        "b/build/x.ts",
+        "a/build/y.ts",
+        "out/z.js",
+        "a/build/z.ts",
+        "b/build/w.ts",
+        "c/build/v.ts",
+      ]),
+      report,
+    );
+    expect(two).toContain(
+      "demo: 6 tracked files dropped under directories named like dependency or build output: a/build/ (2), b/build/ (2), c/build/ (1), out/ (1); ",
+    );
+    const many = dependencyDirWarning(
+      "demo",
+      dropped([
+        ...Array.from({ length: 12 }, (_, i) => `d${String(i).padStart(2, "0")}/dist/a.js`),
+        "z/dist/a.js",
+        "z/dist/b.js",
+      ]),
+      report,
+    );
+    expect(many).toContain(
+      ": z/dist/ (2), d00/dist/ (1), d01/dist/ (1), d02/dist/ (1), d03/dist/ (1), d04/dist/ (1), d05/dist/ (1), d06/dist/ (1), d07/dist/ (1), d08/dist/ (1), and 3 more; ",
+    );
+    expect(many).toContain("demo: 14 tracked files dropped");
+  });
+
   test("stage 6: sensitive names, case-insensitive, keeping the env examples", () => {
     for (const name of [
       ".env",
       ".env.local",
+      ".env.example.local",
+      ".env.example.bak",
       ".ENV.production",
       "server.pem",
       "tls.KEY",
@@ -130,6 +188,10 @@ describe("name rules", () => {
       ".env.sample",
       ".env.template",
       ".ENV.Example",
+      ".env.owner.example",
+      ".env.test.example",
+      ".env.docker.local.sample",
+      ".ENV.Local.Template",
       "env.ts",
       "keys.ts",
       "credentials.md",
@@ -519,6 +581,7 @@ describe("filesKey", () => {
       tier: tiers[Math.floor(next() * 3)] ?? "public",
       include: globs(),
       exclude: globs(),
+      keep: globs(),
       defaultsExclude: globs(),
       limits: {
         maxFileBytes: 1 + Math.floor(next() * 4_194_304),
@@ -545,6 +608,8 @@ describe("filesKey", () => {
         return { ...base, exclude: [...base.exclude, "extra/**"] };
       case 4:
         return { ...base, defaultsExclude: [...base.defaultsExclude, "extra/**"] };
+      case 8:
+        return { ...base, keep: [...base.keep, "extra/**"] };
       case 5:
         return {
           ...base,
@@ -570,7 +635,7 @@ describe("filesKey", () => {
       const key = computeFilesKey(base);
       expect(key).toMatch(/^[0-9a-f]{64}$/);
       expect(computeFilesKey(structuredClone(base))).toBe(key);
-      for (let field = 0; field <= 7; field += 1) {
+      for (let field = 0; field <= 8; field += 1) {
         expect(computeFilesKey(mutate(base, field, next)), `field ${field}`).not.toBe(key);
       }
     }
@@ -584,6 +649,9 @@ describe("filesKey", () => {
     const base = input(next);
     expect(computeFilesKey({ ...base, include: ["a/**"], exclude: [] })).not.toBe(
       computeFilesKey({ ...base, include: [], exclude: ["a/**"] }),
+    );
+    expect(computeFilesKey({ ...base, exclude: ["a/**"], keep: [] })).not.toBe(
+      computeFilesKey({ ...base, exclude: [], keep: ["a/**"] }),
     );
   });
 });

@@ -298,6 +298,8 @@ export const ProjectConfigSchema = z.strictObject({
   tier: ConfigTierSchema,
   include: z.array(GlobSchema).default(["**"]),
   exclude: z.array(GlobSchema).default([]),
+  // Files exempt from the relevance stages 5, 12 and 13 of the filter (docs/04 §4.2).
+  keep: z.array(GlobSchema).default([]),
   hints: z
     .strictObject({ languages: HintListSchema.optional(), stack: HintListSchema.optional() })
     .optional(),

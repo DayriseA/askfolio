@@ -8,12 +8,14 @@
 // Stages 1 to 6 judge paths only, so they run while the archive streams: what they drop is never
 // written, and neither is a binary that stage 9 drops for sure (no lockfile name, not small
 // enough to be an LFS pointer). Stages 7 to 15 read the written files; stage 16 checks the totals.
-// Each file is recorded with the reason of the first stage that drops it.
+// Each file is recorded with the reason of the first stage that drops it. A file a `keep` glob
+// matches is not judged by stages 5, 12 and 13; every other stage judges it as any file
+// (docs/04 §4).
 //
 // Writes happen only under `.askfolio/work/<id>/`, `.askfolio/cache/` (fetch) and
 // `.askfolio/reports/`; no link is ever created or followed.
 import { lstat, readFile, rm, rmdir, unlink } from "node:fs/promises";
-import { join } from "node:path";
+import { join, relative, sep } from "node:path";
 import {
   type AskfolioConfig,
   DeclaredProjectIdSchema,
@@ -53,6 +55,7 @@ import {
   CONTROL_SNIFF_BYTES,
   DATA_DUMP_EXTENSIONS,
   DATA_DUMP_MAX_BYTES,
+  dependencyDirOf,
   extensionOf,
   FILTER_REASONS,
   type FilterReason,
@@ -128,6 +131,7 @@ export function filesKeyOf(
     tier: project.tier,
     include: project.include,
     exclude: project.exclude,
+    keep: project.keep,
     defaultsExclude: config.defaults.exclude,
     limits: config.defaults.limits,
   });
@@ -149,7 +153,12 @@ class CaseFold {
   }
 }
 
-type Written = { readonly path: string; readonly segments: readonly string[] };
+type Written = {
+  readonly path: string;
+  readonly segments: readonly string[];
+  /** Matched by a `keep` glob: stages 12 and 13 do not judge it. */
+  readonly exempt: boolean;
+};
 type Kept = { readonly path: string; readonly bytes: number; readonly lines: number };
 
 /** The `project_too_large` error: the exceeded limits, then the largest directories. */
@@ -205,6 +214,44 @@ export function filterCountLines(report: FilterReport): string[] {
   return lines;
 }
 
+/** Number of directories the stage-5 warning lists before `and <n> more`. */
+export const DEPENDENCY_WARNING_DIRECTORIES = 10;
+
+/**
+ * The warning of stage 5 (docs/04 §4.2), or `null` when it dropped nothing: the number of files,
+ * the directories they lie under with their counts (largest first, then byte order, at most
+ * `DEPENDENCY_WARNING_DIRECTORIES`), the two remedies and the report's path (`report`, POSIX,
+ * relative to the workspace).
+ */
+export function dependencyDirWarning(
+  id: string,
+  dropped: FilterReport["dropped"],
+  report: string,
+): string | null {
+  const counts = new Map<string, number>();
+  for (const entry of dropped) {
+    if (entry.reason !== "dependency-dir") continue;
+    const dir = dependencyDirOf(entry.path.split("/"));
+    if (dir === null) {
+      throw new CliError(
+        "internal_error",
+        `${entry.path} was dropped as dependency-dir under no dependency directory`,
+      );
+    }
+    counts.set(dir, (counts.get(dir) ?? 0) + 1);
+  }
+  if (counts.size === 0) return null;
+  const total = [...counts.values()].reduce((sum, count) => sum + count, 0);
+  const dirs = [...counts.entries()].sort(([a, x], [b, y]) => y - x || byteOrder(a, b));
+  const listed = dirs
+    .slice(0, DEPENDENCY_WARNING_DIRECTORIES)
+    .map(([dir, count]) => `${dir}/ (${count})`);
+  const more = dirs.length - DEPENDENCY_WARNING_DIRECTORIES;
+  if (more > 0) listed.push(`and ${more} more`);
+  const files = total === 1 ? "1 tracked file" : `${total} tracked files`;
+  return `${id}: ${files} dropped under directories named like dependency or build output: ${listed.join(", ")}; if a directory holds source code, list "<directory>/**" under keep of ${id} in askfolio.yaml; otherwise list it under exclude, which also silences this warning; see ${report}`;
+}
+
 /** Prints the filter counts per reason as debug lines (`build --verbose`, docs/07 §1.1). */
 export function printFilterCounts(report: FilterReport, output: Output): void {
   for (const line of filterCountLines(report)) output.debug(line);
@@ -253,6 +300,8 @@ export async function runFilesStage(input: FilesStageInput): Promise<FilesStageR
 
   const include = project.include.map(compileGlob);
   const exclude = [...project.exclude, ...config.defaults.exclude].map(compileGlob);
+  const keep = project.keep.map(compileGlob);
+  const isKept = (path: string) => keep.some((match) => match(path));
   const prefixBytes = Buffer.byteLength(`projects/${id}/files/`);
   const dropped: { path: string; reason: FilterReason }[] = [];
   const drop = (path: string, reason: FilterReason) => dropped.push({ path, reason });
@@ -283,7 +332,7 @@ export async function runFilesStage(input: FilesStageInput): Promise<FilesStageR
     if (caseFold.collides(segments)) return "case-collision";
     if (!include.some((match) => match(path))) return "not-included";
     if (exclude.some((match) => match(path))) return "excluded";
-    if (inDependencyDir(segments)) return "dependency-dir";
+    if (inDependencyDir(segments) && !isKept(path)) return "dependency-dir";
     const name = nameOf(path);
     if (isSensitive(name)) return "sensitive-name";
     if (path === manifestPath) return "workspace-manifest";
@@ -303,7 +352,7 @@ export async function runFilesStage(input: FilesStageInput): Promise<FilesStageR
       if (decision === null) return;
       if (decision === "write") {
         await writeEntry(filesDir, entry.segments, entry.content);
-        written.push({ path: entry.path, segments: entry.segments });
+        written.push({ path: entry.path, segments: entry.segments, exempt: isKept(entry.path) });
         return;
       }
       if (decision === "submodule") {
@@ -370,6 +419,14 @@ export async function runFilesStage(input: FilesStageInput): Promise<FilesStageR
   const reportPath = join(paths.reportsDir, `${id}.filter.json`);
   await writeFileAtomic(reportPath, `${JSON.stringify(report, null, 2)}\n`, output);
 
+  // Stage 5 drops tracked files only, which may be source code: always said (docs/04 §4.2).
+  const warning = dependencyDirWarning(
+    id,
+    dropped,
+    relative(paths.root, reportPath).split(sep).join("/"),
+  );
+  if (warning !== null) output.warn(warning);
+
   // Stage 16: nothing is silently truncated.
   const overLimit = tooLarge(id, kept, limits);
   if (overLimit !== null) throw overLimit;
@@ -430,8 +487,8 @@ async function contentStages(
   const cap = notebook ? limits.maxFileBytes * NOTEBOOK_READ_FACTOR : limits.maxFileBytes;
   const decoded = await analyzeFile(path, utf16 ?? "utf-8", cap);
   if (decoded === null) return "encoding";
-  // 12: minified and generated; a notebook's content is judged rewritten (stage 14).
-  if (generatedByName(file.path, attributes)) return "generated";
+  // 12: minified and generated, unless kept; a notebook's content is judged rewritten (stage 14).
+  if (!file.exempt && generatedByName(file.path, attributes)) return "generated";
   // A notebook beyond the read cap cannot be rewritten, hence not judged: too large.
   if (notebook && decoded.text === null) return "too-large";
   let text: TextAnalysis = decoded;
@@ -440,9 +497,13 @@ async function contentStages(
     rewritten = decoded.text === null ? null : rewriteNotebook(decoded.text);
     if (rewritten !== null) text = analyzeText(rewritten);
   }
-  if (generatedByContent(name, text)) return "generated";
-  // 13: data dumps.
-  if (DATA_DUMP_EXTENSIONS.has(extensionOf(name)) && text.bytes > DATA_DUMP_MAX_BYTES) {
+  if (!file.exempt && generatedByContent(name, text)) return "generated";
+  // 13: data dumps, unless kept.
+  if (
+    !file.exempt &&
+    DATA_DUMP_EXTENSIONS.has(extensionOf(name)) &&
+    text.bytes > DATA_DUMP_MAX_BYTES
+  ) {
     return "data-dump";
   }
   // 14: notebooks that do not parse.

@@ -752,3 +752,183 @@ describe("pipeline details", () => {
     expect(await readdir(result.filesDir)).toEqual(["empty.txt"]);
   });
 });
+
+describe("keep and the warning of stage 5 (docs/04 §4.2)", () => {
+  async function run(
+    files: Record<string, string | Buffer>,
+    project: { include?: string[]; exclude?: string[]; keep?: string[] } = {},
+    defaults: { exclude?: string[]; limits?: { maxFileBytes?: number } } = {},
+  ) {
+    const repo = await FixtureRepo.create();
+    for (const [path, content] of Object.entries(files)) await repo.file(path, content);
+    const commit = await repo.commit();
+    const config = configWith(repo.path, project, defaults);
+    const configured = config.projects[0];
+    if (configured === undefined) throw new Error("no project");
+    const captured = capture();
+    const result = await runFilesStage({
+      paths: await filterWorkspace(),
+      config,
+      project: configured,
+      lock: lockFor({ kind: "local", path: repo.path }, commit),
+      git: await gitOptions(captured.output),
+    });
+    const reasons = Object.fromEntries(result.report.dropped.map((d) => [d.path, d.reason]));
+    return { result, reasons, stderr: captured.stderr() };
+  }
+
+  const REMEDIES =
+    'if a directory holds source code, list "<directory>/**" under keep of demo in askfolio.yaml; otherwise list it under exclude, which also silences this warning; see .askfolio/reports/demo.filter.json';
+  const SOURCE = {
+    "packages/cli/src/build/a.ts": "export const a = 1;\n",
+    "packages/cli/src/build/b.ts": "export const b = 2;\n",
+    "packages/cli/src/build/sub/c.ts": "export const c = 3;\n",
+    "packages/cli/test/build/a.test.ts": "test();\n",
+    "packages/cli/test/build/b.test.ts": "test();\n",
+    "src/index.ts": "export {};\n",
+  };
+
+  test("a tracked source directory named build is dropped, with one warning naming the directories", async () => {
+    const { result, reasons, stderr } = await run(SOURCE);
+    expect(result.report.kept).toEqual(["src/index.ts"]);
+    expect(Object.values(reasons)).toEqual(Array(5).fill("dependency-dir"));
+    expect(stderr).toBe(
+      `warning: demo: 5 tracked files dropped under directories named like dependency or build output: packages/cli/src/build/ (3), packages/cli/test/build/ (2); ${REMEDIES}\n`,
+    );
+  });
+
+  test("keep restores a directory; one not kept is still dropped and named, in the singular", async () => {
+    const { result, reasons, stderr } = await run(SOURCE, { keep: ["packages/cli/src/build/**"] });
+    expect(result.report.kept).toEqual([
+      "packages/cli/src/build/a.ts",
+      "packages/cli/src/build/b.ts",
+      "packages/cli/src/build/sub/c.ts",
+      "src/index.ts",
+    ]);
+    expect(reasons).toEqual({
+      "packages/cli/test/build/a.test.ts": "dependency-dir",
+      "packages/cli/test/build/b.test.ts": "dependency-dir",
+    });
+    expect(stderr).toBe(
+      `warning: demo: 2 tracked files dropped under directories named like dependency or build output: packages/cli/test/build/ (2); ${REMEDIES}\n`,
+    );
+    const single = await run(
+      { "dist/app.js": "1;\n", "src/build/x.ts": "1;\n" },
+      { keep: ["src/**"] },
+    );
+    expect(single.result.report.kept).toEqual(["src/build/x.ts"]);
+    expect(single.stderr).toBe(
+      `warning: demo: 1 tracked file dropped under directories named like dependency or build output: dist/ (1); ${REMEDIES}\n`,
+    );
+  });
+
+  test("no warning when stage 5 drops nothing; the exemption is per file, not per directory name", async () => {
+    const { result, stderr } = await run(
+      { "src/build/a.ts": "1;\n", "src/build/node_modules/x.js": "1;\n", "README.md": "# r\n" },
+      { keep: ["src/build/**"] },
+    );
+    expect(result.report.kept).toEqual([
+      "README.md",
+      "src/build/a.ts",
+      "src/build/node_modules/x.js",
+    ]);
+    expect(result.report.dropped).toEqual([]);
+    expect(stderr).toBe("");
+  });
+
+  test("exclude and defaults.exclude win over keep, and silence the warning", async () => {
+    const { result, reasons, stderr } = await run(
+      { "dist/a.js": "1;\n", "out/b.js": "1;\n", "src/index.ts": "1;\n" },
+      { exclude: ["dist/**"], keep: ["dist/**", "out/**"] },
+      { exclude: ["out/**"] },
+    );
+    expect(result.report.kept).toEqual(["src/index.ts"]);
+    expect(reasons).toEqual({ "dist/a.js": "excluded", "out/b.js": "excluded" });
+    expect(stderr).toBe("");
+  });
+
+  test("keep lifts no stage but 5, 12 and 13: include, sensitive names, lockfiles, LFS pointers, binaries, encoding, notebooks, file size", async () => {
+    const { result, reasons } = await run(
+      {
+        "build/.env": "API_KEY=x\n",
+        "build/.env.owner.example": "API_KEY=\n",
+        "build/server.pem": "pem\n",
+        "build/package-lock.json": "{}\n",
+        "build/big.psd": LFS_POINTER,
+        "build/logo.png": Buffer.alloc(2048, 0x89),
+        "build/data.raw": Buffer.from("text\0with\0nul\n"),
+        "build/latin1.txt": Buffer.from([0x63, 0x61, 0x66, 0xe9, 0x0a]),
+        "build/broken.ipynb": "{ not json",
+        "build/huge.ts": repeatLines(`// ${"x".repeat(46)}`, 100),
+        "build/ok.ts": "1;\n",
+        "other/build/x.ts": "1;\n",
+      },
+      { include: ["build/**"], keep: ["**"] },
+      { limits: { maxFileBytes: 4096 } },
+    );
+    expect(result.report.kept).toEqual(["build/.env.owner.example", "build/ok.ts"]);
+    expect(reasons).toEqual({
+      "build/.env": "sensitive-name",
+      "build/big.psd": "lfs-pointer",
+      "build/broken.ipynb": "notebook",
+      "build/data.raw": "binary-content",
+      "build/huge.ts": "too-large",
+      "build/latin1.txt": "encoding",
+      "build/logo.png": "binary-extension",
+      "build/package-lock.json": "lockfile",
+      "build/server.pem": "sensitive-name",
+      "other/build/x.ts": "not-included",
+    });
+  });
+
+  test("keep lifts every rule of stage 12 (name, linguist attribute, header marker, long line) and stage 13", async () => {
+    const files = {
+      ".gitattributes": "gen/attr.ts linguist-generated\ngen/vendored.ts linguist-vendored\n",
+      "gen/app.min.js": "var a=1;\n",
+      "gen/attr.ts": "export const a = 1;\n",
+      "gen/vendored.ts": "export const v = 1;\n",
+      "gen/marker.ts": "// Code generated by protoc. DO NOT EDIT.\nexport {};\n",
+      "gen/long.js": `var x = "${"a".repeat(1500)}";\n${repeatLines("var y = 1;", 100)}`,
+      "gen/dump.csv": repeatLines("a,b,c,d,e,f,g,h,i,j", 7000),
+      // Not under a keep glob: still judged, whatever `keep` holds.
+      "other/app.min.js": "var a=1;\n",
+      "other/dump.csv": repeatLines("a,b,c,d,e,f,g,h,i,j", 7000),
+    };
+    const judged = await run(files);
+    expect(judged.reasons).toEqual({
+      "gen/app.min.js": "generated",
+      "gen/attr.ts": "generated",
+      "gen/vendored.ts": "generated",
+      "gen/marker.ts": "generated",
+      "gen/long.js": "generated",
+      "gen/dump.csv": "data-dump",
+      "other/app.min.js": "generated",
+      "other/dump.csv": "data-dump",
+    });
+    const kept = await run(files, { keep: ["gen/**"] });
+    expect(kept.reasons).toEqual({
+      "other/app.min.js": "generated",
+      "other/dump.csv": "data-dump",
+    });
+    expect(kept.result.report.kept).toEqual(
+      Object.keys(files)
+        .filter((path) => !path.startsWith("other/"))
+        .sort(),
+    );
+    expect(kept.stderr).toBe("");
+  });
+
+  test("the warning lists at most 10 directories, by count then byte order, then the rest", async () => {
+    const files: Record<string, string> = {};
+    for (let i = 0; i < 11; i += 1) files[`m${String(i).padStart(2, "0")}/dist/a.js`] = "1;\n";
+    files["z/vendor/a.go"] = "package a\n";
+    files["z/vendor/b.go"] = "package a\n";
+    files["z/vendor/c.go"] = "package a\n";
+    files["y/coverage/a.json"] = "{}\n";
+    files["y/coverage/b.json"] = "{}\n";
+    const { stderr } = await run(files);
+    expect(stderr).toBe(
+      `warning: demo: 16 tracked files dropped under directories named like dependency or build output: z/vendor/ (3), y/coverage/ (2), m00/dist/ (1), m01/dist/ (1), m02/dist/ (1), m03/dist/ (1), m04/dist/ (1), m05/dist/ (1), m06/dist/ (1), m07/dist/ (1), and 3 more; ${REMEDIES}\n`,
+    );
+  });
+});
