@@ -4,6 +4,8 @@ What each version of Askfolio changes for an integrator (the widget, the headles
 
 A version is released when its GitHub release, on the tag `v<version>`, carries its files; 0.1.0, closed before releases carried files, is the one version its tag alone closes. The version the repository states and that has no release yet is the one in progress: the version rule and the release procedure are in `docs/12-operator-guide.md` section 8.1. The entry of a version is the notes of its GitHub release, so each entry starts with a heading `## <version>` and holds no other heading of that level.
 
+## 0.5.1
+
 ## 0.5.0
 
 - **A project's `keep` globs (new in `askfolio.yaml`, default `[]`) keep files that the filter's relevance rules would drop** (`docs/04-snapshot-and-manifest.md` sections 1 and 4.2). A file whose path matches a `keep` glob is not judged by stage 5 (dependency and build directories), stage 12 (minified and generated: names, `linguist-generated` and `linguist-vendored` attributes, header markers, long lines) or stage 13 (data dumps): list `"packages/cli/src/build/**"` to give the assistant a source directory named `build`. `keep` lifts nothing else: the file must still match `include`, `exclude` and `defaults.exclude` always win over it, and sensitive names, the workspace's `askfolio.yaml`, lockfiles, LFS pointers, binaries, the encoding rule, notebooks, the file-size and project limits and the secret and personal-data scan apply to a kept file as to any other. The globs use the dialect of `include` and `exclude`; an invalid one is refused with `invalid glob "<g>" in keep` (exit 3). `keep` is part of `filesKey`, so changing it filters the project again. Without `keep`, nothing changes.
