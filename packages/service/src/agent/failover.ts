@@ -80,8 +80,17 @@ export class StreamEndedEarlyError extends Error {
   }
 }
 
-/** Parts that are not content: a provider that sent only these has produced nothing yet. */
-const NOT_CONTENT: ReadonlySet<string> = new Set(["stream-start", "response-metadata", "raw"]);
+/**
+ * Parts that are not content: a provider that sent only these has produced nothing yet. `custom` is
+ * a provider's own part, never text, reasoning or a tool call: the Anthropic provider sends one
+ * when the API opens a message (`anthropic.message_start`), before any content block.
+ */
+const NOT_CONTENT: ReadonlySet<string> = new Set([
+  "stream-start",
+  "response-metadata",
+  "raw",
+  "custom",
+]);
 
 /** The parts of a streamed tool call. */
 const TOOL_CALL_PARTS: ReadonlySet<string> = new Set([
