@@ -1,6 +1,6 @@
 {
   "name": "@askfolio/widget",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "description": "The <askfolio-chat> web component, delivered as one ES module, and the headless client for a site's own chat interface.",
   "license": "MIT",
   "type": "module",
