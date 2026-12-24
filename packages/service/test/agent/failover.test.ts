@@ -130,7 +130,7 @@ describe("a call that fails before its first content part goes to the next provi
     });
     const { result } = await t.turn();
     expect(result).toMatchObject({ finish: "ok", text: "Served by Anthropic." });
-    expect(result.calls.map((call) => call.model)).toEqual(["claude-sonnet-5-5"]);
+    expect(result.calls.map((call) => call.model)).toEqual(["claude-sonnet-5-6"]);
     // The Anthropic call is priced by the configured Anthropic prices (no provider cost).
     expect(result.calls[0]).toMatchObject({ costSource: "configured", budgetWeight: 1 });
   });
@@ -196,6 +196,139 @@ describe("a call that fails before its first content part goes to the next provi
     expect(result).toMatchObject({ finish: "error", error: { kind: "provider" } });
     expect(t.anthropic.calls).toHaveLength(1);
     expect(t.openai.calls).toHaveLength(1);
+  });
+});
+
+/** What the Anthropic provider sends when the API opens a message, before any content block. */
+const ANTHROPIC_OPENING = [
+  { type: "stream-start", warnings: [] },
+  { type: "response-metadata", id: "msg_test", modelId: "claude-sonnet-5-6" },
+  {
+    type: "custom",
+    kind: "anthropic.message_start",
+    providerMetadata: { anthropic: { id: "msg_test", model: "claude-sonnet-5-6", usage: {} } },
+  },
+] as const;
+
+const TEXT_ANSWER = [
+  { type: "text-start", id: "t0" },
+  { type: "text-delta", id: "t0", delta: "Served by Anthropic." },
+  { type: "text-end", id: "t0" },
+] as const;
+
+function finishPart(unified: "stop" | "content-filter") {
+  return {
+    type: "finish",
+    finishReason: { unified, raw: unified },
+    usage: {
+      inputTokens: { total: 100, noCache: 100, cacheRead: 0, cacheWrite: 0 },
+      outputTokens: { total: 20, text: 20, reasoning: 0 },
+    },
+  } as const;
+}
+
+/**
+ * Anthropic first, its stream the opening parts and then `rest`, after `pauseMs` when given; the
+ * OpenAI-compatible provider answers "Served by the fallback.".
+ */
+async function afterAnthropicOpening(
+  rest: readonly unknown[],
+  options: { pauseMs?: number; firstPartTimeoutMs?: number } = {},
+) {
+  let anthropicCalls = 0;
+  const anthropic = new MockLanguageModelV4({
+    doStream: async () => {
+      anthropicCalls += 1;
+      return {
+        // biome-ignore lint/suspicious/noExplicitAny: the mock's stream part union is wide; tests build it loosely.
+        stream: new ReadableStream<any>({
+          async start(controller) {
+            for (const part of ANTHROPIC_OPENING) controller.enqueue(part);
+            if (options.pauseMs !== undefined) {
+              await new Promise((resolve) => setTimeout(resolve, options.pauseMs));
+            }
+            for (const part of rest) controller.enqueue(part);
+            controller.close();
+          },
+        }),
+      };
+    },
+  });
+  const openai = scriptedModel([{ text: "Served by the fallback." }]);
+  const logger = { warn: vi.fn(), error: vi.fn() };
+  const config = devConfig(ANTHROPIC_FIRST);
+  const model = createAgentModel(config, {
+    fetch: unusedFetch,
+    models: { anthropic, "openai-compatible": openai.model },
+    health: new ProviderHealth(config.llmProviders, () => T0),
+    logger,
+    ...(options.firstPartTimeoutMs === undefined
+      ? {}
+      : { firstPartTimeoutMs: options.firstPartTimeoutMs }),
+  });
+  const runtime = await runtimeOf(model, ANTHROPIC_FIRST);
+  const { result } = await drain(runtime.runTurn(turnInput(snapshot(), "profile")));
+  return { result, openai, logger, anthropicCalls: () => anthropicCalls };
+}
+
+describe("the parts a provider sends when it opens a message are not content (docs/05 §2.6)", () => {
+  const failedOver = (errorType: string) =>
+    expect.objectContaining({
+      event: "llm_provider_failed",
+      provider: "anthropic",
+      failover: true,
+      errorType,
+    });
+
+  it("an error part right after the opening sends the call to the next provider", async () => {
+    const t = await afterAnthropicOpening([{ type: "error", error: refusal(529) }]);
+    expect(t.result).toMatchObject({ finish: "ok", text: "Served by the fallback." });
+    expect(t.anthropicCalls()).toBe(1);
+    expect(t.openai.calls).toHaveLength(1);
+    expect(t.logger.warn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        event: "llm_provider_failed",
+        provider: "anthropic",
+        failover: true,
+      }),
+      expect.any(String),
+    );
+  });
+
+  it("the opening does not stop the first-part timer: a silent provider is left for the next one", async () => {
+    const t = await afterAnthropicOpening([...TEXT_ANSWER, finishPart("stop")], {
+      pauseMs: 300,
+      firstPartTimeoutMs: 50,
+    });
+    expect(t.result).toMatchObject({ finish: "ok", text: "Served by the fallback." });
+    expect(t.logger.warn).toHaveBeenCalledWith(
+      failedOver("FirstPartTimeoutError"),
+      expect.any(String),
+    );
+  });
+
+  it("a stream closed right after the opening is not an answer: the next provider serves", async () => {
+    const t = await afterAnthropicOpening([]);
+    expect(t.result).toMatchObject({ finish: "ok", text: "Served by the fallback." });
+    expect(t.logger.warn).toHaveBeenCalledWith(
+      failedOver("StreamEndedEarlyError"),
+      expect.any(String),
+    );
+  });
+
+  it("an answer that follows the opening is served whole by the provider that opened", async () => {
+    const t = await afterAnthropicOpening([...TEXT_ANSWER, finishPart("stop")]);
+    expect(t.result).toMatchObject({ finish: "ok", text: "Served by Anthropic." });
+    expect(t.result.calls.map((call) => call.model)).toEqual(["claude-sonnet-5-6"]);
+    expect(t.openai.calls).toHaveLength(0);
+    expect(t.logger.warn).not.toHaveBeenCalled();
+  });
+
+  it("a refusal with no output after the opening is an answer: no other provider is called", async () => {
+    const t = await afterAnthropicOpening([finishPart("content-filter")]);
+    expect(t.anthropicCalls()).toBe(1);
+    expect(t.openai.calls).toHaveLength(0);
+    expect(t.logger.warn).not.toHaveBeenCalled();
   });
 });
 
@@ -321,8 +454,8 @@ describe("a turn whose steps are served by two providers", () => {
     const models = result.calls.map((call) => call.model);
     expect(models).toEqual(
       anthropicFirst
-        ? ["claude-sonnet-5-5", t.config.llmModel]
-        : [t.config.llmModel, "claude-sonnet-5-5"],
+        ? ["claude-sonnet-5-6", t.config.llmModel]
+        : [t.config.llmModel, "claude-sonnet-5-6"],
     );
     // The second provider received the first one's tool call and its result, in its own shape.
     const second = (anthropicFirst ? t.openai : t.anthropic).calls[0];

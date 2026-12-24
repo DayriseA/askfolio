@@ -82,8 +82,8 @@ export const CONFIG_DEFAULTS = Object.freeze({
   ASKFOLIO_CLIENT_IP_HEADER: "fly-client-ip",
   ASKFOLIO_LLM_CACHE_CONTROL: "auto",
   ASKFOLIO_LLM_PROVIDERS: "openai-compatible",
-  ASKFOLIO_ANTHROPIC_MODEL: "claude-sonnet-5-5",
-  ASKFOLIO_ANTHROPIC_EFFORT: "high",
+  ASKFOLIO_ANTHROPIC_MODEL: "claude-sonnet-5-6",
+  ASKFOLIO_ANTHROPIC_EFFORT: "medium",
   ASKFOLIO_ANTHROPIC_BASE_URL: "https://api.anthropic.com/v1",
   ASKFOLIO_JUDGE_BASE_URL: "https://api.openai.com/v1",
   ASKFOLIO_JUDGE_MODEL: "gpt-6-luna",
@@ -552,7 +552,7 @@ export function parseServiceConfig(env: EnvInput): ConfigResult<ServiceConfig> {
     });
   }
 
-  // Sonnet 5.5's list prices are the defaults only while the model is the default one (D3).
+  // Sonnet 5.6's list prices are the defaults only while the model is the default one (D3).
   const anthropicModel = required(v.ASKFOLIO_ANTHROPIC_MODEL);
   const anthropicPrices: Partial<Record<(typeof ANTHROPIC_PRICE_VARIABLES)[number][0], number>> =
     {};

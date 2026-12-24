@@ -3,8 +3,9 @@
 // caller's `instructions` and messages, the three tools declared (the same module constants as
 // the agent, so that the cached prefix of the request stays identical to the agent's),
 // `toolChoice: "none"` and `stopWhen: isStepCount(1)`. A tool call the model emits anyway executes
-// nothing: the tools receive a context whose byte budget is already exhausted, and nothing they
-// return reaches the model (one step) or a turn trace.
+// nothing: the failover model leaves it out of the answer (docs/05 §4), whose text and usage
+// stand; and were one to pass, the tools receive a context whose byte budget is already exhausted,
+// and nothing they return reaches the model (one step) or a turn trace.
 //
 // Every call returns its ledger record (docs/05 §9.1). A call that throws because every listed
 // provider is exhausted (docs/05 §2.6) reports it through `onProviderExhausted`, and any call that

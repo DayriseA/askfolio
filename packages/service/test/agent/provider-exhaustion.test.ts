@@ -20,6 +20,7 @@ import { BudgetMirror } from "../../src/state/budget-mirror.js";
 import { devConfig, T0 } from "../helpers.js";
 import { useFixtureSnapshot } from "../tools/helpers.js";
 import {
+  completionStream,
   drain,
   errorResponse,
   fakeProvider,
@@ -274,5 +275,43 @@ describe("a chat turn through the real provider against a refusing endpoint", ()
     expect(exhausted).not.toHaveBeenCalled();
     expect(mirror.current()).toBe("ok");
     expect(result).toMatchObject({ finish: "error", error: { kind: "provider" } });
+  });
+});
+
+describe("a stream of the real provider that opens with a retryable error", () => {
+  // The AI SDK's `maxRetries` would repeat the step by itself, on top of the loop's own retry of a
+  // failed stream: a turn repeats it once, whatever `ASKFOLIO_LLM_MAX_RETRIES` above 0 (docs/05 §2.4).
+  // `retry-after-ms` keeps the AI SDK's wait before the retry (2 s without it) out of the test.
+  const overloaded = () =>
+    new Response(`data: ${JSON.stringify({ error: { message: "Overloaded", code: 502 } })}\n\n`, {
+      status: 200,
+      headers: { "content-type": "text/event-stream", "retry-after-ms": "1" },
+    });
+
+  async function turnOf(respond: (request: number) => Response | string) {
+    let request = 0;
+    const provider = fakeProvider(() => {
+      request += 1;
+      return respond(request);
+    });
+    const env = { ASKFOLIO_LLM_MAX_RETRIES: "2" };
+    const model = createAgentModel(devConfig(env), { fetch: provider.fetch });
+    const runtime = await runtimeOf(model, env);
+    const { result } = await drain(runtime.runTurn(turnInput(snapshot(), "profile")));
+    return { result, requests: provider.requests };
+  }
+
+  it("is retried once, then ends the turn", async () => {
+    const { result, requests } = await turnOf(overloaded);
+    expect(requests).toHaveLength(2);
+    expect(result).toMatchObject({ finish: "error", error: { kind: "provider" } });
+  });
+
+  it("answers when the retry succeeds", async () => {
+    const { result, requests } = await turnOf((request) =>
+      request === 1 ? overloaded() : completionStream("Recovered."),
+    );
+    expect(requests).toHaveLength(2);
+    expect(result).toMatchObject({ finish: "ok", text: "Recovered." });
   });
 });

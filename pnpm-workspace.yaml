@@ -7,3 +7,8 @@ allowBuilds:
 # service extracts text only (docs/09 §2): it is not installed.
 overrides:
   "@napi-rs/canvas": "-"
+  # `ai` depends on its gateway provider, which loads @vercel/oidc on demand for its own
+  # authentication; from 6.0 that package brings process-spawning libraries (execa, cross-spawn).
+  # The service and the CLI never use the gateway (explicit provider instances only, D2): it is
+  # not installed.
+  "@vercel/oidc": "-"

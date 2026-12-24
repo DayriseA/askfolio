@@ -378,8 +378,30 @@ describe("the default configuration", () => {
     );
   }
 
-  async function expectDefaultBody(request: CapturedRequest | undefined, system: string) {
+  async function expectDefaultBody(
+    request: CapturedRequest | undefined,
+    system: string,
+    streamed: boolean,
+  ) {
     expect(request?.url).toBe(`${devConfig().llmBaseUrl}/chat/completions`);
+    // The body's fields in the order they are written, and the headers, are the whole of what the
+    // provider sends besides the values below: a version of it that adds or moves one fails here.
+    expect(Object.keys(request?.body)).toEqual([
+      "model",
+      "max_tokens",
+      "provider",
+      ...(streamed ? ["session_id"] : []),
+      "messages",
+      "tools",
+      "tool_choice",
+      ...(streamed ? ["stream", "stream_options"] : []),
+    ]);
+    expect(request?.body.tool_choice).toBe(streamed ? "auto" : "none");
+    expect([...(request?.headers.keys() ?? [])]).toEqual([
+      "authorization",
+      "content-type",
+      "user-agent",
+    ]);
     const messages = request?.body.messages as { role: string; content: unknown }[];
     expect(messages.filter((message) => message.role === "system")).toEqual([
       { role: "system", content: system },
@@ -416,6 +438,7 @@ describe("the default configuration", () => {
     await expectDefaultBody(
       provider.requests[0],
       `${segment1}\n\n${buildScopeBlock(snapshot(), "project:demo-public")}`,
+      true,
     );
   });
 
@@ -444,6 +467,7 @@ describe("the default configuration", () => {
     await expectDefaultBody(
       provider.requests[0],
       `${segment1}\n\n${buildScopeBlock(snapshot(), "profile")}`,
+      false,
     );
   });
 
@@ -467,6 +491,7 @@ describe("the default configuration", () => {
     await expectDefaultBody(
       provider.requests[0],
       `${systemPrompt.text}\n\n${buildScopeBlock(snapshot(), "all")}\n\n${jobOfferPrompt.text}`,
+      false,
     );
   });
 });

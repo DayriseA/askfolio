@@ -1,17 +1,25 @@
 // The Anthropic provider (D3; docs/05 §1.4, §2.1, §9.1): the
 // request the real `@ai-sdk/anthropic` instance sends to a fake endpoint (two breakpoints, the
-// automatic caching, adaptive thinking with its text omitted, the configured effort or none, no
-// sampling parameter, the three tools) and the cost of a call by Anthropic's rule. No network call.
+// automatic caching, adaptive thinking with its text omitted, the thinking-binding control and beta
+// headers the provider adds, the configured effort or none, no sampling parameter, the three tools),
+// on a first call, inside the tool loop and in the single calls, how a tool call cut by the output
+// cap comes back, and the cost of a call by Anthropic's rule. No network call.
 import { SEARCH_GLOB_PATTERN } from "@askfolio/shared";
 import { fixtureProjects } from "@askfolio/shared/node";
 import { asSchema } from "ai";
 import { describe, expect, it } from "vitest";
 import { callPricingOf, callRecordFromUsage, failedCallRecord } from "../../src/agent/cost.js";
 import { createAgentModel } from "../../src/agent/provider.js";
+import {
+  jobOfferInstructions,
+  loadJobOfferPrompt,
+  runPhaseCall,
+} from "../../src/job-offer/phases.js";
 import { computeConfiguredCost } from "../../src/state/cost.js";
 import { AGENT_TOOLS } from "../../src/tools/index.js";
+import { rewriteMessages, runRewrite } from "../../src/validation/rewrite.js";
 import { devConfig } from "../helpers.js";
-import { useFixtureSnapshot } from "../tools/helpers.js";
+import { useFixtureSnapshot, viewOf } from "../tools/helpers.js";
 import {
   type CapturedRequest,
   drain,
@@ -29,6 +37,18 @@ const ANTHROPIC_ONLY = {
   ASKFOLIO_LLM_API_KEY: undefined,
 };
 
+/** What `@ai-sdk/anthropic` 4.0.127 sends as `thinking` to Claude Sonnet 5.6 (docs/05 §2.5). */
+const SONNET_5_6_THINKING = {
+  type: "adaptive",
+  display: "omitted",
+  block_binding: { prefix_mismatch_behavior: "drop_block" },
+};
+const SONNET_5_6_BETAS = "thinking-binding-controls-2026-08-01,structured-outputs-2025-11-13";
+
+function eventStream(events: readonly (readonly [string, unknown])[]): string {
+  return events.map(([name, data]) => `event: ${name}\ndata: ${JSON.stringify(data)}\n\n`).join("");
+}
+
 /** One streamed Messages API answer: `text`, then the stop reason and the usage. */
 function messagesStream(text: string, usage = { input_tokens: 10, output_tokens: 5 }): string {
   const events: [string, unknown][] = [
@@ -40,7 +60,7 @@ function messagesStream(text: string, usage = { input_tokens: 10, output_tokens:
           id: "msg_fixture",
           type: "message",
           role: "assistant",
-          model: "claude-sonnet-5-5",
+          model: "claude-sonnet-5-6",
           content: [],
           stop_reason: null,
           stop_sequence: null,
@@ -67,7 +87,83 @@ function messagesStream(text: string, usage = { input_tokens: 10, output_tokens:
     ],
     ["message_stop", { type: "message_stop" }],
   ];
-  return events.map(([name, data]) => `event: ${name}\ndata: ${JSON.stringify(data)}\n\n`).join("");
+  return eventStream(events);
+}
+
+/**
+ * One streamed step that thinks (signed, its text omitted) and calls `read_file`. With `cut`, the
+ * output cap stopped the call inside its input, and no `content_block_stop` closes it.
+ */
+function toolStepStream(options: { cut?: boolean } = {}): string {
+  const block = (index: number, content_block: object, delta: object, stop = true) => [
+    ["content_block_start", { type: "content_block_start", index, content_block }] as const,
+    ["content_block_delta", { type: "content_block_delta", index, delta }] as const,
+    ...(stop ? [["content_block_stop", { type: "content_block_stop", index }] as const] : []),
+  ];
+  const cut = options.cut === true;
+  return eventStream([
+    [
+      "message_start",
+      {
+        type: "message_start",
+        message: {
+          id: "msg_tool",
+          type: "message",
+          role: "assistant",
+          model: "claude-sonnet-5-6",
+          content: [],
+          stop_reason: null,
+          stop_sequence: null,
+          usage: { input_tokens: 10, output_tokens: 1 },
+        },
+      },
+    ],
+    ...block(
+      0,
+      { type: "thinking", thinking: "", signature: "" },
+      { type: "signature_delta", signature: "sig-fixture" },
+    ),
+    ...block(
+      1,
+      { type: "tool_use", id: "toolu_fixture", name: "read_file", input: {} },
+      {
+        type: "input_json_delta",
+        partial_json: cut ? '{"path":"prof' : '{"path":"profile/PROFILE.md"}',
+      },
+      !cut,
+    ),
+    [
+      "message_delta",
+      {
+        type: "message_delta",
+        delta: { stop_reason: cut ? "max_tokens" : "tool_use", stop_sequence: null },
+        usage: { output_tokens: 5 },
+      },
+    ],
+    ["message_stop", { type: "message_stop" }],
+  ]);
+}
+
+/** One Messages API answer that is not streamed, as `generateText` reads it. */
+function messageResponse(content: readonly object[], stopReason = "end_turn"): Response {
+  return new Response(
+    JSON.stringify({
+      id: "msg_single",
+      type: "message",
+      role: "assistant",
+      model: "claude-sonnet-5-6",
+      content,
+      stop_reason: stopReason,
+      stop_sequence: null,
+      usage: {
+        input_tokens: 10,
+        cache_creation_input_tokens: 300,
+        cache_read_input_tokens: 2000,
+        output_tokens: 5,
+      },
+    }),
+    { status: 200, headers: { "content-type": "application/json" } },
+  );
 }
 
 async function anthropicTurn(env: Record<string, string | undefined>) {
@@ -86,7 +182,7 @@ describe("the request Anthropic receives", () => {
     expect(request.headers.get("x-api-key")).toBe("test-anthropic-key-0123456789");
     expect(request.headers.get("authorization")).toBeNull();
     const body = request.body;
-    expect(body.model).toBe("claude-sonnet-5-5");
+    expect(body.model).toBe("claude-sonnet-5-6");
     expect(body.max_tokens).toBe(8192);
     expect(body.stream).toBe(true);
     const segment1 = (await testSystemPrompt()).text;
@@ -99,12 +195,27 @@ describe("the request Anthropic receives", () => {
     expect(body.system[1].text.startsWith('<scope kind="project" id="demo-public">')).toBe(true);
     expect(body.system[1].cache_control).toEqual({ type: "ephemeral" });
     expect(body.cache_control).toEqual({ type: "ephemeral" });
-    expect(body.thinking).toEqual({ type: "adaptive", display: "omitted" });
-    expect(body.output_config).toEqual({ effort: "high" });
+    expect(body.thinking).toEqual(SONNET_5_6_THINKING);
+    expect(request.headers.get("anthropic-beta")).toBe(SONNET_5_6_BETAS);
+    expect(request.headers.get("anthropic-version")).toBe("2023-06-01");
+    // Nothing else travels in the body: a field a later provider version adds fails here.
+    expect(Object.keys(body).sort()).toEqual([
+      "cache_control",
+      "max_tokens",
+      "messages",
+      "model",
+      "output_config",
+      "stream",
+      "system",
+      "thinking",
+      "tool_choice",
+      "tools",
+    ]);
+    expect(body.output_config).toEqual({ effort: "medium" });
     for (const field of ["temperature", "top_p", "top_k"]) expect(body).not.toHaveProperty(field);
     expect(body.tool_choice).toEqual({ type: "auto" });
     // The three tools, each with the input schema the shared definitions produce;
-    // `eager_input_streaming` is what `@ai-sdk/anthropic` 4.0.85 adds to every tool it streams.
+    // `eager_input_streaming` is what `@ai-sdk/anthropic` 4.0.127 adds to every tool it streams.
     const expectedTools = await Promise.all(
       Object.entries(AGENT_TOOLS).map(async ([name, tool]) => ({
         name,
@@ -131,20 +242,200 @@ describe("the request Anthropic receives", () => {
 
   it("sends the configured effort, and the configured base URL and model", async () => {
     const { request } = await anthropicTurn({
-      ASKFOLIO_ANTHROPIC_EFFORT: "medium",
+      ASKFOLIO_ANTHROPIC_EFFORT: "high",
       ASKFOLIO_ANTHROPIC_BASE_URL: "https://anthropic.example/v1",
       ASKFOLIO_ANTHROPIC_MODEL: "claude-fixture",
     });
     expect(request.url).toBe("https://anthropic.example/v1/messages");
     expect(request.body.model).toBe("claude-fixture");
-    expect(request.body.output_config).toEqual({ effort: "medium" });
+    expect(request.body.output_config).toEqual({ effort: "high" });
+  });
+
+  it("asks for the thinking-binding control for Claude Sonnet 5.6 only, not for a model without it", async () => {
+    for (const model of ["claude-sonnet-5-5", "claude-haiku-5-5", "claude-fixture"]) {
+      const { request } = await anthropicTurn({ ASKFOLIO_ANTHROPIC_MODEL: model });
+      expect(request.body.thinking).toEqual({ type: "adaptive", display: "omitted" });
+      expect(request.headers.get("anthropic-beta") ?? "").not.toContain("thinking-binding");
+    }
+  });
+
+  it("inside the tool loop, replays the signed thinking block unchanged, with the same settings", async () => {
+    let call = 0;
+    const provider = fakeProvider(() => {
+      call += 1;
+      return call === 1 ? toolStepStream() : messagesStream("Done.");
+    });
+    const model = createAgentModel(devConfig(ANTHROPIC_ONLY), { fetch: provider.fetch });
+    const runtime = await runtimeOf(model, ANTHROPIC_ONLY);
+    const { result } = await drain(runtime.runTurn(turnInput(snapshot(), "profile")));
+    expect(result).toMatchObject({ finish: "ok", text: "Done." });
+    const [first, second] = provider.requests as [CapturedRequest, CapturedRequest];
+    expect(second.headers.get("anthropic-beta")).toBe(SONNET_5_6_BETAS);
+    // The second call is the first one plus the step: every other field is the same.
+    const { messages: firstMessages, ...firstRest } = first.body;
+    const { messages, ...rest } = second.body;
+    expect(rest).toEqual(firstRest);
+    expect(rest.thinking).toEqual(SONNET_5_6_THINKING);
+    expect(messages.slice(0, 1)).toEqual(firstMessages);
+    expect(messages.slice(1)).toEqual([
+      {
+        role: "assistant",
+        content: [
+          { type: "thinking", thinking: "", signature: "sig-fixture" },
+          {
+            type: "tool_use",
+            id: "toolu_fixture",
+            name: "read_file",
+            input: { path: "profile/PROFILE.md" },
+          },
+        ],
+      },
+      {
+        role: "user",
+        content: [
+          {
+            type: "tool_result",
+            tool_use_id: "toolu_fixture",
+            content: expect.stringContaining("profile/PROFILE.md"),
+          },
+        ],
+      },
+    ]);
+  });
+
+  it("returns a tool call cut by the output cap to the model as an invalid input, and goes on", async () => {
+    let call = 0;
+    const provider = fakeProvider(() => {
+      call += 1;
+      return call === 1 ? toolStepStream({ cut: true }) : messagesStream("Done.");
+    });
+    const model = createAgentModel(devConfig(ANTHROPIC_ONLY), { fetch: provider.fetch });
+    const runtime = await runtimeOf(model, ANTHROPIC_ONLY);
+    const turn = runtime.runTurn(turnInput(snapshot(), "profile"));
+    const { result } = await drain(turn);
+    expect(result).toMatchObject({ finish: "ok", text: "Done." });
+    // The cut call read nothing; the model is told, and answers in the next step.
+    expect(turn.trace.reads).toHaveLength(0);
+    expect(provider.requests).toHaveLength(2);
+    expect(provider.requests[1]?.body.messages.at(-1).content).toEqual([
+      expect.objectContaining({
+        type: "tool_result",
+        tool_use_id: "toolu_fixture",
+        is_error: true,
+      }),
+    ]);
+  });
+
+  describe("in the single calls (toolChoice none)", () => {
+    /** The rewrite, phase A and phase C, the last two of a tool loop's messages replayed. */
+    async function singleCalls(answer: () => Response) {
+      let streaming = true;
+      let call = 0;
+      const provider = fakeProvider(() => {
+        if (!streaming) return answer();
+        call += 1;
+        return call === 1 ? toolStepStream() : messagesStream("Candidate.");
+      });
+      const config = devConfig(ANTHROPIC_ONLY);
+      const model = createAgentModel(config, { fetch: provider.fetch });
+      const runtime = await runtimeOf(model, ANTHROPIC_ONLY);
+      const turn = runtime.runTurn(turnInput(snapshot(), "all"));
+      const { result } = await drain(turn);
+      streaming = false;
+      const loopRequests = provider.requests.length;
+      const view = viewOf(snapshot(), "all");
+      const rewrite = await runRewrite(
+        { config, model },
+        {
+          request: turn.request,
+          view,
+          conversationId: null,
+          messages: rewriteMessages({
+            request: turn.request,
+            responseMessages: result.responseMessages,
+            candidate: "Candidate.",
+            instruction: "[Runtime] Rewrite.",
+          }),
+        },
+      );
+      const instructions = jobOfferInstructions(
+        await testSystemPrompt(),
+        await loadJobOfferPrompt(),
+        snapshot(),
+      );
+      const offer = { role: "user" as const, content: "The offer." };
+      const phase = (messages: Parameters<typeof runPhaseCall>[1]["messages"]) =>
+        runPhaseCall(
+          { config, model },
+          { view, instructions, messages, maxOutputTokens: 4000, totalMs: 10_000 },
+        );
+      const phaseA = await phase([offer]);
+      const phaseC = await phase([
+        offer,
+        ...result.responseMessages,
+        { role: "user", content: "[Runtime] Report." },
+      ]);
+      return {
+        loop: provider.requests[0] as CapturedRequest,
+        requests: provider.requests.slice(loopRequests),
+        results: [rewrite, phaseA, phaseC],
+      };
+    }
+
+    it("sends the loop's thinking settings, betas and tools, tool_choice none, and no replayed thinking", async () => {
+      const { loop, requests, results } = await singleCalls(() =>
+        messageResponse([{ type: "text", text: "{}" }]),
+      );
+      expect(requests).toHaveLength(3);
+      for (const request of requests) {
+        expect(request.headers.get("anthropic-beta")).toBe(SONNET_5_6_BETAS);
+        const { system, messages, max_tokens, ...rest } = request.body;
+        expect(rest).toEqual({
+          model: "claude-sonnet-5-6",
+          thinking: SONNET_5_6_THINKING,
+          output_config: { effort: "medium" },
+          cache_control: { type: "ephemeral" },
+          tool_choice: { type: "none" },
+          tools: loop.body.tools.map(
+            ({ eager_input_streaming: _, ...tool }: { eager_input_streaming: boolean }) => tool,
+          ),
+        });
+        expect(JSON.stringify(messages)).not.toContain("thinking");
+      }
+      for (const result of results) expect(result).toMatchObject({ ok: true, text: "{}" });
+    });
+
+    it("keeps the text and the usage of an answer that also calls a tool, whatever tool_choice said", async () => {
+      const { results } = await singleCalls(() =>
+        messageResponse(
+          [
+            { type: "text", text: "{}" },
+            { type: "tool_use", id: "toolu_stray", name: "read_file", input: { path: "x" } },
+          ],
+          "tool_use",
+        ),
+      );
+      for (const result of results) {
+        expect(result).toMatchObject({
+          ok: true,
+          text: "{}",
+          call: {
+            inputTokens: 2310,
+            cacheReadTokens: 2000,
+            cacheWriteTokens: 300,
+            outputTokens: 5,
+            estimated: false,
+          },
+        });
+      }
+    });
   });
 
   it("records the call by Anthropic's rule, under the model that served", async () => {
     const { result, config } = await anthropicTurn({});
     expect(result.calls).toEqual([
       expect.objectContaining({
-        model: "claude-sonnet-5-5",
+        model: "claude-sonnet-5-6",
         inputTokens: 10,
         outputTokens: 5,
         costSource: "configured",
@@ -178,7 +469,7 @@ describe("the cost of an Anthropic call", () => {
     totalTokens: input + output,
   });
 
-  it("is computed from the usage at Sonnet 5.5's list prices up to the threshold", () => {
+  it("is computed from the usage at Sonnet 5.6's list prices up to the threshold", () => {
     const record = callRecordFromUsage({
       step: 1,
       usage: usage(100_000, 60_000, 30_000, 2000),
@@ -188,7 +479,7 @@ describe("the cost of an Anthropic call", () => {
     // 10 000 uncached × 2.00 + 60 000 × 0.10 + 30 000 × 2.50 + 2 000 × 10.00, per million.
     expect(record.costUsd).toBeCloseTo((20_000 + 6000 + 75_000 + 20_000) / 1e6, 12);
     expect(record).toMatchObject({
-      model: "claude-sonnet-5-5",
+      model: "claude-sonnet-5-6",
       costSource: "configured",
       budgetWeight: 0.15,
     });
@@ -234,7 +525,7 @@ describe("the long-prompt factor of an Anthropic model (D3)", () => {
   const served = { askfolioServedBy: { provider: "anthropic" } };
   const SONNET = {
     ...ANTHROPIC_ONLY,
-    ASKFOLIO_ANTHROPIC_MODEL: "claude-sonnet-5-5",
+    ASKFOLIO_ANTHROPIC_MODEL: "claude-sonnet-5-6",
     ASKFOLIO_ANTHROPIC_PRICE_INPUT_PER_MTOK: "2",
     ASKFOLIO_ANTHROPIC_PRICE_CACHE_READ_PER_MTOK: "0.1",
     ASKFOLIO_ANTHROPIC_PRICE_CACHE_WRITE_PER_MTOK: "2.5",
@@ -284,18 +575,18 @@ describe("the long-prompt factor of an Anthropic model (D3)", () => {
     // 30 000 uncached × 2 + 100 000 × 0.10 + 20 000 × 2.50 + 3 000 × 10, per million.
     expect(listPrice).toBeCloseTo((60_000 + 10_000 + 50_000 + 30_000) / 1e6, 12);
     expect(call.costUsd).toBeCloseTo(listPrice, 12);
-    expect(call).toMatchObject({ model: "claude-sonnet-5-5", costSource: "configured" });
+    expect(call).toMatchObject({ model: "claude-sonnet-5-6", costSource: "configured" });
   });
 
   it("unset with its prices set, records the same call at the configured prices, once (D3)", () => {
     const { call, listPrice } = record(SONNET, 150_000);
     expect(call.costUsd).toBeCloseTo(listPrice, 12);
-    expect(call).toMatchObject({ model: "claude-sonnet-5-5", costSource: "configured" });
+    expect(call).toMatchObject({ model: "claude-sonnet-5-6", costSource: "configured" });
   });
 
   it("with the default model and nothing set, records it at the default prices, once", () => {
     const { call, listPrice } = record(ANTHROPIC_ONLY, 150_000);
-    expect(call.model).toBe("claude-sonnet-5-5");
+    expect(call.model).toBe("claude-sonnet-5-6");
     expect(call.costUsd).toBeCloseTo(listPrice, 12);
   });
 

@@ -39,7 +39,7 @@ export const LIMIT_SPECS = Object.freeze({
   ASKFOLIO_LLM_PRICE_CACHE_READ_PER_MTOK: decimal(0.1, 0),
   ASKFOLIO_LLM_PRICE_CACHE_WRITE_PER_MTOK: decimal(1.25, 0),
   ASKFOLIO_LLM_PRICE_OUTPUT_PER_MTOK: decimal(5.0, 0),
-  // The Anthropic provider (D3): Claude Sonnet 5.5's list prices, the default model's. With another
+  // The Anthropic provider (D3): Claude Sonnet 5.6's list prices, the default model's. With another
   // `ASKFOLIO_ANTHROPIC_MODEL`, a price left unset takes the pessimistic default of the matching
   // `ASKFOLIO_LLM_PRICE_*` instead (docs/10 §2.2).
   ASKFOLIO_ANTHROPIC_PRICE_INPUT_PER_MTOK: decimal(2.0, 0),
@@ -47,7 +47,7 @@ export const LIMIT_SPECS = Object.freeze({
   ASKFOLIO_ANTHROPIC_PRICE_CACHE_WRITE_PER_MTOK: decimal(2.5, 0),
   ASKFOLIO_ANTHROPIC_PRICE_OUTPUT_PER_MTOK: decimal(10.0, 0),
   // What an Anthropic call whose prompt exceeds `ANTHROPIC_LONG_PROMPT_THRESHOLD_TOKENS` costs, as
-  // a multiple of the four prices above (D3). 1: no tier, as for Claude Sonnet 5.5, the default
+  // a multiple of the four prices above (D3). 1: no tier, as for Claude Sonnet 5.6, the default
   // model. The operator of a model whose price list has that tier (5 for Claude Haiku 5.5) sets
   // it (docs/10 §2.2).
   ASKFOLIO_ANTHROPIC_LONG_PROMPT_PRICE_FACTOR: decimal(1, 1),

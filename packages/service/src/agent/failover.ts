@@ -17,16 +17,22 @@
 // - The `finish` part, or the generate result, says which provider served under
 //   `providerMetadata.askfolioServedBy.provider`; the usage and the provider metadata are those
 //   of the provider that served.
+// - A tool call answered to `toolChoice: "none"` (a provider that ignores it) is left out of the
+//   answer (§4): the AI SDK would turn the whole answer, text and usage included, into a
+//   `ToolChoiceViolationError`.
 // - Retries (§2.4): the AI SDK's `maxRetries` wraps this model. When only one provider was tried,
 //   its error is thrown as it is and retried like any error of a single provider; when two were tried, `ProvidersFailedError`
 //   is thrown, which the AI SDK does not retry, so two providers never multiply the attempts of a
-//   failing call. When every listed provider is exhausted, `ProvidersExhaustedError`.
+//   failing call. When every listed provider is exhausted, `ProvidersExhaustedError`. An error part
+//   of a stream reaches the AI SDK as not retryable, since `maxRetries` would otherwise repeat the
+//   step on top of the loop's own single retry of a failed stream.
 import { LLM_PROVIDER_FIRST_PART_TIMEOUT_MS, type LlmProviderKind } from "@askfolio/shared";
 import type { LanguageModel, ProviderMetadata } from "ai";
 import type { Logger } from "../logger.js";
 import {
   classifyProviderFailure,
   failureFields,
+  notRetriedBySdk,
   type ProviderHealth,
   ProvidersExhaustedError,
 } from "./provider-exhaustion.js";
@@ -74,8 +80,25 @@ export class StreamEndedEarlyError extends Error {
   }
 }
 
-/** Parts that are not content: a provider that sent only these has produced nothing yet. */
-const NOT_CONTENT: ReadonlySet<string> = new Set(["stream-start", "response-metadata", "raw"]);
+/**
+ * Parts that are not content: a provider that sent only these has produced nothing yet. `custom` is
+ * a provider's own part, never text, reasoning or a tool call: the Anthropic provider sends one
+ * when the API opens a message (`anthropic.message_start`), before any content block.
+ */
+const NOT_CONTENT: ReadonlySet<string> = new Set([
+  "stream-start",
+  "response-metadata",
+  "raw",
+  "custom",
+]);
+
+/** The parts of a streamed tool call. */
+const TOOL_CALL_PARTS: ReadonlySet<string> = new Set([
+  "tool-input-start",
+  "tool-input-delta",
+  "tool-input-end",
+  "tool-call",
+]);
 
 /** The provider that served a call, from its provider metadata; `null` when not marked. */
 export function servedProviderOf(metadata: ProviderMetadata | undefined): LlmProviderKind | null {
@@ -157,10 +180,14 @@ export function createFailoverModel(deps: FailoverModelDeps): LanguageModelV4 {
     }
   };
 
-  /** Marks the finish with the provider that served; classifies an error part. */
-  const tap = (kind: LlmProviderKind) =>
+  /**
+   * Marks the finish with the provider that served; classifies an error part; leaves out the tool
+   * calls of a call that allows none.
+   */
+  const tap = (kind: LlmProviderKind, call: LanguageModelV4CallOptions) =>
     new TransformStream<StreamPart, StreamPart>({
       transform(part, controller) {
+        if (call.toolChoice?.type === "none" && TOOL_CALL_PARTS.has(part.type)) return;
         if (part.type === "finish") {
           controller.enqueue({ ...part, providerMetadata: servedBy(part.providerMetadata, kind) });
           return;
@@ -174,6 +201,8 @@ export function createFailoverModel(deps: FailoverModelDeps): LanguageModelV4 {
             });
             return;
           }
+          controller.enqueue({ type: "error", error: notRetriedBySdk(part.error) });
+          return;
         }
         controller.enqueue(part);
       },
@@ -232,7 +261,7 @@ export function createFailoverModel(deps: FailoverModelDeps): LanguageModelV4 {
         reader.cancel().catch(() => undefined);
         throw error;
       }
-      return { ...result, stream: replay(buffered, reader).pipeThrough(tap(entry.kind)) };
+      return { ...result, stream: replay(buffered, reader).pipeThrough(tap(entry.kind, call)) };
     } catch (error) {
       if (timer.signal.aborted && call.abortSignal?.aborted !== true) throw timer.signal.reason;
       throw error;
@@ -250,12 +279,20 @@ export function createFailoverModel(deps: FailoverModelDeps): LanguageModelV4 {
       inOrder(options, async (entry, call, last): Promise<StreamResult> => {
         if (!last) return firstPartOf(entry, call);
         const result = await entry.model.doStream(call);
-        return { ...result, stream: result.stream.pipeThrough(tap(entry.kind)) };
+        return { ...result, stream: result.stream.pipeThrough(tap(entry.kind, call)) };
       }),
     doGenerate: (options) =>
       inOrder(options, async (entry, call): Promise<GenerateResult> => {
         const result = await entry.model.doGenerate(call);
-        return { ...result, providerMetadata: servedBy(result.providerMetadata, entry.kind) };
+        const content =
+          call.toolChoice?.type === "none"
+            ? result.content.filter((part) => part.type !== "tool-call")
+            : result.content;
+        return {
+          ...result,
+          content,
+          providerMetadata: servedBy(result.providerMetadata, entry.kind),
+        };
       }),
   };
 }
