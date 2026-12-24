@@ -16,8 +16,9 @@
 //   `toolChoice: "none"` plus the `[Runtime]` user-role message, added once. The forced step is
 //   the last model call (a stop condition), and the tools refuse every call from then on
 //   (`budget_exhausted`, reading nothing), so a provider that ignores `toolChoice: "none"` cannot
-//   prolong the loop. The spend net reads the same per-call records as the ledger, compared in
-//   whole micro-dollars (`reachesSpendNet`).
+//   prolong the loop; the failover model leaves its tool call out of the answer. The spend net
+//   reads the same per-call records as the ledger, compared in whole micro-dollars
+//   (`reachesSpendNet`).
 // - The answer is the concatenation of every text delta. A final step cut by the output cap
 //   (`finishReason: "length"`) gets a trailing ` …`; a final step with no text is replaced by the
 //   fixed sentence (`finish = 'error'`), in the language of the visitor's message; both are
@@ -26,8 +27,9 @@
 //   that can serve it, and to the next one when it fails before its first content part.
 // - Retries: request failures are retried by the AI SDK (`maxRetries`, 429 and 5xx) when one
 //   provider was tried; the dead-socket retry is `resilientFetch`'s. A step whose response stream
-//   fails before it produced any output is retried once (`streamRetries: 0` with `onError`), never
-//   once text was produced, and never after two providers failed (`ProvidersFailedError`).
+//   fails before it produced any output is retried once (`streamRetries: 0` with `onError`), after
+//   the AI SDK's 2 s wait or the one the provider's response asks for, never once text was
+//   produced, and never after two providers failed (`ProvidersFailedError`).
 // - Every listed provider exhausted (`ProvidersExhaustedError`, `provider-exhaustion.ts`) sets the
 //   provider-exhaustion budget flag and ends the turn.
 // - Aborting the signal stops the stream; the turn ends with `client_abort` and the calls seen so

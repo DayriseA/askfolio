@@ -58,6 +58,19 @@ function isStreamError(value: unknown): value is StreamError {
   return isObject(value) && (value as Record<symbol, unknown>)[STREAM_ERROR_MARKER] === true;
 }
 
+/**
+ * A stream's error payload marked as not retryable, so that the AI SDK's `maxRetries` leaves it to
+ * the loop's own single retry of a failed stream (docs/05 §2.4). An `Error` is returned as it is:
+ * neither provider streams a retryable one (their request errors are thrown before the stream).
+ */
+export function notRetriedBySdk(error: unknown): unknown {
+  if (!isObject(error) || error instanceof Error) return error;
+  const marked = { ...error, isRetryable: false };
+  return isStreamError(error)
+    ? Object.defineProperty(marked, STREAM_ERROR_MARKER, { value: true })
+    : marked;
+}
+
 /** The `error` object of a JSON error body, or `null`. */
 function bodyErrorOf(body: unknown): Record<string, unknown> | null {
   let parsed: unknown = body;
