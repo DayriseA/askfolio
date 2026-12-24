@@ -136,7 +136,7 @@ const anthropic = createAnthropic({          // provider name "anthropic.message
   apiKey: env.ASKFOLIO_ANTHROPIC_API_KEY,
   fetch: resilientFetch,
 });
-const model = anthropic(env.ASKFOLIO_ANTHROPIC_MODEL); // default claude-sonnet-5-5
+const model = anthropic(env.ASKFOLIO_ANTHROPIC_MODEL); // default claude-sonnet-5-6
 ```
 
 The Anthropic instance is never named `askfolio`: the OpenAI-compatible provider copies the fields of `providerOptions.askfolio` into its body, and each provider reads only its own key, so `providerOptions.askfolio` and `providerOptions.anthropic` travel in one call and each reaches only its provider.
@@ -191,7 +191,7 @@ Anthropic's Messages API (`POST /v1/messages`) through the explicit instance of 
 providerOptions: {
   anthropic: {
     thinking: { type: "adaptive", display: "omitted" },
-    effort,                                  // ASKFOLIO_ANTHROPIC_EFFORT (default high): output_config.effort
+    effort,                                  // ASKFOLIO_ANTHROPIC_EFFORT (default medium): output_config.effort
     cacheControl: { type: "ephemeral" },     // the API's automatic caching (top-level cache_control)
   },
 }
@@ -729,7 +729,7 @@ judge:  cost = ceil(chars(input + rubric) / 3) × ASKFOLIO_JUDGE_PRICE_INPUT_PER
 
 Default prices are deliberately pessimistic (input 1.00, cache read 0.10, cache write 1.25, output 5.00 USD per million tokens), so the budget trips early rather than late when a provider reports no cost. The service logs a startup warning when the base URL is not OpenRouter and prices are left at their defaults. The record of a call names the model of the provider that served it (section 2.6) and is priced by that provider's rule.
 
-The long-prompt tier is the billing of some Anthropic models of a request whose prompt, cache reads and writes included, exceeds 100 000 tokens, at a multiple of every price of that request: five times for Claude Haiku 5.5, while Claude Sonnet 5.5, the default model, has no such tier (D3). The multiple is `ASKFOLIO_ANTHROPIC_LONG_PROMPT_PRICE_FACTOR`, part of the model's price list with the four prices; `1`, the default, says the model has no tier. A model with a tier is under-counted above the threshold until its operator sets the factor from its price list, an accepted trade (D3). No warning names it. It applies per call, and only to the Anthropic provider, whose prices are always the configured ones.
+The long-prompt tier is the billing of some Anthropic models of a request whose prompt, cache reads and writes included, exceeds 100 000 tokens, at a multiple of every price of that request: five times for Claude Haiku 5.5, while Claude Sonnet 5.6, the default model, has no such tier (D3). The multiple is `ASKFOLIO_ANTHROPIC_LONG_PROMPT_PRICE_FACTOR`, part of the model's price list with the four prices; `1`, the default, says the model has no tier. A model with a tier is under-counted above the threshold until its operator sets the factor from its price list, an accepted trade (D3). No warning names it. It applies per call, and only to the Anthropic provider, whose prices are always the configured ones.
 
 Calls aborted by a client disconnect are recorded with whatever usage was returned, or with an estimate from streamed characters (`ceil(chars / 3)` output tokens) when none was. When no provider served the call (both failed, or the call failed before any answer) and the record must be estimated, it is priced at the first provider's model with the dearest of the listed providers' prices, and the configured long-prompt factor when Anthropic is listed, so the tokens of the estimate are never priced below the rate of the provider that served. The same holds for a call interrupted without usage (the visitor left), since the provider that served is known only at the finish: with two providers it is recorded at the first listed model, the dearest listed prices and a weight of 1, an estimate of the streamed answer at rates that err on the dear side (rule 12); it counts the characters streamed and not the prompt the provider had already read, so the long-prompt factor never applies to it: it is an estimate at the dearest listed prices, not a bound of that call's bill.
 

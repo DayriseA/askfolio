@@ -40,7 +40,7 @@ function messagesStream(text: string, usage = { input_tokens: 10, output_tokens:
           id: "msg_fixture",
           type: "message",
           role: "assistant",
-          model: "claude-sonnet-5-5",
+          model: "claude-sonnet-5-6",
           content: [],
           stop_reason: null,
           stop_sequence: null,
@@ -86,7 +86,7 @@ describe("the request Anthropic receives", () => {
     expect(request.headers.get("x-api-key")).toBe("test-anthropic-key-0123456789");
     expect(request.headers.get("authorization")).toBeNull();
     const body = request.body;
-    expect(body.model).toBe("claude-sonnet-5-5");
+    expect(body.model).toBe("claude-sonnet-5-6");
     expect(body.max_tokens).toBe(8192);
     expect(body.stream).toBe(true);
     const segment1 = (await testSystemPrompt()).text;
@@ -100,7 +100,7 @@ describe("the request Anthropic receives", () => {
     expect(body.system[1].cache_control).toEqual({ type: "ephemeral" });
     expect(body.cache_control).toEqual({ type: "ephemeral" });
     expect(body.thinking).toEqual({ type: "adaptive", display: "omitted" });
-    expect(body.output_config).toEqual({ effort: "high" });
+    expect(body.output_config).toEqual({ effort: "medium" });
     for (const field of ["temperature", "top_p", "top_k"]) expect(body).not.toHaveProperty(field);
     expect(body.tool_choice).toEqual({ type: "auto" });
     // The three tools, each with the input schema the shared definitions produce;
@@ -131,20 +131,20 @@ describe("the request Anthropic receives", () => {
 
   it("sends the configured effort, and the configured base URL and model", async () => {
     const { request } = await anthropicTurn({
-      ASKFOLIO_ANTHROPIC_EFFORT: "medium",
+      ASKFOLIO_ANTHROPIC_EFFORT: "high",
       ASKFOLIO_ANTHROPIC_BASE_URL: "https://anthropic.example/v1",
       ASKFOLIO_ANTHROPIC_MODEL: "claude-fixture",
     });
     expect(request.url).toBe("https://anthropic.example/v1/messages");
     expect(request.body.model).toBe("claude-fixture");
-    expect(request.body.output_config).toEqual({ effort: "medium" });
+    expect(request.body.output_config).toEqual({ effort: "high" });
   });
 
   it("records the call by Anthropic's rule, under the model that served", async () => {
     const { result, config } = await anthropicTurn({});
     expect(result.calls).toEqual([
       expect.objectContaining({
-        model: "claude-sonnet-5-5",
+        model: "claude-sonnet-5-6",
         inputTokens: 10,
         outputTokens: 5,
         costSource: "configured",
@@ -178,7 +178,7 @@ describe("the cost of an Anthropic call", () => {
     totalTokens: input + output,
   });
 
-  it("is computed from the usage at Sonnet 5.5's list prices up to the threshold", () => {
+  it("is computed from the usage at Sonnet 5.6's list prices up to the threshold", () => {
     const record = callRecordFromUsage({
       step: 1,
       usage: usage(100_000, 60_000, 30_000, 2000),
@@ -188,7 +188,7 @@ describe("the cost of an Anthropic call", () => {
     // 10 000 uncached × 2.00 + 60 000 × 0.10 + 30 000 × 2.50 + 2 000 × 10.00, per million.
     expect(record.costUsd).toBeCloseTo((20_000 + 6000 + 75_000 + 20_000) / 1e6, 12);
     expect(record).toMatchObject({
-      model: "claude-sonnet-5-5",
+      model: "claude-sonnet-5-6",
       costSource: "configured",
       budgetWeight: 0.15,
     });
@@ -234,7 +234,7 @@ describe("the long-prompt factor of an Anthropic model (D3)", () => {
   const served = { askfolioServedBy: { provider: "anthropic" } };
   const SONNET = {
     ...ANTHROPIC_ONLY,
-    ASKFOLIO_ANTHROPIC_MODEL: "claude-sonnet-5-5",
+    ASKFOLIO_ANTHROPIC_MODEL: "claude-sonnet-5-6",
     ASKFOLIO_ANTHROPIC_PRICE_INPUT_PER_MTOK: "2",
     ASKFOLIO_ANTHROPIC_PRICE_CACHE_READ_PER_MTOK: "0.1",
     ASKFOLIO_ANTHROPIC_PRICE_CACHE_WRITE_PER_MTOK: "2.5",
@@ -284,18 +284,18 @@ describe("the long-prompt factor of an Anthropic model (D3)", () => {
     // 30 000 uncached × 2 + 100 000 × 0.10 + 20 000 × 2.50 + 3 000 × 10, per million.
     expect(listPrice).toBeCloseTo((60_000 + 10_000 + 50_000 + 30_000) / 1e6, 12);
     expect(call.costUsd).toBeCloseTo(listPrice, 12);
-    expect(call).toMatchObject({ model: "claude-sonnet-5-5", costSource: "configured" });
+    expect(call).toMatchObject({ model: "claude-sonnet-5-6", costSource: "configured" });
   });
 
   it("unset with its prices set, records the same call at the configured prices, once (D3)", () => {
     const { call, listPrice } = record(SONNET, 150_000);
     expect(call.costUsd).toBeCloseTo(listPrice, 12);
-    expect(call).toMatchObject({ model: "claude-sonnet-5-5", costSource: "configured" });
+    expect(call).toMatchObject({ model: "claude-sonnet-5-6", costSource: "configured" });
   });
 
   it("with the default model and nothing set, records it at the default prices, once", () => {
     const { call, listPrice } = record(ANTHROPIC_ONLY, 150_000);
-    expect(call.model).toBe("claude-sonnet-5-5");
+    expect(call.model).toBe("claude-sonnet-5-6");
     expect(call.costUsd).toBeCloseTo(listPrice, 12);
   });
 

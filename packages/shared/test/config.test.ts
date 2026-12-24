@@ -225,8 +225,8 @@ describe("parseServiceConfig: the providers and their order (D3)", () => {
     const config = ok(parseServiceConfig(DEVELOPMENT));
     expect(config.llmProviders).toEqual(["openai-compatible"]);
     expect(config.anthropicApiKey).toBeNull();
-    expect(config.anthropicModel).toBe("claude-sonnet-5-5");
-    expect(config.anthropicEffort).toBe("high");
+    expect(config.anthropicModel).toBe("claude-sonnet-5-6");
+    expect(config.anthropicEffort).toBe("medium");
     expect(config.anthropicBaseUrl).toBe("https://api.anthropic.com/v1");
     expect(config.anthropicBudgetWeight).toBe(1);
     expect(config.anthropicPriceInputPerMtok).toBe(2);

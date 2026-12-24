@@ -40,7 +40,7 @@ kill_timeout = 300
   # Anthropic's Messages API first, the OpenAI-compatible endpoint as the fallback (D3,
   # docs/12-operator-guide.md section 12). Unset: the OpenAI-compatible endpoint alone.
   # ASKFOLIO_LLM_PROVIDERS = "anthropic,openai-compatible"
-  # The model is Claude Sonnet 5.5 at effort "high" by default, at its list prices. With another
+  # The model is Claude Sonnet 5.6 at effort "medium" by default, at its list prices. With another
   # model, its four prices (docs/10 section 2.2), and the long-prompt factor when its price list
   # has that tier (D3), as this one's does.
   # ASKFOLIO_ANTHROPIC_MODEL = "claude-haiku-5-5"

@@ -130,7 +130,7 @@ describe("a call that fails before its first content part goes to the next provi
     });
     const { result } = await t.turn();
     expect(result).toMatchObject({ finish: "ok", text: "Served by Anthropic." });
-    expect(result.calls.map((call) => call.model)).toEqual(["claude-sonnet-5-5"]);
+    expect(result.calls.map((call) => call.model)).toEqual(["claude-sonnet-5-6"]);
     // The Anthropic call is priced by the configured Anthropic prices (no provider cost).
     expect(result.calls[0]).toMatchObject({ costSource: "configured", budgetWeight: 1 });
   });
@@ -321,8 +321,8 @@ describe("a turn whose steps are served by two providers", () => {
     const models = result.calls.map((call) => call.model);
     expect(models).toEqual(
       anthropicFirst
-        ? ["claude-sonnet-5-5", t.config.llmModel]
-        : [t.config.llmModel, "claude-sonnet-5-5"],
+        ? ["claude-sonnet-5-6", t.config.llmModel]
+        : [t.config.llmModel, "claude-sonnet-5-6"],
     );
     // The second provider received the first one's tool call and its result, in its own shape.
     const second = (anthropicFirst ? t.openai : t.anthropic).calls[0];
