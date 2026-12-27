@@ -550,6 +550,10 @@ export class PanelView {
       this.#copy.text(button, label.key, label.params);
       button.addEventListener("click", run);
     }
+    // The offer form can fill the panel. Reveal the whole error without moving focus.
+    if (this.#view === "job-offer" && notice.error) {
+      this.#notice.scrollIntoView({ block: "nearest" });
+    }
   }
 
   setSessionFailed(failed: boolean): void {
