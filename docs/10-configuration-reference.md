@@ -265,12 +265,16 @@ fly secrets set \
   ASKFOLIO_TURNSTILE_SITE_KEY = "0x4AAAAAAA..."
   ASKFOLIO_DAILY_BUDGET_USD = "4.00"
   ASKFOLIO_VISITOR_DAILY_BUDGET_USD = "1.00"
-  ASKFOLIO_LLM_PROVIDER_OPTIONS = '{"provider":{"order":["deepinfra","fireworks","parasail"],"allow_fallbacks":true,"data_collection":"deny","zdr":true,"require_parameters":true}}'
+  ASKFOLIO_LLM_PROVIDER_OPTIONS = '{"provider":{"data_collection":"deny","zdr":true,"require_parameters":true,"preferred_min_throughput":100,"preferred_max_latency":1,"sort":{"by":"price","partition":"none"}}}'
   # With Anthropic as a provider (D3): its key in fly secrets, then
   # ASKFOLIO_LLM_PROVIDERS = "anthropic,openai-compatible"
 ```
 
 `ASKFOLIO_ANTHROPIC_API_KEY` is set only with Anthropic as a provider (`12-operator-guide.md` section 12).
+
+The [OpenRouter routing](https://openrouter.ai/docs/guides/routing/provider-selection) example above prefers endpoints with a median throughput of at least 100 tokens/s (`preferred_min_throughput`) and a median latency of at most 1 second (`preferred_max_latency`). Adjust both targets for your model. OpenRouter tries the cheapest qualifying endpoints first and keeps slower ones as fallbacks. With `partition: "none"`, the price sort spans all models in a request. This has no effect on grouping for a single model.
+
+Setting `ASKFOLIO_LLM_PROVIDER_OPTIONS` replaces the service defaults. Keep `data_collection`, `zdr` and `require_parameters` as shown to retain the privacy and parameter requirements. For an explicit provider order, see [the runtime guide, section 2.2](05-agent-runtime.md#22-provider-options-passthrough).
 
 ## 7. Validation rules (Zod, in prose)
 

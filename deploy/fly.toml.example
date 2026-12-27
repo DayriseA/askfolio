@@ -36,7 +36,11 @@ kill_timeout = 300
   ASKFOLIO_TURNSTILE_SITE_KEY = "0x4AAAAAAA..."
   ASKFOLIO_DAILY_BUDGET_USD = "4.00"
   ASKFOLIO_VISITOR_DAILY_BUDGET_USD = "1.00"
-  ASKFOLIO_LLM_PROVIDER_OPTIONS = '{"provider":{"order":["deepinfra","fireworks","parasail"],"allow_fallbacks":true,"data_collection":"deny","zdr":true,"require_parameters":true}}'
+  # OpenRouter prefers endpoints with median throughput >= 100 tokens/s and
+  # median latency <= 1 s, then sorts by price. Slower endpoints remain eligible.
+  # Adjust both targets for your model. Keep the privacy and parameter filters.
+  # https://openrouter.ai/docs/guides/routing/provider-selection
+  ASKFOLIO_LLM_PROVIDER_OPTIONS = '{"provider":{"data_collection":"deny","zdr":true,"require_parameters":true,"preferred_min_throughput":100,"preferred_max_latency":1,"sort":{"by":"price","partition":"none"}}}'
   # Anthropic's Messages API first, the OpenAI-compatible endpoint as the fallback (D3,
   # docs/12-operator-guide.md section 12). Unset: the OpenAI-compatible endpoint alone.
   # ASKFOLIO_LLM_PROVIDERS = "anthropic,openai-compatible"

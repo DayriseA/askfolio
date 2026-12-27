@@ -160,7 +160,15 @@ providerOptions: {
 
 - **Reasoning effort** (D9). `ASKFOLIO_LLM_REASONING_EFFORT`, unset by default, makes the reasoning effort a stated setting rather than only the provider's default. When set, every agent model call (the tool loop of a chat turn and of job-offer phase B, the rewrite of section 5.5, job-offer phases A and C) carries it as the provider option `reasoningEffort`, which the OpenAI-compatible provider writes to the request body as `reasoning_effort`: the field OpenAI reads, and the shorthand OpenRouter reads for `reasoning.effort`. Unset, nothing is sent and the provider's default applies, at which every measurement of D9 was made. A field of `ASKFOLIO_LLM_PROVIDER_OPTIONS` wins over the variable: when the integrator sets `reasoning_effort`, `reasoningEffort` or `reasoning` (OpenRouter's object, which OpenRouter refuses alongside a `reasoning_effort` that differs from it), the variable is not sent. An integrator's `reasoning_effort` is passed as `reasoningEffort`, because the provider writes `reasoning_effort` after the copied fields and would otherwise overwrite it, with nothing when no effort is set. The grader of `askfolio eval` does not read the variable.
 
-When `ASKFOLIO_LLM_PROVIDER_OPTIONS` is unset and the base URL host is `openrouter.ai`, the default is `{"provider":{"data_collection":"deny","zdr":true,"require_parameters":true}}`, which excludes upstream hosts that train on or retain prompts (including the DeepSeek first-party API). For any other host the default is `{}`. A pinned example for production:
+When `ASKFOLIO_LLM_PROVIDER_OPTIONS` is unset and the base URL host is `openrouter.ai`, the default is `{"provider":{"data_collection":"deny","zdr":true,"require_parameters":true}}`, which excludes upstream hosts that train on or retain prompts (including the DeepSeek first-party API). For any other host the default is `{}`.
+
+The [Fly example](../deploy/fly.toml.example) lets OpenRouter choose endpoints by performance and price. Endpoints that miss either performance target remain eligible after those that meet both. The privacy and parameter requirements apply to both groups.
+
+```json
+{"provider":{"data_collection":"deny","zdr":true,"require_parameters":true,"preferred_min_throughput":100,"preferred_max_latency":1,"sort":{"by":"price","partition":"none"}}}
+```
+
+Alternatively, use `order` to try named providers first. With `allow_fallbacks` enabled, OpenRouter can then try other eligible providers.
 
 ```json
 {"provider":{"order":["deepinfra","fireworks","parasail"],"allow_fallbacks":true,"data_collection":"deny","zdr":true,"require_parameters":true}}
