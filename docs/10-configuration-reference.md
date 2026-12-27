@@ -11,7 +11,7 @@ Conventions: durations in milliseconds unless the name says otherwise; sizes in 
 | `ASKFOLIO_LOG_LEVEL` | `fatal`\|`error`\|`warn`\|`info`\|`debug` | `info` | no | Log verbosity. No level ever logs message text, secrets or raw IPs; the one exception is `ASKFOLIO_DEBUG_LOG_REJECTED_CANDIDATES` (section 2.8), a development option refused in production. | 06 |
 | `ASKFOLIO_LLM_BASE_URL` | URL | `https://openrouter.ai/api/v1` | no | Endpoint of the OpenAI-compatible provider of the agent (service, when `ASKFOLIO_LLM_PROVIDERS` lists `openai-compatible`, D3), and for the fallback grader of `askfolio eval` (CLI, `--grader api` only, D10). | 05 |
 | `ASKFOLIO_LLM_API_KEY` | secret | — | service: when `ASKFOLIO_LLM_PROVIDERS` lists `openai-compatible` (the default); CLI: `--grader api` only | Key for that endpoint. Use a dedicated key with a daily limit. | 05, 06 |
-| `ASKFOLIO_LLM_MODEL` | string | `deepseek/deepseek-v4.1-flash-1017` | no | Model id passed to the explicit provider instance. | 05 |
+| `ASKFOLIO_LLM_MODEL` | string | `deepseek/deepseek-v4.1-flash-1017` | no | Model id passed to the explicit provider instance. `deepseek/deepseek-v4.1-flash-1214` is verified too (D3). | 05 |
 | `ASKFOLIO_LLM_PROVIDER_OPTIONS` | JSON object | OpenRouter host: `{"provider":{"data_collection":"deny","zdr":true,"require_parameters":true}}`; other hosts: `{}` | no | Fields merged into every request body (provider routing, privacy flags, fallback `models`). | 05 |
 
 ## 2. Service (`packages/service`)
