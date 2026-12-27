@@ -561,34 +561,40 @@ describe("refusal", () => {
 });
 
 describe("failures", () => {
-  test("a stream error brings the notice and Retry into view and announces the error", async () => {
-    installTurnstile();
-    stubFetch({
-      jobOffer: () =>
-        sseResponse([
-          ": open\n\n",
-          frame("error", { code: "service_unavailable", message: "The turn failed." }),
-          frame("done", { turnId: "t_am9iT2ZmZXJUdXJuSWQwNA", status: "error" }),
-        ]),
-    });
-    const { el } = mount();
-    await openOffer(el);
-    const notice = query(el, ".offer .notice");
-    // happy-dom has no layout. Check that the whole notice is ready when it scrolls.
-    let retryAtScroll: string | null | undefined;
-    const scroll = vi.spyOn(notice, "scrollIntoView").mockImplementation(() => {
-      if (!notice.hidden) retryAtScroll = notice.querySelector("button")?.textContent;
-    });
-    setText(el, OFFER);
-    await submit(el);
-    await waitForState(el, "error");
-    expect(noticeText(el)).toBe("Something went wrong. Please try again.");
-    expect(query(el, '[aria-live="polite"]').textContent).toBe(noticeText(el));
-    expect(scroll).toHaveBeenCalledWith({ block: "nearest" });
-    expect(retryAtScroll).toBe("Try again");
-    setText(el, `${OFFER} Updated.`);
-    expect(scroll).toHaveBeenCalledTimes(1);
-  });
+  test.each(["offer", "closed", "chat"])(
+    "the offer shows the error and Retry when the stream fails (panel: %s)",
+    async (view) => {
+      installTurnstile();
+      const stream = controlledSse();
+      stubFetch({ jobOffer: () => stream.response });
+      const { el } = mount();
+      await openOffer(el);
+      const notice = query(el, ".offer .notice");
+      // happy-dom has no layout. Check that the whole notice is ready when it scrolls.
+      let retryAtScroll: string | null | undefined;
+      const scroll = vi.spyOn(notice, "scrollIntoView").mockImplementation(() => {
+        if (!notice.hidden) retryAtScroll = notice.querySelector("button")?.textContent;
+      });
+      setText(el, OFFER);
+      await submit(el);
+      if (view === "closed") el.close();
+      if (view === "chat") query<HTMLButtonElement>(el, ".offer > button").click();
+      stream.push(frame("error", { code: "service_unavailable", message: "The turn failed." }));
+      stream.push(frame("done", { turnId: "t_am9iT2ZmZXJUdXJuSWQwNA", status: "error" }));
+      stream.close();
+      await waitForState(el, "error");
+      if (view !== "offer") expect(scroll).not.toHaveBeenCalled();
+      if (view === "closed") el.open({ view: "job-offer" });
+      if (view === "chat") query<HTMLButtonElement>(el, ".bar .link").click();
+      expect(shadow(el).activeElement).toBe(query(el, "#askfolio-offer-text"));
+      expect(noticeText(el)).toBe("Something went wrong. Please try again.");
+      expect(query(el, '[aria-live="polite"]').textContent).toBe(noticeText(el));
+      expect(scroll).toHaveBeenCalledWith({ block: "nearest" });
+      expect(retryAtScroll).toBe("Try again");
+      setText(el, `${OFFER} Updated.`);
+      expect(scroll).toHaveBeenCalledTimes(1);
+    },
+  );
 
   test("422 document_unreadable → jobOffer.errorUnreadable inline, idle, file dropped", async () => {
     installTurnstile();

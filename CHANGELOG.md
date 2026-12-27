@@ -6,7 +6,7 @@ A version is released when its GitHub release, on the tag `v<version>`, carries 
 
 ## 0.6.1
 
-- **The widget brings the error message and Retry button into view when a job-offer analysis fails.** On desktop they could appear below the visible part of the form.
+- **The widget brings the error message and Retry button into view when a job-offer analysis fails**, even if the visitor returns to the form after the failure. On desktop the message and button could appear below the visible part of the form.
 
 ## 0.6.0
 

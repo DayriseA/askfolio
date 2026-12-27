@@ -417,6 +417,8 @@ export class PanelView {
     if (this.#view === "job-offer") this.offer.focus();
     else this.#input.focus();
     if (!this.focused) focusables(this.node)[0]?.focus();
+    // An analysis may have failed while the panel was closed or the chat was visible.
+    this.#revealOfferError();
   }
 
   /** Whether the focus is inside the panel. */
@@ -550,8 +552,12 @@ export class PanelView {
       this.#copy.text(button, label.key, label.params);
       button.addEventListener("click", run);
     }
-    // The offer form can fill the panel. Reveal the whole error without moving focus.
-    if (this.#view === "job-offer" && notice.error) {
+    this.#revealOfferError();
+  }
+
+  #revealOfferError(): void {
+    if (this.#view !== "job-offer" || !this.visible) return;
+    if (!this.#notice.hidden && this.#notice.classList.contains("error")) {
       this.#notice.scrollIntoView({ block: "nearest" });
     }
   }
