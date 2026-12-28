@@ -33,6 +33,8 @@ const TEXT = {
   sources: "Sources",
   stopped: "Stopped.",
   interrupted: "The answer was interrupted.",
+  failed: "The assistant is temporarily unavailable. Please try again in a moment.",
+  offerFailed: "The analysis failed temporarily. Please try again in a moment.",
   expired: "Your previous conversation expired. A new one has started.",
   full: "This conversation has reached its maximum length. Your next message starts a new one.",
   humanCheck: "The human check failed. Please try again.",
@@ -45,7 +47,7 @@ const TEXT = {
   near: (hour) => `The assistant is close to its daily limit and may pause until ${hour}.`,
   share: (percent) => `You have used ${percent}% of your daily limit.`,
   reached: (hour) => `You have reached your limit for today. You can ask again from ${hour}.`,
-  unavailable: "The assistant is currently unavailable.",
+  unavailable: "The assistant is temporarily unavailable. Please try again in a minute.",
   tooLong: (max) => `Your message is too long (${max} characters max).`,
   offerType: "Only PDF files are accepted.",
   offerSize: (bytes) => `The file is too large (${Math.round(bytes / 104857.6) / 10} MB max).`,
@@ -285,6 +287,7 @@ function afterTurn() {
 }
 
 function block(text, until, withContact = true) {
+  clearTimeout(timer); // a previous pause must not clear this notice
   blocked = { until: until ?? 0 };
   notice.hidden = false;
   challenge.hidden = true; // no challenge, nor its last state ("Success"), under the notice
@@ -303,16 +306,15 @@ function unblock() {
   refresh();
 }
 
-/** Blocks sending for `seconds`, then lets the visitor send again. */
+/** Blocks sending for `seconds`, then enables sending without a request. */
 function pause(text, seconds, withContact) {
   block(text, Date.now() + seconds * 1000, withContact);
-  clearTimeout(timer);
   timer = setTimeout(unblock, seconds * 1000);
 }
 
 /**
- * Once a notice's time has passed, asks health again, on a visitor's action only (section 5): the
- * focus coming into the chat, a send, or a topic button. Concurrent calls share one request.
+ * If a notice is still visible after its deadline, check health on the next visitor action
+ * (focus, send or topic button). Concurrent calls share one request (section 5).
  */
 function recheck() {
   if (blocked === null || Date.now() < blocked.until) return Promise.resolve();
@@ -320,7 +322,7 @@ function recheck() {
     checking = null;
     if (answer.status === "available") unblock();
     else if (answer.status === "budget_exhausted") closed(answer.retryAt);
-    else block(TEXT.unavailable, Date.now() + 60_000);
+    else pause(TEXT.unavailable, 60);
   });
   return checking;
 }
@@ -333,7 +335,7 @@ function count() {
 }
 
 /** Every failure, as something the visitor sees. `say` writes a one-line message. */
-function fail(error, say) {
+function fail(error, say, failed = TEXT.failed) {
   switch (error.kind) {
     case "aborted":
       return say(TEXT.stopped);
@@ -346,12 +348,13 @@ function fail(error, say) {
     case "unavailable":
       return error.status === "budget_exhausted"
         ? closed(Date.now() + 3_600_000)
-        : block(TEXT.unavailable, Date.now() + 60_000);
+        : pause(TEXT.unavailable, 60);
     case "network":
       return say(TEXT.network);
     case "dropped":
-    case "stream":
       return say(TEXT.interrupted);
+    case "stream":
+      return say(error.code === "service_unavailable" ? failed : TEXT.interrupted);
     case "http":
       if (error.code === "rate_limited" && error.limit === "visitor_daily_budget") {
         // The service's own word on when to send again: usually 00:00 UTC, sooner when the
@@ -372,7 +375,7 @@ function fail(error, say) {
       if (error.code === "budget_exhausted") {
         return closed(Date.now() + (error.retryAfter ?? 3600) * 1000);
       }
-      if (error.code === "service_unavailable") return block(TEXT.unavailable, Date.now() + 60_000);
+      if (error.code === "service_unavailable") return pause(TEXT.unavailable, 60);
       if (error.code === "conversation_limit") {
         client.newConversation();
         return say(TEXT.full);
@@ -567,7 +570,7 @@ offer?.addEventListener("submit", async (event) => {
   if (!result.ok) {
     const refused = result.error.kind === "http" ? REFUSED_OFFER[result.error.code] : undefined;
     if (refused === undefined) {
-      fail(result.error, offerProblem);
+      fail(result.error, offerProblem, TEXT.offerFailed);
       return afterTurn();
     }
     if (sentFile) dropFile();

@@ -6,6 +6,7 @@ A version is released when its GitHub release, on the tag `v<version>`, carries 
 
 ## 0.6.1
 
+- **The headless guide and its example** invite visitors to try again when the service ends a chat or job-offer stream with `service_unavailable`. The separate unavailable notice now clears after one minute and enables sending again without a request, even when focus stays in the question field.
 - **The widget brings the error message and Retry button into view when a job-offer analysis fails**, even if the visitor returns to the form after the failure. On desktop the message and button could appear below the visible part of the form.
 
 ## 0.6.0

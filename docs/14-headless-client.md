@@ -347,6 +347,8 @@ const TEXT = {
   sources: "Sources",
   stopped: "Stopped.",
   interrupted: "The answer was interrupted.",
+  failed: "The assistant is temporarily unavailable. Please try again in a moment.",
+  offerFailed: "The analysis failed temporarily. Please try again in a moment.",
   expired: "Your previous conversation expired. A new one has started.",
   full: "This conversation has reached its maximum length. Your next message starts a new one.",
   humanCheck: "The human check failed. Please try again.",
@@ -359,7 +361,7 @@ const TEXT = {
   near: (hour) => `The assistant is close to its daily limit and may pause until ${hour}.`,
   share: (percent) => `You have used ${percent}% of your daily limit.`,
   reached: (hour) => `You have reached your limit for today. You can ask again from ${hour}.`,
-  unavailable: "The assistant is currently unavailable.",
+  unavailable: "The assistant is temporarily unavailable. Please try again in a minute.",
   tooLong: (max) => `Your message is too long (${max} characters max).`,
   offerType: "Only PDF files are accepted.",
   offerSize: (bytes) => `The file is too large (${Math.round(bytes / 104857.6) / 10} MB max).`,
@@ -599,6 +601,7 @@ function afterTurn() {
 }
 
 function block(text, until, withContact = true) {
+  clearTimeout(timer); // a previous pause must not clear this notice
   blocked = { until: until ?? 0 };
   notice.hidden = false;
   challenge.hidden = true; // no challenge, nor its last state ("Success"), under the notice
@@ -617,16 +620,15 @@ function unblock() {
   refresh();
 }
 
-/** Blocks sending for `seconds`, then lets the visitor send again. */
+/** Blocks sending for `seconds`, then enables sending without a request. */
 function pause(text, seconds, withContact) {
   block(text, Date.now() + seconds * 1000, withContact);
-  clearTimeout(timer);
   timer = setTimeout(unblock, seconds * 1000);
 }
 
 /**
- * Once a notice's time has passed, asks health again, on a visitor's action only (section 5): the
- * focus coming into the chat, a send, or a topic button. Concurrent calls share one request.
+ * If a notice is still visible after its deadline, check health on the next visitor action
+ * (focus, send or topic button). Concurrent calls share one request (section 5).
  */
 function recheck() {
   if (blocked === null || Date.now() < blocked.until) return Promise.resolve();
@@ -634,7 +636,7 @@ function recheck() {
     checking = null;
     if (answer.status === "available") unblock();
     else if (answer.status === "budget_exhausted") closed(answer.retryAt);
-    else block(TEXT.unavailable, Date.now() + 60_000);
+    else pause(TEXT.unavailable, 60);
   });
   return checking;
 }
@@ -647,7 +649,7 @@ function count() {
 }
 
 /** Every failure, as something the visitor sees. `say` writes a one-line message. */
-function fail(error, say) {
+function fail(error, say, failed = TEXT.failed) {
   switch (error.kind) {
     case "aborted":
       return say(TEXT.stopped);
@@ -660,12 +662,13 @@ function fail(error, say) {
     case "unavailable":
       return error.status === "budget_exhausted"
         ? closed(Date.now() + 3_600_000)
-        : block(TEXT.unavailable, Date.now() + 60_000);
+        : pause(TEXT.unavailable, 60);
     case "network":
       return say(TEXT.network);
     case "dropped":
-    case "stream":
       return say(TEXT.interrupted);
+    case "stream":
+      return say(error.code === "service_unavailable" ? failed : TEXT.interrupted);
     case "http":
       if (error.code === "rate_limited" && error.limit === "visitor_daily_budget") {
         // The service's own word on when to send again: usually 00:00 UTC, sooner when the
@@ -686,7 +689,7 @@ function fail(error, say) {
       if (error.code === "budget_exhausted") {
         return closed(Date.now() + (error.retryAfter ?? 3600) * 1000);
       }
-      if (error.code === "service_unavailable") return block(TEXT.unavailable, Date.now() + 60_000);
+      if (error.code === "service_unavailable") return pause(TEXT.unavailable, 60);
       if (error.code === "conversation_limit") {
         client.newConversation();
         return say(TEXT.full);
@@ -881,7 +884,7 @@ offer?.addEventListener("submit", async (event) => {
   if (!result.ok) {
     const refused = result.error.kind === "http" ? REFUSED_OFFER[result.error.code] : undefined;
     if (refused === undefined) {
-      fail(result.error, offerProblem);
+      fail(result.error, offerProblem, TEXT.offerFailed);
       return afterTurn();
     }
     if (sentFile) dropFile();
@@ -948,12 +951,12 @@ function showReport(outcome) {
 Keep these points when you adapt it; each one is there for a reason the client cannot handle for you.
 
 - **Health first, and nothing shown before.** The section and the topic buttons start `hidden`. The script calls `health()` once at load: `unavailable` leaves everything hidden; `budget_exhausted` shows the chat with the budget notice and Send disabled; `available` shows it. The budget notice gives the visitor's local hour of 00:00 UTC (`client.usage.resetAt`), formatted with `toLocaleTimeString` in the page's language. If the script or the client fails to load, nothing runs and everything stays hidden.
-- **Back after a notice.** A notice that disables sending (budget, unavailable, a limit) records until when. Once that time has passed, the next visitor's action asks `health()` again: the focus coming into the chat (the question field, the offer fields, a button), a send (Enter in the question field, where the focus may have stayed since the notice appeared), or a topic button. `available` removes the notice; otherwise the notice stays, until the next time to ask (section 5). A page without topic buttons recovers the same way.
+- **Back after a notice.** The unavailable notice clears itself after one minute. Like a rate limit without `limit`, it enables sending again without a request, even if the focus stays in the question field. If the service is still unavailable, the next attempt brings the notice back. For a notice still visible after its deadline (the service's budget or the visitor's daily limit, for example), the next focus in the chat, send or topic button calls `health()`. An available service clears the notice, an exhausted budget sets a new deadline and an unavailable service starts the one-minute pause (section 5).
 - **The visitor's share and the service's budget.** After health, a session, each message and each job offer, `client.usage` says what the service last said (section 5). `drawUsage`, called with every refresh of the controls, shows two things under the notice:
   - From a share of 50 %, the gauge: the sentence "You have used 62% of your daily limit." and a thin bar, hidden from screen readers (`aria-hidden`), never announced; below 50 nothing.
   - While the budget is `near_limit` and no notice shows, one discreet line: "The assistant is close to its daily limit and may pause until 01:00." with the local hour of 00:00 UTC; it blocks nothing.
 
-  At 100, after the answer or the report (or after a failed turn whose last event said so), and on a `rate_limited` that carries `limit`, the limit notice: "You have reached your limit for today. You can ask again from 01:00.", with the contact link, Send and Analyse disabled until 00:00 UTC (after a refusal, until the end of its `retryAfter`, which runs to that hour), then health as after any notice. Both are learnt from the response that carries it, not from a request refused afterwards; after a failed turn the note "The answer was interrupted." stays above, and is read first.
+  At 100, after the answer or the report (or after a failed turn whose last event said so), and on a `rate_limited` that carries `limit`, the limit notice: "You have reached your limit for today. You can ask again from 01:00.", with the contact link, Send and Analyse disabled until 00:00 UTC (after a refusal, until the end of its `retryAfter`, which runs to that hour), then a health check on the next visitor action. Both are learnt from the response that carries it, not from a request refused afterwards; after a failed turn the failure message is read before the limit notice.
 
   A turn whose last event says the budget is `exhausted` shows the budget's line in the place of the near-limit line, read after the answer, and blocks nothing: the chat stays open with the answer, and only a refused request (`budget_exhausted`) or health shows the budget notice that disables sending. The share is the visitor's own, not what remains: the day can still close at a lower share, with the budget notice. A response without a share shows no gauge. A response to a request sent before 00:00 UTC and read after it adds nothing to `client.usage` (section 5): such an answer gives no notice of its own, and such a refusal carries the `retryAfter` the service wrote before that hour, which is how long its notice lasts.
 - **The session and Turnstile.** The client loads Cloudflare's script only when a session is needed, never at load. The script calls `connect()` when the question field gets the focus, so the check runs while the visitor types; a send connects by itself otherwise. Once the session exists, the script counts again, there and after each message or job offer, which may have opened or renewed the session: the session's limits replace the defaults the counter and Send used until then. The challenge is drawn in `#askfolio-turnstile`, which must stay in the layout (not inside a `hidden` or `display: none` parent) whenever Send can be pressed: a session may be renewed during any send. The script hides it only while a notice disables sending, so that the last state of a challenge ("Success") does not show under the notice, and shows it again when the notice is lifted. `size: "flexible"` fills the container's width. With the test keys, the challenge is visible and passes by itself, and passes even in a hidden container, so the local checks cannot show that mistake; a real challenge may need the visitor's click. Cloudflare writes the challenge in the browser's language, not the page's `lang`.
@@ -972,17 +975,20 @@ Keep these points when you adapt it; each one is there for a reason the client c
 | `busy` | nothing | Send is disabled during a turn; a second send is refused without a request. |
 | `input` | the inline message of its `code`, with its `limit` | A client-side check refused it; nothing was sent. |
 | `turnstile` | "The human check failed. Please try again." | The next send resets the challenge. Cloudflare's own message shows in the container. |
-| `unavailable` | the unavailable or budget notice, Send disabled | Health said the service cannot serve. |
+| `unavailable` | the unavailable notice with the contact link for one minute, or the budget notice for `budget_exhausted` | The health check before session creation failed or reported an exhausted budget. The one-minute pause ends without a request. For an exhausted budget, check health again on a visitor action after an hour. |
 | `network` | "The assistant cannot be reached…" | Offline, service down, `connect-src` blocked, or the origin not allowed (section 5). |
-| `dropped`, `stream` | "The answer was interrupted." under what arrived | The stream ended early, or the service ended the turn with an error. A `stream` error is a failed turn, not a refusal: with `service_unavailable`, the model provider failed, the turn's deadline passed, or the judge could not check an answer about a private project. The turn was not saved. Text already streamed (a public prefix before the turn read a private file, or deltas before the provider failed) stays under the note, but it is not a saved answer: the service withheld the rest. The question is back in the field, and the visitor may send it again. Never resend by yourself. |
+| `stream` `service_unavailable` | "The assistant is temporarily unavailable. Please try again in a moment." For a job offer, "The analysis failed temporarily. Please try again in a moment." | The stream opened with HTTP 200, then the service sent `error` and `done` with status `error`. The provider failed, the deadline passed or the judge could not check an answer. The turn was not saved. Any text already shown stays above the note. This failure alone does not pause sending. |
+| `dropped`, other `stream` codes | "The answer was interrupted." under what arrived | The stream ended early or the service reported another error. A dropped turn may have been saved (section 5). Let the visitor decide whether to resend. |
 | `http` `rate_limited` with `limit` | the visitor's limit notice with the local hour of 00:00 UTC, and the contact link, Send disabled until the end of `retryAfter` (00:00 UTC without it) | The visitor's spend of the day reached their ceiling (`ASKFOLIO_VISITOR_DAILY_BUDGET_USD`); `retryAfter` runs to 00:00 UTC. It is the service's own word: a refusal written just before that hour and read just after it carries a `retryAfter` of a second or so, where `client.usage.resetAt` would block the visitor for a day. Other visitors are still served. |
 | `http` `rate_limited` | a notice with Send disabled for `retryAfter` seconds (60 without it), then enabled again | A `retryAfter` of 5 or less is a short wait: usually the service busy for a few seconds (a stream still closing after a stop, the service full, or turns in flight finishing that hold the rest of the day's budget), possibly a quota about to reset; the response does not say which. No contact link. Otherwise a quota. |
 | `http` `budget_exhausted` | the budget notice with the local hour of 00:00 UTC, and the contact link | Back after 00:00 UTC. |
-| `http` `service_unavailable` | the unavailable notice and the contact link | Health is called again at the visitor's next action in the chat, or topic button, after a minute. |
+| `http` `service_unavailable` | "The assistant is temporarily unavailable. Please try again in a minute." with the contact link | The request failed before a stream opened. Send and Analyse pause for one minute, then resume without a request. |
 | `http` `conversation_limit` | a note; `newConversation()` | The next message starts a new conversation. |
 | `http` `invalid_scope` | "This topic is not available." | A project id the snapshot does not hold (section 3.4). |
 | `http` `payload_too_large`, `unsupported_media_type`, `document_unreadable` (job offer) | the inline offer message; the file dropped | The visitor must change the offer before sending again. |
 | any other `http` code | "Something went wrong. Please try again." | |
+
+  After a stream failure, restore the question unless the visitor has typed something new or the final text arrived. Never resend it automatically.
 
   Map codes to your own text; never show the service's error `message`, which is English and not meant for visitors.
 
@@ -1099,7 +1105,7 @@ What the client does that you cannot guess. Section 10 has the full declarations
 - **The session's life is fixed: two hours by default.** It does not slide with activity, and the owner may have set another length (`ASKFOLIO_SESSION_TTL_SECONDS`). After it ends, the next send gets a new session and a new conversation through the resend above. A stored session that ends within a minute is not restored at a page load.
 - **`sessionStorage` is per tab.** Another tab, or a window opened later, starts its own session, with its own Turnstile check. Closing the tab erases it. A browser that duplicates a tab may copy it, and a window the page opens with `window.open()` without `noopener` gets a copy (Chromium does; a link with `target="_blank"` does not): the two then share one session, and a send in each at once gives `rate_limited` in one of them. When the storage is unavailable or refuses a write, the client keeps the session in memory for the page's life, and a page load starts over.
 - **Scopes.** A conversation keeps one scope; sending in another scope starts a new conversation, and `client.conversation` (id and scope) says which one the next message continues. `newConversation()` forgets the id; `forget()` also forgets the session, in memory and in storage, for a control such as "clear this conversation".
-- **When to call `health()` again.** The client calls it on its own only when it creates a session (in `connect()`, or in a send or a job offer that needs one) and has not seen the Turnstile site key yet. Call it at load, then again on a visitor's action (opening or focusing the chat, a topic button) when the last answer was not `available` and some time has passed: a minute after `unavailable`, after `retryAt` for `budget_exhausted` (the first 00:00 UTC after the request: already past when the answer arrived after that hour, so the next action asks again). The widget re-checks after five minutes.
+- **When to call `health()` again.** Call it at load. If the service is unavailable then, the example stays hidden. Once the chat is visible, the unavailable notice and `rate_limited` notices without `limit` expire without a health check. If a notice is still visible after its deadline, check again only on a visitor action (focus, send or topic button). For a budget exhausted at load or on a recheck, use `retryAt`, the first 00:00 UTC after the request. If that time has already passed when the response arrives, the next action checks again. The client itself calls `health()` only when it needs a session and has no Turnstile site key yet.
 - **Answers in buffered mode.** In a `private` project's scope, or once the assistant read a private file, the answer is checked before delivery: no text streams, `onProgress` reports `verifying`, and one `onText` call arrives, final. A check that rejects the answer completes the turn with a refusal text (`validation: "refused"`). A check that fails or cannot reach the judge fails the turn with `service_unavailable` (a `stream` error, in the table of section 3.3): nothing is delivered.
 
 ## 6. Content Security Policy and origins

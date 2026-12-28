@@ -121,6 +121,9 @@ const BUTTONS = `
   <button type="button" data-askfolio-scope="profile" data-askfolio-draft="Who are you?" hidden>Profile</button>
   <button type="button" data-askfolio-scope="project:demo-public" hidden>Project</button>`;
 
+const FAILED = "The assistant is temporarily unavailable. Please try again in a moment.";
+const UNAVAILABLE = "The assistant is temporarily unavailable. Please try again in a minute.";
+
 const DONE = {
   turnId: "t_dHVybklkMDAwMDAwMDAwMDAw",
   conversationId: "c_Q29udmVyc2F0aW9uT25lMDE",
@@ -491,7 +494,35 @@ describe("the visitor's share and the service's budget (D9)", () => {
     expect(question().value).toBe("Hello");
   });
 
-  test("a failed turn whose done says 100: the limit notice, no retry, the interruption read first", async () => {
+  test("a temporary stream failure invites a retry in the chat and the offer form", async () => {
+    installTurnstile();
+    const failure = () =>
+      sseResponse([
+        ": open\n\n",
+        frame("error", { code: "service_unavailable", message: "Failed." }),
+        frame("done", { turnId: DONE.turnId, status: "error" }),
+      ]);
+    const service = fakeService({ chat: failure, jobOffer: failure });
+    vi.stubGlobal("fetch", service.fetch);
+    sessionStorage.clear();
+    await loadPage();
+    await ask("Hello");
+    expect(logItems().at(-1)).toEqual(["note", FAILED]);
+    expect(question().value).toBe("Hello");
+    expect($<HTMLButtonElement>("#askfolio-send").disabled).toBe(false);
+    $<HTMLTextAreaElement>("#askfolio-offer-text").value = "Senior engineer. ".repeat(20);
+    $("#askfolio-offer").dispatchEvent(new Event("submit", { cancelable: true }));
+    await vi.waitFor(() =>
+      expect($("#askfolio-offer-error").textContent).toBe(
+        "The analysis failed temporarily. Please try again in a moment.",
+      ),
+    );
+    expect(noticeText()).toBeNull();
+    expect(service.to("/v1/chat")).toHaveLength(1);
+    expect(service.to("/v1/job-offer")).toHaveLength(1);
+  });
+
+  test("a failed turn whose done says 100: the limit notice, no retry, the failure read first", async () => {
     installTurnstile();
     const service = fakeService({
       chat: () =>
@@ -507,7 +538,7 @@ describe("the visitor's share and the service's budget (D9)", () => {
     await ask("Hello");
     expect(noticeText()).toBe(reachedText());
     expect($<HTMLButtonElement>("#askfolio-send").disabled).toBe(true);
-    expect($("#askfolio-live").textContent).toBe(`The answer was interrupted. ${reachedText()}`);
+    expect($("#askfolio-live").textContent).toBe(`${FAILED} ${reachedText()}`);
     expect(gauge()).toMatchObject({ shown: true, width: "100%" });
   });
 
@@ -643,7 +674,7 @@ describe("the parts the guide lets a site remove, a refused session, and the job
     sessionStorage.clear();
     await loadPage({ without: NO_CONTACT });
     await ask("Hello");
-    await vi.waitFor(() => expect(noticeText()).toBe("The assistant is currently unavailable."));
+    await vi.waitFor(() => expect(noticeText()).toBe(UNAVAILABLE));
     expect($<HTMLButtonElement>("#askfolio-send").disabled).toBe(true);
     expect($<HTMLButtonElement>("#askfolio-analyse").disabled).toBe(true);
   });
@@ -694,31 +725,52 @@ describe("the parts the guide lets a site remove, a refused session, and the job
     }
   });
 
-  test("with no topic button: still unavailable when the visitor returns, the notice stays and the next check waits", async () => {
+  test("a 503 pauses sending for a minute without a request, even with focus in the field", async () => {
     installTurnstile();
-    let healthBody: object = HEALTH_OK;
+    const service = fakeService({ chat: () => errorResponse(503, "service_unavailable") });
+    vi.stubGlobal("fetch", service.fetch);
+    sessionStorage.clear();
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+    try {
+      await loadPage({ buttons: false });
+      question().focus();
+      await ask("Hello");
+      expect(noticeText()).toBe(UNAVAILABLE);
+      expect($("#askfolio-notice .askfolio-contact").hidden).toBe(false);
+      const requests = service.calls.length;
+      vi.advanceTimersByTime(59_000);
+      expect(noticeText()).toBe(UNAVAILABLE);
+      vi.advanceTimersByTime(1000);
+      expect(noticeText()).toBeNull();
+      expect($<HTMLButtonElement>("#askfolio-send").disabled).toBe(false);
+      expect(service.calls).toHaveLength(requests);
+      await ask();
+      expect(noticeText()).toBe(UNAVAILABLE);
+      expect(service.to("/v1/health")).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test("an unavailable health recheck replaces the budget notice with a one-minute pause", async () => {
     const service = fakeService({
-      health: () => jsonResponse(200, healthBody),
-      chat: () => errorResponse(503, "service_unavailable"),
+      health: (_call, index) =>
+        jsonResponse(
+          200,
+          index === 0 ? { ...HEALTH_OK, budget: "exhausted" } : { ...HEALTH_OK, snapshot: null },
+        ),
     });
     vi.stubGlobal("fetch", service.fetch);
     sessionStorage.clear();
-    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
     try {
       await loadPage({ buttons: false });
-      await ask("Hello");
-      await vi.waitFor(() => expect(noticeText()).toBe("The assistant is currently unavailable."));
-      expect(service.to("/v1/health")).toHaveLength(1); // at load
-      healthBody = { ...HEALTH_OK, snapshot: null };
-      vi.setSystemTime(Date.now() + 61_000);
+      vi.setSystemTime(nextMidnight() + 1000);
       $("#askfolio-new").focus();
-      await vi.waitFor(() => expect(service.to("/v1/health")).toHaveLength(2));
-      await settle();
-      expect(noticeText()).toBe("The assistant is currently unavailable.");
-      $("#askfolio-new").blur();
-      $("#askfolio-new").focus();
-      await settle();
-      expect(service.to("/v1/health")).toHaveLength(2); // a minute again before the next check
+      await vi.waitFor(() => expect(noticeText()).toBe(UNAVAILABLE));
+      vi.advanceTimersByTime(60_000);
+      expect(noticeText()).toBeNull();
+      expect(service.to("/v1/health")).toHaveLength(2);
     } finally {
       vi.useRealTimers();
     }
